@@ -1,6 +1,6 @@
 //! A stenography engine in Rust.
 
-use qlover::{Engine, EngineCommand, output};
+use qlover::{output, Engine, EngineCommand};
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -21,9 +21,9 @@ fn main() {
         loop {
             for cmd in engine.poll() {
                 match cmd {
-                    EngineCommand::Translated(s) => {
-                        println!("{}", s);
-                        // output.send_string(&s).unwrap();
+                    EngineCommand::Translated { stroke, output } => {
+                        // output.send(output).unwrap();
+                        println!("{}", stroke);
                     }
                     EngineCommand::NotTranslated(s) => {
                         println!("{}", s);

@@ -283,7 +283,7 @@ impl StenoSystem {
     pub fn stroke_from_keys(&self, keys: &[LetterWithSide]) -> Option<Stroke> {
         let mut mask = 0;
 
-        // TODO: rev?
+        // TODO: do not call rev() (it's for higher bits-first Plover HID mapping definition?)
         for LetterWithSide { letter, side } in keys.iter().rev().cloned() {
             let (start, end) = match side {
                 KeySide::None => (0, self.keys.len()),
@@ -305,6 +305,30 @@ impl StenoSystem {
         }
 
         Some(Stroke { mask })
+    }
+
+    pub fn stroke_to_keys(&self, stroke: Stroke) -> impl Iterator<Item = LetterWithSide> {
+        (0..64).into_iter().filter_map(move |i| {
+            if stroke.mask as u64 & (1u64 << i) == 0 {
+                return None;
+            }
+
+            Some(self.keys[i])
+        })
+    }
+
+    /// Renders a stroke in the canoncial steno notation (e.g., "R-R").
+    pub fn canoncial_from_stroke(&self, stroke: Stroke) -> String {
+        // TODO: implicit_hyphen_keys
+        let keys = self.stroke_to_keys(stroke);
+        // TODO: combine correctly
+        format!("{:?}", keys.map(|k| k.to_string()).collect::<Vec<_>>())
+    }
+
+    pub fn canoncial_from_keys(&self, keys: &[LetterWithSide]) -> Option<String> {
+        // convert to stroke first, because it does sorting and validaton:
+        let stroke = self.stroke_from_keys(keys)?;
+        Some(self.canoncial_from_stroke(stroke))
     }
 }
 

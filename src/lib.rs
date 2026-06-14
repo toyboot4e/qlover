@@ -66,7 +66,10 @@ pub fn hid_to_keys(bits: u64) -> Vec<LetterWithSide> {
             if bits & (1u64 << i) == 0 {
                 return None;
             }
+            // This is the physical key position, indirectly represented with English System key
+            // names:
             let physical = plover_hid::STENO_KEY_CHART[i]?;
+            // TODO: allow arbitrary system
             let canonical = hid_key_to_canonical_english_system(physical)?;
             Some(canonical)
         })
@@ -93,7 +96,7 @@ fn english_system() -> StenoSystem {
 
 #[derive(Debug, Clone)]
 pub enum EngineCommand {
-    Translated(String),
+    Translated { stroke: String, output: String },
     NotTranslated(String),
 }
 
@@ -167,19 +170,22 @@ impl Engine {
                     if bits.0 == 0 {
                         continue;
                     }
+                    // TODO: allow arbitrary system
                     let keys = hid_to_keys(bits.0);
-                    if let Some(_stroke) = self.system.stroke_from_keys(&keys) {
-                        // TODO: show stroke
-                        // TODO: translate the outline
-                        commands.push(EngineCommand::NotTranslated(format!(
-                            "{:?}",
-                            keys.iter().map(|k| k.to_string()).collect::<Vec<_>>()
-                        )));
+                    // TODO: report raw bits only?
+                    // TODO: show in the canoncial steno notation
+                    if let Some(stroke) = self.system.canoncial_from_keys(&keys) {
+                        commands.push(EngineCommand::Translated {
+                            stroke,
+                            output: format!(
+                                "{:?}",
+                                keys.iter().map(|k| k.to_string()).collect::<Vec<_>>()
+                            ),
+                        });
                     } else {
                         // invalid stroke
                         commands.push(EngineCommand::NotTranslated(format!(
-                            "<{}>",
-                            bits.0.to_string()
+                            "not translated, todo"
                         )));
                     }
                 }
