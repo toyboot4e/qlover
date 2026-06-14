@@ -24,65 +24,9 @@ use crate::{
     },
 };
 
-// TODO: Move to PloverHidSystem
-pub const STENO_KEY_CHART: [Option<&str>; 64] = {
-    let mut chart: [Option<&str>; 64] = [None; 64];
-
-    // Bits 63..56
-    chart[63] = Some("S1-");
-    chart[62] = Some("T-");
-    chart[61] = Some("K-");
-    chart[60] = Some("P-");
-    chart[59] = Some("W-");
-    chart[58] = Some("H-");
-    chart[57] = Some("R-");
-    chart[56] = Some("A-");
-
-    // Bits 55..48
-    chart[55] = Some("O-");
-    chart[54] = Some("*1");
-    chart[53] = Some("-E");
-    chart[52] = Some("-U");
-    chart[51] = Some("-F");
-    chart[50] = Some("-R");
-    chart[49] = Some("-P");
-    chart[48] = Some("-B");
-
-    // Bits 47..40
-    chart[47] = Some("-L");
-    chart[46] = Some("-G");
-    chart[45] = Some("-T");
-    chart[44] = Some("-S");
-    chart[43] = Some("-D");
-    chart[42] = Some("-Z");
-    chart[41] = Some("#1");
-    chart[40] = Some("S2-");
-
-    // Bits 39..32
-    chart[39] = Some("*2");
-    chart[38] = Some("*3");
-    chart[37] = Some("*4");
-    chart[36] = Some("#2");
-    chart[35] = Some("#3");
-    chart[34] = Some("#4");
-    chart[33] = Some("#5");
-    chart[32] = Some("#6");
-
-    // Bits 31..24
-    chart[31] = Some("#7");
-    chart[30] = Some("#8");
-    chart[29] = Some("#9");
-    chart[28] = Some("#A");
-    chart[27] = Some("#B");
-    chart[26] = Some("#C");
-
-    // Bits 25..0: X1-X26 (unused)
-    chart
-};
-
 /// Maps physical key name from HID to canonical steno key name.
 /// Returns None for keys we drop (X keys, framing/control bits).
-pub fn hid_key_to_canonical(physical: &str) -> Option<LetterWithSide> {
+pub fn hid_key_to_canonical_english_system(physical: &str) -> Option<LetterWithSide> {
     match physical {
         "S1-" | "S2-" => Some(LetterWithSide::parse("S-").unwrap()),
         "*1" | "*2" | "*3" | "*4" => Some(LetterWithSide::parse("*").unwrap()),
@@ -122,8 +66,8 @@ pub fn hid_to_keys(bits: u64) -> Vec<LetterWithSide> {
             if bits & (1u64 << i) == 0 {
                 return None;
             }
-            let physical = STENO_KEY_CHART[i]?;
-            let canonical = hid_key_to_canonical(physical)?;
+            let physical = plover_hid::STENO_KEY_CHART[i]?;
+            let canonical = hid_key_to_canonical_english_system(physical)?;
             Some(canonical)
         })
         .collect::<Vec<_>>()
