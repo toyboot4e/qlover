@@ -6,3 +6,4 @@ target-ra
 **/mutants.out*/
 .idea/
 /.direnv
+/result
