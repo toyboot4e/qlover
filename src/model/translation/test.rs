@@ -1,5 +1,5 @@
 use crate::model::{
-    stroke::Stroke,
+    keys::Stroke,
     translation::{Translation, Translator},
 };
 

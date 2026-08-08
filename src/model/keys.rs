@@ -25,7 +25,7 @@ pub enum KeySide {
 /// # Examples
 ///
 /// ```
-/// use qlover::model::stroke::{KeySide, LetterWithSide};
+/// use qlover::model::keys::{KeySide, LetterWithSide};
 /// assert_eq!(
 ///     LetterWithSide::parse("a-"),
 ///     Some(LetterWithSide {
@@ -216,7 +216,7 @@ impl StenoKeyboardLayout {
     /// ```
     ///
     /// ```
-    /// use qlover::model::stroke::{LetterWithSide, StenoKeyboardLayout, Stroke};
+    /// use qlover::model::keys::{LetterWithSide, StenoKeyboardLayout, Stroke};
     /// let keys = "A- B- C -D -E"
     ///     .split_whitespace()
     ///     .map(LetterWithSide::parse)
@@ -349,7 +349,7 @@ impl StenoKeyboardLayout {
 ///     -E -U
 ///     -F -R -P -B -L -G -T -S -D -Z
 /// "##;
-/// let _ = qlover::model::stroke::parse_keys(s);
+/// let _ = qlover::model::keys::parse_keys(s);
 /// ```
 pub fn parse_keys(s: &str) -> Option<Vec<LetterWithSide>> {
     s.split_whitespace()
@@ -376,7 +376,7 @@ pub fn parse_keys(s: &str) -> Option<Vec<LetterWithSide>> {
 /// // A-, O-, *, -E, -U are the implicit hyphen keys (unique keys where the side is deterministic):
 /// let r = 8..13;
 ///
-/// let _ = qlover::model::stroke::parse_keyboard_layout(s, Some(8..13));
+/// let _ = qlover::model::keys::parse_keyboard_layout(s, Some(8..13));
 /// ```
 pub fn parse_keyboard_layout(
     s: &str,

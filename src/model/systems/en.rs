@@ -1,6 +1,6 @@
 //! The default English stenography system.
 
-use crate::model::{stroke::StenoKeyboardLayout, systems::StenoSystem};
+use crate::model::{keys::StenoKeyboardLayout, systems::StenoSystem};
 
 pub struct EnglishStenoSystem {
     kbd: StenoKeyboardLayout,
@@ -45,7 +45,7 @@ fn english_system_keys() -> Vec<LetterWithSide> {
         -F -R -P -B -L -G -T -S -D -Z
 "##;
 
-    stroke::parse_keys(s).unwrap()
+    keys::parse_keys(s).unwrap()
 }
 
 /// Maps physical key name from HID to canonical steno key name.

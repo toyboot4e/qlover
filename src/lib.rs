@@ -20,7 +20,7 @@ use crate::{
     input::plover_hid,
     model::{
         dictionary::Dictionaries,
-        stroke::{self, LetterWithSide},
+        keys::{self, LetterWithSide},
         systems::{en, StenoSystem},
     },
 };

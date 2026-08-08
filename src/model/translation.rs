@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod test;
 
-use crate::model::stroke::Stroke;
+use crate::model::keys::Stroke;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Translation {
