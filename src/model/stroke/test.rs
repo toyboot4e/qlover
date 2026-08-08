@@ -1,4 +1,4 @@
-use crate::model::stroke::{self, KeySide, LetterWithSide, StenoSystem};
+use crate::model::stroke::{self, KeySide, LetterWithSide, StenoKeyboardLayout};
 
 fn english_system_keys() -> Vec<LetterWithSide> {
     let s = r##"
@@ -13,8 +13,8 @@ fn english_system_keys() -> Vec<LetterWithSide> {
     stroke::parse_keys(s).unwrap()
 }
 
-fn english_system() -> StenoSystem {
-    StenoSystem::new(&english_system_keys(), Some(8..13)).unwrap()
+fn english_system() -> StenoKeyboardLayout {
+    StenoKeyboardLayout::new(&english_system_keys(), Some(8..13)).unwrap()
 }
 
 #[test]

@@ -103,12 +103,12 @@ impl Stroke {
 
 /// A sequence of stenographic keyboard keys.
 ///
-/// Different from the original `stroke`, our `StenoSystem` does not have number key
+/// Different from the original `stroke`, our `StenoKeyboardLayout` does not have number key
 /// layout information, because they should be implemented as dictionary data.
 // TODO: rename to keyboard layout?
 // TODO: define mapping for each input protocol
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct StenoSystem {
+pub struct StenoKeyboardLayout {
     /// 63 (constant), because we want to use bit flags of length `64`.
     n_max_keys: usize,
     /// n_max_keys + 1 (+1 for hyphen).
@@ -122,9 +122,9 @@ pub struct StenoSystem {
     pub keys: Box<[LetterWithSide]>,
 }
 
-/// Error found in `StenoSystem::new`.
+/// Error found in `StenoKeyboardLayout::new`.
 #[derive(Debug, Error)]
-pub enum StenoSystemError {
+pub enum StenoKeyboardLayoutError {
     #[error("invalid implicit hyphen keys")]
     InvalidImplicitHyphenKeys,
     #[error("given out of range implicit hyphen key range")]
@@ -135,14 +135,14 @@ pub enum StenoSystemError {
     FoundLeftSideKeyInRightSide(char),
 }
 
-impl StenoSystem {
+impl StenoKeyboardLayout {
     /// _O(nk)_ Creates a stey system from user-friendly input.
     ///
     /// (_n_: number of keys, _k_: length of the `numbers` map)
     pub fn new(
         letters: &[LetterWithSide],
         implicit_hyphen_key_range: Option<ops::Range<usize>>,
-    ) -> Result<Self, StenoSystemError> {
+    ) -> Result<Self, StenoKeyboardLayoutError> {
         let implicit_hyphen_key_range = implicit_hyphen_key_range.unwrap_or(0..0);
 
         // Now, for simplicity, I'll iterate through the `keys_input` multple times.
@@ -162,7 +162,9 @@ impl StenoSystem {
             .cloned()
             .find(|k| k.side == KeySide::Left)
         {
-            return Err(StenoSystemError::FoundLeftSideKeyInRightSide(k.letter));
+            return Err(StenoKeyboardLayoutError::FoundLeftSideKeyInRightSide(
+                k.letter,
+            ));
         }
 
         // TODO: Use it for validation
@@ -174,7 +176,7 @@ impl StenoSystem {
 
         let implicit_hyphen_mask = {
             if !crate::util::contains_range(0..keys.len(), implicit_hyphen_key_range.clone()) {
-                return Err(StenoSystemError::OutOfRangeImplicitHyphenKeyRange);
+                return Err(StenoKeyboardLayoutError::OutOfRangeImplicitHyphenKeyRange);
             }
 
             // Create implicit hyphen key mask with an assumption that all of the keys are unique
@@ -186,7 +188,7 @@ impl StenoSystem {
 
             // All of the implicit hyphen keys must be unique so that we can auto insert hyphens
             if (implicit_hyphen_mask & unique_key_mask) != implicit_hyphen_mask {
-                return Err(StenoSystemError::NotAllImplicitHyphenKeysUnique);
+                return Err(StenoKeyboardLayoutError::NotAllImplicitHyphenKeysUnique);
             }
 
             implicit_hyphen_mask
@@ -203,9 +205,9 @@ impl StenoSystem {
 
     /// _O(min(64, n))_ Creates a `Stroke` from a `String` notation of it. This function is strict
     /// about steno order, meaning that the stroke notation is basically a subsequence of
-    /// `StenoSystem` keys.
+    /// `StenoKeyboardLayout` keys.
     ///
-    /// Say `ABCDE` is our `StenoSystem` keys and `AE` is the input stroke notation. `AE` is clearly
+    /// Say `ABCDE` is our `StenoKeyboardLayout` keys and `AE` is the input stroke notation. `AE` is clearly
     /// a subsequence:
     ///
     /// ```txt
@@ -214,13 +216,13 @@ impl StenoSystem {
     /// ```
     ///
     /// ```
-    /// use qlover::model::stroke::{LetterWithSide, StenoSystem, Stroke};
+    /// use qlover::model::stroke::{LetterWithSide, StenoKeyboardLayout, Stroke};
     /// let keys = "A- B- C -D -E"
     ///     .split_whitespace()
     ///     .map(LetterWithSide::parse)
     ///     .collect::<Option<Vec<_>>>()
     ///     .unwrap();
-    /// let system = StenoSystem::new(&keys, Some(2..3)).unwrap();
+    /// let system = StenoKeyboardLayout::new(&keys, Some(2..3)).unwrap();
     /// assert_eq!(system.parse_stroke("AE"), Some(Stroke { mask: 17 }));
     /// ```
     pub fn parse_stroke(self, stroke_notation: &str) -> Option<Stroke> {
@@ -379,7 +381,7 @@ pub fn parse_keys(s: &str) -> Option<Vec<LetterWithSide>> {
 pub fn parse_system(
     s: &str,
     rng: Option<ops::Range<usize>>,
-) -> Option<Result<StenoSystem, StenoSystemError>> {
+) -> Option<Result<StenoKeyboardLayout, StenoKeyboardLayoutError>> {
     let keys = self::parse_keys(s)?;
-    Some(StenoSystem::new(&keys, rng))
+    Some(StenoKeyboardLayout::new(&keys, rng))
 }

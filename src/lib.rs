@@ -20,79 +20,10 @@ use crate::{
     input::plover_hid,
     model::{
         dictionary::Dictionaries,
-        stroke::{self, LetterWithSide, StenoSystem},
+        stroke::{self, LetterWithSide, StenoKeyboardLayout},
+        systems::en,
     },
 };
-
-/// Maps physical key name from HID to canonical steno key name.
-/// Returns None for keys we drop (X keys, framing/control bits).
-pub fn hid_key_to_canonical_english_system(physical: &str) -> Option<LetterWithSide> {
-    match physical {
-        "S1-" | "S2-" => Some(LetterWithSide::parse("S-").unwrap()),
-        "*1" | "*2" | "*3" | "*4" => Some(LetterWithSide::parse("*").unwrap()),
-        "#1" | "#2" | "#3" | "#4" | "#5" | "#6" | "#7" | "#8" | "#9" | "#A" | "#B" | "#C" => {
-            Some(LetterWithSide::parse("#").unwrap())
-        }
-        "T-" => Some(LetterWithSide::parse("T-").unwrap()),
-        "K-" => Some(LetterWithSide::parse("K-").unwrap()),
-        "P-" => Some(LetterWithSide::parse("P-").unwrap()),
-        "W-" => Some(LetterWithSide::parse("W-").unwrap()),
-        "H-" => Some(LetterWithSide::parse("H-").unwrap()),
-        "R-" => Some(LetterWithSide::parse("R-").unwrap()),
-        "A-" => Some(LetterWithSide::parse("A-").unwrap()),
-        "O-" => Some(LetterWithSide::parse("O-").unwrap()),
-        "-E" => Some(LetterWithSide::parse("-E").unwrap()),
-        "-U" => Some(LetterWithSide::parse("-U").unwrap()),
-        "-F" => Some(LetterWithSide::parse("-F").unwrap()),
-        "-R" => Some(LetterWithSide::parse("-R").unwrap()),
-        "-P" => Some(LetterWithSide::parse("-P").unwrap()),
-        "-B" => Some(LetterWithSide::parse("-B").unwrap()),
-        "-L" => Some(LetterWithSide::parse("-L").unwrap()),
-        "-G" => Some(LetterWithSide::parse("-G").unwrap()),
-        "-T" => Some(LetterWithSide::parse("-T").unwrap()),
-        "-S" => Some(LetterWithSide::parse("-S").unwrap()),
-        "-D" => Some(LetterWithSide::parse("-D").unwrap()),
-        "-Z" => Some(LetterWithSide::parse("-Z").unwrap()),
-        _ => None,
-    }
-}
-
-/// Convert a 64-bit HID key state bitmask into a canonical Stroke.
-pub fn hid_to_keys(bits: u64) -> Vec<LetterWithSide> {
-    // TODO: use a bit iterator over bits
-    (0..64)
-        .into_iter()
-        .filter_map(|i| {
-            if bits & (1u64 << i) == 0 {
-                return None;
-            }
-            // This is the physical key position, indirectly represented with English System key
-            // names:
-            let physical = plover_hid::STENO_KEY_CHART[i]?;
-            // TODO: allow arbitrary system
-            let canonical = hid_key_to_canonical_english_system(physical)?;
-            Some(canonical)
-        })
-        .collect::<Vec<_>>()
-}
-
-fn english_system_keys() -> Vec<LetterWithSide> {
-    let s = r##"
-        #
-        S- T- K- P- W- H- R-
-        A- O-
-        *
-        -E -U
-        -F -R -P -B -L -G -T -S -D -Z
-"##;
-
-    stroke::parse_keys(s).unwrap()
-}
-
-// TODO: data-driven steno system
-fn english_system() -> StenoSystem {
-    StenoSystem::new(&english_system_keys(), Some(8..13)).unwrap()
-}
 
 #[derive(Debug, Clone)]
 pub enum EngineCommand {
@@ -104,7 +35,7 @@ pub enum EngineCommand {
 pub struct Engine {
     /// Dictionaries
     pub dicts: Dictionaries,
-    pub system: StenoSystem,
+    pub system: StenoKeyboardLayout,
     /// Configuration for when we trigger translation.
     mode: plover_hid::ChordMode,
     /// Receiver.
@@ -115,7 +46,7 @@ impl Engine {
     pub fn new() -> Self {
         Self {
             dicts: Dictionaries::default(),
-            system: english_system(),
+            system: en::english_system(),
             mode: plover_hid::ChordMode::FirstUp,
             rx: None,
         }
@@ -171,7 +102,7 @@ impl Engine {
                         continue;
                     }
                     // TODO: allow arbitrary system
-                    let keys = hid_to_keys(bits.0);
+                    let keys = en::hid_to_keys(bits.0);
                     // TODO: report raw bits only?
                     // TODO: show in the canoncial steno notation
                     if let Some(stroke) = self.system.canoncial_from_keys(&keys) {
