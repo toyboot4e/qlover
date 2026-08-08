@@ -376,12 +376,12 @@ pub fn parse_keys(s: &str) -> Option<Vec<LetterWithSide>> {
 /// // A-, O-, *, -E, -U are the implicit hyphen keys (unique keys where the side is deterministic):
 /// let r = 8..13;
 ///
-/// let _ = qlover::model::stroke::parse_system(s, Some(8..13));
+/// let _ = qlover::model::stroke::parse_keyboard_layout(s, Some(8..13));
 /// ```
-pub fn parse_system(
+pub fn parse_keyboard_layout(
     s: &str,
-    rng: Option<ops::Range<usize>>,
+    implicit_hyphen_keys: Option<ops::Range<usize>>,
 ) -> Option<Result<StenoKeyboardLayout, StenoKeyboardLayoutError>> {
     let keys = self::parse_keys(s)?;
-    Some(StenoKeyboardLayout::new(&keys, rng))
+    Some(StenoKeyboardLayout::new(&keys, implicit_hyphen_keys))
 }
