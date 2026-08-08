@@ -20,8 +20,8 @@ use crate::{
     input::plover_hid,
     model::{
         dictionary::Dictionaries,
-        stroke::{self, LetterWithSide, StenoKeyboardLayout},
-        systems::en,
+        stroke::{self, LetterWithSide},
+        systems::{en, StenoSystem},
     },
 };
 
@@ -35,7 +35,7 @@ pub enum EngineCommand {
 pub struct Engine {
     /// Dictionaries
     pub dicts: Dictionaries,
-    pub system: StenoKeyboardLayout,
+    pub system: Box<dyn StenoSystem>,
     /// Configuration for when we trigger translation.
     mode: plover_hid::ChordMode,
     /// Receiver.
@@ -43,10 +43,10 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new() -> Self {
+    pub fn new(system: Box<dyn StenoSystem>) -> Self {
         Self {
             dicts: Dictionaries::default(),
-            system: en::english_system(),
+            system,
             mode: plover_hid::ChordMode::FirstUp,
             rx: None,
         }
@@ -101,11 +101,8 @@ impl Engine {
                     if bits.0 == 0 {
                         continue;
                     }
-                    // TODO: allow arbitrary system
-                    let keys = en::hid_to_keys(bits.0);
-                    // TODO: report raw bits only?
-                    // TODO: show in the canoncial steno notation
-                    if let Some(stroke) = self.system.canoncial_from_keys(&keys) {
+                    let keys = self.system.hid_to_keys(bits.0);
+                    if let Some(stroke) = self.system.keyboard().canoncial_from_keys(&keys) {
                         commands.push(EngineCommand::Translated {
                             stroke,
                             output: format!(

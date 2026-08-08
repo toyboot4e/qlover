@@ -1,10 +1,38 @@
 //! The default English stenography system.
 
-use crate::model::stroke::StenoKeyboardLayout;
+use crate::model::{stroke::StenoKeyboardLayout, systems::StenoSystem};
 
-// TODO: data-driven steno system
-pub fn english_system() -> StenoKeyboardLayout {
-    StenoKeyboardLayout::new(&english_system_keys(), Some(8..13)).unwrap()
+pub struct EnglishStenoSystem {
+    kbd: StenoKeyboardLayout,
+}
+
+impl EnglishStenoSystem {
+    pub fn new() -> Self {
+        StenoKeyboardLayout::new(&english_system_keys(), Some(8..13)).unwrap()
+    }
+}
+
+impl StenoSystem for EnglishStenoSystem {
+    fn keyboard(&self) -> StenoKeyboardLayout {
+        &self.kbd
+    }
+
+    fn hid_to_keys(&self, bits: u64) -> Vec<LetterWithSide> {
+        // TODO: use a bit iterator over bits
+        (0..64)
+            .into_iter()
+            .filter_map(|i| {
+                if bits & (1u64 << i) == 0 {
+                    return None;
+                }
+                // This is the physical key position, indirectly represented with English System key
+                // names:
+                let physical = plover_hid::STENO_KEY_CHART[i]?;
+                let canonical = hid_key_to_canonical_english_system(physical)?;
+                Some(canonical)
+            })
+            .collect::<Vec<_>>()
+    }
 }
 
 fn english_system_keys() -> Vec<LetterWithSide> {
@@ -18,25 +46,6 @@ fn english_system_keys() -> Vec<LetterWithSide> {
 "##;
 
     stroke::parse_keys(s).unwrap()
-}
-
-/// Convert a 64-bit HID key state bitmask into a canonical Stroke.
-pub fn hid_to_keys(bits: u64) -> Vec<LetterWithSide> {
-    // TODO: use a bit iterator over bits
-    (0..64)
-        .into_iter()
-        .filter_map(|i| {
-            if bits & (1u64 << i) == 0 {
-                return None;
-            }
-            // This is the physical key position, indirectly represented with English System key
-            // names:
-            let physical = plover_hid::STENO_KEY_CHART[i]?;
-            // TODO: allow arbitrary system
-            let canonical = hid_key_to_canonical_english_system(physical)?;
-            Some(canonical)
-        })
-        .collect::<Vec<_>>()
 }
 
 /// Maps physical key name from HID to canonical steno key name.
