@@ -85,7 +85,7 @@ impl LetterWithSide {
 }
 
 /// Bitmask of characters pressed on a steno keyboard (up to 63 keys).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Stroke {
     /// Bitmask
     pub mask: usize,
@@ -321,10 +321,25 @@ impl StenoKeyboardLayout {
 
     /// Renders a stroke in the canoncial steno notation (e.g., "R-R").
     pub fn canoncial_from_stroke(&self, stroke: Stroke) -> String {
-        // TODO: implicit_hyphen_keys
-        let keys = self.stroke_to_keys(stroke);
-        // TODO: combine correctly
-        format!("{:?}", keys.map(|k| k.to_string()).collect::<Vec<_>>())
+        let l = self
+            .stroke_to_keys(stroke)
+            .filter(|k| k.side == KeySide::Left)
+            .map(|k| k.letter)
+            .collect::<String>();
+
+        let r = self
+            .stroke_to_keys(stroke)
+            .filter(|k| k.side == KeySide::Right)
+            .map(|k| k.letter)
+            .collect::<String>();
+
+        if self.implicit_hyphen_mask | storke.mask != 0 {
+            // no need of "-"
+            format!("{l}{m}{r}")
+        } else {
+            // need "-"
+            format!("{l}-{r}")
+        }
     }
 
     pub fn canoncial_from_keys(&self, keys: &[LetterWithSide]) -> Option<String> {

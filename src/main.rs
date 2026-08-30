@@ -23,7 +23,7 @@ fn main() {
                 match cmd {
                     EngineCommand::Translated { stroke, output } => {
                         // output.send(output).unwrap();
-                        println!("{}", stroke);
+                        println!("tr: {}", stroke);
                     }
                     EngineCommand::NotTranslated(s) => {
                         println!("{}", s);
