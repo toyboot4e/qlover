@@ -333,8 +333,14 @@ impl StenoKeyboardLayout {
             .map(|k| k.letter)
             .collect::<String>();
 
-        if self.implicit_hyphen_mask | storke.mask != 0 {
+        // TODO: better to iterate bits by side
+        if (self.implicit_hyphen_mask | stroke.mask) != 0 {
             // no need of "-"
+            let m = self
+                .stroke_to_keys(stroke)
+                .filter(|k| k.side == KeySide::None)
+                .map(|k| k.letter)
+                .collect::<String>();
             format!("{l}{m}{r}")
         } else {
             // need "-"

@@ -1,6 +1,12 @@
 //! The default English stenography system.
 
-use crate::model::{keys::StenoKeyboardLayout, systems::StenoSystem};
+use crate::{
+    input::plover_hid,
+    model::{
+        keys::{self, LetterWithSide, StenoKeyboardLayout},
+        systems::StenoSystem,
+    },
+};
 
 pub struct EnglishStenoSystem {
     kbd: StenoKeyboardLayout,
@@ -8,12 +14,14 @@ pub struct EnglishStenoSystem {
 
 impl EnglishStenoSystem {
     pub fn new() -> Self {
-        StenoKeyboardLayout::new(&english_system_keys(), Some(8..13)).unwrap()
+        Self {
+            kbd: StenoKeyboardLayout::new(&english_system_keys(), Some(8..13)).unwrap(),
+        }
     }
 }
 
 impl StenoSystem for EnglishStenoSystem {
-    fn keyboard(&self) -> StenoKeyboardLayout {
+    fn keyboard(&self) -> &StenoKeyboardLayout {
         &self.kbd
     }
 
