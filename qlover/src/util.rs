@@ -4,6 +4,7 @@ use rustc_hash::FxHashMap;
 use std::hash::Hash;
 use std::ops;
 
+/// _O(n)_ Counts the occurrences of each element.
 pub fn counts<T: Eq + Hash>(xs: impl IntoIterator<Item = T>) -> FxHashMap<T, usize> {
     let mut cnts = FxHashMap::default();
     xs.into_iter()

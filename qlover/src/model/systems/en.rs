@@ -8,11 +8,19 @@ use crate::{
     },
 };
 
+/// English stenography system with the 23 keys of the Ward Stone Ireland layout.
 pub struct EnglishStenoSystem {
+    /// Keys from `#` to `-Z`, with `A-` to `-U` as the implicit hyphen keys.
     kbd: StenoKeyboardLayout,
 }
 
 impl EnglishStenoSystem {
+    /// Creates the [`EnglishStenoSystem`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the builtin English keys do not form a valid [`StenoKeyboardLayout`], which is a
+    /// bug.
     pub fn new() -> Self {
         Self {
             kbd: StenoKeyboardLayout::new(&english_system_keys(), Some(8..13)).unwrap(),
@@ -49,6 +57,7 @@ impl StenoSystem for EnglishStenoSystem {
     }
 }
 
+/// Returns the English steno keys in steno order.
 fn english_system_keys() -> Vec<LetterWithSide> {
     let s = r##"
         #

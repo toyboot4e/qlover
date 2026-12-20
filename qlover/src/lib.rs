@@ -21,21 +21,28 @@ use crate::{
     model::{dictionary::Dictionaries, systems::StenoSystem},
 };
 
+/// Event that [`Engine::poll`] reports.
 #[derive(Debug, Clone)]
 pub enum EngineCommand {
+    /// A chord formed a valid stroke.
     Translated {
+        /// Stroke in canonical steno notation, such as `KAT`.
         stroke: String,
+        /// Keys of the chord, rendered for debugging.
         output: String,
     },
+    /// A chord did not form a valid stroke, with a message.
     NotTranslated(String),
     /// The device disconnected, and [`Engine::connect`] must run again.
     Disconnected,
 }
 
+/// Steno engine that turns the chords of a Plover HID device into [`EngineCommand`]s.
 // TODO: separate Plover HID protocol
 pub struct Engine {
     /// Dictionaries that translate outlines.
     pub dicts: Dictionaries,
+    /// System that maps the device keys to steno keys.
     pub system: Box<dyn StenoSystem>,
     /// When the HID thread reports a chord.
     mode: plover_hid::ChordMode,
@@ -44,6 +51,7 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// Creates an [`Engine`] for a [`StenoSystem`], with no dictionaries and no device.
     pub fn new(system: Box<dyn StenoSystem>) -> Self {
         Self {
             dicts: Dictionaries::default(),

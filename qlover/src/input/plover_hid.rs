@@ -1,12 +1,15 @@
+//! Plover HID protocol: steno chords sent as 64-bit key bitmasks over USB HID.
+
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
 use hidapi::HidApi;
 
-// Plover HID protocol on USB HID
+/// Report ID of the Plover HID key reports.
 const REPORT_ID: u8 = 0x50;
 
+/// Returns whether a [`hidapi::DeviceInfo`] has the usage page and usage of Plover HID.
 fn is_plover_hid(dev_info: &hidapi::DeviceInfo) -> bool {
     const USAGE_PAGE: u16 = 0xFF50;
     const USAGE: u16 = 0x4C56;

@@ -51,9 +51,11 @@ impl<'de> Deserialize<'de> for Outline {
     }
 }
 
+/// Translation of an [`Outline`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Output {
+    /// Text to type.
     String(String),
     // Command
 }
@@ -65,7 +67,9 @@ pub enum Output {
 /// A dictionary is serialized as a map from outlines to outputs.
 #[derive(Debug, Clone)]
 pub struct StenoDictionary {
+    /// Output of each outline.
     entries: FxHashMap<Outline, Output>,
+    /// Outlines of each output, the reverse of [`entries`](Self::entries).
     rev: FxHashMap<Output, Vec<Outline>>,
 }
 
@@ -89,6 +93,7 @@ impl<'de> Deserialize<'de> for StenoDictionary {
 }
 
 impl StenoDictionary {
+    /// _O(n)_ Creates a [`StenoDictionary`] from its entries and builds the reverse index.
     pub fn new(entries: FxHashMap<Outline, Output>) -> Self {
         let mut rev = FxHashMap::<Output, Vec<Outline>>::default();
         for (outline, output) in &entries {

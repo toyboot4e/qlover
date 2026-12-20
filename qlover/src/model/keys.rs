@@ -15,8 +15,11 @@ use std::{cmp::Ordering, fmt, ops};
 /// Side of the keyboard that a steno key belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeySide {
+    /// Unique to one side, so written without a hyphen, as in `*`.
     None,
+    /// Left side, written `<letter>-`.
     Left,
+    /// Right side, written `-<letter>`.
     Right,
 }
 
@@ -36,7 +39,9 @@ pub enum KeySide {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LetterWithSide {
+    /// Letter that names the key.
     pub letter: char,
+    /// Side of the keyboard that the key belongs to.
     pub side: KeySide,
 }
 
@@ -94,10 +99,12 @@ pub struct Stroke {
 }
 
 impl Stroke {
+    /// Creates a [`Stroke`] from a bitmask, without checking it against a layout.
     pub fn new(mask: usize) -> Self {
         Self { mask }
     }
 
+    /// Returns whether no key is pressed.
     pub fn is_empty(&self) -> bool {
         self.mask == 0
     }
@@ -126,12 +133,16 @@ pub struct StenoKeyboardLayout {
 /// Error returned by [`StenoKeyboardLayout::new`].
 #[derive(Debug, Error)]
 pub enum StenoKeyboardLayoutError {
+    /// The implicit hyphen keys are invalid.
     #[error("invalid implicit hyphen keys")]
     InvalidImplicitHyphenKeys,
+    /// The implicit hyphen key range goes past the last key.
     #[error("given out of range implicit hyphen key range")]
     OutOfRangeImplicitHyphenKeyRange,
+    /// A letter of an implicit hyphen key appears on another key too.
     #[error("not all implicit hyphen keys are unique")]
     NotAllImplicitHyphenKeysUnique,
+    /// A left-side key, with its letter, follows a right-side key.
     #[error("found left side key in right side: {0}")]
     FoundLeftSideKeyInRightSide(char),
 }
@@ -311,6 +322,7 @@ impl StenoKeyboardLayout {
         Some(Stroke { mask })
     }
 
+    /// _O(64)_ Iterates the [`LetterWithSide`] keys of a [`Stroke`] in steno order.
     pub fn stroke_to_keys(&self, stroke: Stroke) -> impl Iterator<Item = LetterWithSide> {
         (0..64).into_iter().filter_map(move |i| {
             if stroke.mask as u64 & (1u64 << i) == 0 {
@@ -350,6 +362,9 @@ impl StenoKeyboardLayout {
         }
     }
 
+    /// _O(kn)_ Renders [`LetterWithSide`] keys in any order in canonical steno notation.
+    ///
+    /// Returns `None` if a key is not in the layout.
     pub fn canoncial_from_keys(&self, keys: &[LetterWithSide]) -> Option<String> {
         // convert to stroke first, because it does sorting and validaton:
         let stroke = self.stroke_from_keys(keys)?;

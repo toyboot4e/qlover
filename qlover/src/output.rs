@@ -14,13 +14,17 @@ pub type Result<T> = std::result::Result<T, PlatformError>;
 bitflags! {
     /// Modifier keys held alongside a [`Key`].
     ///
-    /// Each modifier applies only to the key it is attached to. [`SHIFT`](Self::SHIFT) is ORed with
-    /// the shift that a [`Key::Char`] needs by itself, as `Char('A')` already implies it.
+    /// Each modifier applies only to the key it is attached to. [`SHIFT`](Self::SHIFT) adds to the
+    /// shift that a [`Key::Char`] needs by itself, as `Char('A')` already implies it.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct Modifiers: u8 {
+        /// Control key.
         const CTRL  = 1 << 0;
+        /// Alt key, or Option on macOS.
         const ALT   = 1 << 1;
+        /// Shift key.
         const SHIFT = 1 << 2;
+        /// Super key, or Command on macOS.
         const SUPER = 1 << 3;
     }
 }
@@ -28,10 +32,15 @@ bitflags! {
 /// Non-modifier keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Key {
+    /// Backspace key.
     Backspace,
+    /// Return key.
     Return,
+    /// Tab key.
     Tab,
+    /// Escape key.
     Escape,
+    /// Key that types a character, with the shift it needs.
     Char(char),
 }
 

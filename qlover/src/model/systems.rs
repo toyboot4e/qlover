@@ -6,6 +6,7 @@ use crate::model::keys::{LetterWithSide, StenoKeyboardLayout};
 
 pub mod en;
 
+/// Steno system: a keyboard layout and how device keys map onto it.
 pub trait StenoSystem {
     /// Returns the [`StenoKeyboardLayout`] of the system.
     fn keyboard(&self) -> &StenoKeyboardLayout;
