@@ -15,8 +15,8 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   a space.
 - Undo: `*` takes back the last translation unless a dictionary maps it, and so does an `=undo` entry.
 - Undo history of 100 strokes, Plover's default.
-- Numbers: a builtin dictionary, after the dictionary files, translates each stroke of `#` with digit keys to its
-  digits, as Plover writes an untranslated number stroke. A profile turns it off with `numbers = false`.
+- Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as
+  Plover writes an untranslated number stroke. A profile lists it among its dictionaries, or leaves it out.
 
 ## Dropped
 
@@ -25,6 +25,7 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 | Machine keymaps other than Plover HID | Gemini PR, Keyboard, Passport, Stentura, TX Bolt, Treal | qlover reads Plover HID only. |
 | Digit rendering | `#S` rendered as `1` | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries. |
 | Feral number key | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
+| Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Undo does nothing when there is nothing to take back. |
 
 ## Undecided
 
@@ -33,6 +34,5 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 | Formatting | `{^}`, `{&}`, `{-\|}`, spacing and capitalization | Next layer after the translator. Today dictionary text is shown as is. |
 | Orthography | Regex rules and `able`/`ible` aliases, checked against a 4.4 MB word list | A language module of the formatting layer. Rules first, word list optional. |
 | Prefix strokes | Outlines starting with `/`, only at the start of a word | Needs formatting to know where a word starts. |
-| Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Does nothing for now. |
 | Legacy macro aliases | `{*}`, `{*!}`, `{*?}`, `{*+}` | Drop, keeping the `=name` forms. |
 | Other macros | `=repeat_last_stroke`, `=retrospective_toggle_asterisk` and so on | Output as text for now. |

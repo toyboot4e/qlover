@@ -40,10 +40,11 @@ default_profile = "main"
 
 [profiles.main]
 chord_mode = "first-up" # or "all-keys-up"
-dictionaries = ["user.json", "main.json"] # Plover JSON, relative to this file, first wins
-numbers = true # builtin dictionary from `#` strokes to digits, after the files
+dictionaries = ["user.json", "main.json", "builtin:numbers"] # first wins
 ```
 
-Pass `--config <FILE>` and `--profile <NAME>` to override them. The TUI (`m`) and the GUI save the chord mode you switch to into the profile.
+Dictionary files are Plover JSON, relative to the configuration file. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`. Without `dictionaries`, only the builtin dictionaries are used.
+
+Pass `--config <FILE>` and `--profile <NAME>` to override the file and the default profile. The TUI (`m`) and the GUI save the chord mode you switch to into the profile.
 
 `just run-test qlover-tui` runs with the test configuration and dictionaries in `qlover/testdata`.

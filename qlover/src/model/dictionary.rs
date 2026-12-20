@@ -196,8 +196,8 @@ impl StenoDictionary {
     /// the number of digits in a [`DigitNotation`].
     ///
     /// Each stroke of the number key with digit keys translates to its digits in steno order, so
-    /// that `#SH` writes `14`. Plover writes such strokes when they are untranslated, so the
-    /// dictionary goes last. It is empty if the layout lacks the number key.
+    /// that `#SH` writes `14`, as Plover writes such strokes when they are untranslated. It is
+    /// empty if the layout lacks the number key.
     pub fn numbers(layout: &StenoKeyboardLayout, digits: &DigitNotation) -> Self {
         let Some(number_key) = layout.keys.iter().position(|&k| k == digits.number_key) else {
             return Self::new(FxHashMap::default());
@@ -273,6 +273,37 @@ impl<'de> Deserialize<'de> for OrderedEntries {
         }
 
         deserializer.deserialize_map(EntriesVisitor)
+    }
+}
+
+/// Dictionary that qlover generates instead of reading from a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Builtin {
+    /// Strokes of the number key with digit keys, from [`StenoDictionary::numbers`].
+    Numbers,
+}
+
+impl Builtin {
+    /// Every builtin dictionary.
+    pub const ALL: [Self; 1] = [Self::Numbers];
+
+    /// Returns the name of the dictionary, as in `builtin:numbers`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Numbers => "numbers",
+        }
+    }
+
+    /// Looks up a [`Builtin`] by name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|b| b.name() == name)
+    }
+
+    /// _O(2^d)_ Generates the dictionary for a [`StenoKeyboardLayout`].
+    pub fn generate(self, layout: &StenoKeyboardLayout) -> StenoDictionary {
+        match self {
+            Self::Numbers => StenoDictionary::numbers(layout, &PLOVER_ENGLISH_DIGITS),
+        }
     }
 }
 

@@ -8,12 +8,12 @@
 //!
 //! [profiles.main]
 //! chord_mode = "first-up"
-//! dictionaries = ["user.json", "main.json"]
-//! numbers = true
+//! dictionaries = ["user.json", "main.json", "builtin:numbers"]
 //! ```
 //!
 //! Dictionary paths are relative to the directory of the file, and earlier dictionaries take
-//! precedence. Every field is optional.
+//! precedence. `builtin:<name>` names a [`Builtin`] dictionary. Every field is optional, and
+//! missing dictionaries are read as the builtin ones.
 
 #[cfg(test)]
 mod test;
@@ -31,7 +31,7 @@ use thiserror::Error;
 use crate::{
     input::chord::ChordMode,
     model::{
-        dictionary::{Dictionaries, PLOVER_ENGLISH_DIGITS, StenoDictionary},
+        dictionary::{Builtin, Dictionaries, StenoDictionary},
         keys::StenoKeyboardLayout,
     },
 };
@@ -132,27 +132,49 @@ struct ConfigFile {
 pub struct Profile {
     /// When chords are reported.
     pub chord_mode: ChordMode,
-    /// Dictionary files in Plover JSON format, the first taking precedence.
-    pub dictionaries: Vec<PathBuf>,
-    /// Whether the builtin numbers dictionary of [`StenoDictionary::numbers`] follows the
-    /// dictionary files. A missing flag is read as `true`.
-    pub numbers: bool,
+    /// Dictionaries, the first taking precedence.
+    pub dictionaries: Vec<DictionarySource>,
 }
 
 impl Default for Profile {
     fn default() -> Self {
         Self {
             chord_mode: ChordMode::default(),
-            dictionaries: Vec::new(),
-            numbers: true,
+            dictionaries: Builtin::ALL.map(DictionarySource::Builtin).to_vec(),
+        }
+    }
+}
+
+/// Dictionary of a [`Profile`]: a file in Plover JSON format, or a [`Builtin`] one.
+///
+/// # Serialization format
+///
+/// A source is serialized as `builtin:<name>` or the path of the file.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub enum DictionarySource {
+    /// File in Plover JSON format.
+    File(PathBuf),
+    /// Dictionary that qlover generates.
+    Builtin(Builtin),
+}
+
+impl TryFrom<String> for DictionarySource {
+    type Error = String;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        match s.strip_prefix("builtin:") {
+            Some(name) => Builtin::from_name(name)
+                .map(Self::Builtin)
+                .ok_or_else(|| format!("unknown builtin dictionary: {name}")),
+            None => Ok(Self::File(PathBuf::from(s))),
         }
     }
 }
 
 impl Profile {
-    /// Reads the dictionaries in order, normalizing their outlines for a [`StenoKeyboardLayout`].
-    ///
-    /// The builtin numbers dictionary comes last if [`numbers`](Self::numbers) is set.
+    /// Reads or generates the dictionaries in order, normalizing their outlines for a
+    /// [`StenoKeyboardLayout`].
     ///
     /// # Errors
     ///
@@ -161,10 +183,14 @@ impl Profile {
         &self,
         layout: &StenoKeyboardLayout,
     ) -> Result<Dictionaries, ConfigError> {
-        let mut stack = self
+        let stack = self
             .dictionaries
             .iter()
-            .map(|path| {
+            .map(|source| {
+                let path = match source {
+                    DictionarySource::File(path) => path,
+                    DictionarySource::Builtin(builtin) => return Ok(builtin.generate(layout)),
+                };
                 let text = fs::read_to_string(path).map_err(|source| ConfigError::Read {
                     path: path.clone(),
                     source,
@@ -176,10 +202,7 @@ impl Profile {
                     }
                 })
             })
-            .collect::<Result<Vec<_>, _>>()?;
-        if self.numbers {
-            stack.push(StenoDictionary::numbers(layout, &PLOVER_ENGLISH_DIGITS));
-        }
+            .collect::<Result<_, _>>()?;
         Ok(Dictionaries { stack })
     }
 }
@@ -253,8 +276,10 @@ impl Config {
             }
         };
         let dir = self.path.parent().unwrap_or(Path::new(""));
-        for path in &mut profile.dictionaries {
-            *path = dir.join(&*path);
+        for source in &mut profile.dictionaries {
+            if let DictionarySource::File(path) = source {
+                *path = dir.join(&*path);
+            }
         }
         Ok(profile)
     }

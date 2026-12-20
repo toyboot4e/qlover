@@ -3,7 +3,7 @@ default_profile = "test"
 
 [profiles.test]
 chord_mode = "first-up"
-dictionaries = ["user.json", "main.json"]
+dictionaries = ["user.json", "main.json", "builtin:numbers"]
 
 [profiles.all-keys-up]
 chord_mode = "all-keys-up"

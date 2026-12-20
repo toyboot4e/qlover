@@ -1,10 +1,13 @@
 use std::{fs, path::PathBuf};
 
-use super::{Args, Config, ConfigError, DEFAULT_PROFILE, Profile};
+use proptest::prelude::*;
+use test_strategy::proptest;
+
+use super::{Args, Config, ConfigError, DEFAULT_PROFILE, DictionarySource, Profile};
 use crate::{
     input::chord::ChordMode,
     model::{
-        dictionary::{Outline, Output},
+        dictionary::{Builtin, Outline, Output},
         systems::{StenoSystem, en::EnglishStenoSystem},
     },
 };
@@ -41,7 +44,11 @@ fn test_config_picks_its_default_profile() {
     assert_eq!(profile.chord_mode, ChordMode::FirstUp);
     assert_eq!(
         profile.dictionaries,
-        [testdata("user.json"), testdata("main.json")]
+        [
+            DictionarySource::File(testdata("user.json")),
+            DictionarySource::File(testdata("main.json")),
+            DictionarySource::Builtin(Builtin::Numbers),
+        ]
     );
 }
 
@@ -61,15 +68,35 @@ fn test_dictionaries_load_with_the_first_taking_precedence() {
 }
 
 #[test]
-fn numbers_dictionary_can_be_disabled() {
-    let (_dir, path) = write_config("[profiles.default]\nnumbers = false\n");
+fn missing_dictionaries_read_as_the_builtin_ones() {
+    let (_dir, path) = write_config("[profiles.default]\n");
     let config = Config::load(Some(&path)).unwrap();
     let profile = config.profile(DEFAULT_PROFILE).unwrap();
-    assert!(!profile.numbers);
-    let dicts = profile
+    assert_eq!(
+        profile.dictionaries,
+        [DictionarySource::Builtin(Builtin::Numbers)]
+    );
+}
+
+#[test]
+fn listed_dictionaries_leave_out_unlisted_builtin_ones() {
+    let (_dir, path) = write_config("[profiles.default]\ndictionaries = []\n");
+    let config = Config::load(Some(&path)).unwrap();
+    let dicts = config
+        .profile(DEFAULT_PROFILE)
+        .unwrap()
         .load_dictionaries(EnglishStenoSystem::new().keyboard())
         .unwrap();
     assert_eq!(dicts.get(&outline("#SH")), None);
+}
+
+#[test]
+fn unknown_builtin_dictionary_is_an_error() {
+    let (_dir, path) = write_config("[profiles.default]\ndictionaries = [\"builtin:nope\"]\n");
+    assert!(matches!(
+        Config::load(Some(&path)),
+        Err(ConfigError::Parse { .. })
+    ));
 }
 
 #[test]
@@ -180,4 +207,19 @@ fn args_parse_config_and_profile() {
     assert_eq!(Args::parse(["--help"]).unwrap(), None);
     assert!(Args::parse(["--unknown"]).is_err());
     assert!(Args::parse(["--config"]).is_err());
+}
+
+#[proptest]
+fn dictionary_source_reads_paths_and_builtin_names(
+    #[strategy("[^:]*")] path: String,
+    #[strategy(prop::sample::select(Builtin::ALL.to_vec()))] builtin: Builtin,
+) {
+    prop_assert_eq!(
+        DictionarySource::try_from(path.clone()),
+        Ok(DictionarySource::File(PathBuf::from(path)))
+    );
+    prop_assert_eq!(
+        DictionarySource::try_from(format!("builtin:{}", builtin.name())),
+        Ok(DictionarySource::Builtin(builtin))
+    );
 }
