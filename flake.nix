@@ -79,27 +79,32 @@
         system: craneLibFor.${system}.buildDepsOnly commonArgsFor.${system}
       );
 
-      qloverFor = forAllSystems (
-        system:
+      crateFor = forAllSystems (
+        system: name: description:
         craneLibFor.${system}.buildPackage (
           commonArgsFor.${system}
           // {
+            pname = name;
             cargoArtifacts = cargoArtifactsFor.${system};
-            cargoExtraArgs = "--locked -p qlover";
+            cargoExtraArgs = "--locked -p ${name}";
             doCheck = false;
 
             meta = {
-              description = "A stenography engine in Rust";
-              mainProgram = "qlover";
+              inherit description;
+              mainProgram = name;
             };
           }
         )
       );
+
+      qloverFor = forAllSystems (system: crateFor.${system} "qlover" "A stenography engine in Rust");
     in
     {
       packages = forAllSystems (system: {
         default = qloverFor.${system};
         qlover = qloverFor.${system};
+        qlover-tui = crateFor.${system} "qlover-tui" "Terminal frontend of qlover";
+        qlover-gui = crateFor.${system} "qlover-gui" "GUI frontend of qlover";
         treefmt = treefmtFor.${system}.config.build.wrapper;
       });
 
