@@ -1,12 +1,13 @@
 import type { ReactElement } from "react";
 import { CodeBlock } from "../components/CodeBlock.tsx";
 import { Layout } from "../components/Layout.tsx";
+import { Prose } from "../components/Prose.tsx";
 import { site } from "../site.ts";
 
 export function Download(): ReactElement {
   return (
     <Layout title="Download" description="Install qlover." path="/download/">
-      <article className="prose">
+      <Prose>
         <h1>Download</h1>
         <p>
           There are no prebuilt binaries yet. They will be published on the{" "}
@@ -39,7 +40,7 @@ export function Download(): ReactElement {
         <p>
           Next, see <a href="/docs/getting-started/">Getting started</a>.
         </p>
-      </article>
+      </Prose>
     </Layout>
   );
 }

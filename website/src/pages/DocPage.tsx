@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { Layout } from "../components/Layout.tsx";
+import { Prose } from "../components/Prose.tsx";
 import type { Doc } from "../docs.ts";
 import { currentPage, site } from "../site.ts";
 
@@ -28,7 +29,7 @@ export function DocPage({ doc, docs, content }: DocPageProps): ReactElement {
             ))}
           </ul>
         </nav>
-        <article className="prose">
+        <Prose>
           <h1>{doc.title}</h1>
           {content}
           <p className="doc-links">
@@ -37,7 +38,7 @@ export function DocPage({ doc, docs, content }: DocPageProps): ReactElement {
               Edit this page
             </a>
           </p>
-        </article>
+        </Prose>
       </div>
     </Layout>
   );
