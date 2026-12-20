@@ -53,4 +53,6 @@ Dictionary files are Plover JSON, relative to the configuration file. `builtin:n
 
 Pass `--config <FILE>` and `--profile <NAME>` to override the file and the default profile. The TUI (`m`) and the GUI save the chord mode you switch to into the profile.
 
+`qlover doctor` checks the configuration and every dictionary it names, prints the problems and exits with status 1 if there are any. `qlover-tui doctor` and `qlover-gui doctor` do the same.
+
 `just run-test qlover-tui` runs with the test configuration and dictionaries in `qlover/testdata`.

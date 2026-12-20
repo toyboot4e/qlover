@@ -5,7 +5,7 @@ use std::{collections::VecDeque, sync::mpsc, thread, time::Duration};
 use eframe::egui::{self, RichText};
 use qlover::{
     Engine, EngineCommand,
-    config::{Args, Config},
+    config::{Args, Command, Config, Report},
     hidapi::HidApi,
     input::chord::ChordMode,
     model::{
@@ -303,6 +303,9 @@ impl eframe::App for App {
 fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let args = Args::from_env_or_exit();
+    if args.command == Some(Command::Doctor) {
+        Report::new(&args, EnglishStenoSystem::new().keyboard()).print_and_exit();
+    }
     let config = Config::load(args.config.as_deref())?;
     let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
     let profile = config.profile(&profile_name)?;

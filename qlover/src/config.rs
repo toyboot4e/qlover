@@ -22,8 +22,9 @@ mod test;
 use std::{
     collections::BTreeMap,
     ffi::OsString,
-    fs, io,
+    fmt, fs, io,
     path::{Path, PathBuf},
+    process,
 };
 
 use serde::Deserialize;
@@ -173,6 +174,28 @@ impl TryFrom<String> for DictionarySource {
     }
 }
 
+impl DictionarySource {
+    /// Reads or generates the dictionary, normalizing its outlines for a [`StenoKeyboardLayout`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
+    pub fn load(&self, layout: &StenoKeyboardLayout) -> Result<StenoDictionary, ConfigError> {
+        let path = match self {
+            Self::File(path) => path,
+            Self::Builtin(builtin) => return Ok(builtin.generate(layout)),
+        };
+        let text = fs::read_to_string(path).map_err(|source| ConfigError::Read {
+            path: path.clone(),
+            source,
+        })?;
+        StenoDictionary::from_plover_json(&text, layout).map_err(|source| ConfigError::Dictionary {
+            path: path.clone(),
+            source,
+        })
+    }
+}
+
 impl Profile {
     /// Reads or generates the dictionaries in order, normalizing their outlines for a
     /// [`StenoKeyboardLayout`].
@@ -187,22 +210,7 @@ impl Profile {
         let stack = self
             .dictionaries
             .iter()
-            .map(|source| {
-                let path = match source {
-                    DictionarySource::File(path) => path,
-                    DictionarySource::Builtin(builtin) => return Ok(builtin.generate(layout)),
-                };
-                let text = fs::read_to_string(path).map_err(|source| ConfigError::Read {
-                    path: path.clone(),
-                    source,
-                })?;
-                StenoDictionary::from_plover_json(&text, layout).map_err(|source| {
-                    ConfigError::Dictionary {
-                        path: path.clone(),
-                        source,
-                    }
-                })
-            })
+            .map(|source| source.load(layout))
             .collect::<Result<_, _>>()?;
         Ok(Dictionaries { stack })
     }
@@ -277,23 +285,51 @@ impl Config {
     ///
     /// Returns [`ConfigError::UnknownProfile`] if the file does not define the profile.
     pub fn profile(&self, name: &str) -> Result<Profile, ConfigError> {
-        let mut profile = match self.file.profiles.get(name) {
-            Some(profile) => profile.clone(),
-            None if name == DEFAULT_PROFILE => Profile::default(),
-            None => {
-                return Err(ConfigError::UnknownProfile {
-                    name: name.to_owned(),
-                    path: self.path.clone(),
-                });
-            }
-        };
+        match self.file.profiles.get(name) {
+            Some(profile) => Ok(self.resolve(profile)),
+            None if name == DEFAULT_PROFILE => Ok(Profile::default()),
+            None => Err(ConfigError::UnknownProfile {
+                name: name.to_owned(),
+                path: self.path.clone(),
+            }),
+        }
+    }
+
+    /// Returns a profile of the file with its dictionary paths resolved against the directory of
+    /// the file.
+    fn resolve(&self, profile: &Profile) -> Profile {
+        let mut profile = profile.clone();
         let dir = self.path.parent().unwrap_or(Path::new(""));
         for source in &mut profile.dictionaries {
             if let DictionarySource::File(path) = source {
                 *path = dir.join(&*path);
             }
         }
-        Ok(profile)
+        profile
+    }
+
+    /// Returns the [`ConfigError`]s of the profile to run with and of every dictionary in the file.
+    ///
+    /// The profile is the given name, or else the default one, as in [`Config::profile_name`]. A
+    /// dictionary shared by profiles is reported once.
+    pub fn check(&self, profile: Option<&str>, layout: &StenoKeyboardLayout) -> Vec<ConfigError> {
+        let mut problems = Vec::new();
+        if let Err(e) = self.profile(self.profile_name(profile)) {
+            problems.push(e);
+        }
+        let mut checked = Vec::new();
+        for profile in self.file.profiles.values() {
+            for source in self.resolve(profile).dictionaries {
+                if checked.contains(&source) {
+                    continue;
+                }
+                if let Err(e) = source.load(layout) {
+                    problems.push(e);
+                }
+                checked.push(source);
+            }
+        }
+        problems
     }
 
     /// Writes the chord mode of a profile to the file, keeping the rest of it as written.
@@ -371,9 +407,82 @@ impl Config {
     }
 }
 
+/// Outcome of checking the configuration that [`Args`] pick, as `doctor` prints it.
+#[derive(Debug)]
+pub struct Report {
+    /// Configuration file, if the platform has a configuration directory or one was given.
+    pub path: Option<PathBuf>,
+    /// Whether the file exists. A missing file at the default path reads as an empty one.
+    pub exists: bool,
+    /// Problems found, from [`Config::load`] or else [`Config::check`].
+    pub problems: Vec<ConfigError>,
+}
+
+impl Report {
+    /// Loads and checks the configuration that [`Args`] pick.
+    pub fn new(args: &Args, layout: &StenoKeyboardLayout) -> Self {
+        let (path, problems) = match Config::load(args.config.as_deref()) {
+            Ok(config) => {
+                let problems = config.check(args.profile.as_deref(), layout);
+                (Some(config.path), problems)
+            }
+            Err(e) => (args.config.clone().or_else(Config::default_path), vec![e]),
+        };
+        let exists = path.as_deref().is_some_and(Path::exists);
+        Self {
+            path,
+            exists,
+            problems,
+        }
+    }
+
+    /// Returns whether no problem was found.
+    pub fn is_ok(&self) -> bool {
+        self.problems.is_empty()
+    }
+
+    /// Prints the report and exits, with status 1 if a problem was found.
+    pub fn print_and_exit(&self) -> ! {
+        print!("{self}");
+        process::exit(if self.is_ok() { 0 } else { 1 });
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.path {
+            Some(path) if self.exists => writeln!(f, "config: {}", path.display())?,
+            Some(path) => writeln!(f, "config: {} (not found, using defaults)", path.display())?,
+            None => writeln!(f, "config: none")?,
+        }
+        for problem in &self.problems {
+            writeln!(f, "error: {problem}")?;
+            let mut source = std::error::Error::source(problem);
+            while let Some(e) = source {
+                writeln!(f, "  caused by: {e}")?;
+                source = e.source();
+            }
+        }
+        match self.problems.len() {
+            0 => writeln!(f, "no problems found"),
+            1 => writeln!(f, "1 problem found"),
+            n => writeln!(f, "{n} problems found"),
+        }
+    }
+}
+
+/// Subcommand of the binaries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    /// Checks the configuration and prints a [`Report`] instead of running.
+    Doctor,
+}
+
 /// Command-line options that pick the configuration, shared by the binaries.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
+    /// Subcommand, if any.
+    pub command: Option<Command>,
     /// Configuration file, instead of [`Config::default_path`].
     pub config: Option<PathBuf>,
     /// Profile to use, instead of the default one of the configuration.
@@ -383,6 +492,9 @@ pub struct Args {
 impl Args {
     /// Help text of the options.
     pub const USAGE: &str = "\
+Commands:
+  doctor            Check the configuration and its dictionaries, then exit
+
 Options:
   --config <FILE>   Configuration file, instead of <config dir>/qlover/config.toml
   --profile <NAME>  Profile to use, instead of the default one
@@ -407,6 +519,9 @@ Options:
                 Long("config") => parsed.config = Some(parser.value()?.into()),
                 Long("profile") => parsed.profile = Some(parser.value()?.string()?),
                 Short('h') | Long("help") => return Ok(None),
+                Value(value) if parsed.command.is_none() && value == "doctor" => {
+                    parsed.command = Some(Command::Doctor);
+                }
                 _ => return Err(arg.unexpected()),
             }
         }

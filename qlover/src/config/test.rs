@@ -3,7 +3,10 @@ use std::{fs, path::PathBuf};
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{Args, Config, ConfigError, DEFAULT_PROFILE, DictionarySource, Profile, config_dir};
+use super::{
+    Args, Command, Config, ConfigError, DEFAULT_PROFILE, DictionarySource, Profile, Report,
+    config_dir,
+};
 use crate::{
     input::chord::ChordMode,
     model::{
@@ -200,6 +203,7 @@ fn args_parse_config_and_profile() {
     assert_eq!(
         args,
         Some(Args {
+            command: None,
             config: Some("c.toml".into()),
             profile: Some("p".to_owned()),
         })
@@ -234,4 +238,122 @@ fn config_dir_honors_only_absolute_xdg_config_home(#[strategy("[a-z/]*")] dir: S
     };
     prop_assert_eq!(config_dir(Some(dir.into())), expected);
     prop_assert_eq!(config_dir(None), dirs::config_dir());
+}
+
+#[proptest]
+fn args_parse_doctor_among_the_options(#[strategy(0..=2usize)] at: usize, profile: bool) {
+    let mut args = vec!["--config", "c.toml"];
+    if profile {
+        args.extend(["--profile", "p"]);
+    }
+    args.insert((at * 2).min(args.len()), "doctor");
+    let parsed = Args::parse(&args).unwrap().unwrap();
+    prop_assert_eq!(parsed.command, Some(Command::Doctor));
+    prop_assert_eq!(parsed.config, Some(PathBuf::from("c.toml")));
+    prop_assert_eq!(parsed.profile, profile.then(|| "p".to_owned()));
+}
+
+#[test]
+fn args_reject_unknown_and_repeated_commands() {
+    assert!(Args::parse(["check"]).is_err());
+    assert!(Args::parse(["doctor", "doctor"]).is_err());
+}
+
+#[proptest]
+fn check_reports_each_missing_dictionary_of_every_profile_once(
+    #[strategy(prop::collection::vec(prop::collection::vec(0..6usize, 0..4), 1..4))] profiles: Vec<
+        Vec<usize>,
+    >,
+    #[strategy(prop::collection::btree_set(0..6usize, 0..6))] existing: std::collections::BTreeSet<
+        usize,
+    >,
+) {
+    let toml: String = profiles
+        .iter()
+        .enumerate()
+        .map(|(i, dicts)| {
+            let dicts: Vec<String> = dicts.iter().map(|d| format!("\"{d}.json\"")).collect();
+            format!("[profiles.p{i}]\ndictionaries = [{}]\n", dicts.join(", "))
+        })
+        .collect();
+    let (dir, path) = write_config(&format!("default_profile = \"p0\"\n{toml}"));
+    for d in &existing {
+        fs::write(dir.path().join(format!("{d}.json")), "{}").unwrap();
+    }
+    let config = Config::load(Some(&path)).unwrap();
+
+    let mut reported: Vec<PathBuf> = config
+        .check(None, EnglishStenoSystem::new().keyboard())
+        .into_iter()
+        .map(|e| match e {
+            ConfigError::Read { path, .. } => path,
+            e => panic!("unexpected problem: {e}"),
+        })
+        .collect();
+    let mut missing: Vec<PathBuf> = profiles
+        .iter()
+        .flatten()
+        .filter(|d| !existing.contains(d))
+        .map(|d| dir.path().join(format!("{d}.json")))
+        .collect();
+    missing.sort();
+    missing.dedup();
+    reported.sort();
+    prop_assert_eq!(reported, missing);
+}
+
+#[test]
+fn check_reports_an_unknown_profile_with_the_dictionary_problems() {
+    let (dir, path) = write_config(
+        "default_profile = \"work\"\n[profiles.a]\ndictionaries = [\"bad.json\", \"builtin:numbers\"]\n",
+    );
+    fs::write(dir.path().join("bad.json"), "[1, 2]").unwrap();
+    let config = Config::load(Some(&path)).unwrap();
+    let problems = config.check(None, EnglishStenoSystem::new().keyboard());
+    assert!(matches!(
+        problems.as_slice(),
+        [ConfigError::UnknownProfile { name, .. }, ConfigError::Dictionary { .. }] if name == "work"
+    ));
+    assert!(
+        config
+            .check(Some("a"), EnglishStenoSystem::new().keyboard())
+            .iter()
+            .all(|e| matches!(e, ConfigError::Dictionary { .. }))
+    );
+}
+
+#[test]
+fn report_of_a_valid_config_has_no_problems() {
+    let path = testdata("config.toml");
+    let args = Args {
+        config: Some(path.clone()),
+        ..Args::default()
+    };
+    let report = Report::new(&args, EnglishStenoSystem::new().keyboard());
+    assert!(report.is_ok());
+    assert_eq!(
+        report.to_string(),
+        format!("config: {}\nno problems found\n", path.display())
+    );
+}
+
+#[test]
+fn report_of_an_invalid_file_has_the_parse_error() {
+    let (_dir, path) = write_config("default_profile = 1\n");
+    let args = Args {
+        config: Some(path.clone()),
+        ..Args::default()
+    };
+    let report = Report::new(&args, EnglishStenoSystem::new().keyboard());
+    assert!(matches!(
+        report.problems.as_slice(),
+        [ConfigError::Parse { .. }]
+    ));
+    let text = report.to_string();
+    assert!(text.starts_with(&format!(
+        "config: {}\nerror: invalid configuration",
+        path.display()
+    )));
+    assert!(text.contains("\n  caused by: "));
+    assert!(text.ends_with("\n1 problem found\n"));
 }

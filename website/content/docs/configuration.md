@@ -45,3 +45,7 @@ profile.
 | ------------------ | ---------------------- |
 | `--config <FILE>`  | The configuration file |
 | `--profile <NAME>` | The default profile    |
+
+## Checking the configuration
+
+`qlover doctor` reads the configuration, loads every dictionary of every profile and prints the problems it finds, exiting with status 1 if there are any. It takes `--config` and `--profile` too, and `qlover-tui doctor` and `qlover-gui doctor` do the same.

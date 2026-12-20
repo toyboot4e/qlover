@@ -9,10 +9,10 @@ use std::{
 use anyhow::Context as _;
 use qlover::{
     Engine, EngineCommand,
-    config::{Args, Config},
+    config::{Args, Command, Config, Report},
     hidapi::HidApi,
     input::chord::ChordMode,
-    model::systems::en::EnglishStenoSystem,
+    model::systems::{StenoSystem, en::EnglishStenoSystem},
     output::{self, Output},
 };
 use ratatui::{
@@ -191,6 +191,9 @@ impl App {
 
 fn main() -> anyhow::Result<()> {
     let args = Args::from_env_or_exit();
+    if args.command == Some(Command::Doctor) {
+        Report::new(&args, EnglishStenoSystem::new().keyboard()).print_and_exit();
+    }
     let config = Config::load(args.config.as_deref())?;
     let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
     let profile = config.profile(&profile_name)?;

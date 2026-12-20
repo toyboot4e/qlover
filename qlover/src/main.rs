@@ -4,8 +4,8 @@ use std::{error::Error, process};
 
 use qlover::{
     Engine, EngineCommand,
-    config::{Args, Config},
-    model::systems::en::EnglishStenoSystem,
+    config::{Args, Command, Config, Report},
+    model::systems::{StenoSystem, en::EnglishStenoSystem},
     output,
 };
 
@@ -24,6 +24,9 @@ fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
     let args = Args::from_env_or_exit();
+    if args.command == Some(Command::Doctor) {
+        Report::new(&args, EnglishStenoSystem::new().keyboard()).print_and_exit();
+    }
     let config = Config::load(args.config.as_deref()).unwrap_or_else(|e| exit_with(&e));
     let profile = config
         .profile(config.profile_name(args.profile.as_deref()))
