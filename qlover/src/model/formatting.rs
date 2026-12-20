@@ -8,6 +8,7 @@
 #[cfg(test)]
 mod test;
 
+pub mod conditional;
 pub mod meta;
 pub mod words;
 
@@ -16,6 +17,7 @@ use std::{fmt, sync::Arc};
 use crate::model::{
     dictionary::Output,
     formatting::{
+        conditional::LookAhead,
         meta::Meta,
         words::{
             capitalize_all_words, capitalize_first_word, char_len, common_prefix_len,
@@ -118,6 +120,8 @@ pub struct Action {
     pub next_attach: bool,
     /// Case of the next word.
     pub next_case: Option<Case>,
+    /// Choice by the text that follows that made this action, from `{=…}`.
+    pub look_ahead: Option<Box<LookAhead>>,
 }
 
 impl Default for Action {
@@ -138,6 +142,7 @@ impl Default for Action {
             command: None,
             next_attach: false,
             next_case: None,
+            look_ahead: None,
         }
     }
 }
@@ -197,10 +202,19 @@ impl fmt::Display for OutputCommand {
     }
 }
 
+/// Place of an [`Action`] that a [`Context`] reaches.
+#[derive(Debug, Clone, Copy)]
+enum Slot {
+    /// Action of a previous translation, by the indices of the translation and of the action.
+    Prev(usize, usize),
+    /// Action made so far, by its index.
+    New(usize),
+}
+
 /// Previous translations and the actions made so far, which metas read.
 pub(crate) struct Context<'a> {
-    /// Translations before the ones being formatted.
-    prev: &'a [Translation],
+    /// Translations before the ones being formatted, whose `{=…}` choices may still change.
+    prev: &'a mut [Translation],
     /// Actions made so far.
     translated: Vec<Action>,
     /// Last of the actions, or of the previous translations.
@@ -211,7 +225,7 @@ pub(crate) struct Context<'a> {
 
 impl<'a> Context<'a> {
     /// Creates a [`Context`] after previous [`Translation`]s, whose last [`Action`] is given.
-    fn new(prev: &'a [Translation], last_action: Action, orthography: &'a Orthography) -> Self {
+    fn new(prev: &'a mut [Translation], last_action: Action, orthography: &'a Orthography) -> Self {
         Self {
             prev,
             translated: Vec::new(),
@@ -234,6 +248,62 @@ impl<'a> Context<'a> {
     fn translated(&mut self, action: Action) {
         self.last_action = action.clone();
         self.translated.push(action);
+    }
+
+    /// Returns the [`Action`] at a [`Slot`].
+    fn slot(&mut self, slot: Slot) -> &mut Action {
+        match slot {
+            Slot::Prev(t, a) => &mut self.prev[t].formatting[a],
+            Slot::New(a) => &mut self.translated[a],
+        }
+    }
+
+    /// Makes the `{=…}` choices of pending actions for the text after them, last first, and drops
+    /// the actions before the last one with text, which nothing after it can change.
+    ///
+    /// A choice whose text a later action deletes stays as it was.
+    fn resolve_look_aheads(&mut self, pending: &mut Vec<Slot>) {
+        let mut text = String::new();
+        let mut replaced = 0_usize;
+        let mut settled = 0;
+        for i in (0..pending.len()).rev() {
+            let action = self.slot(pending[i]);
+            if action.look_ahead.is_some() {
+                if replaced == 0 {
+                    action.look_ahead(&text);
+                }
+            } else if (action.text.as_ref().is_some_and(|t| !t.is_empty())
+                || !action.prev_replace.is_empty())
+                && settled == 0
+            {
+                settled = i + 1;
+            }
+            let Some(action_text) = &action.text else {
+                continue;
+            };
+            if !action_text.is_empty() {
+                text.clone_from(action_text);
+            }
+            // A retro rewrite can reach back across several attached actions.
+            if replaced > 0 {
+                let space = if action.prev_attach {
+                    0
+                } else {
+                    char_len(&action.space_char)
+                };
+                replaced = replaced.saturating_sub(char_len(action_text) + space);
+            }
+            replaced += char_len(&action.prev_replace);
+        }
+        pending.drain(..settled);
+        // Plover's last action is the same object as the one it chose for.
+        if let Some(last) = self
+            .translated
+            .last()
+            .or_else(|| self.prev.last().and_then(|t| t.formatting.last()))
+        {
+            self.last_action = last.clone();
+        }
     }
 
     /// Iterates the actions so far, last first.
@@ -378,6 +448,27 @@ fn unescape(s: &str) -> String {
     s.replace("\\{", "{").replace("\\}", "}")
 }
 
+/// Returns the trailing `{=…}` actions of previous translations, with the empty actions between
+/// them, oldest first, each with its place and the action as it is now.
+fn trailing_look_aheads(prev: &[Translation]) -> Vec<(Slot, Action)> {
+    let mut history = Vec::new();
+    'translations: for (t, translation) in prev.iter().enumerate().rev() {
+        for (a, action) in translation.formatting.iter().enumerate().rev() {
+            if action.look_ahead.is_none()
+                && (action.text.as_ref().is_some_and(|t| !t.is_empty())
+                    || !action.prev_replace.is_empty())
+            {
+                break 'translations;
+            }
+            if action.look_ahead.is_some() || action.text.is_some() {
+                history.push((Slot::Prev(t, a), action.clone()));
+            }
+        }
+    }
+    history.reverse();
+    history
+}
+
 /// Creates the actions of dictionary text in a [`Context`].
 fn translation_to_actions(text: &str, ctx: &mut Context) {
     let start = ctx.translated.len();
@@ -437,7 +528,16 @@ fn atom_to_action(atom: &str, ctx: &Context) -> Action {
 }
 
 /// Applies the cases and the space mode to the text of an [`Action`], and records its word.
+///
+/// Both choices of a `{=…}` action are finalized, and the one for no text after it is made.
 fn finalize_action(action: &mut Action, ctx: &Context) {
+    if let Some(look_ahead) = &mut action.look_ahead {
+        for choice in &mut look_ahead.choices {
+            finalize_action(choice, ctx);
+        }
+        action.look_ahead("");
+        return;
+    }
     let Some(text) = &action.text else {
         return;
     };
@@ -673,14 +773,24 @@ impl Formatter {
         &mut self,
         undone: &[Translation],
         done: &mut [Translation],
-        prev: &[Translation],
+        prev: &mut [Translation],
     ) -> Vec<OutputCommand> {
-        let old = undone
+        // Only the trailing `{=…}` choices of the previous output can still change, along with
+        // the empty actions between them, which affect spacing.
+        let history = trailing_look_aheads(prev);
+        let mut pending = history.iter().map(|&(slot, _)| slot).collect::<Vec<_>>();
+
+        let mut old = undone
             .iter()
             .flat_map(|t| t.formatting.iter().cloned())
             .collect::<Vec<_>>();
-        let mut ctx = Context::new(prev, self.last_action(prev), &self.orthography);
-        for t in done.iter_mut() {
+        let last_action = self.last_action(prev);
+        let mut ctx = Context::new(prev, last_action, &self.orthography);
+        if !undone.is_empty() {
+            ctx.resolve_look_aheads(&mut pending);
+        }
+        let mut ranges = Vec::with_capacity(done.len());
+        for t in done.iter() {
             let start = ctx.translated.len();
             match &t.output {
                 Some(Output::String(text)) if !text.is_empty() => {
@@ -688,9 +798,44 @@ impl Formatter {
                 }
                 _ => raw_to_actions(t.outline.0.first().map_or("", String::as_str), &mut ctx),
             }
-            t.formatting = ctx.translated[start..].to_vec();
+            let end = ctx.translated.len();
+            ranges.push(start..end);
+            // Resolve each translation before a later one can use its text as the source of a
+            // suffix or retro command.
+            pending.extend((start..end).map(Slot::New));
+            ctx.resolve_look_aheads(&mut pending);
         }
-        let new = ctx.translated;
+        let Context {
+            translated: mut new,
+            prev,
+            ..
+        } = ctx;
+        for (t, range) in done.iter_mut().zip(ranges) {
+            t.formatting = new[range].to_vec();
+        }
+
+        if let Some(i) = history.iter().position(|(slot, before)| {
+            let Slot::Prev(t, a) = *slot else {
+                unreachable!("history holds previous actions")
+            };
+            before
+                .look_ahead
+                .as_ref()
+                .zip(prev[t].formatting[a].look_ahead.as_ref())
+                .is_some_and(|(before, now)| before.matched != now.matched)
+        }) {
+            let tail = &history[i..];
+            old.splice(0..0, tail.iter().map(|(_, before)| before.chosen()));
+            new.splice(
+                0..0,
+                tail.iter().map(|&(slot, _)| {
+                    let Slot::Prev(t, a) = slot else {
+                        unreachable!("history holds previous actions")
+                    };
+                    prev[t].formatting[a].chosen()
+                }),
+            );
+        }
 
         let same = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
         let last_action = match same {

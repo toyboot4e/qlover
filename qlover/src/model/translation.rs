@@ -133,11 +133,11 @@ impl Translator {
     /// # Panics
     ///
     /// Panics if there are fewer recent translations than asked for.
-    pub fn split_for_format(&mut self, n_done: usize) -> (&[Translation], &mut [Translation]) {
+    pub fn split_for_format(&mut self, n_done: usize) -> (&mut [Translation], &mut [Translation]) {
         let at = self.translations.len() - n_done;
         let (prev, done) = self.translations.split_at_mut(at);
-        let prev = match (&*prev, &self.tail) {
-            ([], Some(tail)) => std::slice::from_ref(tail),
+        let prev = match (prev.is_empty(), &mut self.tail) {
+            (true, Some(tail)) => std::slice::from_mut(tail),
             _ => prev,
         };
         (prev, done)

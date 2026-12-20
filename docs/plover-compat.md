@@ -23,6 +23,9 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Formatting: dictionary text with attach `{^}`, glue `{&}`, carry capitalization `{~|}`, punctuation `{.}` `{,}`,
   cases `{-|}` `{>}` `{<}` and their retro forms, `{$}`, `{MODE:…}`, `{*(…)}`, `{#…}`, `{PLOVER:…}`, the generic
   `{:name:arg}` form and escaped braces. The edits it makes match Plover's formatter on random dictionaries and strokes.
+- Conditionals: `{=pattern/then/else}` writes `then` when the text after it matches the pattern from its start, else
+  `else`, and changes its choice when the next text arrives or is undone, as in Plover. Patterns use the syntax of the
+  `regex` crate, which lacks lookarounds and backreferences; such a pattern never matches, where Plover would accept it.
 - Typing into the focused application, with key combinations `{#…}` in Plover's key names. `{PLOVER:resume}`,
   `{PLOVER:suspend}` and `{PLOVER:toggle}` switch typing on and off, as do the TUI and the GUI; the switch is not saved.
   Other engine commands are skipped.
@@ -48,5 +51,4 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 
 | Feature | Plover | Proposal |
 |---------|--------|----------|
-| Conditionals | `{=pattern/then/else}` picks text by the next word | Port with the lookahead actions of the formatter. Today it writes nothing. |
 | Formatter settings | Space placement, start capitalized, start attached | Profile fields. |

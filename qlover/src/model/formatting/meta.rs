@@ -5,6 +5,7 @@ mod test;
 
 use crate::model::formatting::{
     Action, Case, Context,
+    conditional::{self, LookAhead},
     words::{common_prefix_len, has_word_boundary, rightmost_word, take_chars},
 };
 
@@ -42,13 +43,14 @@ pub enum Meta<'a> {
     Stop(&'a str),
     /// `{$}`: the end of a word.
     WordEnd,
+    /// `{=pattern/then/else}`: text chosen by whether the text that follows matches.
+    IfNextMatches(&'a str),
 }
 
 impl<'a> Meta<'a> {
     /// Parses a [`Meta`] from the contents of `{…}`.
     ///
-    /// Returns `None` for an unknown meta, including the `{=…}` conditionals of Plover, which
-    /// qlover does not support yet.
+    /// Returns `None` for an unknown meta.
     pub fn parse(meta: &'a str) -> Option<Self> {
         if let Some(rest) = meta.strip_prefix(':')
             && let Some(name_len) = rest.find(':').or(Some(rest.len())).filter(|&n| n > 0)
@@ -75,7 +77,7 @@ impl<'a> Meta<'a> {
             "*>" => Self::RetroCase(Case::LowerFirstChar),
             "*<" => Self::RetroCase(Case::UpperFirstWord),
             "$" => Self::WordEnd,
-            _ if meta.starts_with('=') => return None,
+            _ if meta.starts_with('=') => Self::IfNextMatches(&meta[1..]),
             _ => {
                 if let Some(mode) = strip_prefix_ignore_case(meta, "MODE:") {
                     Self::Mode(mode)
@@ -154,6 +156,7 @@ impl<'a> Meta<'a> {
                 ..ctx.copy_last_action()
             },
             Self::Mode(mode) => self::mode(ctx, mode),
+            Self::IfNextMatches(meta) => if_next_matches(ctx, meta),
             Self::RetroCase(case) => {
                 let mut action = Action {
                     prev_attach: true,
@@ -369,4 +372,22 @@ fn group_thousands(digits: &str, negative: bool) -> String {
         out.push(c);
     }
     if negative { format!("-{out}") } else { out }
+}
+
+/// `{=pattern/then/else}`: an action whose text is chosen by the text that follows.
+///
+/// Plover raises an error for a missing or empty part, which writes nothing here.
+fn if_next_matches(ctx: &Context, meta: &str) -> Action {
+    let Some([pattern, then, otherwise]) = conditional::split(meta) else {
+        log::warn!("invalid conditional {{={meta}}}");
+        return ctx.new_action();
+    };
+    let choices = [then, otherwise].map(|text| Action {
+        text: Some(text),
+        ..ctx.new_action()
+    });
+    Action {
+        look_ahead: Some(Box::new(LookAhead::new(pattern, choices))),
+        ..Action::default()
+    }
 }

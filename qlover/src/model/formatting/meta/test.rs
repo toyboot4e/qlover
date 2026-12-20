@@ -44,7 +44,7 @@ fn parses_metas_like_plover() {
             ":case:UPPER_FIRST_WORD",
             Some(Meta::Case(Case::UpperFirstWord)),
         ),
-        ("=a/b/c", None),
+        ("=a/b/c", Some(Meta::IfNextMatches("a/b/c"))),
         ("foo", None),
         ("::", None),
     ];

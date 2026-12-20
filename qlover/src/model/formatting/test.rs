@@ -72,6 +72,11 @@ const TEXTS: &[&str] = &[
     "x{^}y",
     "a}b{c",
     "=undo",
+    "{=[AEIOUaeiou]/an/a}",
+    "{=i/I/x}",
+    "{=c/x\\/y/z}",
+    "{=[^a-z]/A/B}",
+    "{=a//b}",
     "",
 ];
 
@@ -176,7 +181,7 @@ fn incremental_output_matches_formatting_at_once(
     let typed = type_strokes(&mut engine, &strokes);
 
     let mut translations = engine.translator.translations().to_vec();
-    let commands = { formatter }.format(&[], &mut translations, &[]);
+    let commands = { formatter }.format(&[], &mut translations, &mut []);
     let mut at_once = String::new();
     apply(&mut at_once, &commands);
     prop_assert_eq!(typed, at_once);
