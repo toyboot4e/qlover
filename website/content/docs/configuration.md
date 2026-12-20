@@ -5,7 +5,7 @@ description: Profiles, dictionaries and chord modes in config.toml.
 order: 2
 ---
 
-qlover reads `<config dir>/qlover/config.toml`, where the config directory is:
+qlover reads `<config dir>/qlover/config.toml`, where the config directory is `$XDG_CONFIG_HOME` if it is set to an absolute path on Linux or macOS, or else:
 
 | Platform | Config directory                |
 | -------- | ------------------------------- |

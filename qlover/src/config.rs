@@ -1,7 +1,8 @@
 //! User configuration, read from a TOML file with one profile per setup.
 //!
 //! The file lives at `<config dir>/qlover/config.toml`, where the config directory is
-//! `~/.config` on Linux, `~/Library/Application Support` on macOS and `%APPDATA%` on Windows:
+//! `$XDG_CONFIG_HOME` if set to an absolute path on Linux or macOS, or else `~/.config` on Linux,
+//! `~/Library/Application Support` on macOS and `%APPDATA%` on Windows:
 //!
 //! ```toml
 //! default_profile = "main"
@@ -207,6 +208,16 @@ impl Profile {
     }
 }
 
+/// Returns `xdg_config_home` if it is an absolute path outside Windows, or else the platform
+/// configuration directory.
+fn config_dir(xdg_config_home: Option<OsString>) -> Option<PathBuf> {
+    // The XDG spec says to ignore relative paths; `dirs` honors the variable only on Linux.
+    xdg_config_home
+        .map(PathBuf::from)
+        .filter(|dir| !cfg!(windows) && dir.is_absolute())
+        .or_else(dirs::config_dir)
+}
+
 /// Configuration read from a file.
 #[derive(Debug)]
 pub struct Config {
@@ -219,7 +230,8 @@ pub struct Config {
 impl Config {
     /// Returns the path of the configuration file in the configuration directory of the user.
     pub fn default_path() -> Option<PathBuf> {
-        dirs::config_dir().map(|dir| dir.join("qlover").join("config.toml"))
+        config_dir(std::env::var_os("XDG_CONFIG_HOME"))
+            .map(|dir| dir.join("qlover").join("config.toml"))
     }
 
     /// Reads the configuration from a file, or from [`Config::default_path`] if `None`.

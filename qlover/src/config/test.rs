@@ -3,7 +3,7 @@ use std::{fs, path::PathBuf};
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{Args, Config, ConfigError, DEFAULT_PROFILE, DictionarySource, Profile};
+use super::{Args, Config, ConfigError, DEFAULT_PROFILE, DictionarySource, Profile, config_dir};
 use crate::{
     input::chord::ChordMode,
     model::{
@@ -222,4 +222,16 @@ fn dictionary_source_reads_paths_and_builtin_names(
         DictionarySource::try_from(format!("builtin:{}", builtin.name())),
         Ok(DictionarySource::Builtin(builtin))
     );
+}
+
+#[proptest]
+fn config_dir_honors_only_absolute_xdg_config_home(#[strategy("[a-z/]*")] dir: String) {
+    let path = PathBuf::from(&dir);
+    let expected = if !cfg!(windows) && path.is_absolute() {
+        Some(path)
+    } else {
+        dirs::config_dir()
+    };
+    prop_assert_eq!(config_dir(Some(dir.into())), expected);
+    prop_assert_eq!(config_dir(None), dirs::config_dir());
 }
