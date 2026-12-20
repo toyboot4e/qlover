@@ -7,9 +7,9 @@ use crate::keys::{LetterWithSide, StenoKeyboardLayout};
 pub mod en;
 
 pub trait StenoSystem {
-    /// Returns the steno keyboard
+    /// Returns the [`StenoKeyboardLayout`] of the system.
     fn keyboard(&self) -> &StenoKeyboardLayout;
 
-    /// Plover HID support: convert HID input to steno letters.
+    /// Converts a Plover HID key bitmask into the [`LetterWithSide`] keys of the system.
     fn hid_to_keys(&self, bits: u64) -> Vec<LetterWithSide>;
 }

@@ -33,12 +33,12 @@ pub enum EngineCommand {
 
 // TODO: separate Plover HID protocol
 pub struct Engine {
-    /// Dictionaries
+    /// Dictionaries that translate outlines.
     pub dicts: Dictionaries,
     pub system: Box<dyn StenoSystem>,
-    /// Configuration for when we trigger translation.
+    /// When the HID thread reports a chord.
     mode: plover_hid::ChordMode,
-    /// Receiver.
+    /// Receives the events of the HID thread, or `None` before a device is connected.
     rx: Option<mpsc::Receiver<plover_hid::HidEvent>>,
 }
 
@@ -52,8 +52,10 @@ impl Engine {
         }
     }
 
-    /// Try to open and attach to a Plover HID device. Note that it does not refresh the device
-    /// list of the HID API. Be sure to refresh it if needed.
+    /// Connects to the first Plover HID device in the device list of a [`hidapi::HidApi`].
+    ///
+    /// Returns `false` if no device is found or it fails to open. The device list is not refreshed:
+    /// call [`hidapi::HidApi::refresh_devices`] first if needed.
     pub fn connect(&mut self, api: &hidapi::HidApi) -> bool {
         if let Some(device) = plover_hid::open_device(api) {
             match device {
@@ -71,7 +73,7 @@ impl Engine {
         }
     }
 
-    /// Try to open and attach to a Plover HID device, until it succeeds.
+    /// Connects to a Plover HID device, refreshing the device list every second until one opens.
     pub fn connect_loop(&mut self, api: &mut hidapi::HidApi) {
         loop {
             if let Err(e) = api.refresh_devices() {
@@ -84,7 +86,9 @@ impl Engine {
         }
     }
 
-    /// Process input events.
+    /// Drains the pending HID events into [`EngineCommand`]s.
+    ///
+    /// Returns no commands before a device is connected.
     // TODO: better to treat it as an iterator?
     pub fn poll(&mut self) -> Vec<EngineCommand> {
         // TODO: flat_map?

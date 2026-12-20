@@ -13,7 +13,7 @@ fn is_plover_hid(dev_info: &hidapi::DeviceInfo) -> bool {
     dev_info.usage_page() == USAGE_PAGE && dev_info.usage() == USAGE
 }
 
-/// Bitmask of characters pressed on a steno keyboard (up to 63 keys).
+/// Keys pressed on a Plover HID device, one bit per entry of [`STENO_KEY_CHART`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Bitmask(pub u64);
 
@@ -27,12 +27,9 @@ pub enum ChordMode {
     FirstUp,
 }
 
-/// Maps Plover HID key index to corresponding position in English steno keyboard. Even though it
-/// returns `"T-"` or `"K-"`, each system may have different key layout. It's system's role to
-/// re-map the string to actual keys.
+/// Maps each bit of a Plover HID report to an English steno key name, such as `"T-"`.
 ///
-/// From my view, this string-based representation is confusing, and it's opted out as a public
-/// utility.
+/// Each system maps these names to its own keys. Bits 0 to 25 (X1 to X26) have no name.
 pub const STENO_KEY_CHART: [Option<&str>; 64] = {
     let mut chart: [Option<&str>; 64] = [None; 64];
 
@@ -88,7 +85,9 @@ pub const STENO_KEY_CHART: [Option<&str>; 64] = {
     chart
 };
 
-/// Open the first Plover HID device found.
+/// Opens the first Plover HID device in the device list of a [`HidApi`].
+///
+/// Returns `None` if the list has no Plover HID device.
 pub fn open_device(api: &HidApi) -> Option<hidapi::HidResult<hidapi::HidDevice>> {
     api.device_list().find_map(|dev_info| {
         if is_plover_hid(dev_info) {
@@ -99,7 +98,10 @@ pub fn open_device(api: &HidApi) -> Option<hidapi::HidResult<hidapi::HidDevice>>
     })
 }
 
-/// Spawn an HID thread. Returns the receiver end of the channel.
+/// Spawns a thread that reads chords from a [`hidapi::HidDevice`], and returns the receiver of its
+/// [`HidEvent`]s.
+///
+/// The thread sends [`HidEvent::Disconnected`] when reading fails.
 pub fn spawn_hid_thread(device: hidapi::HidDevice, mode: ChordMode) -> mpsc::Receiver<HidEvent> {
     let (tx, rx) = mpsc::channel();
 
@@ -116,14 +118,16 @@ pub fn spawn_hid_thread(device: hidapi::HidDevice, mode: ChordMode) -> mpsc::Rec
 /// Events from the HID thread.
 #[derive(Debug)]
 pub enum HidEvent {
-    /// A raw stroke event. It reports which keys are pressed, but it's not validated for the
-    /// system (steno keyboard layout).
+    /// Keys of a chord, not yet validated against a
+    /// [`StenoKeyboardLayout`](crate::model::keys::StenoKeyboardLayout).
     StrokeBits(Bitmask),
-    /// Disconnected.
+    /// Reading from the device failed, and the HID thread stopped.
     Disconnected,
 }
 
-/// Main HID read loop with chord detection.
+/// Sends the chords of a [`hidapi::HidDevice`] as [`HidEvent`]s, detected by a [`ChordMode`].
+///
+/// Returns when the receiver is dropped or reading fails.
 fn hid_read_loop(
     device: &hidapi::HidDevice,
     tx: &mpsc::Sender<HidEvent>,
@@ -180,7 +184,8 @@ fn hid_read_loop(
     }
 }
 
-/// Create a mock HID event sender for testing without hardware.
+/// Spawns a thread that sends an empty [`HidEvent::StrokeBits`] every second, for testing without a
+/// device.
 pub fn spawn_mock_hid_thread() -> mpsc::Receiver<HidEvent> {
     let (tx, rx) = mpsc::channel();
 

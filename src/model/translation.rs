@@ -1,6 +1,6 @@
-//! Translation: converts an outline into output strings or commands.
-//!
-//! - undoable
+//! Converts outlines into output strings or commands.
+
+// TODO: make translations undoable.
 
 #[cfg(test)]
 mod test;

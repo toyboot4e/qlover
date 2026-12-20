@@ -1,6 +1,6 @@
-//! Dictionary.
+//! Steno dictionaries that map outlines to outputs.
 //!
-//! - No `{plover:deleted}` support.
+//! `{plover:deleted}` entries are not supported.
 
 #[cfg(test)]
 mod test;
@@ -10,11 +10,11 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use std::fmt;
 
-/// String notation of an outline.
+/// Sequence of strokes, each in string notation.
 ///
 /// # Serialization format
 ///
-/// It's serialized/deserialized as a string, storkes separated by "/".
+/// An outline is serialized as one string of its strokes joined with `/`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Outline(pub Vec<String>);
 
@@ -58,11 +58,11 @@ pub enum Output {
     // Command
 }
 
-/// Maps sequences to translations and tracks the length of the longest key.
+/// Maps [`Outline`]s to [`Output`]s, with a reverse index from outputs to outlines.
 ///
 /// # Serialization format
 ///
-/// The dictionary is serialized/deserialized as a map from an outline to the output.
+/// A dictionary is serialized as a map from outlines to outputs.
 #[derive(Debug, Clone)]
 pub struct StenoDictionary {
     entries: FxHashMap<Outline, Output>,
@@ -97,31 +97,31 @@ impl StenoDictionary {
         Self { entries, rev }
     }
 
-    /// Looks up an output for the outline.
+    /// Looks up the [`Output`] of an [`Outline`].
     pub fn get(&self, outline: &Outline) -> Option<&Output> {
         self.entries.get(outline)
     }
 
-    /// Looks up outlines for the output.
+    /// Looks up the [`Outline`]s that translate to an [`Output`].
     pub fn rev_get(&self, output: &Output) -> Option<&Vec<Outline>> {
         self.rev.get(output)
     }
 }
 
-/// A stack of dictionaries.
+/// Stack of [`StenoDictionary`]s, searched from the first.
 #[derive(Debug, Clone, Default)]
 pub struct Dictionaries {
-    /// Stack of dictionaries.
+    /// Dictionaries in search order.
     pub stack: Vec<StenoDictionary>,
 }
 
 impl Dictionaries {
-    /// Looks up an output for the outline.
+    /// Looks up the [`Output`] of an [`Outline`] in the first dictionary that has it.
     pub fn get(&self, outline: &Outline) -> Option<&Output> {
         self.stack.iter().find_map(|d| d.get(outline))
     }
 
-    /// Looks up outlines for the output.
+    /// Looks up the [`Outline`]s of an [`Output`] in the first dictionary that has it.
     pub fn rev_get(&self, output: &Output) -> Option<&Vec<Outline>> {
         self.stack.iter().find_map(|d| d.rev_get(output))
     }

@@ -56,8 +56,9 @@ fn english_system_keys() -> Vec<LetterWithSide> {
     keys::parse_keys(s).unwrap()
 }
 
-/// Maps physical key name from HID to canonical steno key name.
-/// Returns None for keys we drop (X keys, framing/control bits).
+/// Maps a key name of [`plover_hid::STENO_KEY_CHART`] to an English steno key.
+///
+/// Returns `None` for an unknown name.
 fn hid_key_to_canonical_english_system(physical: &str) -> Option<LetterWithSide> {
     match physical {
         "S1-" | "S2-" => Some(LetterWithSide::parse("S-").unwrap()),

@@ -11,7 +11,7 @@ pub fn counts<T: Eq + Hash>(xs: impl IntoIterator<Item = T>) -> FxHashMap<T, usi
     cnts
 }
 
-/// _O(n)_
+/// _O(n)_ Collects the elements that occur exactly once, in order.
 pub fn retain_uniques<T: Eq + Hash + Clone, C>(xs: C) -> Vec<T>
 where
     // iterate twice
@@ -24,7 +24,7 @@ where
         .collect::<Vec<_>>()
 }
 
-/// _O(n)_
+/// _O(n)_ Collects the indices of the elements that occur exactly once.
 pub fn retain_unique_indices<T: Eq + Hash + Clone, C>(xs: C) -> Vec<usize>
 where
     // iterate twice
@@ -39,7 +39,7 @@ where
         .collect::<Vec<_>>()
 }
 
-/// _O(1)_
+/// _O(1)_ Returns whether the first [`ops::Range`] contains the second.
 pub fn contains_range<T: PartialOrd>(outer: ops::Range<T>, inner: ops::Range<T>) -> bool {
     outer.start <= inner.start && inner.end <= outer.end
 }

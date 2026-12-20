@@ -1,7 +1,7 @@
-//! X11 output support.
+//! Emits key presses to an X11 server with the XTEST extension.
 //!
-//! - keycode (u8): physical key on the keyboard.
-//! - keysym (u32): actually emitted key.
+//! A keycode (`u8`) names a physical key on the keyboard, and a keysym (`u32`) names the symbol
+//! that the key emits.
 
 use std::collections::HashMap;
 

@@ -14,9 +14,8 @@ pub type Result<T> = std::result::Result<T, PlatformError>;
 bitflags! {
     /// Modifier keys held alongside a [`Key`].
     ///
-    /// `Shift` is per-key: it ORs with the [`Key::Char`]'s intrinsic shift need
-    /// (e.g. `Char('A')` already implies Shift). Other modifiers stay held only
-    /// for the keys they're attached to.
+    /// Each modifier applies only to the key it is attached to. [`SHIFT`](Self::SHIFT) is ORed with
+    /// the shift that a [`Key::Char`] needs by itself, as `Char('A')` already implies it.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct Modifiers: u8 {
         const CTRL  = 1 << 0;
@@ -56,14 +55,23 @@ impl From<x11::X11Error> for PlatformError {
     }
 }
 
-/// Output abstraction.
+/// Backend that emits key presses on the platform.
 pub trait Output {
-    /// Tap each key with its own modifier set, minimising modifier toggling
-    /// between consecutive strokes.
+    /// Taps each [`Key`] with its [`Modifiers`], toggling only the modifiers that change between
+    /// keys.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`PlatformError`] if the backend fails to send a key.
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<()>;
 }
 
-/// Create the keyboard output backend for the current platform.
+/// Creates the [`Output`] backend for the current platform.
+///
+/// # Errors
+///
+/// Returns [`PlatformError::Unsupported`] if the build has no backend for the platform, and
+/// [`PlatformError::Backend`] if the backend fails to start.
 pub fn new() -> Result<Box<dyn Output>> {
     // TODO: auto-detect X11 and Wayland at runtime
     #[cfg(all(target_os = "linux", feature = "x11"))]

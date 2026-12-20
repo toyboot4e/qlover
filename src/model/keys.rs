@@ -1,9 +1,9 @@
-//! Port of [`plover_stroke`](https://github.com/openstenoproject/plover_stroke) and the stroke
-//! module.
+//! Steno keys, strokes and keyboard layouts, ported from
+//! [`plover_stroke`](https://github.com/openstenoproject/plover_stroke).
 //!
 //! # Notations
 //!
-//! In this module, we denote the number of keys as _n_.
+//! _n_ denotes the number of keys.
 
 #[cfg(test)]
 mod test;
@@ -12,7 +12,7 @@ use thiserror::Error;
 
 use std::{cmp::Ordering, fmt, ops};
 
-/// `None` | `Left` | `Right`
+/// Side of the keyboard that a steno key belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeySide {
     None,
@@ -20,7 +20,7 @@ pub enum KeySide {
     Right,
 }
 
-/// One of `<letter>`, `<letter>-` or `-<letter>`.
+/// Steno key: a letter with its [`KeySide`], written `<letter>`, `<letter>-` or `-<letter>`.
 ///
 /// # Examples
 ///
@@ -51,7 +51,9 @@ impl fmt::Display for LetterWithSide {
 }
 
 impl LetterWithSide {
-    /// Parses `<letter>`, `<letter>-` or `-<letter>`.
+    /// Parses a [`LetterWithSide`] from `<letter>`, `<letter>-` or `-<letter>`.
+    ///
+    /// Returns `None` for any other string.
     pub fn parse(s: &str) -> Option<Self> {
         if s.len() > 8 {
             // Apparently too long.
@@ -84,10 +86,10 @@ impl LetterWithSide {
     }
 }
 
-/// Bitmask of characters pressed on a steno keyboard (up to 63 keys).
+/// Keys pressed together, as a bitmask over the keys of a [`StenoKeyboardLayout`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Stroke {
-    /// Bitmask
+    /// Bit `i` is set when the `i`-th key of the [`StenoKeyboardLayout`] is pressed.
     pub mask: usize,
 }
 
@@ -101,28 +103,27 @@ impl Stroke {
     }
 }
 
-/// A sequence of stenographic keyboard keys.
+/// Steno keys in steno order, with what it takes to parse and render a [`Stroke`].
 ///
-/// Different from the original `stroke`, our `StenoKeyboardLayout` does not have number key
-/// layout information, because they should be implemented as dictionary data.
+/// Unlike `plover_stroke`, it has no number keys, because numbers belong in dictionary data.
 // TODO: rename to keyboard layout?
 // TODO: define mapping for each input protocol
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StenoKeyboardLayout {
-    /// 63 (constant), because we want to use bit flags of length `64`.
+    /// Maximum number of keys: 63, which leaves one of 64 bits for the hyphen.
     n_max_keys: usize,
-    /// n_max_keys + 1 (+1 for hyphen).
+    /// [`n_max_keys`](Self::n_max_keys) plus one for the hyphen.
     n_max_steno: usize,
-    /// A bitmask that filters a contiguous block of keys whose letters are unique and the side can
-    /// be known without explicit specification by user.
+    /// Bitmask of the contiguous keys whose letters are unique, so that a stroke needs no hyphen
+    /// to tell their side.
     implicit_hyphen_mask: usize,
-    /// Index of the first right side key.
+    /// Index of the first right-side key, or the number of keys if there is none.
     right_keys_index: usize,
-    /// Array of length `n_keys` that maps key indices to letters.
+    /// Keys in steno order, indexed like the bits of a [`Stroke`].
     pub keys: Box<[LetterWithSide]>,
 }
 
-/// Error found in `StenoKeyboardLayout::new`.
+/// Error returned by [`StenoKeyboardLayout::new`].
 #[derive(Debug, Error)]
 pub enum StenoKeyboardLayoutError {
     #[error("invalid implicit hyphen keys")]
@@ -136,9 +137,15 @@ pub enum StenoKeyboardLayoutError {
 }
 
 impl StenoKeyboardLayout {
-    /// _O(nk)_ Creates a stey system from user-friendly input.
+    /// _O(n)_ Creates a [`StenoKeyboardLayout`] from keys in steno order.
     ///
-    /// (_n_: number of keys, _k_: length of the `numbers` map)
+    /// The [`ops::Range`] gives the indices of the implicit hyphen keys. A missing range is read as
+    /// empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`StenoKeyboardLayoutError`] if a left-side key follows a right-side key, or if
+    /// the implicit hyphen keys are out of range or not unique.
     pub fn new(
         letters: &[LetterWithSide],
         implicit_hyphen_key_range: Option<ops::Range<usize>>,
@@ -203,12 +210,11 @@ impl StenoKeyboardLayout {
         })
     }
 
-    /// _O(min(64, n))_ Creates a `Stroke` from a `String` notation of it. This function is strict
-    /// about steno order, meaning that the stroke notation is basically a subsequence of
-    /// `StenoKeyboardLayout` keys.
+    /// _O(min(64, n))_ Parses a [`Stroke`] from its notation, which lists keys in steno order.
     ///
-    /// Say `ABCDE` is our `StenoKeyboardLayout` keys and `AE` is the input stroke notation. `AE` is clearly
-    /// a subsequence:
+    /// The notation must be a subsequence of the keys, where a `-` skips to the right-side keys.
+    /// Returns `None` otherwise. Say the keys are `ABCDE` and the notation is `AE`. `AE` is a
+    /// subsequence:
     ///
     /// ```txt
     /// A B C D E
@@ -271,7 +277,7 @@ impl StenoKeyboardLayout {
         )
     }
 
-    /// _O(1)_ Creates a [`Stroke`] from a bitmask, performing boundary check.
+    /// _O(1)_ Creates a [`Stroke`] from a bitmask, or `None` if a bit is past the last key.
     pub fn stroke_from_bitmask(&self, mask: usize) -> Option<Stroke> {
         if mask >> self.keys.len() == 0 {
             Some(Stroke { mask })
@@ -280,8 +286,9 @@ impl StenoKeyboardLayout {
         }
     }
 
-    /// _O(kn)_ Creates [`Stroke`] from a slice of [`LetterWithSide`]. The function is not strict
-    /// about steno order and just sums up the given keys to the resulting [`Stroke`].
+    /// _O(kn)_ Creates a [`Stroke`] from [`LetterWithSide`] keys in any order.
+    ///
+    /// _k_ is the number of given keys. Returns `None` if a key is not in the layout.
     pub fn stroke_from_keys(&self, keys: &[LetterWithSide]) -> Option<Stroke> {
         let mut mask = 0;
 
@@ -319,7 +326,7 @@ impl StenoKeyboardLayout {
         })
     }
 
-    /// Renders a stroke in the canoncial steno notation (e.g., "R-R").
+    /// Renders a [`Stroke`] in canonical steno notation, such as `R-R`.
     pub fn canoncial_from_stroke(&self, stroke: Stroke) -> String {
         let l = self
             .stroke_to_keys(stroke)
@@ -355,11 +362,13 @@ impl StenoKeyboardLayout {
     }
 }
 
-/// Parses steno keys from a string notation.
+/// Parses whitespace-separated [`LetterWithSide`] keys.
 ///
-/// # Example
+/// Returns `None` if a key does not parse.
 ///
-/// English steno key can be parsed as follows:
+/// # Examples
+///
+/// The English steno keys parse as follows:
 ///
 /// ```
 /// let s = r##"
@@ -378,11 +387,14 @@ pub fn parse_keys(s: &str) -> Option<Vec<LetterWithSide>> {
         .collect::<Option<Vec<_>>>()
 }
 
-/// Parses a steno system from a string notation.
+/// Parses a [`StenoKeyboardLayout`] from whitespace-separated keys.
 ///
-/// # Example
+/// Returns `None` if a key does not parse, and the error of [`StenoKeyboardLayout::new`] if the
+/// layout is invalid.
 ///
-/// English steno key can be parsed as follows:
+/// # Examples
+///
+/// The English steno keys parse as follows:
 ///
 /// ```
 /// let s = r##"
@@ -397,7 +409,7 @@ pub fn parse_keys(s: &str) -> Option<Vec<LetterWithSide>> {
 /// // A-, O-, *, -E, -U are the implicit hyphen keys (unique keys where the side is deterministic):
 /// let r = 8..13;
 ///
-/// let _ = qlover::model::keys::parse_keyboard_layout(s, Some(8..13));
+/// let _ = qlover::model::keys::parse_keyboard_layout(s, Some(r));
 /// ```
 pub fn parse_keyboard_layout(
     s: &str,
