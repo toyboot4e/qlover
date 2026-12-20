@@ -151,3 +151,37 @@ fn releases_everything_it_presses(
     }
     prop_assert!(held.is_empty(), "left held: {held:?}");
 }
+
+/// Strokes that the end-to-end tests of the backends type: text that needs shift, a special key and
+/// a shortcut.
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "linux")),
+    allow(dead_code, reason = "no backend to test end to end")
+)]
+pub(super) const E2E_STROKES: [(Key, Modifiers); 5] = [
+    (Key::Char('H'), Modifiers::empty()),
+    (Key::Char('i'), Modifiers::empty()),
+    (Key::Char('!'), Modifiers::empty()),
+    (Key::Return, Modifiers::empty()),
+    (Key::Char('c'), Modifiers::CTRL),
+];
+
+/// Calls a closure until it returns `true`, for at most two seconds.
+///
+/// Returns the last result of the closure.
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "linux")),
+    allow(dead_code, reason = "no backend to test end to end")
+)]
+pub(super) fn poll_until(mut poll: impl FnMut() -> bool) -> bool {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        if poll() {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}

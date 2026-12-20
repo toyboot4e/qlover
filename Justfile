@@ -3,6 +3,7 @@
 alias b := build
 alias t := test
 alias mt := many-tests
+alias e := e2e
 alias dt := doctest
 alias d := doc
 alias c := check
@@ -31,6 +32,10 @@ test *args:
 # Runs the tests with 10000 proptest cases each.
 many-tests *args:
     PROPTEST_CASES=10000 cargo nextest run {{ args }}
+
+# Runs the end-to-end tests of the output backends, which type into the desktop.
+e2e *args:
+    cargo nextest run --run-ignored only {{ args }}
 
 # Runs the doctests.
 doctest *args:

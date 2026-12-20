@@ -17,6 +17,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 
 use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
 
+#[cfg(test)]
+mod e2e;
+
 /// Error of the Windows backend.
 #[derive(Debug, Error)]
 pub enum WindowsError {

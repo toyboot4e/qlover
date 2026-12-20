@@ -573,9 +573,11 @@ name = "qlover"
 version = "0.1.0"
 dependencies = [
  "bitflags",
+ "core-foundation",
  "core-graphics",
  "env_logger",
  "evdev",
+ "foreign-types",
  "hidapi",
  "log",
  "proptest",

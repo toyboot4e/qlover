@@ -15,6 +15,9 @@ use xkbcommon::xkb;
 
 use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
 
+#[cfg(test)]
+mod e2e;
+
 /// Offset from an XKB keycode to the evdev keycode of the same key.
 const XKB_TO_EVDEV: u32 = 8;
 

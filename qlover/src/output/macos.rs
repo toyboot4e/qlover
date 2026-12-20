@@ -15,6 +15,9 @@ use thiserror::Error;
 
 use crate::output::{self, Key, Modifiers, Output, PlatformError};
 
+#[cfg(test)]
+mod e2e;
+
 /// Virtual keycode that Unicode strings ride on.
 ///
 /// The string replaces what the key would type.
