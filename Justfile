@@ -23,13 +23,14 @@ build *args:
 run crate="qlover" *args:
     cargo run -p {{ crate }} {{ args }}
 
-# Runs the unit tests and doctests.
+# Runs the tests with nextest, then the doctests, which nextest cannot run.
 test *args:
-    cargo test {{ args }}
+    cargo nextest run {{ args }}
+    cargo test --doc
 
 # Runs the tests with 10000 proptest cases each.
 many-tests *args:
-    PROPTEST_CASES=10000 cargo test {{ args }}
+    PROPTEST_CASES=10000 cargo nextest run {{ args }}
 
 # Runs the doctests.
 doctest *args:

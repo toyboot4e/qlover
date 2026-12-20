@@ -119,6 +119,7 @@
         default = craneLibFor.${system}.devShell {
           inputsFrom = [ qloverFor.${system} ];
           packages = with pkgsFor.${system}; [
+            cargo-nextest
             hk
             jq
             just
@@ -147,7 +148,8 @@
           inherit (self.packages.${system}) qlover;
           treefmt = treefmtFor.${system}.config.build.check self;
           clippy = craneLib.cargoClippy (args // { cargoClippyExtraArgs = "--all-targets -- -D warnings"; });
-          test = craneLib.cargoTest args;
+          test = craneLib.cargoNextest args;
+          doctest = craneLib.cargoDocTest args;
           doc = craneLib.cargoDoc (args // { cargoDocExtraArgs = "--no-deps --document-private-items"; });
         }
       );
