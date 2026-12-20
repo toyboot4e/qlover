@@ -25,6 +25,20 @@ thiserror = "2.0.12"
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = { version = "0.13.2", optional = true, features = ["xtest"] }
 
+[lints.rust]
+missing_docs = "warn"
+
+[lints.clippy]
+missing_docs_in_private_items = "warn"
+doc_markdown = "warn"
+doc_paragraphs_missing_punctuation = "warn"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+too_long_first_doc_paragraph = "warn"
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+
 [dev-dependencies]
 proptest = "1.11.0"
 test-strategy = "0.4.5"
