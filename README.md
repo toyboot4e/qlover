@@ -33,7 +33,13 @@ Reading `/dev/hidraw*` may need a udev rule granting your user access to the dev
 
 ## Configuration
 
-qlover reads `<config dir>/qlover/config.toml`, where the config directory is `~/.config` on Linux, `~/Library/Application Support` on macOS and `%APPDATA%` on Windows. Every field is optional:
+qlover reads `config.toml` in the default configuration directory:
+
+- Linux: `$XDG_CONFIG_HOME/qlover` or `~/.config/qlover`
+- macOS: `$XDG_CONFIG_HOME/qlover` or `~/Library/Application Support/qlover`
+- Windows: `%APPDATA%\qlover`
+
+Every field in the config file is optional:
 
 ```toml
 default_profile = "main"
