@@ -93,6 +93,7 @@ impl App {
                     return Ok(());
                 }
                 KeyCode::Char('m') => self.cycle_chord_mode(),
+                KeyCode::Char('o') => self.engine.toggle_output(),
                 _ => {}
             }
         }
@@ -171,9 +172,14 @@ impl App {
             "waiting for a Plover HID device".into()
         };
         let hints = format!(
-            "  profile: {}  chord mode: {}  m: switch  q: quit",
+            "  profile: {}  chord mode: {}  m: switch  output: {}  o: toggle  q: quit",
             self.profile,
-            self.engine.chord_mode().name()
+            self.engine.chord_mode().name(),
+            if self.engine.output_enabled() {
+                "on"
+            } else {
+                "off"
+            },
         );
         frame.render_widget(Line::from(vec![state, hints.dim()]), status);
 

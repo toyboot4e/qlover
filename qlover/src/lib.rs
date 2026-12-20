@@ -15,6 +15,9 @@ pub mod model;
 pub mod output;
 pub mod util;
 
+#[cfg(test)]
+mod test;
+
 #[cfg(not(target_family = "wasm"))]
 pub use hidapi;
 
@@ -44,7 +47,7 @@ pub enum EngineCommand {
         stroke: String,
         /// Change of the translations by the stroke.
         diff: Diff,
-        /// Edits that the stroke makes to the text.
+        /// Edits that the stroke makes to the text, empty while output is suspended.
         output: Vec<OutputCommand>,
     },
     /// A chord did not form a valid stroke, with a message.
@@ -67,6 +70,9 @@ pub struct Engine {
     pub(crate) translator: Translator,
     /// Turns translations into text edits.
     pub formatter: Formatter,
+    /// Translator and formatter of the text typed before output was suspended, or `None` while
+    /// output is enabled.
+    suspended: Option<(Translator, Formatter)>,
     /// Receives the events of the HID thread, or `None` before a device is connected.
     #[cfg(not(target_family = "wasm"))]
     rx: Option<mpsc::Receiver<plover_hid::HidEvent>>,
@@ -81,9 +87,41 @@ impl Engine {
             chords: ChordDetector::new(mode),
             translator: Translator::new(),
             formatter: Formatter::new(),
+            suspended: None,
             #[cfg(not(target_family = "wasm"))]
             rx: None,
         }
+    }
+
+    /// Returns whether translations are typed.
+    pub fn output_enabled(&self) -> bool {
+        self.suspended.is_none()
+    }
+
+    /// Resumes or suspends typing, as `{PLOVER:resume}` and `{PLOVER:suspend}` do.
+    ///
+    /// While output is suspended, strokes are translated afresh so that `{PLOVER:resume}` and
+    /// `{PLOVER:toggle}` still work, and resuming brings back the translations from before, which
+    /// undo can then erase.
+    pub fn set_output(&mut self, enabled: bool) {
+        if enabled == self.output_enabled() {
+            return;
+        }
+        match self.suspended.take() {
+            Some((translator, formatter)) => {
+                self.translator = translator;
+                self.formatter = formatter;
+            }
+            None => {
+                let translator = std::mem::take(&mut self.translator);
+                self.suspended = Some((translator, self.formatter.clone()));
+            }
+        }
+    }
+
+    /// Suspends typing if it is enabled, and resumes it otherwise.
+    pub fn toggle_output(&mut self) {
+        self.set_output(!self.output_enabled());
     }
 
     /// Returns when chords are reported.
@@ -107,6 +145,9 @@ impl Engine {
                 Ok(device) => {
                     self.chords.reset();
                     self.translator.clear();
+                    if let Some((translator, _)) = &mut self.suspended {
+                        translator.clear();
+                    }
                     self.rx = Some(plover_hid::spawn_hid_thread(device));
                     true
                 }
@@ -147,6 +188,36 @@ impl Engine {
         (diff, output)
     }
 
+    /// Translates a [`Stroke`] like [`Engine::translate`], and returns the edits to type.
+    ///
+    /// The engine runs the commands `resume`, `suspend` and `toggle` of `{PLOVER:…}` itself, after
+    /// the edits before them. A stroke made while output is suspended types nothing.
+    pub fn stroke(&mut self, stroke: Stroke) -> (Diff, Vec<OutputCommand>) {
+        let was_enabled = self.output_enabled();
+        let (diff, formatted) = self.translate(stroke);
+        let mut enabled = was_enabled;
+        let mut output = Vec::new();
+        for command in formatted {
+            if let OutputCommand::Command(c) = &command {
+                let name = c.split(':').next().unwrap_or_default().to_lowercase();
+                match name.as_str() {
+                    "resume" => enabled = true,
+                    "toggle" => enabled = !enabled,
+                    "suspend" if enabled => enabled = false,
+                    _ if enabled => output.push(command),
+                    _ => {}
+                }
+            } else if enabled {
+                output.push(command);
+            }
+        }
+        if !was_enabled {
+            output.clear();
+        }
+        self.set_output(enabled);
+        (diff, output)
+    }
+
     /// Feeds the keys held on a Plover HID device, and returns the [`EngineCommand`] of the chord
     /// they complete.
     ///
@@ -161,7 +232,7 @@ impl Engine {
             )));
         };
         let notation = kbd.canoncial_from_stroke(stroke);
-        let (diff, output) = self.translate(stroke);
+        let (diff, output) = self.stroke(stroke);
         Some(EngineCommand::Translated {
             stroke: notation,
             diff,

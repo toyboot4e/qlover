@@ -19,6 +19,9 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Formatting: dictionary text with attach `{^}`, glue `{&}`, carry capitalization `{~|}`, punctuation `{.}` `{,}`,
   cases `{-|}` `{>}` `{<}` and their retro forms, `{$}`, `{MODE:…}`, `{*(…)}`, `{#…}`, `{PLOVER:…}`, the generic
   `{:name:arg}` form and escaped braces. The edits it makes match Plover's formatter on random dictionaries and strokes.
+- Typing into the focused application, with key combinations `{#…}` in Plover's key names. `{PLOVER:resume}`,
+  `{PLOVER:suspend}` and `{PLOVER:toggle}` switch typing on and off, as do the TUI and the GUI; the switch is not saved.
+  Other engine commands are skipped.
 - Orthography: suffixes such as `{^ing}` join the previous word by Plover's English rules, as in `cat` to `catting`.
 - Spaces before words, Plover's default. The formatter also has spaces after words, without a setting yet.
 - Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as

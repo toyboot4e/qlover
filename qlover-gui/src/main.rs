@@ -29,14 +29,24 @@ enum EngineEvent {
     Command(EngineCommand),
     /// Typing into the focused application failed, with the reason.
     OutputFailed(String),
+    /// Typing was resumed or suspended.
+    OutputEnabled(bool),
     /// The engine thread stopped, with the reason.
     Failed(String),
 }
 
+/// Change that the UI asks of the engine thread.
+enum Control {
+    /// Switch to a chord mode.
+    ChordMode(ChordMode),
+    /// Resume or suspend typing.
+    Output(bool),
+}
+
 /// Runs the engine on a thread of its own, waking the UI on each event.
 ///
-/// Returns the receiver of its events and the sender of chord mode changes, which take effect while
-/// a device is connected.
+/// Returns the receiver of its events and the sender of [`Control`]s, which take effect while a
+/// device is connected.
 ///
 /// On macOS, hidapi runs the run loop of the calling thread while it enumerates devices, which must
 /// not happen on the main thread under winit.
@@ -44,9 +54,9 @@ fn spawn_engine(
     ctx: egui::Context,
     mode: ChordMode,
     dicts: Dictionaries,
-) -> (mpsc::Receiver<EngineEvent>, mpsc::Sender<ChordMode>) {
+) -> (mpsc::Receiver<EngineEvent>, mpsc::Sender<Control>) {
     let (tx, rx) = mpsc::channel();
-    let (mode_tx, mode_rx) = mpsc::channel();
+    let (control_tx, control_rx) = mpsc::channel();
     thread::spawn(move || {
         let send = |event| {
             let sent = tx.send(event).is_ok();
@@ -77,8 +87,12 @@ fn spawn_engine(
                 return;
             }
             'connected: loop {
-                while let Ok(mode) = mode_rx.try_recv() {
-                    engine.set_chord_mode(mode);
+                let enabled = engine.output_enabled();
+                while let Ok(control) = control_rx.try_recv() {
+                    match control {
+                        Control::ChordMode(mode) => engine.set_chord_mode(mode),
+                        Control::Output(enabled) => engine.set_output(enabled),
+                    }
                 }
                 let commands = engine.poll();
                 if commands.is_empty() {
@@ -99,10 +113,15 @@ fn spawn_engine(
                         break 'connected;
                     }
                 }
+                if engine.output_enabled() != enabled
+                    && !send(EngineEvent::OutputEnabled(engine.output_enabled()))
+                {
+                    return;
+                }
             }
         }
     });
-    (rx, mode_tx)
+    (rx, control_tx)
 }
 
 /// Line of the log.
@@ -125,10 +144,12 @@ enum Entry {
 struct App {
     /// Receives the events of the engine thread.
     events: mpsc::Receiver<EngineEvent>,
-    /// Sends chord mode changes to the engine thread.
-    modes: mpsc::Sender<ChordMode>,
+    /// Sends changes to the engine thread.
+    controls: mpsc::Sender<Control>,
     /// Chord mode that the engine uses.
     chord_mode: ChordMode,
+    /// Whether the engine types translations.
+    output_enabled: bool,
     /// Configuration that the chord mode is saved to.
     config: Config,
     /// Name of the profile in use.
@@ -150,11 +171,12 @@ impl App {
         chord_mode: ChordMode,
         dicts: Dictionaries,
     ) -> Self {
-        let (events, modes) = spawn_engine(ctx.clone(), chord_mode, dicts);
+        let (events, controls) = spawn_engine(ctx.clone(), chord_mode, dicts);
         Self {
             events,
-            modes,
+            controls,
             chord_mode,
+            output_enabled: true,
             config,
             profile,
             connected: false,
@@ -175,7 +197,7 @@ impl App {
     fn set_chord_mode(&mut self, mode: ChordMode) {
         self.chord_mode = mode;
         // The engine thread outlives the UI, so the send cannot fail.
-        let _ = self.modes.send(mode);
+        let _ = self.controls.send(Control::ChordMode(mode));
         let entry = match self.config.save_chord_mode(&self.profile, mode) {
             Ok(()) => Entry::Setting(format!("chord mode: {}", mode.name())),
             Err(e) => Entry::Error(format!("chord mode {} not saved: {e}", mode.name())),
@@ -183,7 +205,7 @@ impl App {
         self.push(entry);
     }
 
-    /// Draws the connection state, the profile and the chord mode selector.
+    /// Draws the connection state, the profile, the chord mode selector and the output switch.
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         let error = ui.visuals().error_fg_color;
         ui.horizontal(|ui| {
@@ -209,6 +231,10 @@ impl App {
             if mode != self.chord_mode {
                 self.set_chord_mode(mode);
             }
+            ui.separator();
+            if ui.checkbox(&mut self.output_enabled, "output").changed() {
+                let _ = self.controls.send(Control::Output(self.output_enabled));
+            }
         });
     }
 }
@@ -225,6 +251,10 @@ impl eframe::App for App {
                     Entry::Stroke(stroke, output::summary(&output))
                 }
                 EngineEvent::OutputFailed(reason) => Entry::Error(reason),
+                EngineEvent::OutputEnabled(enabled) => {
+                    self.output_enabled = enabled;
+                    Entry::Setting(format!("output: {}", if enabled { "on" } else { "off" }))
+                }
                 EngineEvent::Command(EngineCommand::NotTranslated(message)) => {
                     Entry::NotTranslated(message)
                 }
