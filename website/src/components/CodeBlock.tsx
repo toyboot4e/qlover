@@ -6,7 +6,7 @@ interface CodeBlockProps {
 
 export function CodeBlock({ lines }: CodeBlockProps): ReactElement {
   return (
-    <pre className="code">
+    <pre>
       <code>{lines.join("\n")}</code>
     </pre>
   );
