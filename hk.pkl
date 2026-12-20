@@ -1,7 +1,8 @@
-amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
-import "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Builtins.pkl"
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
 
-local clippy = new Mapping<String, Step> {
+steps {
+    ["cargo_fmt"] = Builtins.cargo_fmt
     ["cargo_clippy"] {
         glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock", "clippy.toml")
         check = "cargo clippy --workspace --all-targets --quiet -- -D warnings"
@@ -10,10 +11,6 @@ local clippy = new Mapping<String, Step> {
         exclusive = true
         env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
     }
-}
-
-local linters = new Mapping<String, Step> {
-    ["cargo_fmt"] = Builtins.cargo_fmt
     ["nix_fmt"] = Builtins.nix_fmt
     // The builtin `just_format` globs `justfile` and needs GNU xargs.
     ["just_fmt"] {
@@ -32,10 +29,6 @@ hooks {
     ["pre-commit"] {
         fix = true
         stash = "git"
-        steps = linters
-    }
-    ["pre-push"] {
-        steps = (linters) { ...clippy }
     }
     ["commit-msg"] {
         steps {
@@ -43,12 +36,5 @@ hooks {
                 check = "hk util check-conventional-commit --allowed-types=build,chore,ci,docs,feat,fix,perf,refactor,revert,style,test,tmp {{commit_msg_file}}"
             }
         }
-    }
-    ["fix"] {
-        fix = true
-        steps = (linters) { ...clippy }
-    }
-    ["check"] {
-        steps = (linters) { ...clippy }
     }
 }
