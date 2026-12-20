@@ -1,5 +1,8 @@
+use std::{path::Path, process::Command, sync::LazyLock};
+
 use proptest::prelude::*;
 use rustc_hash::FxHashMap;
+use serde_json::Value;
 use test_strategy::proptest;
 
 use crate::{
@@ -99,3 +102,28 @@ fn suspended_strokes_leave_the_typed_text_alone(
         prop_assert_eq!(stroke(&mut typed, steno), stroke(&mut suspended, steno));
     }
 }
+
+/// Definition of Plover's English Stenotype system, read by `testdata/plover_system_oracle.py`, or
+/// `None` without Python or the Plover sources.
+pub(crate) static PLOVER_ENGLISH: LazyLock<Option<Value>> = LazyLock::new(|| {
+    let (Some(python), Some(_)) = (
+        std::env::var_os("PLOVER_STROKE_PYTHON"),
+        std::env::var_os("PLOVER_SRC"),
+    ) else {
+        eprintln!(
+            "PLOVER_STROKE_PYTHON or PLOVER_SRC is unset: skipping the system differential tests"
+        );
+        return None;
+    };
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/plover_system_oracle.py");
+    let output = Command::new(python)
+        .arg(script)
+        .output()
+        .expect("PLOVER_STROKE_PYTHON should run");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Some(serde_json::from_slice(&output.stdout).unwrap())
+});

@@ -236,6 +236,15 @@ impl StenoKeyboardLayout {
         })
     }
 
+    /// _O(n)_ Returns the keys whose side needs no hyphen in notation, in steno order.
+    pub fn implicit_hyphen_keys(&self) -> impl Iterator<Item = LetterWithSide> + '_ {
+        self.keys
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| self.implicit_hyphen_mask & (1 << i) != 0)
+            .map(|(_, &k)| k)
+    }
+
     /// _O(min(64, n))_ Parses a [`Stroke`] from its notation, which lists keys in steno order.
     ///
     /// The notation must be a subsequence of the keys, where a `-` skips to the right-side keys.

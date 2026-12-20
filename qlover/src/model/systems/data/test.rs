@@ -10,6 +10,7 @@ use crate::{
             en::SYSTEM_TOML,
         },
     },
+    test::PLOVER_ENGLISH,
 };
 
 /// Keys of Pinchord 31, from the `plover-pinchord` plugin, on a Plover HID device.
@@ -147,4 +148,64 @@ fn rejects_invalid_systems() {
         with("undo_stroke = \"*\"", "undo_stroke = \"Q\""),
         Err(SystemError::Key(k)) if k == "Q"
     ));
+}
+
+/// Returns the strings of a JSON array.
+fn strings(value: &serde_json::Value) -> Vec<&str> {
+    value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn english_matches_plover_english_stenotype() {
+    let Some(plover) = PLOVER_ENGLISH.as_ref() else {
+        return;
+    };
+    let system = DataSystem::from_toml(SYSTEM_TOML).unwrap();
+    let kbd = system.keyboard();
+    let key_names = kbd.keys.iter().map(ToString::to_string).collect::<Vec<_>>();
+    assert_eq!(key_names, strings(&plover["keys"]));
+
+    let mut implicit = strings(&plover["implicit_hyphen_keys"]);
+    implicit.sort_unstable();
+    let mut ours = kbd
+        .implicit_hyphen_keys()
+        .map(|k| k.to_string())
+        .collect::<Vec<_>>();
+    ours.sort_unstable();
+    assert_eq!(ours, implicit);
+
+    let stroke = |s: &str| kbd.parse_stroke(s).unwrap();
+    let suffixes = strings(&plover["suffix_keys"])
+        .into_iter()
+        .map(stroke)
+        .collect::<Vec<_>>();
+    assert_eq!(system.suffix_keys(), suffixes);
+    assert_eq!(
+        system.undo_stroke(),
+        Some(stroke(plover["undo_stroke"].as_str().unwrap()))
+    );
+
+    for (key, device_keys) in plover["plover_hid"].as_object().unwrap() {
+        let expected = (key != "no-op").then(|| LetterWithSide::parse(key).unwrap());
+        for device_key in strings(device_keys) {
+            let bit = STENO_KEY_CHART
+                .iter()
+                .position(|&k| k == Some(device_key))
+                .or_else(|| {
+                    let n = device_key.strip_prefix('X')?.parse::<usize>().ok()?;
+                    Some(26 - n)
+                })
+                .unwrap();
+            assert_eq!(
+                system.hid_to_keys(1 << bit).first().copied(),
+                expected,
+                "{device_key}"
+            );
+        }
+    }
 }
