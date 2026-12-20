@@ -169,6 +169,7 @@
           inputsFrom = [ qloverFor.${system} ];
           packages = with pkgsFor.${system}; [
             ast-grep
+            bun
             cargo-nextest
             gh-actions-lock
             hk

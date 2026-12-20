@@ -1,0 +1,59 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["**", "!dist", "!bun.lock"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "rules": {
+      "preset": "all",
+      "a11y": "error",
+      "complexity": "error",
+      "correctness": "error",
+      "performance": "error",
+      "security": "error",
+      "style": "error",
+      "suspicious": "error",
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "noUnsafeMemberAccess": "error",
+        "noUnsafeReturn": "error",
+        "noUnsafeTypeAssertion": "error",
+        "noUselessAwait": "error",
+        "useAwaitThenable": "error",
+        "useExhaustiveSwitchCases": "error",
+        "useExplicitReturnType": "error",
+        "useNullishCoalescing": "error",
+        "useStrictBooleanExpressions": "error"
+      }
+    }
+  },
+  // Group severities cannot be mixed with rule settings, so exceptions go here.
+  "overrides": [
+    {
+      "includes": ["**"],
+      "linter": {
+        "rules": {
+          "style": {
+            // The site is English only and its copy lives in the JSX.
+            "noJsxLiterals": "off",
+            // For Next.js. Here `<head>` is rendered once, by the layout.
+            "noHeadElement": "off"
+          },
+          "suspicious": {
+            // For Solid and Qwik, where it rewrites React's `className` into `class`.
+            "noReactSpecificProps": "off",
+            "noConsole": { "level": "error", "options": { "allow": ["info", "error"] } }
+          }
+        }
+      }
+    },
+    {
+      // Build tooling, run by Bun, which has no API of its own to copy, remove or watch directories.
+      "includes": ["src/build.tsx", "src/bin/dev.ts"],
+      "linter": { "rules": { "correctness": { "noNodejsModules": "off" } } }
+    }
+  ]
+}

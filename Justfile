@@ -82,6 +82,24 @@ check-targets:
     cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy -p qlover --lib --target wasm32-unknown-unknown -- -D warnings
 
+# Serves the website and rebuilds it on change.
+[working-directory('website')]
+website-dev:
+    bun install --frozen-lockfile
+    bun run dev
+
+# Builds the website into `website/dist`.
+[working-directory('website')]
+website-build:
+    bun install --frozen-lockfile
+    bun run build
+
+# Lints and typechecks the website.
+[working-directory('website')]
+website-check:
+    bun install --frozen-lockfile
+    bun run check
+
 # Formats the code and applies clippy's fixes.
 fix:
     just fmt

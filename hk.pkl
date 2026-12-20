@@ -23,6 +23,12 @@ steps {
         check = "just --fmt --check --unstable"
         fix = "just --fmt --unstable"
     }
+    ["website"] {
+        dir = "website"
+        glob = List("**/*.ts", "**/*.tsx", "**/*.css", "**/*.json", "**/*.jsonc", "bun.lock")
+        check = "bun install --frozen-lockfile --silent && bun run check"
+        fix = "bun install --frozen-lockfile --silent && bun run fix"
+    }
     ["shellcheck"] = Builtins.shellcheck
     ["gh_actions_lock"] = Builtins.gh_actions_lock
     ["zizmor"] = Builtins.zizmor

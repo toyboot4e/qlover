@@ -1,0 +1,45 @@
+import type { ReactElement } from "react";
+import { CodeBlock } from "../components/CodeBlock.tsx";
+import { Layout } from "../components/Layout.tsx";
+import { site } from "../site.ts";
+
+export function Download(): ReactElement {
+  return (
+    <Layout title="Download" description="Install qlover." path="/download/">
+      <article className="prose">
+        <h1>Download</h1>
+        <p>
+          There are no prebuilt binaries yet. They will be published on the{" "}
+          <a href={`${site.repository}/releases`}>releases page</a>.
+        </p>
+        <h2>Nix</h2>
+        <p>Run the terminal frontend or the GUI without installing:</p>
+        <CodeBlock
+          lines={[
+            "nix run github:toyboot4e/qlover#qlover-tui",
+            "nix run github:toyboot4e/qlover#qlover-gui",
+          ]}
+        />
+        <h2>From source</h2>
+        <p>
+          With <a href="https://rustup.rs">rustup</a>, which installs the toolchain the repository
+          asks for:
+        </p>
+        <CodeBlock
+          lines={[
+            `git clone ${site.repository}`,
+            "cd qlover",
+            "cargo build --release -p qlover-tui -p qlover-gui",
+          ]}
+        />
+        <p>
+          The binaries are written to <code>target/release</code>. On Linux, building needs{" "}
+          <code>libxkbcommon</code>.
+        </p>
+        <p>
+          Next, see <a href="/docs/getting-started/">Getting started</a>.
+        </p>
+      </article>
+    </Layout>
+  );
+}
