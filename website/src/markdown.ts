@@ -16,6 +16,8 @@ const processor = unified()
   .use(rehypeShiki, {
     themes: { light: "github-light", dark: "github-dark" },
     defaultColor: false,
+    langs: [],
+    lazy: true,
   });
 
 export async function renderMarkdown(markdown: string): Promise<ReactElement> {
