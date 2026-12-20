@@ -18,8 +18,8 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Undo history of 100 strokes, Plover's default.
 - Formatting: dictionary text with attach `{^}`, glue `{&}`, carry capitalization `{~|}`, punctuation `{.}` `{,}`,
   cases `{-|}` `{>}` `{<}` and their retro forms, `{$}`, `{MODE:…}`, `{*(…)}`, `{#…}`, `{PLOVER:…}`, the generic
-  `{:name:arg}` form and escaped braces. The edits it makes match Plover's formatter on random dictionaries and strokes,
-  with orthography off on both sides.
+  `{:name:arg}` form and escaped braces. The edits it makes match Plover's formatter on random dictionaries and strokes.
+- Orthography: suffixes such as `{^ing}` join the previous word by Plover's English rules, as in `cat` to `catting`.
 - Spaces before words, Plover's default. The formatter also has spaces after words, without a setting yet.
 - Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as
   Plover writes an untranslated number stroke. A profile lists it among its dictionaries, or leaves it out.
@@ -38,7 +38,7 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 
 | Feature | Plover | Proposal |
 |---------|--------|----------|
-| Orthography | Regex rules and `able`/`ible` aliases, checked against a 4.4 MB word list | A language module of the formatting layer. Rules first, word list optional. Today a suffix joins as is. |
+| Orthography word list | Candidates of the rules, and of the `able`/`ible` aliases, checked against a 4.4 MB word list | An optional file. Without it the first rule that matches wins, as in Plover without the list, and the aliases do nothing. |
 | Conditionals | `{=pattern/then/else}` picks text by the next word | Port with the lookahead actions of the formatter. Today it writes nothing. |
 | Formatter settings | Space placement, start capitalized, start attached | Profile fields. |
 | Prefix strokes | Outlines starting with `/`, only at the start of a word | Port now that formatting tells where a word starts. |
