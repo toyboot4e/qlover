@@ -15,7 +15,7 @@ use std::{cmp::Ordering, fmt, ops};
 /// Side of the keyboard that a steno key belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeySide {
-    /// Unique to one side, so written without a hyphen, as in `*`.
+    /// No side, written without a hyphen, as in `*`.
     None,
     /// Left side, written `<letter>-`.
     Left,
