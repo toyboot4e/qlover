@@ -1,0 +1,185 @@
+//! Emits key presses with the Win32 `SendInput` function.
+//!
+//! Characters are typed as Unicode input, independent of the keyboard layout. A character held
+//! with a modifier other than shift is typed as the virtual key that the current layout maps it
+//! to, so that shortcuts such as Ctrl-C reach the application.
+//!
+//! Windows refuses input to windows of higher integrity, such as those run as administrator.
+
+use std::io;
+
+use thiserror::Error;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput,
+    VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RETURN, VK_SHIFT, VK_TAB,
+    VkKeyScanW,
+};
+
+use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
+
+/// Error of the Windows backend.
+#[derive(Debug, Error)]
+pub enum WindowsError {
+    /// `SendInput` inserted fewer events than given, as another thread blocked input or the target
+    /// window has a higher integrity level.
+    #[error("SendInput inserted {sent} of {total} events")]
+    Blocked {
+        /// Number of events inserted.
+        sent: u32,
+        /// Number of events given.
+        total: usize,
+        /// Error that Windows reported.
+        #[source]
+        source: io::Error,
+    },
+}
+
+impl From<WindowsError> for PlatformError {
+    fn from(e: WindowsError) -> Self {
+        PlatformError::backend(e)
+    }
+}
+
+/// Key that [`KeyEvents`] presses on Windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WinKey {
+    /// Virtual key of the current layout.
+    Virtual(VIRTUAL_KEY),
+    /// Character sent as UTF-16 code units, regardless of the layout.
+    Unicode(char),
+}
+
+/// [`Output`] backend that sends input with `SendInput`.
+#[derive(Default)]
+pub struct WindowsOutput {
+    /// Events queued until [`KeyEvents::flush`], sent at once so that user input cannot
+    /// interleave.
+    queue: Vec<INPUT>,
+}
+
+impl WindowsOutput {
+    /// Creates the backend.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+/// Creates a keyboard [`INPUT`].
+fn keyboard_input(vk: VIRTUAL_KEY, scan: u16, flags: u32) -> INPUT {
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: scan,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+impl KeyEvents for WindowsOutput {
+    type Code = WinKey;
+    type Error = WindowsError;
+
+    fn key_code(&self, key: Key, modifiers: Modifiers) -> Option<(WinKey, bool)> {
+        let vk = match key {
+            Key::Backspace => VK_BACK,
+            Key::Return => VK_RETURN,
+            Key::Tab => VK_TAB,
+            Key::Escape => VK_ESCAPE,
+            Key::Char(c) => {
+                if !(modifiers - Modifiers::SHIFT).is_empty()
+                    && let Some(found) = virtual_key(c)
+                {
+                    return Some(found);
+                }
+                return Some((WinKey::Unicode(c), false));
+            }
+        };
+        Some((WinKey::Virtual(vk), false))
+    }
+
+    fn modifier_code(&self, modifier: Modifiers) -> Option<WinKey> {
+        let vk = if modifier == Modifiers::CTRL {
+            VK_CONTROL
+        } else if modifier == Modifiers::ALT {
+            VK_MENU
+        } else if modifier == Modifiers::SHIFT {
+            VK_SHIFT
+        } else if modifier == Modifiers::SUPER {
+            VK_LWIN
+        } else {
+            return None;
+        };
+        Some(WinKey::Virtual(vk))
+    }
+
+    fn key_event(&mut self, key: WinKey, press: bool) -> Result<(), WindowsError> {
+        let up = if press { 0 } else { KEYEVENTF_KEYUP };
+        match key {
+            WinKey::Virtual(vk) => self.queue.push(keyboard_input(vk, 0, up)),
+            WinKey::Unicode(c) => {
+                let mut buf = [0; 2];
+                for &unit in c.encode_utf16(&mut buf).iter() {
+                    self.queue
+                        .push(keyboard_input(0, unit, KEYEVENTF_UNICODE | up));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn flush(&mut self) -> Result<(), WindowsError> {
+        let total = self.queue.len();
+        if total == 0 {
+            return Ok(());
+        }
+        let size = i32::try_from(size_of::<INPUT>()).expect("INPUT fits in i32");
+        let count = u32::try_from(total).unwrap_or(u32::MAX);
+        // SAFETY: the pointer and count describe the initialized queue.
+        let sent = unsafe { SendInput(count, self.queue.as_ptr(), size) };
+        let source = io::Error::last_os_error();
+        self.queue.clear();
+        if sent as usize == total {
+            Ok(())
+        } else {
+            Err(WindowsError::Blocked {
+                sent,
+                total,
+                source,
+            })
+        }
+    }
+}
+
+/// Looks up the virtual key that the current layout maps a character to, and whether it needs
+/// shift.
+///
+/// Returns `None` for a character outside the layout or one that needs Ctrl or Alt, such as one
+/// typed with the right Alt key.
+fn virtual_key(c: char) -> Option<(WinKey, bool)> {
+    let mut buf = [0; 2];
+    let [unit] = c.encode_utf16(&mut buf) else {
+        return None;
+    };
+    // SAFETY: `VkKeyScanW` only reads its argument.
+    let scan = unsafe { VkKeyScanW(*unit) };
+    if scan == -1 {
+        return None;
+    }
+    let [vk, shift_state] = scan.to_le_bytes();
+    match shift_state {
+        0 => Some((WinKey::Virtual(VIRTUAL_KEY::from(vk)), false)),
+        1 => Some((WinKey::Virtual(VIRTUAL_KEY::from(vk)), true)),
+        _ => None,
+    }
+}
+
+impl Output for WindowsOutput {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
+        Ok(output::tap_keys(self, strokes)?)
+    }
+}

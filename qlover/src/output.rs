@@ -5,6 +5,8 @@ mod test;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(windows)]
+pub mod windows;
 #[cfg(all(target_os = "linux", feature = "x11"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "x11")))]
 pub mod x11;
@@ -170,11 +172,19 @@ pub fn new() -> Result<Box<dyn Output>> {
     {
         Ok(Box::new(macos::MacOutput::new()?))
     }
+    #[cfg(windows)]
+    {
+        Ok(Box::new(windows::WindowsOutput::new()))
+    }
     #[cfg(all(target_os = "linux", feature = "x11"))]
     {
         Ok(Box::new(x11::X11Output::new()?))
     }
-    #[cfg(not(any(target_os = "macos", all(target_os = "linux", feature = "x11"))))]
+    #[cfg(not(any(
+        target_os = "macos",
+        windows,
+        all(target_os = "linux", feature = "x11")
+    )))]
     {
         Err(PlatformError::Unsupported)
     }
