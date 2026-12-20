@@ -7,3 +7,5 @@ target-ra
 .idea/
 /.direnv
 /result
+
+/plover
