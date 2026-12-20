@@ -311,17 +311,7 @@ fn retro_currency(ctx: &Context, format: &str) -> Action {
     let Some(word) = ctx.last_words(1).pop() else {
         return action;
     };
-    let number = word.replace(',', "");
-    let number = number.trim();
-    let formatted = if let Ok(n) = number.parse::<i128>() {
-        group_thousands(&n.unsigned_abs().to_string(), n < 0)
-    } else if let Ok(x) = number.parse::<f64>()
-        && x.is_finite()
-    {
-        let s = format!("{:.2}", x.abs());
-        let (int, frac) = s.split_once('.').unwrap_or((&s, "00"));
-        format!("{}.{frac}", group_thousands(int, x.is_sign_negative()))
-    } else {
+    let Some(formatted) = format_number(&word.replace(',', "")) else {
         return action;
     };
     action.prev_attach = true;
@@ -329,6 +319,47 @@ fn retro_currency(ctx: &Context, format: &str) -> Action {
     action.text = Some(format.replace('c', &formatted));
     action.word = None;
     action
+}
+
+/// Formats number text as Plover's `retro_currency` does with Python's `int` and `float`, or
+/// returns `None` for other text.
+///
+/// An integer of any size gets thousands separators, and any other number two decimals, `inf` or
+/// `nan`. As in Python, `_` may go between digits.
+fn format_number(number: &str) -> Option<String> {
+    let number = number.trim();
+    let chars = number.chars().collect::<Vec<_>>();
+    let underscores_between_digits = chars.iter().enumerate().all(|(i, &c)| {
+        c != '_'
+            || (i > 0
+                && chars[i - 1].is_ascii_digit()
+                && chars.get(i + 1).is_some_and(char::is_ascii_digit))
+    });
+    if !underscores_between_digits {
+        return None;
+    }
+    let number = number.replace('_', "");
+
+    let (negative, digits) = match number.strip_prefix(['+', '-']) {
+        Some(digits) => (number.starts_with('-'), digits),
+        None => (false, number.as_str()),
+    };
+    if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
+        let digits = digits.trim_start_matches('0');
+        let digits = if digits.is_empty() { "0" } else { digits };
+        return Some(group_thousands(digits, negative && digits != "0"));
+    }
+
+    let x = number.parse::<f64>().ok()?;
+    Some(if x.is_nan() {
+        "nan".to_string()
+    } else if x.is_infinite() {
+        if x < 0.0 { "-inf" } else { "inf" }.to_string()
+    } else {
+        let s = format!("{:.2}", x.abs());
+        let (int, frac) = s.split_once('.').unwrap_or((&s, "00"));
+        format!("{}.{frac}", group_thousands(int, x.is_sign_negative()))
+    })
 }
 
 /// Inserts commas between groups of three digits.
