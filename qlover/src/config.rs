@@ -333,8 +333,8 @@ pub fn expand_home(path: &str) -> PathBuf {
     }
 }
 
-/// Returns `xdg_config_home` if it is an absolute path outside Windows, or else the platform
-/// configuration directory.
+/// Returns the value of `$XDG_CONFIG_HOME` if it is an absolute path outside Windows, or else the
+/// platform configuration directory.
 fn config_dir(xdg_config_home: Option<OsString>) -> Option<PathBuf> {
     // The XDG spec says to ignore relative paths; `dirs` honors the variable only on Linux.
     xdg_config_home
@@ -395,8 +395,7 @@ impl Config {
         Self::read(dir.join(CONFIG_FILE), false)
     }
 
-    /// Reads a configuration file, which reads as an empty configuration if missing and not
-    /// `required`.
+    /// Reads a configuration file, which reads as an empty configuration if missing and optional.
     fn read(path: PathBuf, required: bool) -> Result<Self, ConfigError> {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
@@ -630,7 +629,9 @@ impl Setup {
 pub struct Report {
     /// Configuration file, if the platform has a configuration directory or one was given.
     pub path: Option<PathBuf>,
-    /// Whether the file exists. A missing file at the default path reads as an empty one.
+    /// Whether the file exists.
+    ///
+    /// A missing file at the default path reads as an empty one.
     pub exists: bool,
     /// Problems found, from [`Config::load`] or else [`Config::check`].
     pub problems: Vec<ConfigError>,

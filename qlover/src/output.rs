@@ -1,4 +1,4 @@
-//! Platform output abstraction.
+//! Typing of text and key combinations, through one backend per platform.
 //!
 //! [`new`] picks the backend for the running platform:
 //!

@@ -1,4 +1,4 @@
-//! Utilities.
+//! Counting of elements and range checks.
 
 use rustc_hash::FxHashMap;
 use std::hash::Hash;

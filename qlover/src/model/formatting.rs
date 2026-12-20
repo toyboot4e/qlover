@@ -70,8 +70,9 @@ impl Case {
         }
     }
 
-    /// Applies the case of a mode to text. Title case leaves text attached to the previous word
-    /// as is.
+    /// Applies the case of a mode to text.
+    ///
+    /// Title case leaves text attached to the previous word as is.
     fn apply_mode(self, text: &str, attached: bool) -> String {
         match self {
             Self::Lower => text.to_lowercase(),
@@ -318,8 +319,9 @@ impl<'a> Context<'a> {
     }
 }
 
-/// Splits dictionary text into atoms: runs of plain text, and `{…}` metas. Braces may be
-/// escaped as `\{` and `\}`, and unmatched braces are dropped.
+/// Splits dictionary text into atoms: runs of plain text, and `{…}` metas.
+///
+/// Braces may be escaped as `\{` and `\}`, and unmatched braces are dropped.
 ///
 /// It matches `ATOM_RE` of Plover's formatter, including its backtracking: a meta ends at the
 /// last `}` before the first unescaped brace, so `{\{x\}` is a meta of `\{x\`.

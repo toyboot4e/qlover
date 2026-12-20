@@ -204,7 +204,8 @@ impl Translator {
         self.push(replaced, pending);
     }
 
-    /// Pops the last translations, which must be `ts`, cancelling ones added by the same stroke.
+    /// Pops the given [`Translation`]s off the end of the recent ones, cancelling ones added by the
+    /// same stroke.
     fn take_back(&mut self, ts: &[Translation], pending: &mut Pending) {
         for expected in ts.iter().rev() {
             let t = self
@@ -304,10 +305,10 @@ impl Translator {
         }
     }
 
-    /// Finds the longest outline of at least `min_len` strokes that ends with a [`Stroke`] and
-    /// replaces recent translations.
+    /// Finds the longest outline of at least a minimum number of strokes that ends with a
+    /// [`Stroke`] and replaces recent translations.
     ///
-    /// With suffixes, the stroke must contain one of them, which is looked up separately.
+    /// Given suffix keys, the stroke must contain one of them, which is looked up separately.
     fn longest_match(
         &self,
         lookup: &Lookup,
@@ -491,7 +492,7 @@ impl Lookup<'_> {
             .or_else(|| self.with_suffix(&[stroke], &self.involved_suffixes(stroke)))
     }
 
-    /// Looks up [`Stroke`]s, or with suffixes, the strokes with a suffix folded off the last one.
+    /// Looks up [`Stroke`]s, or given suffix keys, the strokes with one folded off the last stroke.
     ///
     /// The output of the suffix follows the main output after a space, as in Plover.
     fn with_suffix(&self, strokes: &[Stroke], suffixes: &[(Stroke, Output)]) -> Option<Output> {

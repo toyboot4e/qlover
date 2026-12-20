@@ -1,4 +1,4 @@
-//! Model of the stenography engine.
+//! Steno keys, systems and dictionaries, and the translation and formatting of strokes.
 
 pub mod dictionary;
 pub mod formatting;

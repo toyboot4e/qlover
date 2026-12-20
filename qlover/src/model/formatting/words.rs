@@ -12,9 +12,9 @@ fn is_word_char(c: char) -> bool {
 /// Returns the byte length of the word that starts a string, with its trailing whitespace, or
 /// `None` if the string starts with whitespace or is empty.
 ///
-/// A word is a number with separators such as `45.8` or `1,000`, a run of word characters,
-/// apostrophes and inner hyphens, or a run of other non-space characters, as `WORD_RX` of
-/// Plover's formatter.
+/// A word is a number with separators such as `45.8` or `1,000`, a run of word characters and
+/// apostrophes with hyphens after its first character, or a run of other non-space characters, as
+/// `WORD_RX` of Plover's formatter.
 fn word_len(s: &str) -> Option<usize> {
     let chars = s.char_indices().collect::<Vec<_>>();
     let end_of = |i: usize| chars.get(i).map_or(s.len(), |&(b, _)| b);
