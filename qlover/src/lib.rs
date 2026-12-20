@@ -33,7 +33,7 @@ use crate::{
     },
 };
 
-/// Event that [`Engine::poll`] reports.
+/// Event that [`Engine::update_keys`] reports.
 #[derive(Debug, Clone)]
 pub enum EngineCommand {
     /// A chord formed a valid stroke.
@@ -140,6 +140,28 @@ impl Engine {
         (diff, output)
     }
 
+    /// Feeds the keys held on a Plover HID device, and returns the [`EngineCommand`] of the chord
+    /// they complete.
+    ///
+    /// Returns `None` while a chord is still in progress.
+    pub fn update_keys(&mut self, held: plover_hid::Bitmask) -> Option<EngineCommand> {
+        let bits = self.chords.update(held.0)?;
+        let keys = self.system.hid_to_keys(bits);
+        let kbd = self.system.keyboard();
+        let Some(stroke) = kbd.stroke_from_keys(&keys).filter(|s| !s.is_empty()) else {
+            return Some(EngineCommand::NotTranslated(format!(
+                "no stroke for keys {keys:?}"
+            )));
+        };
+        let notation = kbd.canoncial_from_stroke(stroke);
+        let (diff, output) = self.translate(stroke);
+        Some(EngineCommand::Translated {
+            stroke: notation,
+            diff,
+            output,
+        })
+    }
+
     /// Drains the pending HID events into [`EngineCommand`]s.
     ///
     /// Returns no commands before a device is connected.
@@ -155,29 +177,7 @@ impl Engine {
 
         for event in events {
             match event {
-                plover_hid::HidEvent::Keys(held) => {
-                    let Some(bits) = self.chords.update(held.0) else {
-                        continue;
-                    };
-                    let keys = self.system.hid_to_keys(bits);
-                    let kbd = self.system.keyboard();
-                    match kbd.stroke_from_keys(&keys).filter(|s| !s.is_empty()) {
-                        Some(stroke) => {
-                            let stroke_notation = kbd.canoncial_from_stroke(stroke);
-                            let (diff, output) = self.translate(stroke);
-                            commands.push(EngineCommand::Translated {
-                                stroke: stroke_notation,
-                                diff,
-                                output,
-                            });
-                        }
-                        None => {
-                            commands.push(EngineCommand::NotTranslated(format!(
-                                "no stroke for keys {keys:?}"
-                            )));
-                        }
-                    }
-                }
+                plover_hid::HidEvent::Keys(held) => commands.extend(self.update_keys(held)),
                 plover_hid::HidEvent::Disconnected => {
                     self.rx = None;
                     commands.push(EngineCommand::Disconnected);
