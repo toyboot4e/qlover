@@ -1,6 +1,6 @@
 //! A stenography engine in Rust.
 
-use qlover::{model::systems::en::EnglishStenoSystem, output, Engine, EngineCommand};
+use qlover::{Engine, EngineCommand, model::systems::en::EnglishStenoSystem, output};
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();

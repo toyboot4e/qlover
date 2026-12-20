@@ -21,7 +21,7 @@ use crate::{
     model::{
         dictionary::Dictionaries,
         keys::{self, LetterWithSide},
-        systems::{en, StenoSystem},
+        systems::{StenoSystem, en},
     },
 };
 
