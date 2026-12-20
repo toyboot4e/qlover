@@ -16,38 +16,63 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
-use crate::output::{self, Key, Modifiers, Output};
+use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
 
+/// Alias for [`std::result::Result`] with [`X11Error`] as the error type.
 pub type Result<T> = std::result::Result<T, X11Error>;
 
+/// Error of the X11 backend.
 #[derive(Debug, Error)]
 pub enum X11Error {
+    /// Connecting to the X11 server failed.
     #[error("failed to connect to X11 server")]
     Connect(#[from] ConnectError),
 
+    /// The connection to the X11 server broke.
     #[error("X11 connection error")]
     Connection(#[from] ConnectionError),
 
+    /// The X11 server answered a request with an error.
     #[error("X11 reply error")]
     Reply(#[from] ReplyError),
 }
 
+impl From<X11Error> for PlatformError {
+    fn from(e: X11Error) -> Self {
+        PlatformError::backend(e)
+    }
+}
+
+/// [`Output`] backend that fakes key events with the XTEST extension.
 pub struct X11Output {
+    /// Connection to the X11 server.
     conn: RustConnection,
+    /// Keycode of each character, and whether it needs shift.
     char_to_keycode: HashMap<char, (u8, bool)>,
-    // modifiers:
+    /// Keycode of the shift key.
     shift_keycode: u8,
+    /// Keycode of the control key.
     ctrl_keycode: u8,
+    /// Keycode of the alt key.
     alt_keycode: u8,
+    /// Keycode of the super key.
     super_keycode: u8,
-    // special (non-character) keys:
+    /// Keycode of the backspace key.
     backspace_keycode: u8,
+    /// Keycode of the return key.
     return_keycode: u8,
+    /// Keycode of the tab key.
     tab_keycode: u8,
+    /// Keycode of the escape key.
     escape_keycode: u8,
 }
 
 impl X11Output {
+    /// Connects to the X11 server named by `DISPLAY` and reads its keyboard mapping.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`X11Error`] if the connection or the mapping request fails.
     pub fn new() -> Result<Self> {
         let (conn, _screen_num) = RustConnection::connect(None)?;
 
@@ -117,8 +142,39 @@ impl X11Output {
             escape_keycode: find_keycode(0xFF1B),
         })
     }
+}
 
-    fn x11_key_event(&self, keycode: u8, press: bool) -> Result<()> {
+impl KeyEvents for X11Output {
+    type Code = u8;
+    type Error = X11Error;
+
+    fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(u8, bool)> {
+        let keycode = match key {
+            Key::Backspace => self.backspace_keycode,
+            Key::Return => self.return_keycode,
+            Key::Tab => self.tab_keycode,
+            Key::Escape => self.escape_keycode,
+            Key::Char(c) => return self.char_to_keycode.get(&c).copied(),
+        };
+        (keycode != 0).then_some((keycode, false))
+    }
+
+    fn modifier_code(&self, modifier: Modifiers) -> Option<u8> {
+        let keycode = if modifier == Modifiers::CTRL {
+            self.ctrl_keycode
+        } else if modifier == Modifiers::ALT {
+            self.alt_keycode
+        } else if modifier == Modifiers::SHIFT {
+            self.shift_keycode
+        } else if modifier == Modifiers::SUPER {
+            self.super_keycode
+        } else {
+            0
+        };
+        (keycode != 0).then_some(keycode)
+    }
+
+    fn key_event(&mut self, keycode: u8, press: bool) -> Result<()> {
         let event_type = if press {
             xproto::KEY_PRESS_EVENT
         } else {
@@ -129,71 +185,15 @@ impl X11Output {
         Ok(())
     }
 
-    fn keycode_for_modifier_bit(&self, bit: Modifiers) -> u8 {
-        if bit == Modifiers::CTRL {
-            self.ctrl_keycode
-        } else if bit == Modifiers::ALT {
-            self.alt_keycode
-        } else if bit == Modifiers::SHIFT {
-            self.shift_keycode
-        } else if bit == Modifiers::SUPER {
-            self.super_keycode
-        } else {
-            0
-        }
-    }
-
-    fn on_modifier_change(&self, from: Modifiers, to: Modifiers) -> Result<()> {
-        // release
-        for bit in (from - to).iter() {
-            let kc = self.keycode_for_modifier_bit(bit);
-            if kc != 0 {
-                self.x11_key_event(kc, false)?;
-            }
-        }
-
-        // press
-        for bit in (to - from).iter() {
-            let kc = self.keycode_for_modifier_bit(bit);
-            if kc != 0 {
-                self.x11_key_event(kc, true)?;
-            }
-        }
-
+    fn flush(&mut self) -> Result<()> {
+        self.conn.flush()?;
         Ok(())
-    }
-
-    fn keycode_for_key(&self, key: Key) -> Option<(u8, bool)> {
-        let keycode = match key {
-            Key::Backspace => self.backspace_keycode,
-            Key::Return => self.return_keycode,
-            Key::Tab => self.tab_keycode,
-            Key::Escape => self.escape_keycode,
-            Key::Char(c) => return self.char_to_keycode.get(&c).cloned(),
-        };
-        Some((keycode, false))
     }
 }
 
 impl Output for X11Output {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
-        let held = strokes
-            .iter()
-            .cloned()
-            .try_fold(Modifiers::empty(), |held, (key, mods)| {
-                let Some((keycode, shift)) = self.keycode_for_key(key) else {
-                    return Ok(held);
-                };
-                let mods = if shift { mods | Modifiers::SHIFT } else { mods };
-                self.on_modifier_change(held, mods)?;
-                self.x11_key_event(keycode, true)?;
-                self.x11_key_event(keycode, false)?;
-                Ok::<_, X11Error>(mods)
-            })?;
-
-        self.on_modifier_change(held, Modifiers::empty())?;
-        self.conn.flush().map_err(X11Error::from)?;
-        Ok(())
+        Ok(output::tap_keys(self, strokes)?)
     }
 }
 
@@ -202,7 +202,7 @@ fn keysym_to_char(keysym: u32) -> Option<char> {
     match keysym {
         0 => None,
         0x20..=0x7E | 0xA0..=0xFF => char::from_u32(keysym),
-        _ if keysym > 0x01000000 => return char::from_u32(keysym - 0x01000000),
+        _ if keysym > 0x01000000 => char::from_u32(keysym - 0x01000000),
         _ => None,
     }
 }

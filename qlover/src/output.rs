@@ -1,12 +1,14 @@
 //! Platform output abstraction.
 
+#[cfg(test)]
+mod test;
+
+#[cfg(all(target_os = "linux", feature = "x11"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "x11")))]
+pub mod x11;
+
 use bitflags::bitflags;
 use thiserror::Error;
-
-// TODO: show every platform in `cargo doc`
-#[cfg(all(target_os = "linux", feature = "x11"))]
-// #[cfg_attr(docsrs, doc(cfg(feature = "x11")))]
-pub mod x11;
 
 /// Alias for [`std::result::Result`] with [`PlatformError`] as the error type.
 pub type Result<T> = std::result::Result<T, PlatformError>;
@@ -56,11 +58,11 @@ pub enum PlatformError {
     Unsupported,
 }
 
-#[cfg(all(target_os = "linux", feature = "x11"))]
-#[cfg_attr(docsrs, doc(cfg(feature = "x11")))]
-impl From<x11::X11Error> for PlatformError {
-    fn from(e: x11::X11Error) -> Self {
-        PlatformError::Backend(Box::new(e))
+impl PlatformError {
+    /// Wraps a backend error.
+    #[allow(dead_code, reason = "unused on platforms without a backend")]
+    fn backend(e: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(e))
     }
 }
 
@@ -75,6 +77,86 @@ pub trait Output {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<()>;
 }
 
+/// Backend that presses and releases keys by their platform codes, driven by [`tap_keys`].
+#[cfg_attr(
+    not(any(windows, target_os = "linux")),
+    allow(dead_code, reason = "only the Windows and Linux backends tap keys")
+)]
+pub(crate) trait KeyEvents {
+    /// Platform code of a physical key.
+    type Code: Copy;
+    /// Error of the backend.
+    type Error;
+
+    /// Resolves a [`Key`] held with [`Modifiers`] to its code and whether it needs shift.
+    ///
+    /// Returns `None` if the platform cannot type the key.
+    fn key_code(&self, key: Key, modifiers: Modifiers) -> Option<(Self::Code, bool)>;
+
+    /// Resolves a single modifier bit of [`Modifiers`] to its code.
+    fn modifier_code(&self, modifier: Modifiers) -> Option<Self::Code>;
+
+    /// Presses or releases a key.
+    fn key_event(&mut self, code: Self::Code, press: bool) -> std::result::Result<(), Self::Error>;
+
+    /// Sends the queued events.
+    fn flush(&mut self) -> std::result::Result<(), Self::Error> {
+        Ok(())
+    }
+}
+
+/// Taps keys on a [`KeyEvents`] backend, toggling only the modifiers that change between keys.
+///
+/// Keys that the backend cannot type are skipped. Every modifier is released at the end.
+///
+/// # Errors
+///
+/// Returns the first error of the backend.
+#[cfg_attr(
+    not(any(windows, target_os = "linux")),
+    allow(dead_code, reason = "only the Windows and Linux backends tap keys")
+)]
+pub(crate) fn tap_keys<K: KeyEvents>(
+    keys: &mut K,
+    strokes: &[(Key, Modifiers)],
+) -> std::result::Result<(), K::Error> {
+    let mut held = Modifiers::empty();
+    for &(key, mods) in strokes {
+        let Some((code, shift)) = keys.key_code(key, mods) else {
+            log::warn!("cannot type {key:?}");
+            continue;
+        };
+        let mods = if shift { mods | Modifiers::SHIFT } else { mods };
+        change_modifiers(keys, held, mods)?;
+        held = mods;
+        keys.key_event(code, true)?;
+        keys.key_event(code, false)?;
+    }
+    change_modifiers(keys, held, Modifiers::empty())?;
+    keys.flush()
+}
+
+/// Releases the modifiers held only in the first [`Modifiers`] and presses those only in the
+/// second.
+#[cfg_attr(
+    not(any(windows, target_os = "linux")),
+    allow(dead_code, reason = "only the Windows and Linux backends tap keys")
+)]
+fn change_modifiers<K: KeyEvents>(
+    keys: &mut K,
+    from: Modifiers,
+    to: Modifiers,
+) -> std::result::Result<(), K::Error> {
+    for (bits, press) in [(from - to, false), (to - from, true)] {
+        for bit in bits.iter() {
+            if let Some(code) = keys.modifier_code(bit) {
+                keys.key_event(code, press)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Creates the [`Output`] backend for the current platform.
 ///
 /// # Errors
@@ -82,7 +164,6 @@ pub trait Output {
 /// Returns [`PlatformError::Unsupported`] if the build has no backend for the platform, and
 /// [`PlatformError::Backend`] if the backend fails to start.
 pub fn new() -> Result<Box<dyn Output>> {
-    // TODO: auto-detect X11 and Wayland at runtime
     #[cfg(all(target_os = "linux", feature = "x11"))]
     {
         Ok(Box::new(x11::X11Output::new()?))
