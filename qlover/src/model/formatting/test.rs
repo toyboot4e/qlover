@@ -84,6 +84,32 @@ fn strokes() -> impl Strategy<Value = Vec<&'static str>> {
     prop::collection::vec(prop::sample::select([ALPHABET, &["*"]].concat()), 0..=30)
 }
 
+/// Any [`Formatter`] options at the start of output.
+fn formatter() -> impl Strategy<Value = Formatter> {
+    (
+        any::<bool>(),
+        any::<bool>(),
+        any::<bool>(),
+        prop::sample::select(&[" ", "-", ""][..]),
+    )
+        .prop_map(
+            |(spaces_after, start_capitalized, start_attached, space_char)| Formatter {
+                spaces_after,
+                start_capitalized,
+                start_attached,
+                space_char: space_char.to_string(),
+                ..Formatter::new()
+            },
+        )
+}
+
+/// Creates an [`Engine`] with one dictionary and a [`Formatter`].
+fn engine_with(entries: &[(&str, &str)], formatter: Formatter) -> Engine {
+    let mut engine = engine(entries);
+    engine.formatter = formatter;
+    engine
+}
+
 /// Creates an [`Engine`] with one dictionary.
 fn engine(entries: &[(&str, &str)]) -> Engine {
     let map = entries
@@ -139,12 +165,13 @@ fn borrowed(entries: &[(String, String)]) -> Vec<(&str, &str)> {
 fn incremental_output_matches_formatting_at_once(
     #[strategy(entries())] entries: Vec<(String, String)>,
     #[strategy(strokes())] strokes: Vec<&'static str>,
+    #[strategy(formatter())] formatter: Formatter,
 ) {
-    let mut engine = engine(&borrowed(&entries));
+    let mut engine = engine_with(&borrowed(&entries), formatter.clone());
     let typed = type_strokes(&mut engine, &strokes);
 
     let mut translations = engine.translator.translations().to_vec();
-    let commands = Formatter::new().format(&[], &mut translations, &[]);
+    let commands = { formatter }.format(&[], &mut translations, &[]);
     let mut at_once = String::new();
     apply(&mut at_once, &commands);
     prop_assert_eq!(typed, at_once);
@@ -156,12 +183,13 @@ fn undoing_every_stroke_erases_the_text(
     #[strategy(prop::collection::vec(prop::sample::select(ALPHABET), 0..=20))] strokes: Vec<
         &'static str,
     >,
+    #[strategy(formatter())] formatter: Formatter,
 ) {
     let entries = borrowed(&entries)
         .into_iter()
         .filter(|(_, v)| !v.contains("=undo"))
         .collect::<Vec<_>>();
-    let mut engine = engine(&entries);
+    let mut engine = engine_with(&entries, formatter);
     let undos = vec!["*"; strokes.len()];
     let text = type_strokes(&mut engine, &[strokes, undos].concat());
     prop_assert_eq!(text, "");
@@ -306,8 +334,14 @@ impl PloverFormatter {
         })
     }
 
-    /// Returns the output of each stroke in Plover, or `None` if Plover raises.
-    fn query(&mut self, entries: &[(&str, &str)], strokes: &[&str]) -> Option<Vec<Value>> {
+    /// Returns the output of each stroke in Plover with the options of a [`Formatter`], or `None`
+    /// if Plover raises.
+    fn query(
+        &mut self,
+        entries: &[(&str, &str)],
+        strokes: &[&str],
+        formatter: &Formatter,
+    ) -> Option<Vec<Value>> {
         let entries = entries
             .iter()
             .map(|&(k, v)| (k.to_string(), Value::from(v)))
@@ -315,7 +349,16 @@ impl PloverFormatter {
         writeln!(
             self.stdin,
             "{}",
-            json!({ "entries": entries, "strokes": strokes })
+            json!({
+                "entries": entries,
+                "strokes": strokes,
+                "options": {
+                    "spaces_after": formatter.spaces_after,
+                    "start_capitalized": formatter.start_capitalized,
+                    "start_attached": formatter.start_attached,
+                    "space_char": formatter.space_char,
+                },
+            })
         )
         .unwrap();
         let mut line = String::new();
@@ -352,16 +395,17 @@ fn to_plover_json(commands: &[OutputCommand]) -> Value {
 fn output_matches_plover(
     #[strategy(entries())] entries: Vec<(String, String)>,
     #[strategy(strokes())] strokes: Vec<&'static str>,
+    #[strategy(formatter())] formatter: Formatter,
 ) {
     let Some(oracle) = PLOVER_FORMATTER.as_ref() else {
         return Ok(());
     };
     // Plover runs any `=name` entry as a macro, failing on unknown names.
     let entries = borrowed(&entries);
-    let Some(expected) = oracle.lock().unwrap().query(&entries, &strokes) else {
+    let Some(expected) = oracle.lock().unwrap().query(&entries, &strokes, &formatter) else {
         return Ok(());
     };
-    let mut engine = engine(&entries);
+    let mut engine = engine_with(&entries, formatter);
     for (s, expected) in strokes.iter().zip(expected) {
         let stroke = engine.system.keyboard().parse_stroke(s).unwrap();
         let (_, output) = engine.translate(stroke);

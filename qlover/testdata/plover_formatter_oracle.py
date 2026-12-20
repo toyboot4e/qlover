@@ -126,6 +126,8 @@ def answer(query):
     output = CaptureOutput()
     formatter = Formatter()
     formatter.set_output(output)
+    for name, value in query.get("options", {}).items():
+        setattr(formatter, name, value)
     translator = Translator()
     translator.set_min_undo_length(100)
     translator.add_listener(formatter.format)
