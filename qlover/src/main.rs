@@ -4,7 +4,7 @@ use std::{error::Error, process};
 
 use qlover::{
     Engine, EngineCommand,
-    config::{Args, Command, Config, Report},
+    config::{Args, Command, Report, Setup},
     output,
 };
 
@@ -26,18 +26,12 @@ fn main() {
     if args.command == Some(Command::Doctor) {
         Report::new(&args).print_and_exit();
     }
-    let config = Config::load(args.config.as_deref()).unwrap_or_else(|e| exit_with(&e));
-    let profile = config
-        .profile(config.profile_name(args.profile.as_deref()))
-        .unwrap_or_else(|e| exit_with(&e));
+    let config = args.load_config().unwrap_or_else(|e| exit_with(&e));
+    let setup = Setup::load(config, args.profile.as_deref()).unwrap_or_else(|e| exit_with(&e));
 
     let mut hid = hidapi::HidApi::new().unwrap_or_else(|e| exit_with(&e));
-    let system = profile.load_system().unwrap_or_else(|e| exit_with(&e));
-    let dicts = profile
-        .load_dictionaries(&system)
-        .unwrap_or_else(|e| exit_with(&e));
-    let mut engine = Engine::new(Box::new(system), profile.chord_mode);
-    engine.dicts = dicts;
+    let mut engine = Engine::new(Box::new(setup.system), setup.profile.chord_mode);
+    engine.dicts = setup.dicts;
     let mut out = output::new().unwrap_or_else(|e| exit_with(&e));
 
     loop {

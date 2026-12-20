@@ -9,7 +9,7 @@ use std::{
 use anyhow::Context as _;
 use qlover::{
     Engine, EngineCommand,
-    config::{Args, Command, Config, Report},
+    config::{Args, Command, Config, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
     output::{self, Output},
@@ -193,16 +193,12 @@ fn main() -> anyhow::Result<()> {
     if args.command == Some(Command::Doctor) {
         Report::new(&args).print_and_exit();
     }
-    let config = Config::load(args.config.as_deref())?;
-    let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
-    let profile = config.profile(&profile_name)?;
-    let system = profile.load_system()?;
-    let dicts = profile.load_dictionaries(&system)?;
-    let mut engine = Engine::new(Box::new(system), profile.chord_mode);
-    engine.dicts = dicts;
+    let setup = Setup::load(args.load_config()?, args.profile.as_deref())?;
+    let mut engine = Engine::new(Box::new(setup.system), setup.profile.chord_mode);
+    engine.dicts = setup.dicts;
     let hid = HidApi::new().context("unable to initialize HID")?;
 
-    let mut app = App::new(engine, config, profile_name, hid);
+    let mut app = App::new(engine, setup.config, setup.profile_name, hid);
     ratatui::run(|terminal| app.run(terminal))?;
     Ok(())
 }

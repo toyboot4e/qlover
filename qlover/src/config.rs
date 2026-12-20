@@ -1,8 +1,9 @@
 //! User configuration, read from a TOML file with one profile per setup.
 //!
-//! The file lives at `<config dir>/qlover/config.toml`, where the config directory is
-//! `$XDG_CONFIG_HOME` if set to an absolute path on Linux or macOS, or else `~/.config` on Linux,
-//! `~/Library/Application Support` on macOS and `%APPDATA%` on Windows:
+//! The file is `config.toml` in the qlover directory, which [`Args`] can pick and which defaults to
+//! `<config dir>/qlover`, where the config directory is `$XDG_CONFIG_HOME` if set to an absolute
+//! path on Linux or macOS, or else `~/.config` on Linux, `~/Library/Application Support` on macOS
+//! and `%APPDATA%` on Windows:
 //!
 //! ```toml
 //! default_profile = "main"
@@ -50,6 +51,9 @@ pub const SYSTEM_FILE: &str = "system.toml";
 
 /// Name of the profile used when the file names no default profile.
 pub const DEFAULT_PROFILE: &str = "default";
+
+/// Name of the configuration file in its directory.
+pub const CONFIG_FILE: &str = "config.toml";
 
 /// Error of reading or writing the configuration.
 #[derive(Debug, Error)]
@@ -313,6 +317,22 @@ impl Profile {
     }
 }
 
+/// Returns a path typed by the user, with a leading `~` component read as the home directory.
+///
+/// `~user` and a `~` without a home directory are read as they are.
+pub fn expand_home(path: &str) -> PathBuf {
+    let rest = match path.strip_prefix('~') {
+        Some("") => "",
+        Some(rest) if rest.starts_with(std::path::is_separator) => &rest[1..],
+        _ => return PathBuf::from(path),
+    };
+    match dirs::home_dir() {
+        Some(home) if rest.is_empty() => home,
+        Some(home) => home.join(rest),
+        None => PathBuf::from(path),
+    }
+}
+
 /// Returns `xdg_config_home` if it is an absolute path outside Windows, or else the platform
 /// configuration directory.
 fn config_dir(xdg_config_home: Option<OsString>) -> Option<PathBuf> {
@@ -333,10 +353,14 @@ pub struct Config {
 }
 
 impl Config {
+    /// Returns the qlover directory in the configuration directory of the user.
+    pub fn default_dir() -> Option<PathBuf> {
+        config_dir(std::env::var_os("XDG_CONFIG_HOME")).map(|dir| dir.join("qlover"))
+    }
+
     /// Returns the path of the configuration file in the configuration directory of the user.
     pub fn default_path() -> Option<PathBuf> {
-        config_dir(std::env::var_os("XDG_CONFIG_HOME"))
-            .map(|dir| dir.join("qlover").join("config.toml"))
+        Self::default_dir().map(|dir| dir.join(CONFIG_FILE))
     }
 
     /// Reads the configuration from a file, or from [`Config::default_path`] if `None`.
@@ -347,10 +371,33 @@ impl Config {
     ///
     /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
     pub fn load(path: Option<&Path>) -> Result<Self, ConfigError> {
-        let (path, required) = match path {
-            Some(path) => (path.to_owned(), true),
-            None => (Self::default_path().ok_or(ConfigError::NoConfigDir)?, false),
+        match path {
+            Some(path) => Self::read(path.to_owned(), true),
+            None => Self::read(Self::default_path().ok_or(ConfigError::NoConfigDir)?, false),
+        }
+    }
+
+    /// Reads the [`CONFIG_FILE`] of a directory, which reads as an empty configuration if missing.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the directory is missing or is not one, or if the file cannot
+    /// be read or is not valid.
+    pub fn load_dir(dir: &Path) -> Result<Self, ConfigError> {
+        let read_error = |source| ConfigError::Read {
+            path: dir.to_owned(),
+            source,
         };
+        let metadata = fs::metadata(dir).map_err(read_error)?;
+        if !metadata.is_dir() {
+            return Err(read_error(io::ErrorKind::NotADirectory.into()));
+        }
+        Self::read(dir.join(CONFIG_FILE), false)
+    }
+
+    /// Reads a configuration file, which reads as an empty configuration if missing and not
+    /// `required`.
+    fn read(path: PathBuf, required: bool) -> Result<Self, ConfigError> {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(e) if !required && e.kind() == io::ErrorKind::NotFound => String::new(),
@@ -366,6 +413,11 @@ impl Config {
     /// Returns the file that the configuration was read from.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Returns the directory of the file, which system and dictionary paths are relative to.
+    pub fn dir(&self) -> &Path {
+        self.path.parent().unwrap_or(Path::new(""))
     }
 
     /// Returns the name of the profile to use: the given one, or else the default one.
@@ -397,7 +449,7 @@ impl Config {
     /// directory of the file.
     fn resolve(&self, profile: &Profile) -> Profile {
         let mut profile = profile.clone();
-        let dir = self.path.parent().unwrap_or(Path::new(""));
+        let dir = self.dir();
         if let SystemSource::Dir(path) = &mut profile.system {
             *path = dir.join(&*path);
         }
@@ -525,6 +577,54 @@ impl Config {
     }
 }
 
+/// [`Config`] with a profile picked, and the system and dictionaries of the profile read.
+#[derive(Debug)]
+pub struct Setup {
+    /// Configuration that the profile comes from.
+    pub config: Config,
+    /// Name of the profile.
+    pub profile_name: String,
+    /// Profile, with its paths resolved.
+    pub profile: Profile,
+    /// System of the profile.
+    pub system: DataSystem,
+    /// Dictionaries of the profile, normalized for its system.
+    pub dicts: Dictionaries,
+}
+
+impl Setup {
+    /// Picks a profile of a [`Config`] by name, or else its default one, and reads its system
+    /// and dictionaries.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the profile is unknown, or its system or a dictionary cannot be
+    /// read or is not valid.
+    pub fn load(config: Config, profile: Option<&str>) -> Result<Self, ConfigError> {
+        let profile_name = config.profile_name(profile).to_owned();
+        let profile = config.profile(&profile_name)?;
+        let system = profile.load_system()?;
+        let dicts = profile.load_dictionaries(&system)?;
+        Ok(Self {
+            config,
+            profile_name,
+            profile,
+            system,
+            dicts,
+        })
+    }
+
+    /// Reads the configuration of a directory as [`Config::load_dir`] does, and its default
+    /// profile as [`Setup::load`] does.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::load_dir`] and [`Setup::load`] do.
+    pub fn load_dir(dir: &Path) -> Result<Self, ConfigError> {
+        Self::load(Config::load_dir(dir)?, None)
+    }
+}
+
 /// Outcome of checking the configuration that [`Args`] pick, as `doctor` prints it.
 #[derive(Debug)]
 pub struct Report {
@@ -539,12 +639,12 @@ pub struct Report {
 impl Report {
     /// Loads and checks the configuration that [`Args`] pick.
     pub fn new(args: &Args) -> Self {
-        let (path, problems) = match Config::load(args.config.as_deref()) {
+        let (path, problems) = match args.load_config() {
             Ok(config) => {
                 let problems = config.check(args.profile.as_deref());
                 (Some(config.path), problems)
             }
-            Err(e) => (args.config.clone().or_else(Config::default_path), vec![e]),
+            Err(e) => (args.config_path(), vec![e]),
         };
         let exists = path.as_deref().is_some_and(Path::exists);
         Self {
@@ -596,13 +696,22 @@ pub enum Command {
     Doctor,
 }
 
+/// Where [`Args`] read the configuration from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigLocation {
+    /// Configuration file, which must exist.
+    File(PathBuf),
+    /// Directory of a [`CONFIG_FILE`], as in [`Config::load_dir`].
+    Dir(PathBuf),
+}
+
 /// Command-line options that pick the configuration, shared by the binaries.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
     /// Subcommand, if any.
     pub command: Option<Command>,
-    /// Configuration file, instead of [`Config::default_path`].
-    pub config: Option<PathBuf>,
+    /// Configuration, instead of [`Config::default_path`].
+    pub config: Option<ConfigLocation>,
     /// Profile to use, instead of the default one of the configuration.
     pub profile: Option<String>,
 }
@@ -614,9 +723,33 @@ Commands:
   doctor            Check the configuration and its dictionaries, then exit
 
 Options:
-  --config <FILE>   Configuration file, instead of <config dir>/qlover/config.toml
-  --profile <NAME>  Profile to use, instead of the default one
-  -h, --help        Print this help";
+  --config <FILE>     Configuration file, instead of <config dir>/qlover/config.toml
+  --config-dir <DIR>  Directory of config.toml, instead of <config dir>/qlover
+  --profile <NAME>    Profile to use, instead of the default one
+  -h, --help          Print this help";
+
+    /// Reads the configuration that the options pick.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::load`] and [`Config::load_dir`] do.
+    pub fn load_config(&self) -> Result<Config, ConfigError> {
+        match &self.config {
+            None => Config::load(None),
+            Some(ConfigLocation::File(path)) => Config::load(Some(path)),
+            Some(ConfigLocation::Dir(dir)) => Config::load_dir(dir),
+        }
+    }
+
+    /// Returns the configuration file that the options pick, if the platform has a configuration
+    /// directory or one was given.
+    pub fn config_path(&self) -> Option<PathBuf> {
+        match &self.config {
+            None => Config::default_path(),
+            Some(ConfigLocation::File(path)) => Some(path.clone()),
+            Some(ConfigLocation::Dir(dir)) => Some(dir.join(CONFIG_FILE)),
+        }
+    }
 
     /// Parses command-line arguments, without the program name.
     ///
@@ -624,7 +757,8 @@ Options:
     ///
     /// # Errors
     ///
-    /// Returns a [`lexopt::Error`] for an unknown or incomplete option.
+    /// Returns a [`lexopt::Error`] for an unknown or incomplete option, or for more than one of
+    /// `--config` and `--config-dir`.
     pub fn parse(
         args: impl IntoIterator<Item = impl Into<OsString>>,
     ) -> Result<Option<Self>, lexopt::Error> {
@@ -634,7 +768,18 @@ Options:
         let mut parser = lexopt::Parser::from_args(args);
         while let Some(arg) = parser.next()? {
             match arg {
-                Long("config") => parsed.config = Some(parser.value()?.into()),
+                Long(flag @ ("config" | "config-dir")) => {
+                    if parsed.config.is_some() {
+                        return Err("only one of --config and --config-dir may be given".into());
+                    }
+                    let is_file = flag == "config";
+                    let path = PathBuf::from(parser.value()?);
+                    parsed.config = Some(if is_file {
+                        ConfigLocation::File(path)
+                    } else {
+                        ConfigLocation::Dir(path)
+                    });
+                }
                 Long("profile") => parsed.profile = Some(parser.value()?.string()?),
                 Short('h') | Long("help") => return Ok(None),
                 Value(value) if parsed.command.is_none() && value == "doctor" => {

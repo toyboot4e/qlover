@@ -4,8 +4,8 @@ use proptest::prelude::*;
 use test_strategy::proptest;
 
 use super::{
-    Args, Command, Config, ConfigError, DEFAULT_PROFILE, DictionarySource, Profile, Report,
-    SystemSource, config_dir,
+    Args, CONFIG_FILE, Command, Config, ConfigError, ConfigLocation, DEFAULT_PROFILE,
+    DictionarySource, Profile, Report, Setup, SystemSource, config_dir, expand_home,
 };
 use crate::input::chord::ChordMode;
 use crate::model::{
@@ -269,7 +269,7 @@ fn args_parse_config_and_profile() {
         args,
         Some(Args {
             command: None,
-            config: Some("c.toml".into()),
+            config: Some(ConfigLocation::File("c.toml".into())),
             profile: Some("p".to_owned()),
         })
     );
@@ -314,7 +314,7 @@ fn args_parse_doctor_among_the_options(#[strategy(0..=2usize)] at: usize, profil
     args.insert((at * 2).min(args.len()), "doctor");
     let parsed = Args::parse(&args).unwrap().unwrap();
     prop_assert_eq!(parsed.command, Some(Command::Doctor));
-    prop_assert_eq!(parsed.config, Some(PathBuf::from("c.toml")));
+    prop_assert_eq!(parsed.config, Some(ConfigLocation::File("c.toml".into())));
     prop_assert_eq!(parsed.profile, profile.then(|| "p".to_owned()));
 }
 
@@ -391,7 +391,7 @@ fn check_reports_an_unknown_profile_with_the_dictionary_problems() {
 fn report_of_a_valid_config_has_no_problems() {
     let path = testdata("config.toml");
     let args = Args {
-        config: Some(path.clone()),
+        config: Some(ConfigLocation::File(path.clone())),
         ..Args::default()
     };
     let report = Report::new(&args);
@@ -406,7 +406,7 @@ fn report_of_a_valid_config_has_no_problems() {
 fn report_of_an_invalid_file_has_the_parse_error() {
     let (_dir, path) = write_config("default_profile = 1\n");
     let args = Args {
-        config: Some(path.clone()),
+        config: Some(ConfigLocation::File(path.clone())),
         ..Args::default()
     };
     let report = Report::new(&args);
@@ -421,4 +421,100 @@ fn report_of_an_invalid_file_has_the_parse_error() {
     )));
     assert!(text.contains("\n  caused by: "));
     assert!(text.ends_with("\n1 problem found\n"));
+}
+
+#[proptest]
+fn args_take_one_config_file_or_dir(
+    #[strategy("[a-z]{1,8}")] path: String,
+    dir: bool,
+    #[strategy(prop::option::of(any::<bool>()))] second: Option<bool>,
+) {
+    let flag = |dir: bool| if dir { "--config-dir" } else { "--config" };
+    let mut args = vec![flag(dir), path.as_str()];
+    if let Some(second) = second {
+        args.extend([flag(second), "x"]);
+        prop_assert!(Args::parse(&args).is_err());
+        return Ok(());
+    }
+    let parsed = Args::parse(&args).unwrap().unwrap();
+    let path = PathBuf::from(path);
+    prop_assert_eq!(
+        parsed.config_path(),
+        Some(if dir {
+            path.join(CONFIG_FILE)
+        } else {
+            path.clone()
+        })
+    );
+    prop_assert_eq!(
+        parsed.config,
+        Some(if dir {
+            ConfigLocation::Dir(path)
+        } else {
+            ConfigLocation::File(path)
+        })
+    );
+}
+
+#[test]
+fn args_without_a_location_read_the_default_path() {
+    let args = Args::default();
+    assert_eq!(args.config_path(), Config::default_path());
+    assert_eq!(
+        Config::default_path(),
+        Config::default_dir().map(|dir| dir.join(CONFIG_FILE))
+    );
+}
+
+#[proptest]
+fn load_dir_reads_its_config_file_and_resolves_paths_against_it(exists: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let text = "[profiles.default]\ndictionaries = [\"d.json\"]\n";
+    if exists {
+        fs::write(dir.path().join(CONFIG_FILE), text).unwrap();
+    }
+    let config = Config::load_dir(dir.path()).unwrap();
+    prop_assert_eq!(config.path(), dir.path().join(CONFIG_FILE));
+    prop_assert_eq!(config.dir(), dir.path());
+    let expected = exists.then(|| vec![DictionarySource::File(dir.path().join("d.json"))]);
+    prop_assert_eq!(
+        config.profile(DEFAULT_PROFILE).unwrap().dictionaries,
+        expected
+    );
+}
+
+#[test]
+fn load_dir_of_a_missing_dir_or_a_file_is_an_error() {
+    let (dir, path) = write_config("");
+    for path in [dir.path().join("none"), path] {
+        assert!(matches!(
+            Config::load_dir(&path),
+            Err(ConfigError::Read { path: p, .. }) if p == path
+        ));
+    }
+}
+
+#[test]
+fn setup_reads_the_default_profile_with_its_dictionaries() {
+    let config = Config::load_dir(&testdata("")).unwrap();
+    let setup = Setup::load(config, None).unwrap();
+    assert_eq!(setup.profile_name, "test");
+    assert_eq!(setup.profile.chord_mode, ChordMode::FirstUp);
+    assert_eq!(setup.dicts.get(&outline("HRO*FR")), Some(&string("qlover")));
+    let config = Config::load_dir(&testdata("")).unwrap();
+    assert!(matches!(
+        Setup::load(config, Some("none")),
+        Err(ConfigError::UnknownProfile { .. })
+    ));
+}
+
+#[proptest]
+fn expand_home_reads_only_a_leading_tilde_component(#[strategy("[a-z~/]{0,8}")] path: String) {
+    let home = dirs::home_dir().unwrap();
+    let expected = match path.strip_prefix('~') {
+        Some("") => home,
+        Some(rest) if rest.starts_with('/') => home.join(&rest[1..]),
+        _ => PathBuf::from(&path),
+    };
+    prop_assert_eq!(expand_home(&path), expected);
 }

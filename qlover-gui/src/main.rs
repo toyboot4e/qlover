@@ -5,7 +5,7 @@ use std::{collections::VecDeque, sync::mpsc, thread, time::Duration};
 use eframe::egui::{self, RichText};
 use qlover::{
     Engine, EngineCommand,
-    config::{Args, Command, Config, Report},
+    config::{Args, Command, Config, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
     model::{dictionary::Dictionaries, systems::data::DataSystem},
@@ -305,11 +305,7 @@ fn main() -> anyhow::Result<()> {
     if args.command == Some(Command::Doctor) {
         Report::new(&args).print_and_exit();
     }
-    let config = Config::load(args.config.as_deref())?;
-    let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
-    let profile = config.profile(&profile_name)?;
-    let system = profile.load_system()?;
-    let dicts = profile.load_dictionaries(&system)?;
+    let setup = Setup::load(args.load_config()?, args.profile.as_deref())?;
 
     eframe::run_native(
         "qlover",
@@ -317,11 +313,11 @@ fn main() -> anyhow::Result<()> {
         Box::new(move |cc| {
             Ok(Box::new(App::new(
                 &cc.egui_ctx,
-                config,
-                profile_name,
-                profile.chord_mode,
-                system,
-                dicts,
+                setup.config,
+                setup.profile_name,
+                setup.profile.chord_mode,
+                setup.system,
+                setup.dicts,
             )))
         }),
     )?;
