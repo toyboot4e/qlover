@@ -94,6 +94,12 @@ website-build:
     bun install --frozen-lockfile
     bun run build
 
+# Runs the website's tests.
+[working-directory('website')]
+website-test *args:
+    bun install --frozen-lockfile
+    bun test {{ args }}
+
 # Lints and typechecks the website.
 [working-directory('website')]
 website-check:

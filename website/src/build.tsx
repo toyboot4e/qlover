@@ -41,10 +41,10 @@ function llmsTxt(docs: readonly Doc[]): string {
 
 export const distDir = new URL("../dist/", import.meta.url);
 
-/** Builds the site into `dist/` and returns the number of files written, besides `public/`. */
-export async function build(): Promise<number> {
+/** The pages and text files of the site, without `public/` and the stylesheet. */
+export async function renderSite(): Promise<readonly Output[]> {
   const docs = await loadDocs();
-  const outputs: Output[] = [
+  return [
     page("index.html", <Home />),
     page("download/index.html", <Download />),
     page("demo/index.html", <Demo />),
@@ -53,7 +53,11 @@ export async function build(): Promise<number> {
     { path: "llms.txt", content: llmsTxt(docs) },
     ...(await Promise.all(docs.map((doc) => docOutputs(doc, docs)))).flat(),
   ];
+}
 
+/** Builds the site into `dist/` and returns the number of files written, besides `public/`. */
+export async function build(): Promise<number> {
+  const outputs = await renderSite();
   await rm(distDir, { recursive: true, force: true });
   await cp(publicDir, distDir, { recursive: true });
   const styles = await bundle({

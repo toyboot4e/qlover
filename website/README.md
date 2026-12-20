@@ -7,6 +7,7 @@ bun install
 bun run dev    # builds, serves http://localhost:4321 and rebuilds on change
 bun run build  # writes the site to dist/
 bun run check  # Biome and tsc
+bun run test   # bun test, with fast-check for the property tests
 bun run fix    # formats and applies Biome's fixes
 ```
 

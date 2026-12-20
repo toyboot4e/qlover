@@ -8,7 +8,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseDoc(slug: string, source: string): Doc {
+async function readDoc(name: string): Promise<Doc> {
+  const source = await file(new URL(name, docsDir)).text();
+  return parseDoc(name.slice(0, -".md".length), source);
+}
+
+export function parseDoc(slug: string, source: string): Doc {
   const end = source.indexOf(frontmatterClose, frontmatterOpen.length);
   if (!source.startsWith(frontmatterOpen) || end === -1) {
     throw new Error(`${slug}.md: expected frontmatter between --- lines`);
@@ -22,11 +27,6 @@ function parseDoc(slug: string, source: string): Doc {
     throw new Error(`${slug}.md: frontmatter needs title, description and order`);
   }
   return { slug, title, description, order, body: source.slice(end + frontmatterClose.length) };
-}
-
-async function readDoc(name: string): Promise<Doc> {
-  const source = await file(new URL(name, docsDir)).text();
-  return parseDoc(name.slice(0, -".md".length), source);
 }
 
 export interface Doc {

@@ -49,6 +49,7 @@ jobs:
           no-cache: true
       - run: bun install --frozen-lockfile
       - run: bun run check
+      - run: bun run test
       - run: bun run build
 
   test:

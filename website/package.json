@@ -8,6 +8,7 @@
     "dev": "bun run src/bin/dev.ts",
     "check": "biome ci --error-on-warnings && tsc",
     "fix": "biome check --write",
+    "test": "bun test",
     "typecheck": "tsc"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "@types/mdast": "4.0.4",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "fast-check": "5.0.1",
     "typescript": "7.1.2"
   }
 }
