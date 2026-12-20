@@ -80,6 +80,7 @@ check:
 check-targets:
     cargo clippy --all-targets --target x86_64-unknown-linux-gnu -- -D warnings
     cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+    cargo clippy -p qlover --lib --target wasm32-unknown-unknown -- -D warnings
 
 # Formats the code and applies clippy's fixes.
 fix:

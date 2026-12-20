@@ -1,9 +1,11 @@
 //! Plover HID protocol: steno chords sent as 64-bit key bitmasks over USB HID.
 
+#[cfg(not(target_family = "wasm"))]
 mod device;
 #[cfg(test)]
 mod test;
 
+#[cfg(not(target_family = "wasm"))]
 pub use device::{HidEvent, open_device, spawn_hid_thread, spawn_mock_hid_thread};
 
 /// Report ID of the Plover HID key reports.

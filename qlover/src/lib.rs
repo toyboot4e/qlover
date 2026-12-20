@@ -15,8 +15,10 @@ pub mod model;
 pub mod output;
 pub mod util;
 
+#[cfg(not(target_family = "wasm"))]
 pub use hidapi;
 
+#[cfg(not(target_family = "wasm"))]
 use std::sync::mpsc;
 
 use crate::{
@@ -48,6 +50,7 @@ pub enum EngineCommand {
     /// A chord did not form a valid stroke, with a message.
     NotTranslated(String),
     /// The device disconnected, and [`Engine::connect`] must run again.
+    #[cfg(not(target_family = "wasm"))]
     Disconnected,
 }
 
@@ -65,6 +68,7 @@ pub struct Engine {
     /// Turns translations into text edits.
     pub formatter: Formatter,
     /// Receives the events of the HID thread, or `None` before a device is connected.
+    #[cfg(not(target_family = "wasm"))]
     rx: Option<mpsc::Receiver<plover_hid::HidEvent>>,
 }
 
@@ -77,6 +81,7 @@ impl Engine {
             chords: ChordDetector::new(mode),
             translator: Translator::new(),
             formatter: Formatter::new(),
+            #[cfg(not(target_family = "wasm"))]
             rx: None,
         }
     }
@@ -95,6 +100,7 @@ impl Engine {
     ///
     /// Returns `false` if no device is found or it fails to open. The device list is not refreshed:
     /// call [`hidapi::HidApi::refresh_devices`] first if needed.
+    #[cfg(not(target_family = "wasm"))]
     pub fn connect(&mut self, api: &hidapi::HidApi) -> bool {
         if let Some(device) = plover_hid::open_device(api) {
             match device {
@@ -115,6 +121,7 @@ impl Engine {
     }
 
     /// Connects to a Plover HID device, refreshing the device list every second until one opens.
+    #[cfg(not(target_family = "wasm"))]
     pub fn connect_loop(&mut self, api: &mut hidapi::HidApi) {
         loop {
             if let Err(e) = api.refresh_devices() {
@@ -166,6 +173,7 @@ impl Engine {
     ///
     /// Returns no commands before a device is connected.
     // TODO: better to treat it as an iterator?
+    #[cfg(not(target_family = "wasm"))]
     pub fn poll(&mut self) -> Vec<EngineCommand> {
         // TODO: flat_map?
         let events = match &self.rx {
