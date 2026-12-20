@@ -5,7 +5,8 @@ they live, and how a user picks one.
 
 Built so far: `system.toml` with keys, the Plover HID keymap, the undo stroke, suffix keys and default
 dictionaries, read by `DataSystem`. English Stenotype is the builtin file `qlover/src/model/systems/english/system.toml`.
-Orthography rules are still Rust code, and profiles cannot pick a system yet.
+Profiles pick a system and fall back to its default dictionaries. Orthography rules are still Rust code, and
+generic features and plugins are not built.
 
 ## Goals
 
@@ -115,17 +116,18 @@ No system needs a plugin yet. The interface is designed when the first one does,
 
 ## Setting up a system
 
-A profile names its system, either built in or by path:
+A profile names its system, either built in or by the path of its folder, relative to the configuration file:
 
 ```toml
 [profiles.default]
-system = "english"
+system = "builtin:english"
 
 [profiles.pinchord]
-system = "~/.config/qlover/systems/pinchord"
+system = "systems/pinchord"
 ```
 
-The system's default dictionaries load unless the profile lists `dictionaries` of its own.
+The system's default dictionaries load unless the profile lists `dictionaries` of its own. `system` defaults to
+`builtin:english`. `qlover doctor` reads the system of every profile.
 
 ## Open questions
 

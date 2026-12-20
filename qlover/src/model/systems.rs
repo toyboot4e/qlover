@@ -8,6 +8,37 @@ use crate::model::keys::{LetterWithSide, StenoKeyboardLayout, Stroke};
 pub mod data;
 pub mod en;
 
+/// Steno system built into qlover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BuiltinSystem {
+    /// English Stenotype, as [`en::EnglishStenoSystem`].
+    English,
+}
+
+impl BuiltinSystem {
+    /// Every builtin system.
+    pub const ALL: [Self; 1] = [Self::English];
+
+    /// Returns the name that a profile gives the system, as in `builtin:english`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::English => "english",
+        }
+    }
+
+    /// Looks up a builtin system by its [`name`](Self::name).
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.name() == name)
+    }
+
+    /// Reads the system from its builtin `system.toml`.
+    pub fn load(self) -> data::DataSystem {
+        match self {
+            Self::English => en::EnglishStenoSystem::new().into_data(),
+        }
+    }
+}
+
 /// Steno system: a keyboard layout and how device keys map onto it.
 pub trait StenoSystem {
     /// Returns the name of the system, such as `English Stenotype`.

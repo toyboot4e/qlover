@@ -140,6 +140,10 @@ fn rejects_invalid_systems() {
         Err(SystemError::ImplicitHyphenKeys(_))
     ));
     assert!(matches!(
+        with("builtin:numbers", "builtin:nope"),
+        Err(SystemError::Dictionary(d)) if d == "nope"
+    ));
+    assert!(matches!(
         with("undo_stroke = \"*\"", "undo_stroke = \"Q\""),
         Err(SystemError::Key(k)) if k == "Q"
     ));

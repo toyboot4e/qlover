@@ -12,7 +12,6 @@ use qlover::{
     config::{Args, Command, Config, Report},
     hidapi::HidApi,
     input::chord::ChordMode,
-    model::systems::{StenoSystem, en::EnglishStenoSystem},
     output::{self, Output},
 };
 use ratatui::{
@@ -192,13 +191,15 @@ impl App {
 fn main() -> anyhow::Result<()> {
     let args = Args::from_env_or_exit();
     if args.command == Some(Command::Doctor) {
-        Report::new(&args, EnglishStenoSystem::new().keyboard()).print_and_exit();
+        Report::new(&args).print_and_exit();
     }
     let config = Config::load(args.config.as_deref())?;
     let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
     let profile = config.profile(&profile_name)?;
-    let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), profile.chord_mode);
-    engine.dicts = profile.load_dictionaries(engine.system.keyboard())?;
+    let system = profile.load_system()?;
+    let dicts = profile.load_dictionaries(&system)?;
+    let mut engine = Engine::new(Box::new(system), profile.chord_mode);
+    engine.dicts = dicts;
     let hid = HidApi::new().context("unable to initialize HID")?;
 
     let mut app = App::new(engine, config, profile_name, hid);

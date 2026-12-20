@@ -5,15 +5,18 @@ use test_strategy::proptest;
 
 use super::{
     Args, Command, Config, ConfigError, DEFAULT_PROFILE, DictionarySource, Profile, Report,
-    config_dir,
+    SystemSource, config_dir,
 };
-use crate::{
-    input::chord::ChordMode,
-    model::{
-        dictionary::{Builtin, Outline, Output},
-        systems::{StenoSystem, en::EnglishStenoSystem},
-    },
+use crate::input::chord::ChordMode;
+use crate::model::{
+    dictionary::{Builtin, Outline, Output},
+    systems::{BuiltinSystem, StenoSystem, data::DataSystem, en::SYSTEM_TOML},
 };
+
+/// Returns the builtin English system.
+fn english() -> DataSystem {
+    BuiltinSystem::English.load()
+}
 
 /// Returns the path of a file in `testdata`.
 fn testdata(name: &str) -> PathBuf {
@@ -46,12 +49,14 @@ fn test_config_picks_its_default_profile() {
     let profile = config.profile("test").unwrap();
     assert_eq!(profile.chord_mode, ChordMode::FirstUp);
     assert_eq!(
-        profile.dictionaries,
-        [
-            DictionarySource::File(testdata("user.json")),
-            DictionarySource::File(testdata("main.json")),
-            DictionarySource::Builtin(Builtin::Numbers),
-        ]
+        profile.dictionaries.as_deref(),
+        Some(
+            &[
+                DictionarySource::File(testdata("user.json")),
+                DictionarySource::File(testdata("main.json")),
+                DictionarySource::Builtin(Builtin::Numbers),
+            ][..]
+        )
     );
 }
 
@@ -61,7 +66,7 @@ fn test_dictionaries_load_with_the_first_taking_precedence() {
     let dicts = config
         .profile("test")
         .unwrap()
-        .load_dictionaries(EnglishStenoSystem::new().keyboard())
+        .load_dictionaries(&english())
         .unwrap();
     assert_eq!(dicts.get(&outline("KAT")), Some(&string("Cat")));
     assert_eq!(dicts.get(&outline("KAT/HROG")), Some(&string("catalog")));
@@ -71,14 +76,74 @@ fn test_dictionaries_load_with_the_first_taking_precedence() {
 }
 
 #[test]
-fn missing_dictionaries_read_as_the_builtin_ones() {
+fn missing_dictionaries_read_as_those_of_the_system() {
     let (_dir, path) = write_config("[profiles.default]\n");
     let config = Config::load(Some(&path)).unwrap();
     let profile = config.profile(DEFAULT_PROFILE).unwrap();
     assert_eq!(
-        profile.dictionaries,
+        profile.system,
+        SystemSource::Builtin(BuiltinSystem::English)
+    );
+    assert_eq!(profile.dictionaries, None);
+    assert_eq!(
+        profile.dictionary_sources(&english()),
         [DictionarySource::Builtin(Builtin::Numbers)]
     );
+}
+
+#[test]
+fn system_folder_brings_its_keys_and_dictionaries() {
+    let (dir, path) = write_config("[profiles.default]\nsystem = \"mine\"\n");
+    let system_dir = dir.path().join("mine");
+    fs::create_dir(&system_dir).unwrap();
+    let toml = SYSTEM_TOML
+        .replace("name = \"English Stenotype\"", "name = \"Mine\"")
+        .replace(
+            "default = [\"builtin:numbers\"]",
+            "default = [\"words.json\"]",
+        );
+    fs::write(system_dir.join("system.toml"), toml).unwrap();
+    fs::write(system_dir.join("words.json"), r#"{"KAT": "cat"}"#).unwrap();
+
+    let config = Config::load(Some(&path)).unwrap();
+    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    assert_eq!(profile.system, SystemSource::Dir(system_dir.clone()));
+    let system = profile.load_system().unwrap();
+    assert_eq!(system.name(), "Mine");
+    assert_eq!(
+        profile.dictionary_sources(&system),
+        [DictionarySource::File(system_dir.join("words.json"))]
+    );
+    let dicts = profile.load_dictionaries(&system).unwrap();
+    assert_eq!(dicts.get(&outline("KAT")), Some(&string("cat")));
+    assert!(config.check(None).is_empty());
+}
+
+#[test]
+fn invalid_or_missing_system_is_an_error() {
+    let (dir, path) = write_config(
+        "[profiles.a]\nsystem = \"bad\"\n[profiles.b]\nsystem = \"bad\"\n[profiles.c]\nsystem = \"none\"\n",
+    );
+    fs::create_dir(dir.path().join("bad")).unwrap();
+    fs::write(dir.path().join("bad/system.toml"), "format = 2\n").unwrap();
+    let config = Config::load(Some(&path)).unwrap();
+    let problems = config.check(Some("a"));
+    assert!(
+        matches!(
+            problems.as_slice(),
+            [ConfigError::System { .. }, ConfigError::Read { .. }]
+        ),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn unknown_builtin_system_is_an_error() {
+    let (_dir, path) = write_config("[profiles.default]\nsystem = \"builtin:nope\"\n");
+    assert!(matches!(
+        Config::load(Some(&path)),
+        Err(ConfigError::Parse { .. })
+    ));
 }
 
 #[test]
@@ -88,7 +153,7 @@ fn listed_dictionaries_leave_out_unlisted_builtin_ones() {
     let dicts = config
         .profile(DEFAULT_PROFILE)
         .unwrap()
-        .load_dictionaries(EnglishStenoSystem::new().keyboard())
+        .load_dictionaries(&english())
         .unwrap();
     assert_eq!(dicts.get(&outline("#SH")), None);
 }
@@ -144,7 +209,7 @@ fn missing_dictionary_is_an_error() {
     let config = Config::load(Some(&path)).unwrap();
     let profile = config.profile(DEFAULT_PROFILE).unwrap();
     assert!(matches!(
-        profile.load_dictionaries(EnglishStenoSystem::new().keyboard()),
+        profile.load_dictionaries(&english()),
         Err(ConfigError::Read { .. })
     ));
 }
@@ -156,7 +221,7 @@ fn invalid_dictionary_is_an_error() {
     let config = Config::load(Some(&path)).unwrap();
     let profile = config.profile(DEFAULT_PROFILE).unwrap();
     assert!(matches!(
-        profile.load_dictionaries(EnglishStenoSystem::new().keyboard()),
+        profile.load_dictionaries(&english()),
         Err(ConfigError::Dictionary { .. })
     ));
 }
@@ -283,7 +348,7 @@ fn check_reports_each_missing_dictionary_of_every_profile_once(
     let config = Config::load(Some(&path)).unwrap();
 
     let mut reported: Vec<PathBuf> = config
-        .check(None, EnglishStenoSystem::new().keyboard())
+        .check(None)
         .into_iter()
         .map(|e| match e {
             ConfigError::Read { path, .. } => path,
@@ -309,14 +374,14 @@ fn check_reports_an_unknown_profile_with_the_dictionary_problems() {
     );
     fs::write(dir.path().join("bad.json"), "[1, 2]").unwrap();
     let config = Config::load(Some(&path)).unwrap();
-    let problems = config.check(None, EnglishStenoSystem::new().keyboard());
+    let problems = config.check(None);
     assert!(matches!(
         problems.as_slice(),
         [ConfigError::UnknownProfile { name, .. }, ConfigError::Dictionary { .. }] if name == "work"
     ));
     assert!(
         config
-            .check(Some("a"), EnglishStenoSystem::new().keyboard())
+            .check(Some("a"))
             .iter()
             .all(|e| matches!(e, ConfigError::Dictionary { .. }))
     );
@@ -329,7 +394,7 @@ fn report_of_a_valid_config_has_no_problems() {
         config: Some(path.clone()),
         ..Args::default()
     };
-    let report = Report::new(&args, EnglishStenoSystem::new().keyboard());
+    let report = Report::new(&args);
     assert!(report.is_ok());
     assert_eq!(
         report.to_string(),
@@ -344,7 +409,7 @@ fn report_of_an_invalid_file_has_the_parse_error() {
         config: Some(path.clone()),
         ..Args::default()
     };
-    let report = Report::new(&args, EnglishStenoSystem::new().keyboard());
+    let report = Report::new(&args);
     assert!(matches!(
         report.problems.as_slice(),
         [ConfigError::Parse { .. }]

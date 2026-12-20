@@ -8,10 +8,7 @@ use qlover::{
     config::{Args, Command, Config, Report},
     hidapi::HidApi,
     input::chord::ChordMode,
-    model::{
-        dictionary::Dictionaries,
-        systems::{StenoSystem, en::EnglishStenoSystem},
-    },
+    model::{dictionary::Dictionaries, systems::data::DataSystem},
     output,
 };
 
@@ -53,6 +50,7 @@ enum Control {
 fn spawn_engine(
     ctx: egui::Context,
     mode: ChordMode,
+    system: DataSystem,
     dicts: Dictionaries,
 ) -> (mpsc::Receiver<EngineEvent>, mpsc::Sender<Control>) {
     let (tx, rx) = mpsc::channel();
@@ -72,7 +70,7 @@ fn spawn_engine(
                 return;
             }
         };
-        let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), mode);
+        let mut engine = Engine::new(Box::new(system), mode);
         engine.dicts = dicts;
         let mut backend = match output::new() {
             Ok(backend) => Some(backend),
@@ -169,9 +167,10 @@ impl App {
         config: Config,
         profile: String,
         chord_mode: ChordMode,
+        system: DataSystem,
         dicts: Dictionaries,
     ) -> Self {
-        let (events, controls) = spawn_engine(ctx.clone(), chord_mode, dicts);
+        let (events, controls) = spawn_engine(ctx.clone(), chord_mode, system, dicts);
         Self {
             events,
             controls,
@@ -304,12 +303,13 @@ fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let args = Args::from_env_or_exit();
     if args.command == Some(Command::Doctor) {
-        Report::new(&args, EnglishStenoSystem::new().keyboard()).print_and_exit();
+        Report::new(&args).print_and_exit();
     }
     let config = Config::load(args.config.as_deref())?;
     let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
     let profile = config.profile(&profile_name)?;
-    let dicts = profile.load_dictionaries(EnglishStenoSystem::new().keyboard())?;
+    let system = profile.load_system()?;
+    let dicts = profile.load_dictionaries(&system)?;
 
     eframe::run_native(
         "qlover",
@@ -320,6 +320,7 @@ fn main() -> anyhow::Result<()> {
                 config,
                 profile_name,
                 profile.chord_mode,
+                system,
                 dicts,
             )))
         }),

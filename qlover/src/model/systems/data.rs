@@ -34,6 +34,7 @@ use thiserror::Error;
 use crate::{
     input::plover_hid,
     model::{
+        dictionary::Builtin,
         keys::{self, LetterWithSide, StenoKeyboardLayout, StenoKeyboardLayoutError, Stroke},
         systems::StenoSystem,
     },
@@ -72,6 +73,9 @@ pub enum SystemError {
     /// A device key presses more than one steno key.
     #[error("device key {0:?} is mapped twice")]
     DeviceKeyTwice(String),
+    /// A default dictionary names a builtin dictionary that qlover does not have.
+    #[error("unknown builtin dictionary {0:?}")]
+    Dictionary(String),
 }
 
 /// Part of `system.toml` read before the rest, so that a file in a newer format reports its
@@ -202,6 +206,16 @@ impl DataSystem {
             }
         }
 
+        if let Some(name) = file
+            .dictionaries
+            .default
+            .iter()
+            .filter_map(|d| d.strip_prefix("builtin:"))
+            .find(|name| Builtin::from_name(name).is_none())
+        {
+            return Err(SystemError::Dictionary(name.to_owned()));
+        }
+
         Ok(Self {
             name: file.name,
             version: file.version,
@@ -218,7 +232,8 @@ impl DataSystem {
         &self.version
     }
 
-    /// Returns the dictionaries that a profile uses when it lists none, as written in the file.
+    /// Returns the dictionaries that a profile uses when it lists none, as written in the file:
+    /// `builtin:<name>` or a path relative to the folder of the file.
     pub fn default_dictionaries(&self) -> &[String] {
         &self.default_dictionaries
     }

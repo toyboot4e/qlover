@@ -5,7 +5,6 @@ use std::{error::Error, process};
 use qlover::{
     Engine, EngineCommand,
     config::{Args, Command, Config, Report},
-    model::systems::{StenoSystem, en::EnglishStenoSystem},
     output,
 };
 
@@ -25,7 +24,7 @@ fn main() {
 
     let args = Args::from_env_or_exit();
     if args.command == Some(Command::Doctor) {
-        Report::new(&args, EnglishStenoSystem::new().keyboard()).print_and_exit();
+        Report::new(&args).print_and_exit();
     }
     let config = Config::load(args.config.as_deref()).unwrap_or_else(|e| exit_with(&e));
     let profile = config
@@ -33,10 +32,12 @@ fn main() {
         .unwrap_or_else(|e| exit_with(&e));
 
     let mut hid = hidapi::HidApi::new().unwrap_or_else(|e| exit_with(&e));
-    let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), profile.chord_mode);
-    engine.dicts = profile
-        .load_dictionaries(engine.system.keyboard())
+    let system = profile.load_system().unwrap_or_else(|e| exit_with(&e));
+    let dicts = profile
+        .load_dictionaries(&system)
         .unwrap_or_else(|e| exit_with(&e));
+    let mut engine = Engine::new(Box::new(system), profile.chord_mode);
+    engine.dicts = dicts;
     let mut out = output::new().unwrap_or_else(|e| exit_with(&e));
 
     loop {

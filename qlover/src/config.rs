@@ -8,13 +8,16 @@
 //! default_profile = "main"
 //!
 //! [profiles.main]
+//! system = "builtin:english"
 //! chord_mode = "first-up"
 //! dictionaries = ["user.json", "main.json", "builtin:numbers"]
 //! ```
 //!
-//! Dictionary paths are relative to the directory of the file, and earlier dictionaries take
-//! precedence. `builtin:<name>` names a [`Builtin`] dictionary. Every field is optional, and
-//! missing dictionaries are read as the builtin ones.
+//! `system` is `builtin:<name>` for a [`BuiltinSystem`], or the folder of a `system.toml` as in
+//! [`data`](crate::model::systems::data). Dictionary paths are relative to the directory of the
+//! file, and earlier dictionaries take precedence. `builtin:<name>` names a [`Builtin`]
+//! dictionary. Every field is optional: the system defaults to English Stenotype, and missing
+//! dictionaries are read as the default dictionaries of the system.
 
 #[cfg(test)]
 mod test;
@@ -35,8 +38,15 @@ use crate::{
     model::{
         dictionary::{Builtin, Dictionaries, StenoDictionary},
         keys::StenoKeyboardLayout,
+        systems::{
+            BuiltinSystem, StenoSystem,
+            data::{DataSystem, SystemError},
+        },
     },
 };
+
+/// Name of the file that defines a system in its folder.
+pub const SYSTEM_FILE: &str = "system.toml";
 
 /// Name of the profile used when the file names no default profile.
 pub const DEFAULT_PROFILE: &str = "default";
@@ -97,6 +107,16 @@ pub enum ConfigError {
         source: serde_json::Error,
     },
 
+    /// A `system.toml` file does not define a valid system.
+    #[error("invalid system {}", path.display())]
+    System {
+        /// System file.
+        path: PathBuf,
+        /// Error of the system.
+        #[source]
+        source: SystemError,
+    },
+
     /// A key that holds profiles is not a table, found while editing the file.
     #[error("{key} in {} is not a table", path.display())]
     NotATable {
@@ -132,18 +152,68 @@ struct ConfigFile {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Profile {
+    /// Steno system.
+    pub system: SystemSource,
     /// When chords are reported.
     pub chord_mode: ChordMode,
-    /// Dictionaries, the first taking precedence.
-    pub dictionaries: Vec<DictionarySource>,
+    /// Dictionaries, the first taking precedence, or `None` for the defaults of the system.
+    pub dictionaries: Option<Vec<DictionarySource>>,
 }
 
 impl Default for Profile {
     fn default() -> Self {
         Self {
+            system: SystemSource::Builtin(BuiltinSystem::English),
             chord_mode: ChordMode::default(),
-            dictionaries: Builtin::ALL.map(DictionarySource::Builtin).to_vec(),
+            dictionaries: None,
         }
+    }
+}
+
+/// Steno system of a [`Profile`]: a [`BuiltinSystem`], or the folder of a `system.toml` file.
+///
+/// # Serialization format
+///
+/// A source is serialized as `builtin:<name>` or the path of the folder.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub enum SystemSource {
+    /// System built into qlover.
+    Builtin(BuiltinSystem),
+    /// Folder with a [`SYSTEM_FILE`].
+    Dir(PathBuf),
+}
+
+impl TryFrom<String> for SystemSource {
+    type Error = String;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        match s.strip_prefix("builtin:") {
+            Some(name) => BuiltinSystem::from_name(name)
+                .map(Self::Builtin)
+                .ok_or_else(|| format!("unknown builtin system: {name}")),
+            None => Ok(Self::Dir(PathBuf::from(s))),
+        }
+    }
+}
+
+impl SystemSource {
+    /// Reads the system.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the system file cannot be read or is not valid.
+    pub fn load(&self) -> Result<DataSystem, ConfigError> {
+        let dir = match self {
+            Self::Builtin(builtin) => return Ok(builtin.load()),
+            Self::Dir(dir) => dir,
+        };
+        let path = dir.join(SYSTEM_FILE);
+        let text = fs::read_to_string(&path).map_err(|source| ConfigError::Read {
+            path: path.clone(),
+            source,
+        })?;
+        DataSystem::from_toml(&text).map_err(|source| ConfigError::System { path, source })
     }
 }
 
@@ -197,20 +267,47 @@ impl DictionarySource {
 }
 
 impl Profile {
-    /// Reads or generates the dictionaries in order, normalizing their outlines for a
-    /// [`StenoKeyboardLayout`].
+    /// Reads the system of the profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the system file cannot be read or is not valid.
+    pub fn load_system(&self) -> Result<DataSystem, ConfigError> {
+        self.system.load()
+    }
+
+    /// Returns the dictionaries of the profile, or else the default dictionaries of its system
+    /// with their paths resolved against the folder of the system.
+    pub fn dictionary_sources(&self, system: &DataSystem) -> Vec<DictionarySource> {
+        if let Some(dictionaries) = &self.dictionaries {
+            return dictionaries.clone();
+        }
+        system
+            .default_dictionaries()
+            .iter()
+            .map(
+                |d| match (DictionarySource::try_from(d.clone()), &self.system) {
+                    (Ok(DictionarySource::File(path)), SystemSource::Dir(dir)) => {
+                        DictionarySource::File(dir.join(path))
+                    }
+                    (Ok(source), _) => source,
+                    (Err(e), _) => unreachable!("systems check their default dictionaries: {e}"),
+                },
+            )
+            .collect()
+    }
+
+    /// Reads or generates the [dictionaries](Self::dictionary_sources) in order, normalizing
+    /// their outlines for the system.
     ///
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if a dictionary cannot be read or is not valid.
-    pub fn load_dictionaries(
-        &self,
-        layout: &StenoKeyboardLayout,
-    ) -> Result<Dictionaries, ConfigError> {
+    pub fn load_dictionaries(&self, system: &DataSystem) -> Result<Dictionaries, ConfigError> {
         let stack = self
-            .dictionaries
+            .dictionary_sources(system)
             .iter()
-            .map(|source| source.load(layout))
+            .map(|source| source.load(system.keyboard()))
             .collect::<Result<_, _>>()?;
         Ok(Dictionaries { stack })
     }
@@ -277,7 +374,8 @@ impl Config {
             .unwrap_or(DEFAULT_PROFILE)
     }
 
-    /// Returns a profile with its dictionary paths resolved against the directory of the file.
+    /// Returns a profile with its system and dictionary paths resolved against the directory of
+    /// the file.
     ///
     /// [`DEFAULT_PROFILE`] reads as an empty profile when the file does not define it.
     ///
@@ -295,12 +393,15 @@ impl Config {
         }
     }
 
-    /// Returns a profile of the file with its dictionary paths resolved against the directory of
-    /// the file.
+    /// Returns a profile of the file with its system and dictionary paths resolved against the
+    /// directory of the file.
     fn resolve(&self, profile: &Profile) -> Profile {
         let mut profile = profile.clone();
         let dir = self.path.parent().unwrap_or(Path::new(""));
-        for source in &mut profile.dictionaries {
+        if let SystemSource::Dir(path) = &mut profile.system {
+            *path = dir.join(&*path);
+        }
+        for source in profile.dictionaries.iter_mut().flatten() {
             if let DictionarySource::File(path) = source {
                 *path = dir.join(&*path);
             }
@@ -308,22 +409,39 @@ impl Config {
         profile
     }
 
-    /// Returns the [`ConfigError`]s of the profile to run with and of every dictionary in the file.
+    /// Returns the [`ConfigError`]s of the profile to run with, and of every system and
+    /// dictionary in the file.
     ///
     /// The profile is the given name, or else the default one, as in [`Config::profile_name`]. A
-    /// dictionary shared by profiles is reported once.
-    pub fn check(&self, profile: Option<&str>, layout: &StenoKeyboardLayout) -> Vec<ConfigError> {
+    /// system or dictionary shared by profiles is reported once.
+    pub fn check(&self, profile: Option<&str>) -> Vec<ConfigError> {
         let mut problems = Vec::new();
         if let Err(e) = self.profile(self.profile_name(profile)) {
             problems.push(e);
         }
+        let mut checked_systems = Vec::new();
         let mut checked = Vec::new();
         for profile in self.file.profiles.values() {
-            for source in self.resolve(profile).dictionaries {
+            let profile = self.resolve(profile);
+            let seen = checked_systems.contains(&profile.system);
+            let system = match profile.load_system() {
+                Ok(system) => system,
+                Err(e) => {
+                    if !seen {
+                        problems.push(e);
+                        checked_systems.push(profile.system);
+                    }
+                    continue;
+                }
+            };
+            if !seen {
+                checked_systems.push(profile.system.clone());
+            }
+            for source in profile.dictionary_sources(&system) {
                 if checked.contains(&source) {
                     continue;
                 }
-                if let Err(e) = source.load(layout) {
+                if let Err(e) = source.load(system.keyboard()) {
                     problems.push(e);
                 }
                 checked.push(source);
@@ -420,10 +538,10 @@ pub struct Report {
 
 impl Report {
     /// Loads and checks the configuration that [`Args`] pick.
-    pub fn new(args: &Args, layout: &StenoKeyboardLayout) -> Self {
+    pub fn new(args: &Args) -> Self {
         let (path, problems) = match Config::load(args.config.as_deref()) {
             Ok(config) => {
-                let problems = config.check(args.profile.as_deref(), layout);
+                let problems = config.check(args.profile.as_deref());
                 (Some(config.path), problems)
             }
             Err(e) => (args.config.clone().or_else(Config::default_path), vec![e]),

@@ -45,14 +45,17 @@ Every field in the config file is optional:
 default_profile = "main"
 
 [profiles.main]
+system = "builtin:english" # or the folder of a system.toml
 chord_mode = "first-up" # or "all-keys-up"
 dictionaries = ["user.json", "main.json", "builtin:numbers"] # first wins
 ```
 
-Dictionary files are Plover JSON, relative to the configuration file. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`. Without `dictionaries`, only the builtin dictionaries are used.
+`system` defaults to the builtin English Stenotype. Another system is a folder with a `system.toml`, relative to the configuration file; see [docs/systems.md](docs/systems.md).
+
+Dictionary files are Plover JSON, relative to the configuration file. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`. Without `dictionaries`, the default dictionaries of the system are used, which for English Stenotype is `builtin:numbers` alone.
 
 Pass `--config <FILE>` and `--profile <NAME>` to override the file and the default profile. The TUI (`m`) and the GUI save the chord mode you switch to into the profile.
 
-`qlover doctor` checks the configuration and every dictionary it names, prints the problems and exits with status 1 if there are any. `qlover-tui doctor` and `qlover-gui doctor` do the same.
+`qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any. `qlover-tui doctor` and `qlover-gui doctor` do the same.
 
 `just run-test qlover-tui` runs with the test configuration and dictionaries in `qlover/testdata`.
