@@ -80,7 +80,7 @@ impl App {
                 let _ = self.hid.refresh_devices();
                 if self.engine.connect(&self.hid) {
                     self.connected = true;
-                    self.push(Line::from("connected").green());
+                    self.push(Line::from("connected"));
                 }
             }
             return;
@@ -112,9 +112,9 @@ impl App {
             Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(frame.area());
 
         let state = if self.connected {
-            "connected".green()
+            "connected".bold()
         } else {
-            "waiting for a Plover HID device".yellow()
+            "waiting for a Plover HID device".into()
         };
         frame.render_widget(Line::from(vec![state, "  q: quit".dim()]), status);
 
