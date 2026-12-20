@@ -1,7 +1,7 @@
 //! Converts strokes into translations with the longest dictionary match, following Plover's
 //! translator.
 //!
-//! Translations are not formatted yet: dictionary text such as `{^ing}` is kept as is.
+//! [`crate::model::formatting::Formatter`] turns the translations into text.
 
 #[cfg(test)]
 mod test;
@@ -10,6 +10,7 @@ use std::fmt;
 
 use crate::model::{
     dictionary::{Dictionaries, Outline, Output},
+    formatting::Action,
     keys::Stroke,
     systems::StenoSystem,
 };
@@ -32,6 +33,21 @@ pub struct Translation {
     pub output: Option<Output>,
     /// Translations that this one replaced, restored when it is undone.
     replaced: Vec<Translation>,
+    /// Actions that formatting the translation made, which later formatting reads.
+    pub formatting: Vec<Action>,
+}
+
+impl Translation {
+    /// Returns whether undoing the translation changes the text, so that an undo stops there.
+    ///
+    /// A translation that is not formatted, or that replaced others, always does.
+    pub fn has_undo(&self) -> bool {
+        self.formatting.is_empty()
+            || !self.replaced.is_empty()
+            || self.formatting.iter().any(|a| {
+                a.text.as_ref().is_some_and(|t| !t.is_empty()) || !a.prev_replace.is_empty()
+            })
+    }
 }
 
 impl fmt::Display for Translation {
@@ -75,6 +91,9 @@ impl fmt::Display for Diff {
 pub struct Translator {
     /// Recent translations, oldest first.
     translations: Vec<Translation>,
+    /// Newest translation dropped from [`translations`](Self::translations), kept as the context
+    /// of formatting when no recent one is left.
+    tail: Option<Translation>,
     /// Number of strokes kept for undo, at least.
     undo_levels: usize,
 }
@@ -90,6 +109,7 @@ impl Translator {
     pub fn new() -> Self {
         Self {
             translations: Vec::new(),
+            tail: None,
             undo_levels: UNDO_LEVELS,
         }
     }
@@ -102,6 +122,26 @@ impl Translator {
     /// Forgets the recent translations, so that new strokes cannot replace them.
     pub fn clear(&mut self) {
         self.translations.clear();
+        self.tail = None;
+    }
+
+    /// Splits the recent translations into the context of formatting and the last ones, which a
+    /// [`Diff`] with as many done translations added.
+    ///
+    /// The context is the translations before the last ones, or the newest dropped translation
+    /// if there are none.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are fewer recent translations than asked for.
+    pub fn split_for_format(&mut self, n_done: usize) -> (&[Translation], &mut [Translation]) {
+        let at = self.translations.len() - n_done;
+        let (prev, done) = self.translations.split_at_mut(at);
+        let prev = match (&*prev, &self.tail) {
+            ([], Some(tail)) => std::slice::from_ref(tail),
+            _ => prev,
+        };
+        (prev, done)
     }
 
     /// Translates a [`Stroke`] of a [`StenoSystem`] with [`Dictionaries`].
@@ -151,19 +191,23 @@ impl Translator {
         }
     }
 
-    /// Takes back the last translation and restores the ones it replaced.
+    /// Takes back the last translations up to one that changed the text, and restores the ones
+    /// it replaced.
     ///
     /// Plover deletes the previous word with a key combination when there is nothing to undo.
-    /// This returns an empty [`Diff`] instead.
+    /// This takes back nothing instead.
     fn undo(&mut self) -> Diff {
-        let Some(t) = self.translations.pop() else {
-            return Diff::default();
-        };
-        self.translations.extend(t.replaced.iter().cloned());
-        Diff {
-            done: t.replaced.clone(),
-            undone: vec![t],
+        let mut diff = Diff::default();
+        while let Some(t) = self.translations.pop() {
+            let has_undo = t.has_undo();
+            self.translations.extend(t.replaced.iter().cloned());
+            diff.done = t.replaced.clone();
+            diff.undone.insert(0, t);
+            if has_undo {
+                break;
+            }
         }
+        diff
     }
 
     /// Finds the longest outline of at least `min_len` and at most `max_len` strokes that ends
@@ -252,6 +296,7 @@ impl Lookup<'_> {
             strokes,
             output,
             replaced: Vec::new(),
+            formatting: Vec::new(),
         }
     }
 

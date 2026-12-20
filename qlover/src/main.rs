@@ -44,8 +44,8 @@ fn main() {
         'connected: loop {
             for cmd in engine.poll() {
                 match cmd {
-                    EngineCommand::Translated { stroke, diff } => {
-                        println!("{stroke}  {diff}");
+                    EngineCommand::Translated { stroke, output, .. } => {
+                        println!("{stroke}  {}", output::summary(&output));
                     }
                     EngineCommand::NotTranslated(s) => {
                         println!("{}", s);

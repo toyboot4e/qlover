@@ -95,7 +95,7 @@ enum Entry {
     Connected,
     /// The device disconnected.
     Disconnected,
-    /// A chord formed a stroke, with the change of the translations.
+    /// A chord formed a stroke, with the edits it makes to the text.
     Stroke(String, String),
     /// A chord did not form a stroke, with a message.
     NotTranslated(String),
@@ -205,8 +205,8 @@ impl eframe::App for App {
                     self.connected = true;
                     Entry::Connected
                 }
-                EngineEvent::Command(EngineCommand::Translated { stroke, diff }) => {
-                    Entry::Stroke(stroke, diff.to_string())
+                EngineEvent::Command(EngineCommand::Translated { stroke, output, .. }) => {
+                    Entry::Stroke(stroke, qlover::output::summary(&output))
                 }
                 EngineEvent::Command(EngineCommand::NotTranslated(message)) => {
                     Entry::NotTranslated(message)

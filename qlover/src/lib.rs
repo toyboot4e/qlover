@@ -26,6 +26,8 @@ use crate::{
     },
     model::{
         dictionary::Dictionaries,
+        formatting::{Formatter, OutputCommand},
+        keys::Stroke,
         systems::StenoSystem,
         translation::{Diff, Translator},
     },
@@ -40,6 +42,8 @@ pub enum EngineCommand {
         stroke: String,
         /// Change of the translations by the stroke.
         diff: Diff,
+        /// Edits that the stroke makes to the text.
+        output: Vec<OutputCommand>,
     },
     /// A chord did not form a valid stroke, with a message.
     NotTranslated(String),
@@ -57,7 +61,9 @@ pub struct Engine {
     /// Turns the key states of the device into chords.
     chords: ChordDetector,
     /// Turns strokes into translations.
-    translator: Translator,
+    pub(crate) translator: Translator,
+    /// Turns translations into text edits.
+    pub formatter: Formatter,
     /// Receives the events of the HID thread, or `None` before a device is connected.
     rx: Option<mpsc::Receiver<plover_hid::HidEvent>>,
 }
@@ -70,6 +76,7 @@ impl Engine {
             system,
             chords: ChordDetector::new(mode),
             translator: Translator::new(),
+            formatter: Formatter::new(),
             rx: None,
         }
     }
@@ -120,6 +127,19 @@ impl Engine {
         }
     }
 
+    /// Translates and formats a [`Stroke`].
+    pub fn translate(&mut self, stroke: Stroke) -> (Diff, Vec<OutputCommand>) {
+        let diff = self
+            .translator
+            .translate(stroke, self.system.as_ref(), &self.dicts);
+        if diff.undone.is_empty() && diff.done.is_empty() {
+            return (diff, Vec::new());
+        }
+        let (prev, done) = self.translator.split_for_format(diff.done.len());
+        let output = self.formatter.format(&diff.undone, done, prev);
+        (diff, output)
+    }
+
     /// Drains the pending HID events into [`EngineCommand`]s.
     ///
     /// Returns no commands before a device is connected.
@@ -143,13 +163,12 @@ impl Engine {
                     let kbd = self.system.keyboard();
                     match kbd.stroke_from_keys(&keys).filter(|s| !s.is_empty()) {
                         Some(stroke) => {
+                            let stroke_notation = kbd.canoncial_from_stroke(stroke);
+                            let (diff, output) = self.translate(stroke);
                             commands.push(EngineCommand::Translated {
-                                stroke: kbd.canoncial_from_stroke(stroke),
-                                diff: self.translator.translate(
-                                    stroke,
-                                    self.system.as_ref(),
-                                    &self.dicts,
-                                ),
+                                stroke: stroke_notation,
+                                diff,
+                                output,
                             });
                         }
                         None => {

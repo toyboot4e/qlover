@@ -121,9 +121,11 @@ impl App {
         }
         for command in self.engine.poll() {
             let line = match command {
-                EngineCommand::Translated { stroke, diff } => {
-                    Line::from(vec![stroke.bold(), "  ".into(), diff.to_string().into()])
-                }
+                EngineCommand::Translated { stroke, output, .. } => Line::from(vec![
+                    stroke.bold(),
+                    "  ".into(),
+                    qlover::output::summary(&output).into(),
+                ]),
                 EngineCommand::NotTranslated(message) => Line::from(message).dim(),
                 EngineCommand::Disconnected => {
                     self.connected = false;

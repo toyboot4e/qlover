@@ -26,6 +26,8 @@ pub mod x11;
 use bitflags::bitflags;
 use thiserror::Error;
 
+use crate::model::formatting::OutputCommand;
+
 /// Alias for [`std::result::Result`] with [`PlatformError`] as the error type.
 pub type Result<T> = std::result::Result<T, PlatformError>;
 
@@ -80,6 +82,15 @@ impl PlatformError {
     fn backend(e: impl std::error::Error + Send + Sync + 'static) -> Self {
         Self::Backend(Box::new(e))
     }
+}
+
+/// Renders [`OutputCommand`]s for display, as in `⌫3 "cats"`.
+pub fn summary(commands: &[OutputCommand]) -> String {
+    commands
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Backend that emits key presses on the platform.
