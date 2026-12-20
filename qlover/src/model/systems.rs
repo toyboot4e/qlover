@@ -1,13 +1,18 @@
-//! A collection of builtin stenography systems.
-
-// TODO: name it keyboard etc?
+//! Stenography systems: their keys, how device keys map onto them, and their rules.
+//!
+//! A system is read from a `system.toml` file into a [`data::DataSystem`]. English Stenotype is
+//! built in as [`en::EnglishStenoSystem`].
 
 use crate::model::keys::{LetterWithSide, StenoKeyboardLayout, Stroke};
 
+pub mod data;
 pub mod en;
 
 /// Steno system: a keyboard layout and how device keys map onto it.
 pub trait StenoSystem {
+    /// Returns the name of the system, such as `English Stenotype`.
+    fn name(&self) -> &str;
+
     /// Returns the [`StenoKeyboardLayout`] of the system.
     fn keyboard(&self) -> &StenoKeyboardLayout;
 

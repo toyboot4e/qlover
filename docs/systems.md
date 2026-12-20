@@ -1,8 +1,11 @@
 # Steno systems
 
 Design of how qlover defines steno systems such as English Stenotype, Lapwing, StenoBee and Pinchord, where
-they live, and how a user picks one. Nothing here is built yet: today English Stenotype is the Rust type
-`EnglishStenoSystem` behind the `StenoSystem` trait.
+they live, and how a user picks one.
+
+Built so far: `system.toml` with keys, the Plover HID keymap, the undo stroke, suffix keys and default
+dictionaries, read by `DataSystem`. English Stenotype is the builtin file `qlover/src/model/systems/english/system.toml`.
+Orthography rules are still Rust code, and profiles cannot pick a system yet.
 
 ## Goals
 
@@ -44,7 +47,8 @@ suffix_keys = ["-Z", "-D", "-S", "-G"]
 "#" = ["#1", "#2", "#3", "#4", "#5", "#6", "#7", "#8", "#9", "#A", "#B", "#C"]
 "S-" = ["S1-", "S2-"]
 "*" = ["*1", "*2", "*3", "*4"]
-# The other keys map to the HID key of the same name.
+"T-" = ["T-"]
+# ... one entry per key
 
 [orthography]
 rules = "orthography.toml"
@@ -57,6 +61,8 @@ default = ["user.json", "commands.json", "main.json", "builtin:numbers"]
 - `format` is the version of the file format. qlover refuses a format it does not know, naming the format it
   supports. `version` is the version of the system itself, for users and package tools.
 - Paths are relative to the system folder.
+- A keymap lists the device keys of every steno key. Device keys left out press nothing, as Pinchord's spare
+  `X` keys do.
 - Only Plover HID keymaps are read today. The table form leaves room for others.
 
 ## Generic features
