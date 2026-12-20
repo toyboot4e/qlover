@@ -13,7 +13,7 @@ use windows_sys::Win32::{
     Foundation::{LPARAM, LRESULT, WPARAM},
     System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
     UI::{
-        Input::KeyboardAndMouse::{VK_CONTROL, VK_PACKET, VK_RETURN},
+        Input::KeyboardAndMouse::{VK_LCONTROL, VK_PACKET, VK_RETURN},
         WindowsAndMessaging::{
             CallNextHookEx, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP,
             PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
@@ -130,7 +130,8 @@ fn sends_strokes_to_the_desktop() {
     poll_until(|| CAUGHT.lock().unwrap().len() >= 12);
     drop(hook);
 
-    let ctrl = u32::from(VK_CONTROL);
+    // The hook reports the generic `VK_CONTROL` that the backend sends as the left key.
+    let ctrl = u32::from(VK_LCONTROL);
     let expected = [
         &tap_unicode('H')[..],
         &tap_unicode('i'),
