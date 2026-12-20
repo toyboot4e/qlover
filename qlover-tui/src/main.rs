@@ -142,6 +142,8 @@ impl App {
             Ok(setup) => {
                 self.engine.set_system(Box::new(setup.system), setup.dicts);
                 self.engine.set_chord_mode(setup.profile.chord_mode);
+                self.engine
+                    .set_format_options(setup.profile.format_options());
                 self.config = setup.config;
                 self.profile = setup.profile_name;
                 Line::from(format!(
@@ -262,6 +264,7 @@ fn main() -> anyhow::Result<()> {
     let setup = Setup::load(args.load_config()?, args.profile.as_deref())?;
     let mut engine = Engine::new(Box::new(setup.system), setup.profile.chord_mode);
     engine.dicts = setup.dicts;
+    engine.set_format_options(setup.profile.format_options());
     let hid = HidApi::new().context("unable to initialize HID")?;
 
     let mut app = App::new(engine, setup.config, setup.profile_name, hid);

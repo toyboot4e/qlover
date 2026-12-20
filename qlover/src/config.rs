@@ -12,13 +12,18 @@
 //! system = "builtin:english"
 //! chord_mode = "first-up"
 //! dictionaries = ["user.json", "main.json", "builtin:numbers"]
+//! space_placement = "before"
+//! start_capitalized = false
+//! start_attached = false
 //! ```
 //!
 //! `system` is `builtin:<name>` for a [`BuiltinSystem`], or the folder of a `system.toml` as in
 //! [`data`](crate::model::systems::data). Dictionary paths are relative to the directory of the
 //! file, and earlier dictionaries take precedence. `builtin:<name>` names a [`Builtin`]
 //! dictionary. Every field is optional: the system defaults to English Stenotype, and missing
-//! dictionaries are read as the default dictionaries of the system.
+//! dictionaries are read as the default dictionaries of the system. The output settings are
+//! Plover's: spaces `before` or `after` words, and whether the first word is capitalized or
+//! attached to the text before it, all off by default.
 
 #[cfg(test)]
 mod test;
@@ -38,6 +43,7 @@ use crate::{
     input::chord::ChordMode,
     model::{
         dictionary::{Builtin, Dictionaries, StenoDictionary},
+        formatting::FormatOptions,
         keys::StenoKeyboardLayout,
         orthography::OrthographyError,
         systems::{
@@ -173,6 +179,12 @@ pub struct Profile {
     pub chord_mode: ChordMode,
     /// Dictionaries, the first taking precedence, or `None` for the defaults of the system.
     pub dictionaries: Option<Vec<DictionarySource>>,
+    /// Whether spaces go before or after words.
+    pub space_placement: SpacePlacement,
+    /// Whether the first word is capitalized.
+    pub start_capitalized: bool,
+    /// Whether the first word attaches to the text before it.
+    pub start_attached: bool,
 }
 
 impl Default for Profile {
@@ -181,6 +193,31 @@ impl Default for Profile {
             system: SystemSource::Builtin(BuiltinSystem::English),
             chord_mode: ChordMode::default(),
             dictionaries: None,
+            space_placement: SpacePlacement::Before,
+            start_capitalized: false,
+            start_attached: false,
+        }
+    }
+}
+
+/// Where spaces go between words, as Plover's space placement.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpacePlacement {
+    /// Before each word, Plover's default.
+    #[default]
+    Before,
+    /// After each word.
+    After,
+}
+
+impl Profile {
+    /// Returns the [`FormatOptions`] of the output settings.
+    pub fn format_options(&self) -> FormatOptions {
+        FormatOptions {
+            spaces_after: self.space_placement == SpacePlacement::After,
+            start_capitalized: self.start_capitalized,
+            start_attached: self.start_attached,
         }
     }
 }

@@ -5,11 +5,13 @@ use test_strategy::proptest;
 
 use super::{
     Args, CONFIG_FILE, Command, Config, ConfigError, ConfigLocation, DEFAULT_PROFILE,
-    DictionarySource, Profile, Report, Setup, SystemSource, config_dir, expand_home,
+    DictionarySource, Profile, Report, Setup, SpacePlacement, SystemSource, config_dir,
+    expand_home,
 };
 use crate::input::chord::ChordMode;
 use crate::model::{
     dictionary::{Builtin, Outline, Output},
+    formatting::FormatOptions,
     systems::{BuiltinSystem, StenoSystem, data::DataSystem, en::SYSTEM_TOML},
 };
 
@@ -557,4 +559,30 @@ fn word_list_in_the_system_folder_is_read_and_checked() {
         config.check(None).as_slice(),
         [ConfigError::WordList { .. }]
     ));
+}
+
+#[test]
+fn profile_reads_the_output_settings() {
+    let text = "[profiles.default]\nspace_placement = \"after\"\nstart_capitalized = true\n";
+    let (_dir, path) = write_config(text);
+    let profile = Config::load(Some(&path))
+        .unwrap()
+        .profile(DEFAULT_PROFILE)
+        .unwrap();
+    assert_eq!(profile.space_placement, SpacePlacement::After);
+    assert_eq!(
+        profile.format_options(),
+        FormatOptions {
+            spaces_after: true,
+            start_capitalized: true,
+            start_attached: false,
+        }
+    );
+    assert_eq!(
+        Profile::default().format_options(),
+        FormatOptions::default()
+    );
+
+    let (_dir, path) = write_config("[profiles.default]\nspace_placement = \"middle\"\n");
+    assert!(Config::load(Some(&path)).is_err());
 }

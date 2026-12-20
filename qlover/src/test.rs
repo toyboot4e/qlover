@@ -15,7 +15,7 @@ use crate::{
     input::chord::ChordMode,
     model::{
         dictionary::{Dictionaries, Outline, Output, StenoDictionary},
-        formatting::OutputCommand,
+        formatting::{FormatOptions, OutputCommand},
         systems::en::EnglishStenoSystem,
     },
 };
@@ -316,4 +316,24 @@ fn macros_and_prefix_strokes_match_plover(
             .collect::<Value>();
         prop_assert_eq!(output, expected, "{}", steno);
     }
+}
+
+#[test]
+fn format_options_apply_at_the_start_and_while_suspended() {
+    let options = FormatOptions {
+        spaces_after: true,
+        start_capitalized: true,
+        start_attached: false,
+    };
+    let text = |s: &str| vec![OutputCommand::Text(s.to_string())];
+    let mut fresh = engine();
+    fresh.set_format_options(options);
+    assert_eq!(stroke(&mut fresh, "KAT"), text("Cat "));
+
+    // The start options are past once a translation is made, as in Plover.
+    let mut suspended = engine();
+    stroke(&mut suspended, "SUS");
+    suspended.set_format_options(options);
+    stroke(&mut suspended, "RE");
+    assert_eq!(stroke(&mut suspended, "KAT"), text(" cat "));
 }

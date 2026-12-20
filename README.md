@@ -48,6 +48,9 @@ default_profile = "main"
 system = "builtin:english" # or the folder of a system.toml
 chord_mode = "first-up" # or "all-keys-up"
 dictionaries = ["user.json", "main.json", "builtin:numbers"] # first wins
+space_placement = "before" # or "after"
+start_capitalized = false
+start_attached = false
 ```
 
 `system` defaults to the builtin English Stenotype. Another system is a folder with a `system.toml`, relative to the configuration file; see [docs/systems.md](docs/systems.md).

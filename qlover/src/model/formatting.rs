@@ -714,6 +714,17 @@ impl OutputHelper {
     }
 }
 
+/// Settings of a [`Formatter`], as in Plover's output settings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct FormatOptions {
+    /// Whether spaces go after each word instead of before.
+    pub spaces_after: bool,
+    /// Whether the first word is capitalized.
+    pub start_capitalized: bool,
+    /// Whether the first word attaches to the text before it.
+    pub start_attached: bool,
+}
+
 /// Formats translations into [`OutputCommand`]s.
 #[derive(Debug, Clone)]
 pub struct Formatter {
@@ -748,6 +759,18 @@ impl Formatter {
             orthography: Arc::default(),
             last_output_spaces_after: false,
         }
+    }
+
+    /// Applies [`FormatOptions`]. Output written before keeps its spaces until it is undone.
+    pub fn set_options(&mut self, options: FormatOptions) {
+        let FormatOptions {
+            spaces_after,
+            start_capitalized,
+            start_attached,
+        } = options;
+        self.spaces_after = spaces_after;
+        self.start_capitalized = start_capitalized;
+        self.start_attached = start_attached;
     }
 
     /// Returns the last [`Action`] of previous [`Translation`]s, or the state at the start.

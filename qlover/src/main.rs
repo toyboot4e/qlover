@@ -32,6 +32,7 @@ fn main() {
     let mut hid = hidapi::HidApi::new().unwrap_or_else(|e| exit_with(&e));
     let mut engine = Engine::new(Box::new(setup.system), setup.profile.chord_mode);
     engine.dicts = setup.dicts;
+    engine.set_format_options(setup.profile.format_options());
     let mut out = output::new().unwrap_or_else(|e| exit_with(&e));
 
     loop {

@@ -33,7 +33,8 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   `catting`. The English rules live in its `system.toml`. With Plover's `american_english_words.txt` in the
   configuration directory, candidates and the `able`/`ible` aliases are checked against it as in Plover; without it,
   the first rule that matches wins. Both match Plover's `add_suffix`.
-- Spaces before words, Plover's default. The formatter also has spaces after words, without a setting yet.
+- Output settings: `space_placement = "before"` or `"after"`, `start_capitalized` and `start_attached` in a profile,
+  as Plover's output settings.
 - Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as
   Plover writes an untranslated number stroke. A profile lists it among its dictionaries, or leaves it out.
 
@@ -49,6 +50,4 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 
 ## Undecided
 
-| Feature | Plover | Proposal |
-|---------|--------|----------|
-| Formatter settings | Space placement, start capitalized, start attached | Profile fields. |
+Nothing, for the features that need no scripting.

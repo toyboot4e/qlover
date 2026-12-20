@@ -8,7 +8,7 @@ use qlover::{
     config::{self, Args, Command, Config, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
-    model::{dictionary::Dictionaries, systems::data::DataSystem},
+    model::{dictionary::Dictionaries, formatting::FormatOptions, systems::data::DataSystem},
     output,
 };
 
@@ -40,6 +40,8 @@ enum Control {
     Output(bool),
     /// Switch to a system and its dictionaries.
     System(Box<DataSystem>, Dictionaries),
+    /// Apply output settings.
+    Format(FormatOptions),
 }
 
 /// Runs the engine on a thread of its own, waking the UI on each event.
@@ -93,6 +95,7 @@ fn spawn_engine(
                         Control::ChordMode(mode) => engine.set_chord_mode(mode),
                         Control::Output(enabled) => engine.set_output(enabled),
                         Control::System(system, dicts) => engine.set_system(system, dicts),
+                        Control::Format(options) => engine.set_format_options(options),
                     }
                 }
                 let commands = engine.poll();
@@ -170,6 +173,7 @@ impl App {
     fn new(ctx: &egui::Context, setup: Setup) -> Self {
         let chord_mode = setup.profile.chord_mode;
         let (events, controls) = spawn_engine(ctx.clone(), chord_mode, setup.system, setup.dicts);
+        let _ = controls.send(Control::Format(setup.profile.format_options()));
         Self {
             events,
             controls,
@@ -216,6 +220,9 @@ impl App {
                     .controls
                     .send(Control::System(Box::new(setup.system), setup.dicts));
                 let _ = self.controls.send(Control::ChordMode(mode));
+                let _ = self
+                    .controls
+                    .send(Control::Format(setup.profile.format_options()));
                 self.chord_mode = mode;
                 self.config = setup.config;
                 self.profile = setup.profile_name;

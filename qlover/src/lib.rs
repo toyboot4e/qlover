@@ -31,7 +31,7 @@ use crate::{
     },
     model::{
         dictionary::Dictionaries,
-        formatting::{Formatter, OutputCommand},
+        formatting::{FormatOptions, Formatter, OutputCommand},
         keys::Stroke,
         systems::StenoSystem,
         translation::{Diff, Translator},
@@ -134,6 +134,14 @@ impl Engine {
     /// Changes when chords are reported, dropping the chord in progress.
     pub fn set_chord_mode(&mut self, mode: ChordMode) {
         self.chords.set_mode(mode);
+    }
+
+    /// Applies [`FormatOptions`] to the output from now on, while typing or suspended.
+    pub fn set_format_options(&mut self, options: FormatOptions) {
+        self.formatter.set_options(options);
+        if let Some((_, formatter)) = &mut self.suspended {
+            formatter.set_options(options);
+        }
     }
 
     /// Switches to a [`StenoSystem`] and its [`Dictionaries`], keeping the device connected.
