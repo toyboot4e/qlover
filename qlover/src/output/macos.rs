@@ -31,6 +31,9 @@ pub enum MacError {
     /// Creating an event source or an event failed.
     #[error("failed to create a Quartz event")]
     Event,
+    /// The keyboard has no key for a [`Key`].
+    #[error("no keycode for {0:?}")]
+    NoKey(Key),
 }
 
 impl From<MacError> for PlatformError {
@@ -84,10 +87,6 @@ impl Output for MacOutput {
         for &(key, mods) in strokes {
             let flags = event_flags(mods);
             match key {
-                Key::Backspace => self.tap(KeyCode::DELETE, flags, None)?,
-                Key::Return => self.tap(KeyCode::RETURN, flags, None)?,
-                Key::Tab => self.tap(KeyCode::TAB, flags, None)?,
-                Key::Escape => self.tap(KeyCode::ESCAPE, flags, None)?,
                 Key::Char(c) => match ansi_keycode(c) {
                     Some((keycode, shift)) if !(mods - Modifiers::SHIFT).is_empty() => {
                         let flags = if shift {
@@ -102,10 +101,50 @@ impl Output for MacOutput {
                         self.tap(UNICODE_CARRIER, flags, Some(c.encode_utf8(&mut buf)))?;
                     }
                 },
+                key => {
+                    let keycode = named_keycode(key).ok_or(MacError::NoKey(key))?;
+                    self.tap(keycode, flags, None)?;
+                }
             }
         }
         Ok(())
     }
+}
+
+/// Looks up the keycode of a key that types no character, or `None` for a function key past F12.
+fn named_keycode(key: Key) -> Option<CGKeyCode> {
+    const FUNCTION_KEYCODES: [CGKeyCode; 12] = [
+        KeyCode::F1,
+        KeyCode::F2,
+        KeyCode::F3,
+        KeyCode::F4,
+        KeyCode::F5,
+        KeyCode::F6,
+        KeyCode::F7,
+        KeyCode::F8,
+        KeyCode::F9,
+        KeyCode::F10,
+        KeyCode::F11,
+        KeyCode::F12,
+    ];
+    Some(match key {
+        Key::Backspace => KeyCode::DELETE,
+        Key::Return => KeyCode::RETURN,
+        Key::Tab => KeyCode::TAB,
+        Key::Escape => KeyCode::ESCAPE,
+        Key::Delete => KeyCode::FORWARD_DELETE,
+        Key::Insert => KeyCode::HELP,
+        Key::Home => KeyCode::HOME,
+        Key::End => KeyCode::END,
+        Key::PageUp => KeyCode::PAGE_UP,
+        Key::PageDown => KeyCode::PAGE_DOWN,
+        Key::Left => KeyCode::LEFT_ARROW,
+        Key::Right => KeyCode::RIGHT_ARROW,
+        Key::Up => KeyCode::UP_ARROW,
+        Key::Down => KeyCode::DOWN_ARROW,
+        Key::F(n) => *FUNCTION_KEYCODES.get(usize::from(n).checked_sub(1)?)?,
+        Key::Char(_) => return None,
+    })
 }
 
 /// Converts [`Modifiers`] to [`CGEventFlags`].

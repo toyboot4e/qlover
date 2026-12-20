@@ -154,6 +154,23 @@ fn key(name: &str) -> Option<Key> {
         "return" => Key::Return,
         "tab" => Key::Tab,
         "escape" => Key::Escape,
+        "delete" => Key::Delete,
+        "insert" => Key::Insert,
+        "home" => Key::Home,
+        "end" => Key::End,
+        "prior" | "page_up" => Key::PageUp,
+        "next" | "page_down" => Key::PageDown,
+        "left" => Key::Left,
+        "right" => Key::Right,
+        "up" => Key::Up,
+        "down" => Key::Down,
+        _ if let Some(n) = name
+            .strip_prefix('f')
+            .and_then(|n| n.parse::<u8>().ok())
+            .filter(|n| (1..=12).contains(n)) =>
+        {
+            Key::F(n)
+        }
         _ => {
             let mut chars = name.chars();
             match (chars.next(), chars.next()) {

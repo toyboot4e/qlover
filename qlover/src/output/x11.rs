@@ -61,14 +61,8 @@ pub struct X11Output {
     alt_keycode: u8,
     /// Keycode of the super key.
     super_keycode: u8,
-    /// Keycode of the backspace key.
-    backspace_keycode: u8,
-    /// Keycode of the return key.
-    return_keycode: u8,
-    /// Keycode of the tab key.
-    tab_keycode: u8,
-    /// Keycode of the escape key.
-    escape_keycode: u8,
+    /// Keycode of each key of [`Key::NAMED`] that the keyboard has.
+    named_keycodes: HashMap<Key, u8>,
 }
 
 impl X11Output {
@@ -139,11 +133,11 @@ impl X11Output {
             ctrl_keycode: find_keycode(0xFFE3),
             alt_keycode: find_keycode(0xFFE9),
             super_keycode: find_keycode(0xFFEB),
-            // special (non-character) keys:
-            backspace_keycode: find_keycode(0xFF08),
-            return_keycode: find_keycode(0xFF0D),
-            tab_keycode: find_keycode(0xFF09),
-            escape_keycode: find_keycode(0xFF1B),
+            named_keycodes: Key::NAMED
+                .into_iter()
+                .filter_map(|key| Some((key, find_keycode(key.keysym()?))))
+                .filter(|&(_, keycode)| keycode != 0)
+                .collect(),
         })
     }
 }
@@ -153,14 +147,10 @@ impl KeyEvents for X11Output {
     type Error = X11Error;
 
     fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(u8, bool)> {
-        let keycode = match key {
-            Key::Backspace => self.backspace_keycode,
-            Key::Return => self.return_keycode,
-            Key::Tab => self.tab_keycode,
-            Key::Escape => self.escape_keycode,
-            Key::Char(c) => return self.char_to_keycode.get(&c).copied(),
-        };
-        (keycode != 0).then_some((keycode, false))
+        match key {
+            Key::Char(c) => self.char_to_keycode.get(&c).copied(),
+            key => Some((*self.named_keycodes.get(&key)?, false)),
+        }
     }
 
     fn modifier_code(&self, modifier: Modifiers) -> Option<u8> {

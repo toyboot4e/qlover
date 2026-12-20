@@ -10,9 +10,10 @@ use std::io;
 
 use thiserror::Error;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput,
-    VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RETURN, VK_SHIFT, VK_TAB,
-    VkKeyScanW,
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+    KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END,
+    VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP, VkKeyScanW,
 };
 
 use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
@@ -93,6 +94,18 @@ impl KeyEvents for WindowsOutput {
             Key::Return => VK_RETURN,
             Key::Tab => VK_TAB,
             Key::Escape => VK_ESCAPE,
+            Key::Delete => VK_DELETE,
+            Key::Insert => VK_INSERT,
+            Key::Home => VK_HOME,
+            Key::End => VK_END,
+            Key::PageUp => VK_PRIOR,
+            Key::PageDown => VK_NEXT,
+            Key::Left => VK_LEFT,
+            Key::Right => VK_RIGHT,
+            Key::Up => VK_UP,
+            Key::Down => VK_DOWN,
+            Key::F(n @ 1..=12) => VK_F1 + VIRTUAL_KEY::from(n - 1),
+            Key::F(_) => return None,
             Key::Char(c) => {
                 if !(modifiers - Modifiers::SHIFT).is_empty()
                     && let Some(found) = virtual_key(c)
@@ -123,7 +136,15 @@ impl KeyEvents for WindowsOutput {
     fn key_event(&mut self, key: WinKey, press: bool) -> Result<(), WindowsError> {
         let up = if press { 0 } else { KEYEVENTF_KEYUP };
         match key {
-            WinKey::Virtual(vk) => self.queue.push(keyboard_input(vk, 0, up)),
+            WinKey::Virtual(vk) => {
+                // Without the flag, Windows reads these as the keys of the numeric keypad.
+                let extended = if EXTENDED_KEYS.contains(&vk) {
+                    KEYEVENTF_EXTENDEDKEY
+                } else {
+                    0
+                };
+                self.queue.push(keyboard_input(vk, 0, extended | up));
+            }
             WinKey::Unicode(c) => {
                 let mut buf = [0; 2];
                 for &unit in c.encode_utf16(&mut buf).iter() {
@@ -157,6 +178,11 @@ impl KeyEvents for WindowsOutput {
         }
     }
 }
+
+/// Virtual keys that share their scan codes with the numeric keypad.
+const EXTENDED_KEYS: [VIRTUAL_KEY; 10] = [
+    VK_DELETE, VK_INSERT, VK_HOME, VK_END, VK_PRIOR, VK_NEXT, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN,
+];
 
 /// Looks up the virtual key that the current layout maps a character to, and whether it needs
 /// shift.

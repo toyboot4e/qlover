@@ -62,8 +62,85 @@ pub enum Key {
     Tab,
     /// Escape key.
     Escape,
+    /// Forward delete key.
+    Delete,
+    /// Insert key.
+    Insert,
+    /// Home key.
+    Home,
+    /// End key.
+    End,
+    /// Page up key.
+    PageUp,
+    /// Page down key.
+    PageDown,
+    /// Left arrow key.
+    Left,
+    /// Right arrow key.
+    Right,
+    /// Up arrow key.
+    Up,
+    /// Down arrow key.
+    Down,
+    /// Function key from F1 to F12, by its number.
+    F(u8),
     /// Key that types a character, with the shift it needs.
     Char(char),
+}
+
+impl Key {
+    /// Keys that type no character, in no particular order.
+    pub const NAMED: [Key; 26] = [
+        Key::Backspace,
+        Key::Return,
+        Key::Tab,
+        Key::Escape,
+        Key::Delete,
+        Key::Insert,
+        Key::Home,
+        Key::End,
+        Key::PageUp,
+        Key::PageDown,
+        Key::Left,
+        Key::Right,
+        Key::Up,
+        Key::Down,
+        Key::F(1),
+        Key::F(2),
+        Key::F(3),
+        Key::F(4),
+        Key::F(5),
+        Key::F(6),
+        Key::F(7),
+        Key::F(8),
+        Key::F(9),
+        Key::F(10),
+        Key::F(11),
+        Key::F(12),
+    ];
+
+    /// Returns the X11 keysym of a key that types no character, or `None` for [`Key::Char`] and a
+    /// function key past F12.
+    pub fn keysym(self) -> Option<u32> {
+        Some(match self {
+            Key::Backspace => 0xFF08,
+            Key::Tab => 0xFF09,
+            Key::Return => 0xFF0D,
+            Key::Escape => 0xFF1B,
+            Key::Home => 0xFF50,
+            Key::Left => 0xFF51,
+            Key::Up => 0xFF52,
+            Key::Right => 0xFF53,
+            Key::Down => 0xFF54,
+            Key::PageUp => 0xFF55,
+            Key::PageDown => 0xFF56,
+            Key::End => 0xFF57,
+            Key::Insert => 0xFF63,
+            Key::Delete => 0xFFFF,
+            Key::F(n @ 1..=12) => 0xFFBD + u32::from(n),
+            Key::F(_) | Key::Char(_) => return None,
+        })
+    }
 }
 
 /// Error produced by the platform output backend.
