@@ -58,7 +58,7 @@ pub struct WindowsOutput {
 }
 
 impl WindowsOutput {
-    /// Creates the backend.
+    /// Creates a [`WindowsOutput`] with no queued events.
     pub fn new() -> Self {
         Self::default()
     }

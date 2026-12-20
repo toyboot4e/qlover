@@ -112,7 +112,7 @@ pub(crate) trait KeyEvents {
     /// Resolves a single modifier bit of [`Modifiers`] to its code.
     fn modifier_code(&self, modifier: Modifiers) -> Option<Self::Code>;
 
-    /// Presses or releases a key.
+    /// Presses or releases the key of a [`Code`](Self::Code).
     fn key_event(&mut self, code: Self::Code, press: bool) -> std::result::Result<(), Self::Error>;
 
     /// Sends the queued events.

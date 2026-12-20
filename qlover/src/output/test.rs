@@ -12,7 +12,10 @@ enum Code {
     Mod(Modifiers),
 }
 
-/// Types lowercase ASCII as is and uppercase ASCII with shift, and nothing else.
+/// [`KeyEvents`] backend that records its events and flushes.
+///
+/// It types lowercase ASCII as is, uppercase ASCII with shift and every special key, but no other
+/// character.
 #[derive(Default)]
 struct Recorder {
     events: Vec<(Code, bool)>,
