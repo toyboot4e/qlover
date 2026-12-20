@@ -120,6 +120,7 @@
           inputsFrom = [ qloverFor.${system} ];
           packages = with pkgsFor.${system}; [
             cargo-nextest
+            gh-actions-lock
             hk
             jq
             just

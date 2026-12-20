@@ -19,6 +19,7 @@ steps {
         fix = "just --fmt --unstable"
     }
     ["shellcheck"] = Builtins.shellcheck
+    ["gh_actions_lock"] = Builtins.gh_actions_lock
     ["newlines"] = Builtins.newlines
     ["trailing_whitespace"] = Builtins.trailing_whitespace
     ["check_merge_conflict"] = Builtins.check_merge_conflict
