@@ -15,7 +15,9 @@ use thiserror::Error;
 
 use crate::output::{self, Key, Modifiers, Output, PlatformError};
 
-/// Virtual keycode that Unicode strings ride on. The string replaces what the key would type.
+/// Virtual keycode that Unicode strings ride on.
+///
+/// The string replaces what the key would type.
 const UNICODE_CARRIER: CGKeyCode = KeyCode::ANSI_A;
 
 /// Error of the macOS backend.

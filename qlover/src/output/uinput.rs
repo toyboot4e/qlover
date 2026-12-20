@@ -18,7 +18,9 @@ use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
 /// Offset from an XKB keycode to the evdev keycode of the same key.
 const XKB_TO_EVDEV: u32 = 8;
 
-/// Time for the session to pick up a new device. Events sent earlier are lost.
+/// Time for the session to pick up a new device.
+///
+/// Events sent earlier are lost.
 const DEVICE_SETTLE_TIME: Duration = Duration::from_millis(300);
 
 /// Error of the uinput backend.
