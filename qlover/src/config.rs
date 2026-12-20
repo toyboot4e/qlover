@@ -39,6 +39,7 @@ use crate::{
     model::{
         dictionary::{Builtin, Dictionaries, StenoDictionary},
         keys::StenoKeyboardLayout,
+        orthography::OrthographyError,
         systems::{
             BuiltinSystem, StenoSystem,
             data::{DataSystem, SystemError},
@@ -119,6 +120,16 @@ pub enum ConfigError {
         /// Error of the system.
         #[source]
         source: SystemError,
+    },
+
+    /// A word list of an orthography is not valid.
+    #[error("invalid word list {}", path.display())]
+    WordList {
+        /// Word list file.
+        path: PathBuf,
+        /// Error of the word list.
+        #[source]
+        source: OrthographyError,
     },
 
     /// A key that holds profiles is not a table, found while editing the file.
@@ -444,6 +455,37 @@ impl Config {
         }
     }
 
+    /// Reads the system of a profile with the word list of its orthography, if found.
+    ///
+    /// The word list is looked up in the configuration directory, then in the folder of the
+    /// system, as Plover looks in its configuration directory before the system assets. A missing
+    /// word list leaves the orthography without one.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the system or its word list cannot be read or is not valid.
+    pub fn load_system(&self, profile: &Profile) -> Result<DataSystem, ConfigError> {
+        let mut system = profile.load_system()?;
+        let Some(name) = system.word_list() else {
+            return Ok(system);
+        };
+        let mut dirs = vec![self.dir()];
+        if let SystemSource::Dir(dir) = &profile.system {
+            dirs.push(dir);
+        }
+        let Some(path) = dirs.into_iter().map(|d| d.join(name)).find(|p| p.is_file()) else {
+            return Ok(system);
+        };
+        let text = fs::read_to_string(&path).map_err(|source| ConfigError::Read {
+            path: path.clone(),
+            source,
+        })?;
+        system
+            .load_word_list(&text)
+            .map_err(|source| ConfigError::WordList { path, source })?;
+        Ok(system)
+    }
+
     /// Returns a profile of the file with its system and dictionary paths resolved against the
     /// directory of the file.
     fn resolve(&self, profile: &Profile) -> Profile {
@@ -475,7 +517,7 @@ impl Config {
         for profile in self.file.profiles.values() {
             let profile = self.resolve(profile);
             let seen = checked_systems.contains(&profile.system);
-            let system = match profile.load_system() {
+            let system = match self.load_system(&profile) {
                 Ok(system) => system,
                 Err(e) => {
                     if !seen {
@@ -602,7 +644,7 @@ impl Setup {
     pub fn load(config: Config, profile: Option<&str>) -> Result<Self, ConfigError> {
         let profile_name = config.profile_name(profile).to_owned();
         let profile = config.profile(&profile_name)?;
-        let system = profile.load_system()?;
+        let system = config.load_system(&profile)?;
         let dicts = profile.load_dictionaries(&system)?;
         Ok(Self {
             config,

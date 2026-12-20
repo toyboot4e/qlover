@@ -5,8 +5,8 @@ they live, and how a user picks one.
 
 Built so far: `system.toml` with keys, the Plover HID keymap, the undo stroke, suffix keys and default
 dictionaries, read by `DataSystem`. English Stenotype is the builtin file `qlover/src/model/systems/english/system.toml`.
-Profiles pick a system and fall back to its default dictionaries. Orthography rules are still Rust code, and
-generic features and plugins are not built.
+Profiles pick a system and fall back to its default dictionaries. Orthography rules, aliases and the word list
+are in `system.toml`. Generic features and plugins are not built.
 
 ## Goals
 
@@ -52,7 +52,11 @@ suffix_keys = ["-Z", "-D", "-S", "-G"]
 # ... one entry per key
 
 [orthography]
-rules = "orthography.toml"
+rules = [
+  ['^(.*[aeiou]c) \^ ly$', '${1}ally'],  # artistic + ly = artistically
+  # ...
+]
+aliases = { able = "ible", ability = "ibility" }
 word_list = "american_english_words.txt"  # optional
 
 [dictionaries]
@@ -62,6 +66,9 @@ default = ["user.json", "commands.json", "main.json", "builtin:numbers"]
 - `format` is the version of the file format. qlover refuses a format it does not know, naming the format it
   supports. `version` is the version of the system itself, for users and package tools.
 - Paths are relative to the system folder.
+- Orthography rules use the syntax of the `regex` crate, which has no lookbehind, and `${1}` for groups. They match
+  from the start in any case, as in Plover. The word list is looked up in the configuration directory, then in the
+  system folder.
 - A keymap lists the device keys of every steno key. Device keys left out press nothing, as Pinchord's spare
   `X` keys do.
 - Only Plover HID keymaps are read today. The table form leaves room for others.

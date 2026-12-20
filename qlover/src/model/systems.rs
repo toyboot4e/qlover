@@ -3,7 +3,12 @@
 //! A system is read from a `system.toml` file into a [`data::DataSystem`]. English Stenotype is
 //! built in as [`en::EnglishStenoSystem`].
 
-use crate::model::keys::{LetterWithSide, StenoKeyboardLayout, Stroke};
+use std::sync::Arc;
+
+use crate::model::{
+    keys::{LetterWithSide, StenoKeyboardLayout, Stroke},
+    orthography::Orthography,
+};
 
 pub mod data;
 pub mod en;
@@ -57,4 +62,7 @@ pub trait StenoSystem {
     ///
     /// They are tried in order when a stroke has no translation of its own.
     fn suffix_keys(&self) -> &[Stroke];
+
+    /// Returns the [`Orthography`] that adds suffixes to words.
+    fn orthography(&self) -> &Arc<Orthography>;
 }

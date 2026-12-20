@@ -3,12 +3,9 @@
 #[cfg(test)]
 mod test;
 
-use crate::model::{
-    formatting::{
-        Action, Case, Context,
-        words::{common_prefix_len, has_word_boundary, rightmost_word, take_chars},
-    },
-    orthography,
+use crate::model::formatting::{
+    Action, Case, Context,
+    words::{common_prefix_len, has_word_boundary, rightmost_word, take_chars},
 };
 
 /// Flag of attaching to the previous or next word.
@@ -227,7 +224,7 @@ fn attach(ctx: &Context, meta: &str) -> Action {
         && begin
         && (!end || has_word_boundary(meta))
     {
-        let new_word = orthography::add_suffix(&last_word, meta);
+        let new_word = ctx.orthography.add_suffix(&last_word, meta);
         let common = common_prefix_len(&last_word, &new_word);
         let replaced_len = last_word.chars().count() - common;
         action.prev_replace = ctx.last_text(replaced_len);

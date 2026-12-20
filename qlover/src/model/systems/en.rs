@@ -1,12 +1,20 @@
 //! The default English stenography system, built into qlover.
 
+use std::sync::{Arc, LazyLock};
+
 use crate::model::{
     keys::{LetterWithSide, StenoKeyboardLayout, Stroke},
+    orthography::Orthography,
     systems::{StenoSystem, data::DataSystem},
 };
 
 /// `system.toml` of English Stenotype.
 pub const SYSTEM_TOML: &str = include_str!("english/system.toml");
+
+/// [`SYSTEM_TOML`] read once, as compiling its orthography rules takes a while.
+static ENGLISH: LazyLock<DataSystem> = LazyLock::new(|| {
+    DataSystem::from_toml(SYSTEM_TOML).expect("builtin English system should be valid")
+});
 
 /// English Stenotype, the system of Plover with the 23 keys of the Ward Stone Ireland layout.
 #[derive(Debug, Clone)]
@@ -19,7 +27,7 @@ impl EnglishStenoSystem {
     ///
     /// Panics if the builtin file is invalid, which is a bug.
     pub fn new() -> Self {
-        Self(DataSystem::from_toml(SYSTEM_TOML).expect("builtin English system should be valid"))
+        Self(ENGLISH.clone())
     }
 
     /// Returns the [`DataSystem`] read from [`SYSTEM_TOML`].
@@ -53,5 +61,9 @@ impl StenoSystem for EnglishStenoSystem {
 
     fn suffix_keys(&self) -> &[Stroke] {
         self.0.suffix_keys()
+    }
+
+    fn orthography(&self) -> &Arc<Orthography> {
+        self.0.orthography()
     }
 }

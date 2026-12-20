@@ -11,7 +11,7 @@ mod test;
 pub mod meta;
 pub mod words;
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 use crate::model::{
     dictionary::Output,
@@ -23,6 +23,7 @@ use crate::model::{
             rightmost_word, take_chars, upper_first_word,
         },
     },
+    orthography::Orthography,
     translation::Translation,
 };
 
@@ -204,15 +205,18 @@ pub(crate) struct Context<'a> {
     translated: Vec<Action>,
     /// Last of the actions, or of the previous translations.
     last_action: Action,
+    /// Spelling of words with suffixes.
+    pub(crate) orthography: &'a Orthography,
 }
 
 impl<'a> Context<'a> {
     /// Creates a [`Context`] after previous [`Translation`]s, whose last [`Action`] is given.
-    fn new(prev: &'a [Translation], last_action: Action) -> Self {
+    fn new(prev: &'a [Translation], last_action: Action, orthography: &'a Orthography) -> Self {
         Self {
             prev,
             translated: Vec::new(),
             last_action,
+            orthography,
         }
     }
 
@@ -621,6 +625,8 @@ pub struct Formatter {
     pub start_attached: bool,
     /// Character that replaces spaces at the start.
     pub space_char: String,
+    /// Spelling of words with suffixes, from the system.
+    pub orthography: Arc<Orthography>,
     /// [`spaces_after`](Self::spaces_after) of the last output.
     last_output_spaces_after: bool,
 }
@@ -639,6 +645,7 @@ impl Formatter {
             start_capitalized: false,
             start_attached: false,
             space_char: " ".to_string(),
+            orthography: Arc::default(),
             last_output_spaces_after: false,
         }
     }
@@ -672,7 +679,7 @@ impl Formatter {
             .iter()
             .flat_map(|t| t.formatting.iter().cloned())
             .collect::<Vec<_>>();
-        let mut ctx = Context::new(prev, self.last_action(prev));
+        let mut ctx = Context::new(prev, self.last_action(prev), &self.orthography);
         for t in done.iter_mut() {
             let start = ctx.translated.len();
             match &t.output {

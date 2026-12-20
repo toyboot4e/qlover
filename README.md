@@ -54,6 +54,8 @@ dictionaries = ["user.json", "main.json", "builtin:numbers"] # first wins
 
 Dictionary files are Plover JSON, relative to the configuration file. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`. Without `dictionaries`, the default dictionaries of the system are used, which for English Stenotype is `builtin:numbers` alone.
 
+Copy Plover's `american_english_words.txt` into the configuration directory to spell suffixes as Plover does with its word list, as in `{^able}` choosing between `-able` and `-ible`.
+
 Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. While running, the TUI (`c`) and the GUI (the `config dir` field) switch to the `config.toml` of another directory and its default profile. The TUI (`m`) and the GUI save the chord mode you switch to into the profile.
 
 `qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any. `qlover-tui doctor` and `qlover-gui doctor` do the same.

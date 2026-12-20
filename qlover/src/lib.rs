@@ -81,12 +81,14 @@ pub struct Engine {
 impl Engine {
     /// Creates an [`Engine`] for a [`StenoSystem`], with no dictionaries and no device.
     pub fn new(system: Box<dyn StenoSystem>, mode: ChordMode) -> Self {
+        let mut formatter = Formatter::new();
+        formatter.orthography = system.orthography().clone();
         Self {
             dicts: Dictionaries::default(),
             system,
             chords: ChordDetector::new(mode),
             translator: Translator::new(),
-            formatter: Formatter::new(),
+            formatter,
             suspended: None,
             #[cfg(not(target_family = "wasm"))]
             rx: None,
@@ -139,6 +141,10 @@ impl Engine {
     /// The chord in progress and the translations that undo could erase are dropped, as on
     /// [`Engine::connect`].
     pub fn set_system(&mut self, system: Box<dyn StenoSystem>, dicts: Dictionaries) {
+        self.formatter.orthography = system.orthography().clone();
+        if let Some((_, formatter)) = &mut self.suspended {
+            formatter.orthography = system.orthography().clone();
+        }
         self.system = system;
         self.dicts = dicts;
         self.chords.reset();

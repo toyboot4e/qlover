@@ -518,3 +518,43 @@ fn expand_home_reads_only_a_leading_tilde_component(#[strategy("[a-z~/]{0,8}")] 
     };
     prop_assert_eq!(expand_home(&path), expected);
 }
+
+#[test]
+fn word_list_in_the_config_dir_confirms_the_english_orthography() {
+    let (dir, path) = write_config("");
+    let config = Config::load(Some(&path)).unwrap();
+    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let without = config.load_system(&profile).unwrap();
+    assert!(!without.orthography().has_words());
+    assert_eq!(without.orthography().add_suffix("humble", "ly"), "humbly");
+
+    fs::write(
+        dir.path().join("american_english_words.txt"),
+        "humblely 1\n",
+    )
+    .unwrap();
+    let with = config.load_system(&profile).unwrap();
+    assert!(with.orthography().has_words());
+    assert_eq!(with.orthography().add_suffix("humble", "ly"), "humblely");
+    assert!(config.check(None).is_empty());
+}
+
+#[test]
+fn word_list_in_the_system_folder_is_read_and_checked() {
+    let (dir, path) = write_config("[profiles.default]\nsystem = \"mine\"\n");
+    let system_dir = dir.path().join("mine");
+    fs::create_dir(&system_dir).unwrap();
+    let toml = SYSTEM_TOML.replace("american_english_words.txt", "words.txt");
+    fs::write(system_dir.join("system.toml"), toml).unwrap();
+    fs::write(system_dir.join("words.txt"), "humblely 1\n").unwrap();
+    let config = Config::load(Some(&path)).unwrap();
+    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let system = config.load_system(&profile).unwrap();
+    assert_eq!(system.orthography().add_suffix("humble", "ly"), "humblely");
+
+    fs::write(system_dir.join("words.txt"), "humblely\n").unwrap();
+    assert!(matches!(
+        config.check(None).as_slice(),
+        [ConfigError::WordList { .. }]
+    ));
+}

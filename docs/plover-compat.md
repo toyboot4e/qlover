@@ -26,7 +26,10 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Typing into the focused application, with key combinations `{#…}` in Plover's key names. `{PLOVER:resume}`,
   `{PLOVER:suspend}` and `{PLOVER:toggle}` switch typing on and off, as do the TUI and the GUI; the switch is not saved.
   Other engine commands are skipped.
-- Orthography: suffixes such as `{^ing}` join the previous word by Plover's English rules, as in `cat` to `catting`.
+- Orthography: suffixes such as `{^ing}` join the previous word by the rules of the system, as in `cat` to
+  `catting`. The English rules live in its `system.toml`. With Plover's `american_english_words.txt` in the
+  configuration directory, candidates and the `able`/`ible` aliases are checked against it as in Plover; without it,
+  the first rule that matches wins. Both match Plover's `add_suffix`.
 - Spaces before words, Plover's default. The formatter also has spaces after words, without a setting yet.
 - Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as
   Plover writes an untranslated number stroke. A profile lists it among its dictionaries, or leaves it out.
@@ -45,6 +48,5 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 
 | Feature | Plover | Proposal |
 |---------|--------|----------|
-| Orthography word list | Candidates of the rules, and of the `able`/`ible` aliases, checked against a 4.4 MB word list | An optional file. Without it the first rule that matches wins, as in Plover without the list, and the aliases do nothing. |
 | Conditionals | `{=pattern/then/else}` picks text by the next word | Port with the lookahead actions of the formatter. Today it writes nothing. |
 | Formatter settings | Space placement, start capitalized, start attached | Profile fields. |

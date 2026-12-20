@@ -26,7 +26,7 @@
 #[cfg(test)]
 mod test;
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use serde::Deserialize;
 use thiserror::Error;
@@ -36,6 +36,7 @@ use crate::{
     model::{
         dictionary::Builtin,
         keys::{self, LetterWithSide, StenoKeyboardLayout, StenoKeyboardLayoutError, Stroke},
+        orthography::{Orthography, OrthographyError},
         systems::StenoSystem,
     },
 };
@@ -73,6 +74,9 @@ pub enum SystemError {
     /// A device key presses more than one steno key.
     #[error("device key {0:?} is mapped twice")]
     DeviceKeyTwice(String),
+    /// An orthography rule is invalid.
+    #[error("invalid orthography")]
+    Orthography(#[from] OrthographyError),
     /// A default dictionary names a builtin dictionary that qlover does not have.
     #[error("unknown builtin dictionary {0:?}")]
     Dictionary(String),
@@ -109,9 +113,26 @@ struct SystemFile {
     suffix_keys: Vec<String>,
     /// Keymaps by device.
     keymaps: Keymaps,
+    /// Orthography rules of the system.
+    #[serde(default)]
+    orthography: OrthographySection,
     /// Dictionaries of the system.
     #[serde(default)]
     dictionaries: DictionariesSection,
+}
+
+/// Orthography of `system.toml`.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OrthographySection {
+    /// Patterns over `<word> ^ <suffix>` and their replacements, tried in order.
+    #[serde(default)]
+    rules: Vec<(String, String)>,
+    /// Suffixes also tried as another suffix, when a word list confirms the result.
+    #[serde(default)]
+    aliases: BTreeMap<String, String>,
+    /// File name of the word list that confirms the candidates of the rules.
+    word_list: Option<String>,
 }
 
 /// Keymaps of `system.toml`, by device.
@@ -144,6 +165,10 @@ pub struct DataSystem {
     hid: [Option<LetterWithSide>; 64],
     /// Stroke that undoes the last translation when no dictionary maps it.
     undo: Option<Stroke>,
+    /// Spelling of words with suffixes.
+    orthography: Arc<Orthography>,
+    /// File name of the word list of the orthography, as written in the file.
+    word_list: Option<String>,
     /// Keys that may be folded into a stroke as a suffix, in order.
     suffixes: Vec<Stroke>,
     /// Dictionaries that a profile uses when it lists none, as written in the file.
@@ -216,15 +241,36 @@ impl DataSystem {
             return Err(SystemError::Dictionary(name.to_owned()));
         }
 
+        let aliases = file.orthography.aliases.into_iter().collect();
+        let orthography = Orthography::new(&file.orthography.rules, aliases)?;
+
         Ok(Self {
             name: file.name,
             version: file.version,
             kbd,
             hid,
             undo,
+            orthography: Arc::new(orthography),
+            word_list: file.orthography.word_list,
             suffixes,
             default_dictionaries: file.dictionaries.default,
         })
+    }
+
+    /// Returns the file name of the word list of the orthography, as written in the file.
+    pub fn word_list(&self) -> Option<&str> {
+        self.word_list.as_deref()
+    }
+
+    /// Loads a word list into the orthography, as Plover's `american_english_words.txt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OrthographyError::WordList`] if the text is not a word list.
+    pub fn load_word_list(&mut self, text: &str) -> Result<(), OrthographyError> {
+        let orthography = self.orthography.as_ref().clone().with_words(text)?;
+        self.orthography = Arc::new(orthography);
+        Ok(())
     }
 
     /// Returns the version of the system, as written in its file.
@@ -271,5 +317,9 @@ impl StenoSystem for DataSystem {
 
     fn suffix_keys(&self) -> &[Stroke] {
         &self.suffixes
+    }
+
+    fn orthography(&self) -> &Arc<Orthography> {
+        &self.orthography
     }
 }

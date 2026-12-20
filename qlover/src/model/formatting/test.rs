@@ -16,7 +16,7 @@ use crate::{
     model::{
         dictionary::{Dictionaries, Outline, Output, StenoDictionary},
         formatting::{Case, Formatter, OutputCommand, atoms},
-        systems::en::EnglishStenoSystem,
+        systems::{StenoSystem, en::EnglishStenoSystem},
     },
 };
 
@@ -88,7 +88,7 @@ fn strokes() -> impl Strategy<Value = Vec<&'static str>> {
     prop::collection::vec(prop::sample::select([ALPHABET, &["*"]].concat()), 0..=30)
 }
 
-/// Any [`Formatter`] options at the start of output.
+/// Any [`Formatter`] options at the start of output, with the English orthography.
 fn formatter() -> impl Strategy<Value = Formatter> {
     (
         any::<bool>(),
@@ -102,6 +102,7 @@ fn formatter() -> impl Strategy<Value = Formatter> {
                 start_capitalized,
                 start_attached,
                 space_char: space_char.to_string(),
+                orthography: EnglishStenoSystem::new().orthography().clone(),
                 ..Formatter::new()
             },
         )
