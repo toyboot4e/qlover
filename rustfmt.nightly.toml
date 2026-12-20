@@ -1,6 +1,0 @@
-# For `cargo +nightly fmt -- --config-path rustfmt.nightly.toml`
-edition = "2024"
-max_width = 100
-wrap_comments = true
-comment_width = 100
-format_code_in_doc_comments = true

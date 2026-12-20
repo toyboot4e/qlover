@@ -1,9 +1,8 @@
 #!/usr/bin/env -S bash -euEo pipefail
-# Prints every documented item of the crate with its full docstring, read from rustdoc's JSON output, which needs
-# the nightly toolchain: `rustup toolchain install nightly --profile minimal`.
+# Prints every documented item of the crate with its full docstring, read from rustdoc's JSON output.
 
 cd "$(dirname "$0")/.."
-cargo +nightly rustdoc --lib --quiet -- -Z unstable-options --output-format json --document-private-items
+cargo rustdoc --lib --quiet -- -Z unstable-options --output-format json --document-private-items
 
 jq --raw-output '
   .index as $index

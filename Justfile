@@ -47,13 +47,13 @@ doc *args:
 watch *args:
     cargo watch -x 'doc --no-deps --document-private-items' {{ args }}
 
-# Prints every docstring with its item path (nightly only).
+# Prints every docstring with its item path.
 docs-list:
     scripts/list-docs.sh
 
-# Formats the code and wraps the comments with `rustfmt.nightly.toml` (nightly only). Pass `--check` to only check.
+# Formats the code and wraps the comments. Pass `--check` to only check.
 fmt *args:
-    cargo +nightly fmt {{ args }} -- --config-path rustfmt.nightly.toml
+    cargo fmt {{ args }}
 
 # Reviews and fixes the docstrings with Claude Code.
 docs-fix:
