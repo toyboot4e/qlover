@@ -69,9 +69,6 @@
           inherit (craneLib.crateNameFromCargoToml { cargoToml = ./Cargo.toml; }) version;
           src = craneLib.cleanCargoSource ./.;
           strictDeps = true;
-          nativeBuildInputs = [ pkgs.pkg-config ];
-          # hidapi's hidraw backend links libudev.
-          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.udev ];
         }
       );
 
