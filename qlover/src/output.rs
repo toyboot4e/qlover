@@ -12,6 +12,8 @@
 #[cfg(test)]
 mod test;
 
+pub mod key_combo;
+
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(all(target_os = "linux", feature = "uinput"))]
@@ -81,6 +83,51 @@ impl PlatformError {
     #[allow(dead_code, reason = "unused on platforms without a backend")]
     fn backend(e: impl std::error::Error + Send + Sync + 'static) -> Self {
         Self::Backend(Box::new(e))
+    }
+}
+
+/// Types [`OutputCommand`]s with an [`Output`] backend.
+///
+/// A key combination that does not parse, and a command of the engine, which qlover does not run
+/// yet, are skipped with a warning.
+///
+/// # Errors
+///
+/// Returns a [`PlatformError`] if the backend fails to send a key.
+pub fn send(output: &mut dyn Output, commands: &[OutputCommand]) -> Result<()> {
+    let mut keys = Vec::new();
+    for command in commands {
+        match command {
+            OutputCommand::Backspace(n) => {
+                keys.extend(std::iter::repeat_n(
+                    (Key::Backspace, Modifiers::empty()),
+                    *n,
+                ));
+            }
+            OutputCommand::Text(text) => {
+                keys.extend(text.chars().map(|c| (char_key(c), Modifiers::empty())));
+            }
+            OutputCommand::KeyCombo(combo) => match key_combo::parse(combo) {
+                Ok(combo_keys) => keys.extend(combo_keys),
+                Err(e) => log::warn!("skipping key combination {combo:?}: {e}"),
+            },
+            OutputCommand::Command(command) => {
+                log::warn!("skipping command {command:?}: commands are not supported yet");
+            }
+        }
+    }
+    if keys.is_empty() {
+        return Ok(());
+    }
+    output.send_keys(&keys)
+}
+
+/// Returns the [`Key`] that types a character, pressing Return for a line break and Tab for a tab.
+fn char_key(c: char) -> Key {
+    match c {
+        '\n' | '\r' => Key::Return,
+        '\t' => Key::Tab,
+        c => Key::Char(c),
     }
 }
 

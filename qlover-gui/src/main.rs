@@ -12,6 +12,7 @@ use qlover::{
         dictionary::Dictionaries,
         systems::{StenoSystem, en::EnglishStenoSystem},
     },
+    output,
 };
 
 /// Time the engine thread sleeps when the device has nothing new.
@@ -26,6 +27,8 @@ enum EngineEvent {
     Connected,
     /// The engine reported a command.
     Command(EngineCommand),
+    /// Typing into the focused application failed, with the reason.
+    OutputFailed(String),
     /// The engine thread stopped, with the reason.
     Failed(String),
 }
@@ -61,6 +64,13 @@ fn spawn_engine(
         };
         let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), mode);
         engine.dicts = dicts;
+        let mut backend = match output::new() {
+            Ok(backend) => Some(backend),
+            Err(e) => {
+                send(EngineEvent::OutputFailed(format!("not typing: {e}")));
+                None
+            }
+        };
         loop {
             engine.connect_loop(&mut hid);
             if !send(EngineEvent::Connected) {
@@ -75,6 +85,12 @@ fn spawn_engine(
                     thread::sleep(POLL_INTERVAL);
                 }
                 for command in commands {
+                    if let EngineCommand::Translated { output, .. } = &command
+                        && let Some(backend) = &mut backend
+                        && let Err(e) = output::send(backend.as_mut(), output)
+                    {
+                        send(EngineEvent::OutputFailed(format!("failed to type: {e}")));
+                    }
                     let disconnected = matches!(command, EngineCommand::Disconnected);
                     if !send(EngineEvent::Command(command)) {
                         return;
@@ -206,8 +222,9 @@ impl eframe::App for App {
                     Entry::Connected
                 }
                 EngineEvent::Command(EngineCommand::Translated { stroke, output, .. }) => {
-                    Entry::Stroke(stroke, qlover::output::summary(&output))
+                    Entry::Stroke(stroke, output::summary(&output))
                 }
+                EngineEvent::OutputFailed(reason) => Entry::Error(reason),
                 EngineEvent::Command(EngineCommand::NotTranslated(message)) => {
                     Entry::NotTranslated(message)
                 }

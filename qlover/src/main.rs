@@ -34,7 +34,7 @@ fn main() {
     engine.dicts = profile
         .load_dictionaries(engine.system.keyboard())
         .unwrap_or_else(|e| exit_with(&e));
-    let _output = output::new().unwrap();
+    let mut out = output::new().unwrap_or_else(|e| exit_with(&e));
 
     loop {
         println!("connecting to a new device..");
@@ -46,11 +46,11 @@ fn main() {
                 match cmd {
                     EngineCommand::Translated { stroke, output, .. } => {
                         println!("{stroke}  {}", output::summary(&output));
+                        if let Err(e) = output::send(out.as_mut(), &output) {
+                            log::error!("failed to type: {e}");
+                        }
                     }
-                    EngineCommand::NotTranslated(s) => {
-                        println!("{}", s);
-                        // output.send_string(&s).unwrap();
-                    }
+                    EngineCommand::NotTranslated(s) => println!("{s}"),
                     EngineCommand::Disconnected => break 'connected,
                 }
             }

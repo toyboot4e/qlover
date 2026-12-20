@@ -13,6 +13,7 @@ use qlover::{
     hidapi::HidApi,
     input::chord::ChordMode,
     model::systems::en::EnglishStenoSystem,
+    output::{self, Output},
 };
 use ratatui::{
     DefaultTerminal, Frame,
@@ -42,6 +43,8 @@ struct App {
     profile: String,
     /// HID context that devices are found in.
     hid: HidApi,
+    /// Backend that types into the focused application, or `None` if it failed to start.
+    output: Option<Box<dyn Output>>,
     /// Whether a device is connected.
     connected: bool,
     /// Time of the last attempt to connect, or `None` before the first.
@@ -53,15 +56,21 @@ struct App {
 impl App {
     /// Creates an [`App`] with no device connected.
     fn new(engine: Engine, config: Config, profile: String, hid: HidApi) -> Self {
-        Self {
+        let mut app = Self {
             engine,
             config,
             profile,
             hid,
+            output: None,
             connected: false,
             last_attempt: None,
             log: VecDeque::new(),
+        };
+        match output::new() {
+            Ok(output) => app.output = Some(output),
+            Err(e) => app.push(Line::from(format!("not typing: {e}")).red()),
         }
+        app
     }
 
     /// Draws and updates until the user quits.
@@ -121,11 +130,18 @@ impl App {
         }
         for command in self.engine.poll() {
             let line = match command {
-                EngineCommand::Translated { stroke, output, .. } => Line::from(vec![
-                    stroke.bold(),
-                    "  ".into(),
-                    qlover::output::summary(&output).into(),
-                ]),
+                EngineCommand::Translated { stroke, output, .. } => {
+                    if let Some(backend) = &mut self.output
+                        && let Err(e) = output::send(backend.as_mut(), &output)
+                    {
+                        self.push(Line::from(format!("failed to type: {e}")).red());
+                    }
+                    Line::from(vec![
+                        stroke.bold(),
+                        "  ".into(),
+                        output::summary(&output).into(),
+                    ])
+                }
                 EngineCommand::NotTranslated(message) => Line::from(message).dim(),
                 EngineCommand::Disconnected => {
                     self.connected = false;
