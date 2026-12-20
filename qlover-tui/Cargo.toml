@@ -5,3 +5,7 @@ edition.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+qlover = { version = "0.1.0", path = "../qlover" }
+ratatui = "0.30.2"

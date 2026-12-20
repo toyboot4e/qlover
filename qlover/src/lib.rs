@@ -14,6 +14,8 @@ pub mod model;
 pub mod output;
 pub mod util;
 
+pub use hidapi;
+
 use std::sync::mpsc;
 
 use crate::{
