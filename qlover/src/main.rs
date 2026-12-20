@@ -19,10 +19,10 @@ fn main() {
         engine.connect_loop(&mut hid);
         println!("..connected!");
 
-        loop {
+        'connected: loop {
             for cmd in engine.poll() {
                 match cmd {
-                    EngineCommand::Translated { stroke, output } => {
+                    EngineCommand::Translated { stroke, .. } => {
                         // output.send(output).unwrap();
                         println!("tr: {}", stroke);
                     }
@@ -30,6 +30,7 @@ fn main() {
                         println!("{}", s);
                         // output.send_string(&s).unwrap();
                     }
+                    EngineCommand::Disconnected => break 'connected,
                 }
             }
         }

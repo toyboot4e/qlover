@@ -27,8 +27,13 @@ use crate::{
 
 #[derive(Debug, Clone)]
 pub enum EngineCommand {
-    Translated { stroke: String, output: String },
+    Translated {
+        stroke: String,
+        output: String,
+    },
     NotTranslated(String),
+    /// The device disconnected, and [`Engine::connect`] must run again.
+    Disconnected,
 }
 
 // TODO: separate Plover HID protocol
@@ -122,7 +127,8 @@ impl Engine {
                     }
                 }
                 plover_hid::HidEvent::Disconnected => {
-                    // TODO: handle disconnected
+                    self.rx = None;
+                    commands.push(EngineCommand::Disconnected);
                 }
             }
         }
