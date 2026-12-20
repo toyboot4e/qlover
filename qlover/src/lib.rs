@@ -134,6 +134,20 @@ impl Engine {
         self.chords.set_mode(mode);
     }
 
+    /// Switches to a [`StenoSystem`] and its [`Dictionaries`], keeping the device connected.
+    ///
+    /// The chord in progress and the translations that undo could erase are dropped, as on
+    /// [`Engine::connect`].
+    pub fn set_system(&mut self, system: Box<dyn StenoSystem>, dicts: Dictionaries) {
+        self.system = system;
+        self.dicts = dicts;
+        self.chords.reset();
+        self.translator.clear();
+        if let Some((translator, _)) = &mut self.suspended {
+            translator.clear();
+        }
+    }
+
     /// Connects to the first Plover HID device in the device list of a [`hidapi::HidApi`].
     ///
     /// Returns `false` if no device is found or it fails to open. The device list is not refreshed:

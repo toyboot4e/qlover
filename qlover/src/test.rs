@@ -108,6 +108,43 @@ fn suspended_strokes_leave_the_typed_text_alone(
     }
 }
 
+/// Returns the dictionaries of [`engine`] with `KAT` translated to `lion`.
+fn lion_dicts() -> Dictionaries {
+    let map = ENTRIES
+        .iter()
+        .map(|&(k, v)| {
+            let v = if k == "KAT" { "lion" } else { v };
+            (Outline(vec![k.to_string()]), Output::String(v.to_string()))
+        })
+        .collect::<FxHashMap<_, _>>();
+    Dictionaries {
+        stack: vec![StenoDictionary::new(map)],
+    }
+}
+
+#[proptest]
+fn set_system_types_like_a_fresh_engine_with_the_new_dictionaries(
+    #[strategy(prop::collection::vec(prop::sample::select(STROKES), 0..=10))] before: Vec<
+        &'static str,
+    >,
+    #[strategy(prop::collection::vec(prop::sample::select(STROKES), 0..=10))] after: Vec<
+        &'static str,
+    >,
+) {
+    let mut switched = engine();
+    for steno in &before {
+        stroke(&mut switched, steno);
+    }
+    switched.set_output(true);
+    switched.set_system(Box::new(EnglishStenoSystem::new()), lion_dicts());
+    let mut fresh = engine();
+    fresh.dicts = lion_dicts();
+    fresh.formatter = switched.formatter.clone();
+    for steno in &after {
+        prop_assert_eq!(stroke(&mut switched, steno), stroke(&mut fresh, steno));
+    }
+}
+
 /// Definition of Plover's English Stenotype system, read by `testdata/plover_system_oracle.py`, or
 /// `None` without Python or the Plover sources.
 pub(crate) static PLOVER_ENGLISH: LazyLock<Option<Value>> = LazyLock::new(|| {
