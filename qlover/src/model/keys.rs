@@ -399,6 +399,13 @@ impl DigitNotation<'_> {
             .iter()
             .find_map(|&(c, key)| (c == digit).then_some(key))
     }
+
+    /// Looks up the digit of a [`LetterWithSide`] key.
+    pub fn digit_of(&self, key: LetterWithSide) -> Option<char> {
+        self.digits
+            .iter()
+            .find_map(|&(c, k)| (k == key).then_some(c))
+    }
 }
 
 /// Parses whitespace-separated [`LetterWithSide`] keys.

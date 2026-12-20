@@ -13,7 +13,7 @@ use serde::{
 
 use std::fmt;
 
-use crate::model::keys::{DigitNotation, KeySide, LetterWithSide, StenoKeyboardLayout};
+use crate::model::keys::{DigitNotation, KeySide, LetterWithSide, StenoKeyboardLayout, Stroke};
 
 /// Digit notation of Plover's English system, read only to load Plover dictionaries.
 pub const PLOVER_ENGLISH_DIGITS: DigitNotation<'static> = DigitNotation {
@@ -190,6 +190,43 @@ impl StenoDictionary {
             );
         }
         Ok(Self::new(entries))
+    }
+
+    /// _O(2^d)_ Creates the builtin numbers dictionary of a [`StenoKeyboardLayout`], where `d` is
+    /// the number of digits in a [`DigitNotation`].
+    ///
+    /// Each stroke of the number key with digit keys translates to its digits in steno order, so
+    /// that `#SH` writes `14`. Plover writes such strokes when they are untranslated, so the
+    /// dictionary goes last. It is empty if the layout lacks the number key.
+    pub fn numbers(layout: &StenoKeyboardLayout, digits: &DigitNotation) -> Self {
+        let Some(number_key) = layout.keys.iter().position(|&k| k == digits.number_key) else {
+            return Self::new(FxHashMap::default());
+        };
+        let digit_keys = layout
+            .keys
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &k)| Some((i, digits.digit_of(k)?)))
+            .collect::<Vec<_>>();
+
+        let entries = (1usize..1 << digit_keys.len())
+            .map(|subset| {
+                let (mask, text) = digit_keys
+                    .iter()
+                    .enumerate()
+                    .filter(|(bit, _)| subset & (1 << bit) != 0)
+                    .fold(
+                        (1 << number_key, String::new()),
+                        |(mask, mut text), (_, &(i, digit))| {
+                            text.push(digit);
+                            (mask | 1 << i, text)
+                        },
+                    );
+                let stroke = layout.canoncial_from_stroke(Stroke::new(mask));
+                (Outline(vec![stroke]), Output::String(text))
+            })
+            .collect();
+        Self::new(entries)
     }
 
     /// Looks up the [`Output`] of an [`Outline`].

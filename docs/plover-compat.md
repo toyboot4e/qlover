@@ -15,6 +15,8 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   a space.
 - Undo: `*` takes back the last translation unless a dictionary maps it, and so does an `=undo` entry.
 - Undo history of 100 strokes, Plover's default.
+- Numbers: a builtin dictionary, after the dictionary files, translates each stroke of `#` with digit keys to its
+  digits, as Plover writes an untranslated number stroke. A profile turns it off with `numbers = false`.
 
 ## Dropped
 
@@ -28,7 +30,6 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 
 | Feature | Plover | Proposal |
 |---------|--------|----------|
-| Numbers | An untranslated `#S` outputs `1`, from digit rendering | A built-in numbers dictionary, or user entries. Today `#S` outputs `#S`. |
 | Formatting | `{^}`, `{&}`, `{-\|}`, spacing and capitalization | Next layer after the translator. Today dictionary text is shown as is. |
 | Orthography | Regex rules and `able`/`ible` aliases, checked against a 4.4 MB word list | A language module of the formatting layer. Rules first, word list optional. |
 | Prefix strokes | Outlines starting with `/`, only at the start of a word | Needs formatting to know where a word starts. |

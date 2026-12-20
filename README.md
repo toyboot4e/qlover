@@ -41,6 +41,7 @@ default_profile = "main"
 [profiles.main]
 chord_mode = "first-up" # or "all-keys-up"
 dictionaries = ["user.json", "main.json"] # Plover JSON, relative to this file, first wins
+numbers = true # builtin dictionary from `#` strokes to digits, after the files
 ```
 
 Pass `--config <FILE>` and `--profile <NAME>` to override them. The TUI (`m`) and the GUI save the chord mode you switch to into the profile.

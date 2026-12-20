@@ -1,4 +1,10 @@
-use crate::model::keys::{self, KeySide, LetterWithSide, StenoKeyboardLayout};
+use proptest::prelude::*;
+use test_strategy::proptest;
+
+use crate::model::{
+    dictionary::PLOVER_ENGLISH_DIGITS,
+    keys::{self, KeySide, LetterWithSide, StenoKeyboardLayout, Stroke},
+};
 
 fn english_system_keys() -> Vec<LetterWithSide> {
     let s = r##"
@@ -82,4 +88,65 @@ fn test_matches_plover_stroke() {
             "{notation}"
         );
     }
+}
+
+/// Any non-empty stroke of the English keys.
+fn english_stroke() -> impl Strategy<Value = Stroke> {
+    (1usize..1 << 23).prop_map(Stroke::new)
+}
+
+/// Renders a [`Stroke`] with digits as `plover_stroke` does, which qlover never does itself.
+fn plover_digit_notation(system: &StenoKeyboardLayout, stroke: Stroke) -> String {
+    let mask = stroke.mask & !1;
+    let mut needs_hyphen = mask & system.implicit_hyphen_mask == 0;
+    let mut s = String::new();
+    for (i, &key) in system.keys.iter().enumerate() {
+        if mask & (1 << i) == 0 {
+            continue;
+        }
+        if needs_hyphen && i >= system.right_keys_index {
+            s.push('-');
+            needs_hyphen = false;
+        }
+        s.push(PLOVER_ENGLISH_DIGITS.digit_of(key).unwrap_or(key.letter));
+    }
+    s
+}
+
+#[proptest]
+fn canonical_notation_parses_back(#[strategy(english_stroke())] stroke: Stroke) {
+    let system = english_system();
+    let notation = system.canoncial_from_stroke(stroke);
+    prop_assert_eq!(system.parse_stroke(&notation), Some(stroke));
+    prop_assert_eq!(
+        system.parse_stroke_with_digits(&notation, Some(&PLOVER_ENGLISH_DIGITS)),
+        Some(stroke)
+    );
+}
+
+#[proptest]
+fn keys_convert_back_to_the_stroke(#[strategy(english_stroke())] stroke: Stroke) {
+    let system = english_system();
+    let keys = system.stroke_to_keys(stroke).collect::<Vec<_>>();
+    prop_assert_eq!(system.stroke_from_keys(&keys), Some(stroke));
+}
+
+#[proptest]
+fn digit_notation_reads_as_the_number_key(#[strategy(english_stroke())] stroke: Stroke) {
+    let system = english_system();
+    let digit_mask = system
+        .keys
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| PLOVER_ENGLISH_DIGITS.digit_of(**k).is_some())
+        .fold(0, |mask, (i, _)| mask | 1 << i);
+    prop_assume!(stroke.mask & digit_mask != 0);
+    let with_number_key = Stroke::new(stroke.mask | 1);
+    let notation = plover_digit_notation(&system, with_number_key);
+    prop_assert_eq!(
+        system.parse_stroke_with_digits(&notation, Some(&PLOVER_ENGLISH_DIGITS)),
+        Some(with_number_key),
+        "{}",
+        notation
+    );
 }

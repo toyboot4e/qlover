@@ -3,7 +3,8 @@ use rustc_hash::FxHashMap;
 use test_strategy::proptest;
 
 use crate::model::{
-    dictionary::{Outline, Output, StenoDictionary},
+    dictionary::{Outline, Output, PLOVER_ENGLISH_DIGITS, StenoDictionary},
+    keys::Stroke,
     systems::{StenoSystem, en::EnglishStenoSystem},
 };
 
@@ -101,4 +102,83 @@ fn from_plover_json_keeps_the_last_of_duplicates() {
 
 fn outline(s: &str) -> Outline {
     Outline(s.split('/').map(str::to_string).collect())
+}
+
+/// Any non-empty set of the digit keys, as bits over [`PLOVER_ENGLISH_DIGITS`].
+fn digit_subset() -> impl Strategy<Value = usize> {
+    1usize..1 << PLOVER_ENGLISH_DIGITS.digits.len()
+}
+
+#[proptest]
+fn numbers_dictionary_writes_the_digits_of_the_keys(#[strategy(digit_subset())] subset: usize) {
+    let system = EnglishStenoSystem::new();
+    let layout = system.keyboard();
+    let dict = StenoDictionary::numbers(layout, &PLOVER_ENGLISH_DIGITS);
+    let keys = PLOVER_ENGLISH_DIGITS
+        .digits
+        .iter()
+        .enumerate()
+        .filter(|(bit, _)| subset & (1 << bit) != 0)
+        .map(|(_, &(_, key))| key)
+        .chain([PLOVER_ENGLISH_DIGITS.number_key])
+        .collect::<Vec<_>>();
+    let notation = layout.canoncial_from_keys(&keys).unwrap();
+
+    let Some(Output::String(digits)) = dict.get(&outline(&notation)).cloned() else {
+        panic!("no entry for {notation}");
+    };
+    let read_back = layout
+        .parse_stroke_with_digits(&digits, Some(&PLOVER_ENGLISH_DIGITS))
+        .map(|s| layout.canoncial_from_stroke(s));
+    prop_assert_eq!(read_back, Some(notation));
+}
+
+#[proptest]
+fn numbers_dictionary_needs_the_number_key(#[strategy(digit_subset())] subset: usize) {
+    let system = EnglishStenoSystem::new();
+    let layout = system.keyboard();
+    let dict = StenoDictionary::numbers(layout, &PLOVER_ENGLISH_DIGITS);
+    let keys = PLOVER_ENGLISH_DIGITS
+        .digits
+        .iter()
+        .enumerate()
+        .filter(|(bit, _)| subset & (1 << bit) != 0)
+        .map(|(_, &(_, key))| key)
+        .collect::<Vec<_>>();
+    let notation = layout.canoncial_from_keys(&keys).unwrap();
+    prop_assert_eq!(dict.get(&outline(&notation)), None);
+}
+
+/// Any stroke of the English keys in canonical notation.
+fn canonical_stroke() -> impl Strategy<Value = String> {
+    (1usize..1 << 23).prop_map(|mask| {
+        let system = EnglishStenoSystem::new();
+        system.keyboard().canoncial_from_stroke(Stroke::new(mask))
+    })
+}
+
+#[proptest]
+fn from_plover_json_finds_entries_by_canonical_outline(
+    #[strategy(prop::collection::vec((prop::collection::vec(canonical_stroke(), 1..=3), ".*"), 1..=20))]
+    entries: Vec<(Vec<String>, String)>,
+) {
+    let system = EnglishStenoSystem::new();
+    let json = serde_json::to_string(
+        &entries
+            .iter()
+            .map(|(strokes, output)| (strokes.join("/"), output.clone()))
+            .collect::<std::collections::BTreeMap<_, _>>(),
+    )
+    .unwrap();
+    let dict = StenoDictionary::from_plover_json(&json, system.keyboard()).unwrap();
+    let last = entries
+        .iter()
+        .map(|(strokes, output)| (strokes.join("/"), output))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    for (outline_text, output) in last {
+        prop_assert_eq!(
+            dict.get(&outline(&outline_text)),
+            Some(&Output::String(output.clone()))
+        );
+    }
 }

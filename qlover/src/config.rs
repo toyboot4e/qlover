@@ -9,6 +9,7 @@
 //! [profiles.main]
 //! chord_mode = "first-up"
 //! dictionaries = ["user.json", "main.json"]
+//! numbers = true
 //! ```
 //!
 //! Dictionary paths are relative to the directory of the file, and earlier dictionaries take
@@ -30,7 +31,7 @@ use thiserror::Error;
 use crate::{
     input::chord::ChordMode,
     model::{
-        dictionary::{Dictionaries, StenoDictionary},
+        dictionary::{Dictionaries, PLOVER_ENGLISH_DIGITS, StenoDictionary},
         keys::StenoKeyboardLayout,
     },
 };
@@ -126,17 +127,32 @@ struct ConfigFile {
 }
 
 /// Settings of one setup.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Profile {
     /// When chords are reported.
     pub chord_mode: ChordMode,
     /// Dictionary files in Plover JSON format, the first taking precedence.
     pub dictionaries: Vec<PathBuf>,
+    /// Whether the builtin numbers dictionary of [`StenoDictionary::numbers`] follows the
+    /// dictionary files. A missing flag is read as `true`.
+    pub numbers: bool,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            chord_mode: ChordMode::default(),
+            dictionaries: Vec::new(),
+            numbers: true,
+        }
+    }
 }
 
 impl Profile {
     /// Reads the dictionaries in order, normalizing their outlines for a [`StenoKeyboardLayout`].
+    ///
+    /// The builtin numbers dictionary comes last if [`numbers`](Self::numbers) is set.
     ///
     /// # Errors
     ///
@@ -145,7 +161,7 @@ impl Profile {
         &self,
         layout: &StenoKeyboardLayout,
     ) -> Result<Dictionaries, ConfigError> {
-        let stack = self
+        let mut stack = self
             .dictionaries
             .iter()
             .map(|path| {
@@ -160,7 +176,10 @@ impl Profile {
                     }
                 })
             })
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?;
+        if self.numbers {
+            stack.push(StenoDictionary::numbers(layout, &PLOVER_ENGLISH_DIGITS));
+        }
         Ok(Dictionaries { stack })
     }
 }

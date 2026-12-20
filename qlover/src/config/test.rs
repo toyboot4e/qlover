@@ -57,6 +57,19 @@ fn test_dictionaries_load_with_the_first_taking_precedence() {
     assert_eq!(dicts.get(&outline("KAT/HROG")), Some(&string("catalog")));
     assert_eq!(dicts.get(&outline("HRO*FR")), Some(&string("qlover")));
     assert_eq!(dicts.get(&outline("STPH")), None);
+    assert_eq!(dicts.get(&outline("#SH")), Some(&string("14")));
+}
+
+#[test]
+fn numbers_dictionary_can_be_disabled() {
+    let (_dir, path) = write_config("[profiles.default]\nnumbers = false\n");
+    let config = Config::load(Some(&path)).unwrap();
+    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    assert!(!profile.numbers);
+    let dicts = profile
+        .load_dictionaries(EnglishStenoSystem::new().keyboard())
+        .unwrap();
+    assert_eq!(dicts.get(&outline("#SH")), None);
 }
 
 #[test]
