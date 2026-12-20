@@ -20,6 +20,22 @@ just run qlover-gui
 
 Reading `/dev/hidraw*` may need a udev rule granting your user access to the device.
 
+## Configuration
+
+qlover reads `<config dir>/qlover/config.toml`, where the config directory is `~/.config` on Linux, `~/Library/Application Support` on macOS and `%APPDATA%` on Windows. Every field is optional:
+
+```toml
+default_profile = "main"
+
+[profiles.main]
+chord_mode = "first-up" # or "all-keys-up"
+dictionaries = ["user.json", "main.json"] # Plover JSON, relative to this file, first wins
+```
+
+Pass `--config <FILE>` and `--profile <NAME>` to override them. The TUI (`m`) and the GUI save the chord mode you switch to into the profile.
+
+`just run-test qlover-tui` runs with the test configuration and dictionaries in `qlover/testdata`.
+
 ## Platforms
 
 Output works on:

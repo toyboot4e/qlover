@@ -4,8 +4,11 @@ use std::{collections::VecDeque, sync::mpsc, thread, time::Duration};
 
 use eframe::egui::{self, RichText};
 use qlover::{
-    Engine, EngineCommand, hidapi::HidApi, input::chord::ChordMode,
-    model::systems::en::EnglishStenoSystem,
+    Engine, EngineCommand,
+    config::{Args, Config},
+    hidapi::HidApi,
+    input::chord::ChordMode,
+    model::{dictionary::Dictionaries, systems::en::EnglishStenoSystem},
 };
 
 /// Time the engine thread sleeps when the device has nothing new.
@@ -26,10 +29,18 @@ enum EngineEvent {
 
 /// Runs the engine on a thread of its own, waking the UI on each event.
 ///
+/// Returns the receiver of its events and the sender of chord mode changes, which take effect while
+/// a device is connected.
+///
 /// On macOS, hidapi runs the run loop of the calling thread while it enumerates devices, which must
 /// not happen on the main thread under winit.
-fn spawn_engine(ctx: egui::Context) -> mpsc::Receiver<EngineEvent> {
+fn spawn_engine(
+    ctx: egui::Context,
+    mode: ChordMode,
+    dicts: Dictionaries,
+) -> (mpsc::Receiver<EngineEvent>, mpsc::Sender<ChordMode>) {
     let (tx, rx) = mpsc::channel();
+    let (mode_tx, mode_rx) = mpsc::channel();
     thread::spawn(move || {
         let send = |event| {
             let sent = tx.send(event).is_ok();
@@ -45,13 +56,17 @@ fn spawn_engine(ctx: egui::Context) -> mpsc::Receiver<EngineEvent> {
                 return;
             }
         };
-        let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), ChordMode::default());
+        let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), mode);
+        engine.dicts = dicts;
         loop {
             engine.connect_loop(&mut hid);
             if !send(EngineEvent::Connected) {
                 return;
             }
             'connected: loop {
+                while let Ok(mode) = mode_rx.try_recv() {
+                    engine.set_chord_mode(mode);
+                }
                 let commands = engine.poll();
                 if commands.is_empty() {
                     thread::sleep(POLL_INTERVAL);
@@ -68,7 +83,7 @@ fn spawn_engine(ctx: egui::Context) -> mpsc::Receiver<EngineEvent> {
             }
         }
     });
-    rx
+    (rx, mode_tx)
 }
 
 /// Line of the log.
@@ -81,12 +96,24 @@ enum Entry {
     Stroke(String),
     /// A chord did not form a stroke, with a message.
     NotTranslated(String),
+    /// The user changed a setting.
+    Setting(String),
+    /// Something failed.
+    Error(String),
 }
 
 /// State of the GUI frontend.
 struct App {
     /// Receives the events of the engine thread.
     events: mpsc::Receiver<EngineEvent>,
+    /// Sends chord mode changes to the engine thread.
+    modes: mpsc::Sender<ChordMode>,
+    /// Chord mode that the engine uses.
+    chord_mode: ChordMode,
+    /// Configuration that the chord mode is saved to.
+    config: Config,
+    /// Name of the profile in use.
+    profile: String,
     /// Whether a device is connected.
     connected: bool,
     /// Why the engine thread stopped, if it did.
@@ -97,9 +124,20 @@ struct App {
 
 impl App {
     /// Creates an [`App`] and starts the engine thread.
-    fn new(ctx: &egui::Context) -> Self {
+    fn new(
+        ctx: &egui::Context,
+        config: Config,
+        profile: String,
+        chord_mode: ChordMode,
+        dicts: Dictionaries,
+    ) -> Self {
+        let (events, modes) = spawn_engine(ctx.clone(), chord_mode, dicts);
         Self {
-            events: spawn_engine(ctx.clone()),
+            events,
+            modes,
+            chord_mode,
+            config,
+            profile,
             connected: false,
             failure: None,
             log: VecDeque::new(),
@@ -112,6 +150,47 @@ impl App {
             self.log.pop_front();
         }
         self.log.push_back(entry);
+    }
+
+    /// Switches the engine to a [`ChordMode`] and saves it to the profile.
+    fn set_chord_mode(&mut self, mode: ChordMode) {
+        self.chord_mode = mode;
+        // The engine thread outlives the UI, so the send cannot fail.
+        let _ = self.modes.send(mode);
+        let entry = match self.config.save_chord_mode(&self.profile, mode) {
+            Ok(()) => Entry::Setting(format!("chord mode: {}", mode.name())),
+            Err(e) => Entry::Error(format!("chord mode {} not saved: {e}", mode.name())),
+        };
+        self.push(entry);
+    }
+
+    /// Draws the connection state, the profile and the chord mode selector.
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
+        let error = ui.visuals().error_fg_color;
+        ui.horizontal(|ui| {
+            if let Some(failure) = &self.failure {
+                ui.colored_label(error, failure);
+            } else if self.connected {
+                ui.label(RichText::new("connected").strong());
+            } else {
+                ui.label("waiting for a Plover HID device");
+            }
+            ui.separator();
+            ui.label(format!("profile: {}", self.profile));
+            ui.separator();
+            let mut mode = self.chord_mode;
+            ui.label("chord mode:");
+            egui::ComboBox::from_id_salt("chord mode")
+                .selected_text(mode.name())
+                .show_ui(ui, |ui| {
+                    for m in ChordMode::ALL {
+                        ui.selectable_value(&mut mode, m, m.name());
+                    }
+                });
+            if mode != self.chord_mode {
+                self.set_chord_mode(mode);
+            }
+        });
     }
 }
 
@@ -145,16 +224,10 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ui, |ui| {
+            self.status_bar(ui);
+            ui.separator();
             // Colors come from the theme, so that they read on light and dark backgrounds alike.
             let error = ui.visuals().error_fg_color;
-            if let Some(failure) = &self.failure {
-                ui.colored_label(error, failure);
-            } else if self.connected {
-                ui.label(RichText::new("connected").strong());
-            } else {
-                ui.label("waiting for a Plover HID device");
-            }
-            ui.separator();
             egui::ScrollArea::vertical()
                 .auto_shrink(false)
                 .stick_to_bottom(true)
@@ -165,6 +238,8 @@ impl eframe::App for App {
                             Entry::Disconnected => RichText::new("disconnected").color(error),
                             Entry::Stroke(stroke) => RichText::new(stroke).strong(),
                             Entry::NotTranslated(message) => RichText::new(message).weak(),
+                            Entry::Setting(message) => RichText::new(message),
+                            Entry::Error(message) => RichText::new(message).color(error),
                         };
                         ui.label(text.monospace());
                     }
@@ -173,11 +248,26 @@ impl eframe::App for App {
     }
 }
 
-fn main() -> eframe::Result {
+fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    let args = Args::from_env_or_exit();
+    let config = Config::load(args.config.as_deref())?;
+    let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
+    let profile = config.profile(&profile_name)?;
+    let dicts = profile.load_dictionaries()?;
+
     eframe::run_native(
         "qlover",
         eframe::NativeOptions::default(),
-        Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))),
-    )
+        Box::new(move |cc| {
+            Ok(Box::new(App::new(
+                &cc.egui_ctx,
+                config,
+                profile_name,
+                profile.chord_mode,
+                dicts,
+            )))
+        }),
+    )?;
+    Ok(())
 }

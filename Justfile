@@ -24,6 +24,10 @@ build *args:
 run crate="qlover" *args:
     cargo run -p {{ crate }} {{ args }}
 
+# Runs a binary crate of the workspace with the test configuration and dictionaries.
+run-test crate="qlover" *args:
+    cargo run -p {{ crate }} -- --config qlover/testdata/config.toml {{ args }}
+
 # Runs the tests with nextest, then the doctests, which nextest cannot run.
 test *args:
     cargo nextest run {{ args }}

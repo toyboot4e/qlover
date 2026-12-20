@@ -6,8 +6,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+use anyhow::Context as _;
 use qlover::{
-    Engine, EngineCommand, hidapi::HidApi, input::chord::ChordMode,
+    Engine, EngineCommand,
+    config::{Args, Config},
+    hidapi::HidApi,
+    input::chord::ChordMode,
     model::systems::en::EnglishStenoSystem,
 };
 use ratatui::{
@@ -32,6 +36,10 @@ const LOG_CAPACITY: usize = 1000;
 struct App {
     /// Engine that reads the device.
     engine: Engine,
+    /// Configuration that the chord mode is saved to.
+    config: Config,
+    /// Name of the profile in use.
+    profile: String,
     /// HID context that devices are found in.
     hid: HidApi,
     /// Whether a device is connected.
@@ -44,9 +52,11 @@ struct App {
 
 impl App {
     /// Creates an [`App`] with no device connected.
-    fn new(hid: HidApi) -> Self {
+    fn new(engine: Engine, config: Config, profile: String, hid: HidApi) -> Self {
         Self {
-            engine: Engine::new(Box::new(EnglishStenoSystem::new()), ChordMode::default()),
+            engine,
+            config,
+            profile,
             hid,
             connected: false,
             last_attempt: None,
@@ -59,16 +69,37 @@ impl App {
         loop {
             self.update();
             terminal.draw(|frame| self.draw(frame))?;
-            if event::poll(FRAME_TIME)?
-                && let Event::Key(key) = event::read()?
-                && key.kind == KeyEventKind::Press
-                && (matches!(key.code, KeyCode::Char('q') | KeyCode::Esc)
-                    || key.code == KeyCode::Char('c')
-                        && key.modifiers.contains(KeyModifiers::CONTROL))
-            {
-                return Ok(());
+            if !event::poll(FRAME_TIME)? {
+                continue;
+            }
+            let Event::Key(key) = event::read()? else {
+                continue;
+            };
+            if key.kind != KeyEventKind::Press {
+                continue;
+            }
+            match key.code {
+                KeyCode::Char('q') | KeyCode::Esc => return Ok(()),
+                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    return Ok(());
+                }
+                KeyCode::Char('m') => self.cycle_chord_mode(),
+                _ => {}
             }
         }
+    }
+
+    /// Switches to the next [`ChordMode`] and saves it to the profile.
+    fn cycle_chord_mode(&mut self) {
+        let modes = ChordMode::ALL;
+        let i = modes.iter().position(|&m| m == self.engine.chord_mode());
+        let mode = modes[i.map_or(0, |i| (i + 1) % modes.len())];
+        self.engine.set_chord_mode(mode);
+        let line = match self.config.save_chord_mode(&self.profile, mode) {
+            Ok(()) => Line::from(format!("chord mode: {}", mode.name())),
+            Err(e) => Line::from(format!("chord mode: {} (not saved: {e})", mode.name())).red(),
+        };
+        self.push(line);
     }
 
     /// Connects to a device if it is time to retry, or drains the commands of the engine.
@@ -119,7 +150,12 @@ impl App {
         } else {
             "waiting for a Plover HID device".into()
         };
-        frame.render_widget(Line::from(vec![state, "  q: quit".dim()]), status);
+        let hints = format!(
+            "  profile: {}  chord mode: {}  m: switch  q: quit",
+            self.profile,
+            self.engine.chord_mode().name()
+        );
+        frame.render_widget(Line::from(vec![state, hints.dim()]), status);
 
         let skip = self.log.len().saturating_sub(usize::from(log.height));
         let lines: Vec<Line> = self.log.iter().skip(skip).cloned().collect();
@@ -127,8 +163,16 @@ impl App {
     }
 }
 
-fn main() -> io::Result<()> {
-    let hid = HidApi::new().map_err(io::Error::other)?;
-    let mut app = App::new(hid);
-    ratatui::run(|terminal| app.run(terminal))
+fn main() -> anyhow::Result<()> {
+    let args = Args::from_env_or_exit();
+    let config = Config::load(args.config.as_deref())?;
+    let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
+    let profile = config.profile(&profile_name)?;
+    let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), profile.chord_mode);
+    engine.dicts = profile.load_dictionaries()?;
+    let hid = HidApi::new().context("unable to initialize HID")?;
+
+    let mut app = App::new(engine, config, profile_name, hid);
+    ratatui::run(|terminal| app.run(terminal))?;
+    Ok(())
 }

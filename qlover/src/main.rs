@@ -1,20 +1,40 @@
 //! A stenography engine in Rust.
 
+use std::{error::Error, process};
+
 use qlover::{
-    Engine, EngineCommand, input::chord::ChordMode, model::systems::en::EnglishStenoSystem, output,
+    Engine, EngineCommand,
+    config::{Args, Config},
+    model::systems::en::EnglishStenoSystem,
+    output,
 };
+
+/// Prints an error with its sources and exits.
+fn exit_with(e: &dyn Error) -> ! {
+    eprintln!("error: {e}");
+    let mut source = e.source();
+    while let Some(e) = source {
+        eprintln!("  caused by: {e}");
+        source = e.source();
+    }
+    process::exit(1);
+}
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    let mut hid = hidapi::HidApi::new().unwrap_or_else(|e| panic!("unable to initialize HID: {e}"));
-    let sys = EnglishStenoSystem::new();
-    let mut engine = Engine::new(Box::new(sys), ChordMode::default());
-    let _output = output::new().unwrap();
+    let args = Args::from_env_or_exit();
+    let config = Config::load(args.config.as_deref()).unwrap_or_else(|e| exit_with(&e));
+    let profile = config
+        .profile(config.profile_name(args.profile.as_deref()))
+        .unwrap_or_else(|e| exit_with(&e));
 
-    // Test
-    let dict = serde_json::from_str(r#"{ "a": "abc"}"#).unwrap();
-    engine.dicts.stack.push(dict);
+    let mut hid = hidapi::HidApi::new().unwrap_or_else(|e| exit_with(&e));
+    let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), profile.chord_mode);
+    engine.dicts = profile
+        .load_dictionaries()
+        .unwrap_or_else(|e| exit_with(&e));
+    let _output = output::new().unwrap();
 
     loop {
         println!("connecting to a new device..");

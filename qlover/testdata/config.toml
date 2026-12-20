@@ -1,0 +1,10 @@
+# Configuration for trying qlover with small dictionaries: `just run-test qlover-tui`.
+default_profile = "test"
+
+[profiles.test]
+chord_mode = "first-up"
+dictionaries = ["user.json", "main.json"]
+
+[profiles.all-keys-up]
+chord_mode = "all-keys-up"
+dictionaries = ["main.json"]
