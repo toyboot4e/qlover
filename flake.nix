@@ -115,8 +115,11 @@
         default = craneLibFor.${system}.devShell {
           inputsFrom = [ qloverFor.${system} ];
           packages = with pkgsFor.${system}; [
+            hk
             jq
             just
+            nixfmt
+            shellcheck
           ];
         };
       });

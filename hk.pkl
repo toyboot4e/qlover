@@ -1,0 +1,54 @@
+amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Builtins.pkl"
+
+local clippy = new Mapping<String, Step> {
+    ["cargo_clippy"] {
+        glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock", "clippy.toml")
+        check = "cargo clippy --workspace --all-targets --quiet -- -D warnings"
+        fix = "cargo clippy --workspace --all-targets --fix --allow-dirty --allow-staged --quiet"
+        check_first = false
+        exclusive = true
+        env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
+    }
+}
+
+local linters = new Mapping<String, Step> {
+    ["cargo_fmt"] = Builtins.cargo_fmt
+    ["nix_fmt"] = Builtins.nix_fmt
+    // The builtin `just_format` globs `justfile` and needs GNU xargs.
+    ["just_fmt"] {
+        glob = "Justfile"
+        check = "just --fmt --check --unstable"
+        fix = "just --fmt --unstable"
+    }
+    ["shellcheck"] = Builtins.shellcheck
+    ["newlines"] = Builtins.newlines
+    ["trailing_whitespace"] = Builtins.trailing_whitespace
+    ["check_merge_conflict"] = Builtins.check_merge_conflict
+    ["detect_private_key"] = Builtins.detect_private_key
+}
+
+hooks {
+    ["pre-commit"] {
+        fix = true
+        stash = "git"
+        steps = linters
+    }
+    ["pre-push"] {
+        steps = (linters) { ...clippy }
+    }
+    ["commit-msg"] {
+        steps {
+            ["conventional_commit"] {
+                check = "hk util check-conventional-commit --allowed-types=build,chore,ci,docs,feat,fix,perf,refactor,revert,style,test,tmp {{commit_msg_file}}"
+            }
+        }
+    }
+    ["fix"] {
+        fix = true
+        steps = (linters) { ...clippy }
+    }
+    ["check"] {
+        steps = (linters) { ...clippy }
+    }
+}
