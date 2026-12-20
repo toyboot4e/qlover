@@ -4,7 +4,14 @@ WIP stenography engine in Rust, ported from [Plover](https://github.com/opensten
 
 ## Running
 
-Assumes Plover HID protocol. Output is X11/Linux only.
+Assumes Plover HID protocol. Output works on:
+
+| Platform | Backend | Needs |
+|----------|---------|-------|
+| macOS | Quartz events | Accessibility permission |
+| Windows | `SendInput` | |
+| Linux, X11 | XTEST | |
+| Linux, Wayland | uinput | write access to `/dev/uinput`, `XKB_DEFAULT_LAYOUT` if not US |
 
 ```sh
 nix run github:toyboot4e/qlover#qlover-tui
