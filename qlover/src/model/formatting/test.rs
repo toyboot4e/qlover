@@ -1,5 +1,13 @@
+use std::{
+    io::{BufRead, BufReader, Write},
+    path::Path,
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+    sync::{LazyLock, Mutex},
+};
+
 use proptest::prelude::*;
 use rustc_hash::FxHashMap;
+use serde_json::{Value, json};
 use test_strategy::proptest;
 
 use crate::{
@@ -258,4 +266,105 @@ fn key_combos_and_commands_flush_the_text_first() {
             OutputCommand::Command("toggle".to_string()),
         ]
     );
+}
+
+/// Plover answering queries in `testdata/plover_formatter_oracle.py`, for differential tests.
+struct PloverFormatter {
+    /// Queries to the script, one per line.
+    stdin: ChildStdin,
+    /// Answers of the script, one per line.
+    stdout: BufReader<ChildStdout>,
+    /// The script, kept so that it lives as long as the pipes.
+    _child: Child,
+}
+
+impl PloverFormatter {
+    /// Runs the script with the Python of `PLOVER_STROKE_PYTHON` on the Plover sources in
+    /// `PLOVER_SRC`, which the Nix dev shell sets.
+    fn spawn() -> Option<Self> {
+        let (Some(python), Some(_)) = (
+            std::env::var_os("PLOVER_STROKE_PYTHON"),
+            std::env::var_os("PLOVER_SRC"),
+        ) else {
+            eprintln!(
+                "PLOVER_STROKE_PYTHON or PLOVER_SRC is unset: skipping the formatter differential tests"
+            );
+            return None;
+        };
+        let script =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/plover_formatter_oracle.py");
+        let mut child = Command::new(python)
+            .arg(script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("PLOVER_STROKE_PYTHON should run");
+        Some(Self {
+            stdin: child.stdin.take().unwrap(),
+            stdout: BufReader::new(child.stdout.take().unwrap()),
+            _child: child,
+        })
+    }
+
+    /// Returns the output of each stroke in Plover, or `None` if Plover raises.
+    fn query(&mut self, entries: &[(&str, &str)], strokes: &[&str]) -> Option<Vec<Value>> {
+        let entries = entries
+            .iter()
+            .map(|&(k, v)| (k.to_string(), Value::from(v)))
+            .collect::<serde_json::Map<_, _>>();
+        writeln!(
+            self.stdin,
+            "{}",
+            json!({ "entries": entries, "strokes": strokes })
+        )
+        .unwrap();
+        let mut line = String::new();
+        assert_ne!(
+            self.stdout.read_line(&mut line).unwrap(),
+            0,
+            "the script exited"
+        );
+        match serde_json::from_str(&line).unwrap() {
+            Value::Array(steps) => Some(steps),
+            _ => None,
+        }
+    }
+}
+
+/// The one [`PloverFormatter`] of the test process, or `None` without Python or Plover.
+static PLOVER_FORMATTER: LazyLock<Option<Mutex<PloverFormatter>>> =
+    LazyLock::new(|| PloverFormatter::spawn().map(Mutex::new));
+
+/// Renders [`OutputCommand`]s as the script does.
+fn to_plover_json(commands: &[OutputCommand]) -> Value {
+    commands
+        .iter()
+        .map(|c| match c {
+            OutputCommand::Backspace(n) => json!(["b", n]),
+            OutputCommand::Text(s) => json!(["s", s]),
+            OutputCommand::KeyCombo(combo) => json!(["c", combo]),
+            OutputCommand::Command(command) => json!(["e", command]),
+        })
+        .collect()
+}
+
+#[proptest]
+fn output_matches_plover(
+    #[strategy(entries())] entries: Vec<(String, String)>,
+    #[strategy(strokes())] strokes: Vec<&'static str>,
+) {
+    let Some(oracle) = PLOVER_FORMATTER.as_ref() else {
+        return Ok(());
+    };
+    // Plover runs any `=name` entry as a macro, failing on unknown names.
+    let entries = borrowed(&entries);
+    let Some(expected) = oracle.lock().unwrap().query(&entries, &strokes) else {
+        return Ok(());
+    };
+    let mut engine = engine(&entries);
+    for (s, expected) in strokes.iter().zip(expected) {
+        let stroke = engine.system.keyboard().parse_stroke(s).unwrap();
+        let (_, output) = engine.translate(stroke);
+        prop_assert_eq!(to_plover_json(&output), expected, "{}", s);
+    }
 }

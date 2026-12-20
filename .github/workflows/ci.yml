@@ -71,6 +71,16 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/plover"
           "$RUNNER_TEMP/plover/bin/pip" install plover_stroke==1.1.0
           echo "PLOVER_STROKE_PYTHON=$RUNNER_TEMP/plover/bin/python" >> "$GITHUB_ENV"
+      - name: Check out the Plover sources for the differential tests
+        if: runner.os == 'Linux'
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: openstenoproject/plover
+          ref: d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3
+          path: plover-src
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: echo "PLOVER_SRC=$GITHUB_WORKSPACE/plover-src" >> "$GITHUB_ENV"
       - run: cargo clippy --all-targets -- -D warnings
       # The ignored tests are the end-to-end tests of the output backends.
       - run: $XVFB_RUN cargo nextest run --run-ignored all --no-fail-fast

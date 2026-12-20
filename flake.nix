@@ -9,6 +9,11 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Plover sources, the oracle of the differential tests of the formatter.
+    plover = {
+      url = "github:openstenoproject/plover/d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3";
+      flake = false;
+    };
   };
 
   outputs =
@@ -18,6 +23,7 @@
       treefmt-nix,
       crane,
       rust-overlay,
+      plover,
       ...
     }:
     let
@@ -54,7 +60,8 @@
         system: pkgsFor.${system}.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml
       );
 
-      # Python with `plover_stroke`, the oracle of the differential tests of stroke notation.
+      # Python with `plover_stroke`, the oracle of the differential tests of stroke notation, and
+      # of the formatter with the Plover sources.
       ploverStrokePythonFor = forAllSystems (
         system: pkgsFor.${system}.python3.withPackages (ps: [ ps.plover-stroke ])
       );
@@ -173,6 +180,7 @@
           ];
           LD_LIBRARY_PATH = pkgsFor.${system}.lib.makeLibraryPath guiRuntimeLibsFor.${system};
           PLOVER_STROKE_PYTHON = pkgsFor.${system}.lib.getExe ploverStrokePythonFor.${system};
+          PLOVER_SRC = "${plover}";
           shellHook = ''
             if git rev-parse --git-dir >/dev/null 2>&1; then
               hk install --quiet >/dev/null
@@ -199,6 +207,7 @@
             args
             // {
               PLOVER_STROKE_PYTHON = pkgsFor.${system}.lib.getExe ploverStrokePythonFor.${system};
+              PLOVER_SRC = "${plover}";
             }
           );
           doctest = craneLib.cargoDocTest args;
