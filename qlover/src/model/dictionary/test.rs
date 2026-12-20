@@ -3,7 +3,7 @@ use rustc_hash::FxHashMap;
 use test_strategy::proptest;
 
 use crate::model::{
-    dictionary::{Outline, Output, PLOVER_ENGLISH_DIGITS, StenoDictionary},
+    dictionary::{Dictionaries, Outline, Output, PLOVER_ENGLISH_DIGITS, StenoDictionary},
     keys::Stroke,
     systems::{StenoSystem, en::EnglishStenoSystem},
 };
@@ -59,6 +59,57 @@ fn dictionary_get_returns_inserted(
     }
 }
 
+/// Outputs that several outlines share.
+const SHARED_OUTPUTS: &[&str] = &["a", "b", "c", "d"];
+
+/// Any dictionary whose outputs are among [`SHARED_OUTPUTS`].
+fn shared_output_dictionary() -> impl Strategy<Value = FxHashMap<Outline, Output>> {
+    prop::collection::hash_map(
+        any::<Outline>(),
+        prop::sample::select(SHARED_OUTPUTS).prop_map(|s| Output::String(s.to_string())),
+        0..=12,
+    )
+    .prop_map(|m| m.into_iter().collect())
+}
+
+#[proptest]
+fn rev_get_finds_every_outline_of_an_output(
+    #[strategy(shared_output_dictionary())] map: FxHashMap<Outline, Output>,
+) {
+    let dict = StenoDictionary::new(map.clone());
+    for output in SHARED_OUTPUTS.iter().map(|s| Output::String(s.to_string())) {
+        let mut expected = map
+            .iter()
+            .filter(|(_, o)| **o == output)
+            .map(|(outline, _)| outline.clone())
+            .collect::<Vec<_>>();
+        expected.sort();
+        let mut found = dict.rev_get(&output).cloned();
+        if let Some(found) = &mut found {
+            found.sort();
+        }
+        prop_assert_eq!(found, (!expected.is_empty()).then_some(expected));
+    }
+}
+
+#[proptest]
+fn dictionaries_rev_get_from_the_first_with_the_output(
+    #[strategy(prop::collection::vec(shared_output_dictionary(), 0..=3))] maps: Vec<
+        FxHashMap<Outline, Output>,
+    >,
+) {
+    let dicts = Dictionaries {
+        stack: maps.into_iter().map(StenoDictionary::new).collect(),
+    };
+    for output in SHARED_OUTPUTS.iter().map(|s| Output::String(s.to_string())) {
+        let first = dicts.stack.iter().find_map(|d| d.rev_get(&output));
+        prop_assert_eq!(dicts.rev_get(&output), first);
+        if let Some(outlines) = first {
+            prop_assert!(!outlines.is_empty());
+        }
+    }
+}
+
 #[proptest]
 fn dictionary_serde_roundtrip(
     #[strategy(prop::collection::vec(any::<(Outline, Output)>(), 1..=20))] entries: Vec<(
@@ -104,9 +155,11 @@ fn outline(s: &str) -> Outline {
     Outline(s.split('/').map(str::to_string).collect())
 }
 
-/// Any non-empty set of the digit keys, as bits over [`PLOVER_ENGLISH_DIGITS`].
+/// Any non-empty set of the digit keys, as bits over [`PLOVER_ENGLISH_DIGITS`], often one key
+/// or all of them.
 fn digit_subset() -> impl Strategy<Value = usize> {
-    1usize..1 << PLOVER_ENGLISH_DIGITS.digits.len()
+    let all = (1usize << PLOVER_ENGLISH_DIGITS.digits.len()) - 1;
+    prop_oneof![Just(1), Just(all), 1..=all]
 }
 
 #[proptest]
