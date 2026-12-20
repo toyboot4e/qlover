@@ -451,6 +451,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "qlover-gui"
+version = "0.1.0"
+dependencies = [
+ "qlover",
+]
+
+[[package]]
+name = "qlover-tui"
+version = "0.1.0"
+dependencies = [
+ "qlover",
+]
+
+[[package]]
 name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

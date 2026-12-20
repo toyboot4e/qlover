@@ -1,10 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["qlover"]
+members = ["qlover", "qlover-gui", "qlover-tui"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+
+[workspace.dependencies]
+qlover = { path = "qlover", default-features = false }
 
 [workspace.lints.rust]
 missing_docs = "warn"
