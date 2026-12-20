@@ -5,6 +5,10 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     treefmt-nix.url = "github:numtide/treefmt-nix";
     crane.url = "github:ipetkov/crane";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -13,12 +17,24 @@
       nixpkgs,
       treefmt-nix,
       crane,
+      rust-overlay,
       ...
     }:
     let
-      forAllSystems = nixpkgs.lib.genAttrs nixpkgs.lib.systems.flakeExposed;
+      forAllSystems = nixpkgs.lib.genAttrs [
+        "x86_64-linux"
+        "aarch64-linux"
+        "x86_64-darwin"
+        "aarch64-darwin"
+      ];
 
-      pkgsFor = forAllSystems (system: import nixpkgs { inherit system; });
+      pkgsFor = forAllSystems (
+        system:
+        import nixpkgs {
+          inherit system;
+          overlays = [ rust-overlay.overlays.default ];
+        }
+      );
 
       treefmtFor = forAllSystems (
         system:
@@ -26,27 +42,21 @@
           projectRootFile = "flake.nix";
           programs = {
             nixfmt.enable = true;
-            rustfmt.enable = true;
+            rustfmt = {
+              enable = true;
+              package = toolchainFor.${system};
+            };
           };
         }
       );
 
-      buildInputsFor = forAllSystems (
-        system:
-        let
-          pkgs = pkgsFor.${system};
-        in
-        [
-          pkgs.udev
-          pkgs.libevdev
-        ]
-        ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
-          pkgs.xorg.libX11
-          pkgs.xorg.libXtst
-        ]
+      toolchainFor = forAllSystems (
+        system: pkgsFor.${system}.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml
       );
 
-      craneLibFor = forAllSystems (system: crane.mkLib pkgsFor.${system});
+      craneLibFor = forAllSystems (
+        system: (crane.mkLib pkgsFor.${system}).overrideToolchain (_: toolchainFor.${system})
+      );
 
       commonArgsFor = forAllSystems (
         system:
@@ -55,10 +65,13 @@
           craneLib = craneLibFor.${system};
         in
         {
+          pname = "qlover";
+          inherit (craneLib.crateNameFromCargoToml { cargoToml = ./Cargo.toml; }) version;
           src = craneLib.cleanCargoSource ./.;
           strictDeps = true;
           nativeBuildInputs = [ pkgs.pkg-config ];
-          buildInputs = buildInputsFor.${system};
+          # hidapi's hidraw backend links libudev.
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.udev ];
         }
       );
 
@@ -72,13 +85,12 @@
           commonArgsFor.${system}
           // {
             cargoArtifacts = cargoArtifactsFor.${system};
-            # Tests need HID devices / X server.
+            cargoExtraArgs = "--locked -p qlover";
             doCheck = false;
 
             meta = {
               description = "A stenography engine in Rust";
               mainProgram = "qlover";
-              platforms = pkgsFor.${system}.lib.platforms.linux;
             };
           }
         )
@@ -102,14 +114,30 @@
       devShells = forAllSystems (system: {
         default = craneLibFor.${system}.devShell {
           inputsFrom = [ qloverFor.${system} ];
-          LD_LIBRARY_PATH = pkgsFor.${system}.lib.makeLibraryPath buildInputsFor.${system};
+          packages = with pkgsFor.${system}; [
+            jq
+            just
+          ];
         };
       });
 
       formatter = forAllSystems (system: treefmtFor.${system}.config.build.wrapper);
 
-      checks = forAllSystems (system: {
-        treefmt = treefmtFor.${system}.config.build.check self;
-      });
+      checks = forAllSystems (
+        system:
+        let
+          craneLib = craneLibFor.${system};
+          args = commonArgsFor.${system} // {
+            cargoArtifacts = cargoArtifactsFor.${system};
+          };
+        in
+        {
+          inherit (self.packages.${system}) qlover;
+          treefmt = treefmtFor.${system}.config.build.check self;
+          clippy = craneLib.cargoClippy (args // { cargoClippyExtraArgs = "--all-targets -- -D warnings"; });
+          test = craneLib.cargoTest args;
+          doc = craneLib.cargoDoc (args // { cargoDocExtraArgs = "--no-deps --document-private-items"; });
+        }
+      );
     };
 }
