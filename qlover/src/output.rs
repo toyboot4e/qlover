@@ -4,7 +4,7 @@ use bitflags::bitflags;
 use thiserror::Error;
 
 // TODO: show every platform in `cargo doc`
-#[cfg(all(target_os = "linux"))]
+#[cfg(all(target_os = "linux", feature = "x11"))]
 // #[cfg_attr(docsrs, doc(cfg(feature = "x11")))]
 pub mod x11;
 
