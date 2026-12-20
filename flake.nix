@@ -54,6 +54,11 @@
         system: pkgsFor.${system}.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml
       );
 
+      # Python with `plover_stroke`, the oracle of the differential tests of stroke notation.
+      ploverStrokePythonFor = forAllSystems (
+        system: pkgsFor.${system}.python3.withPackages (ps: [ ps.plover-stroke ])
+      );
+
       craneLibFor = forAllSystems (
         system: (crane.mkLib pkgsFor.${system}).overrideToolchain (_: toolchainFor.${system})
       );
@@ -67,7 +72,13 @@
         {
           pname = "qlover";
           inherit (craneLib.crateNameFromCargoToml { cargoToml = ./Cargo.toml; }) version;
-          src = craneLib.cleanCargoSource ./.;
+          src = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [
+              (craneLib.fileset.commonCargoSources ./.)
+              ./qlover/testdata
+            ];
+          };
           strictDeps = true;
           # The uinput backend reads the keyboard layout with libxkbcommon.
           buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.libxkbcommon ];
@@ -161,6 +172,7 @@
             zizmor
           ];
           LD_LIBRARY_PATH = pkgsFor.${system}.lib.makeLibraryPath guiRuntimeLibsFor.${system};
+          PLOVER_STROKE_PYTHON = pkgsFor.${system}.lib.getExe ploverStrokePythonFor.${system};
           shellHook = ''
             if git rev-parse --git-dir >/dev/null 2>&1; then
               hk install --quiet >/dev/null
@@ -183,7 +195,12 @@
           inherit (self.packages.${system}) qlover;
           treefmt = treefmtFor.${system}.config.build.check self;
           clippy = craneLib.cargoClippy (args // { cargoClippyExtraArgs = "--all-targets -- -D warnings"; });
-          test = craneLib.cargoNextest args;
+          test = craneLib.cargoNextest (
+            args
+            // {
+              PLOVER_STROKE_PYTHON = pkgsFor.${system}.lib.getExe ploverStrokePythonFor.${system};
+            }
+          );
           doctest = craneLib.cargoDocTest args;
           doc = craneLib.cargoDoc (args // { cargoDocExtraArgs = "--no-deps --document-private-items"; });
         }
