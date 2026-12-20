@@ -1,4 +1,4 @@
-.site-header {
+.header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -28,7 +28,7 @@
   }
 }
 
-.site-name {
+.name {
   color: var(--fg);
   font-family: var(--font-mono);
   font-weight: 700;

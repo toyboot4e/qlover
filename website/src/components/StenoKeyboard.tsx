@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
+import styles from "./StenoKeyboard.module.css";
 
-type Placement = "number-bar" | "tall" | "left-thumb" | "right-thumb";
+type Placement = "numberBar" | "tall" | "leftThumb" | "rightThumb";
 
 interface Key {
   readonly id: string;
@@ -10,7 +11,7 @@ interface Key {
 
 // In grid order. `S-` and `*` span both rows, so the bottom row fills in around them.
 const keys: readonly Key[] = [
-  { id: "#", label: "#", placement: "number-bar" },
+  { id: "#", label: "#", placement: "numberBar" },
   { id: "S-", label: "S", placement: "tall" },
   { id: "T-", label: "T" },
   { id: "P-", label: "P" },
@@ -29,23 +30,23 @@ const keys: readonly Key[] = [
   { id: "-G", label: "G" },
   { id: "-S", label: "S" },
   { id: "-Z", label: "Z" },
-  { id: "A-", label: "A", placement: "left-thumb" },
+  { id: "A-", label: "A", placement: "leftThumb" },
   { id: "O-", label: "O" },
-  { id: "-E", label: "E", placement: "right-thumb" },
+  { id: "-E", label: "E", placement: "rightThumb" },
   { id: "-U", label: "U" },
 ];
 
 function keyClass(key: Key): string {
   if (key.placement === undefined) {
-    return "steno-key";
+    return styles.key;
   }
-  return `steno-key ${key.placement}`;
+  return `${styles.key} ${styles[key.placement]}`;
 }
 
 export function StenoKeyboard(): ReactElement {
   return (
-    <div className="steno">
-      <div className="steno-keys" aria-hidden="true">
+    <div className={styles.keyboard}>
+      <div className={styles.keys} aria-hidden="true">
         {keys.map((key) => (
           <span key={key.id} className={keyClass(key)}>
             {key.label}

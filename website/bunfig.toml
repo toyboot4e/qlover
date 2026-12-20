@@ -1,4 +1,10 @@
+# Gives CSS modules their class names when the pages are rendered and tested.
+preload = ["./src/css-modules.ts"]
+
 [install]
 exact = true
 linker = "isolated"
 saveTextLockfile = true
+
+[test]
+preload = ["./src/css-modules.ts"]

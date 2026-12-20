@@ -6,8 +6,9 @@
   "scripts": {
     "build": "bun run src/bin/build.ts",
     "dev": "bun run src/bin/dev.ts",
+    "css-types": "bun run src/bin/css-types.ts",
     "check": "biome ci --error-on-warnings && tsc",
-    "fix": "biome check --write",
+    "fix": "bun run css-types && biome check --write",
     "test": "bun test",
     "typecheck": "tsc"
   },

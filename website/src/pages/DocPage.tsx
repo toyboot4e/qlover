@@ -3,6 +3,7 @@ import { Layout } from "../components/Layout.tsx";
 import { Prose } from "../components/Prose.tsx";
 import type { Doc } from "../docs.ts";
 import { currentPage, site } from "../site.ts";
+import styles from "./DocPage.module.css";
 
 interface DocPageProps {
   readonly doc: Doc;
@@ -14,8 +15,8 @@ export function DocPage({ doc, docs, content }: DocPageProps): ReactElement {
   const path = `/docs/${doc.slug}/`;
   return (
     <Layout title={doc.title} description={doc.description} path={path}>
-      <div className="docs">
-        <nav className="docs-nav" aria-label="Docs">
+      <div className={styles.docs}>
+        <nav className={styles.nav} aria-label="Docs">
           <ul>
             {docs.map((other) => (
               <li key={other.slug}>
@@ -32,7 +33,7 @@ export function DocPage({ doc, docs, content }: DocPageProps): ReactElement {
         <Prose>
           <h1>{doc.title}</h1>
           {content}
-          <p className="doc-links">
+          <p className={styles.links}>
             <a href={`/docs/${doc.slug}.md`}>Markdown</a> ·{" "}
             <a href={`${site.repository}/edit/main/website/content/docs/${doc.slug}.md`}>
               Edit this page

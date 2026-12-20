@@ -44,44 +44,6 @@
   }
 }
 
-.steno {
-  margin: 2.5rem auto;
-  max-width: 36rem;
-}
-
-.steno-keys {
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 0.35rem;
-}
-
-.steno-key {
-  display: grid;
-  place-items: center;
-  min-height: 2.75rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-family: var(--font-mono);
-  font-weight: 600;
-
-  &.number-bar {
-    grid-column: 1 / -1;
-  }
-
-  &.tall {
-    grid-row: span 2;
-  }
-
-  &.left-thumb {
-    grid-column: 3;
-  }
-
-  &.right-thumb {
-    grid-column: 6;
-  }
-}
-
 .features {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));

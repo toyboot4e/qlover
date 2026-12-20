@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { currentPage, nav, site } from "../site.ts";
-import "../styles/site.css";
+import "../styles/base.css";
+import styles from "./Layout.module.css";
 
 interface LayoutProps {
   /** The page title, or `undefined` for the home page. */
@@ -31,8 +32,8 @@ export function Layout({ title, description, path, children }: LayoutProps): Rea
         <link rel="stylesheet" href="/site.css" />
       </head>
       <body>
-        <header className="site-header">
-          <a className="site-name" href="/">
+        <header className={styles.header}>
+          <a className={styles.name} href="/">
             {site.name}
           </a>
           <nav aria-label="Main">

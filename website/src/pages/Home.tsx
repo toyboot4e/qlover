@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { Layout } from "../components/Layout.tsx";
 import { StenoKeyboard } from "../components/StenoKeyboard.tsx";
 import { site } from "../site.ts";
+import styles from "./Home.module.css";
 
 const features: readonly { readonly title: string; readonly text: string }[] = [
   {
@@ -21,24 +22,24 @@ const features: readonly { readonly title: string; readonly text: string }[] = [
 export function Home(): ReactElement {
   return (
     <Layout title={undefined} description={site.tagline} path="/">
-      <section className="hero">
+      <section className={styles.hero}>
         <h1>{site.name}</h1>
-        <p className="tagline">{site.tagline}</p>
-        <p className="notice">qlover is a work in progress.</p>
-        <p className="actions">
-          <a className="button primary" href="/download/">
+        <p className={styles.tagline}>{site.tagline}</p>
+        <p className={styles.notice}>qlover is a work in progress.</p>
+        <p className={styles.actions}>
+          <a className={`${styles.button} ${styles.primary}`} href="/download/">
             Download
           </a>
-          <a className="button" href="/docs/">
+          <a className={styles.button} href="/docs/">
             Read the docs
           </a>
-          <a className="button" href="/demo/">
+          <a className={styles.button} href="/demo/">
             Try the demo
           </a>
         </p>
       </section>
       <StenoKeyboard />
-      <section className="features">
+      <section className={styles.features}>
         {features.map((feature) => (
           <article key={feature.title}>
             <h2>{feature.title}</h2>

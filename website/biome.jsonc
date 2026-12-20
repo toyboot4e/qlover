@@ -54,6 +54,13 @@
       // Build tooling, run by Bun, which has no API of its own to copy, remove or watch directories.
       "includes": ["src/build.tsx", "src/bin/dev.ts"],
       "linter": { "rules": { "correctness": { "noNodejsModules": "off" } } }
+    },
+    {
+      // Typings that `bun run css-types` writes for CSS modules, whose classes Bun exports by default.
+      "includes": ["**/*.d.css.ts"],
+      "linter": {
+        "rules": { "style": { "noDefaultExport": "off", "useFilenamingConvention": "off" } }
+      }
     }
   ]
 }
