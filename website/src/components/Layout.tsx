@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { currentPage, nav, site } from "../site.ts";
+import "../styles/site.css";
 
 interface LayoutProps {
   /** The page title, or `undefined` for the home page. */

@@ -13,7 +13,6 @@ import { NotFound } from "./pages/NotFound.tsx";
 import { site } from "./site.ts";
 
 const publicDir = new URL("../public/", import.meta.url);
-const stylesheet = new URL("styles/site.css", import.meta.url);
 
 /** A file of the built site, at a path relative to `dist/`. */
 interface Output {
@@ -55,20 +54,30 @@ export async function renderSite(): Promise<readonly Output[]> {
   ];
 }
 
-/** Builds the site into `dist/` and returns the number of files written, besides `public/`. */
-export async function build(): Promise<number> {
-  const outputs = await renderSite();
-  await rm(distDir, { recursive: true, force: true });
-  await cp(publicDir, distDir, { recursive: true });
-  const styles = await bundle({
-    entrypoints: [stylesheet.pathname],
-    outdir: distDir.pathname,
+/** The stylesheet of the site: the CSS that the pages import, bundled in import order. */
+export async function bundleStylesheet(): Promise<Blob> {
+  const result = await bundle({
+    entrypoints: [import.meta.path],
+    target: "bun",
+    packages: "external",
     minify: true,
     throw: false,
   });
-  if (!styles.success) {
-    throw new AggregateError(styles.logs, "Failed to bundle the stylesheet");
+  const stylesheet = result.outputs.find((output) => output.path.endsWith(".css"));
+  if (!result.success || stylesheet === undefined) {
+    throw new AggregateError(result.logs, "Failed to bundle the stylesheet");
   }
-  await Promise.all(outputs.map((output) => write(new URL(output.path, distDir), output.content)));
-  return outputs.length + styles.outputs.length;
+  return stylesheet;
+}
+
+/** Builds the site into `dist/` and returns the number of files written, besides `public/`. */
+export async function build(): Promise<number> {
+  const [outputs, stylesheet] = await Promise.all([renderSite(), bundleStylesheet()]);
+  await rm(distDir, { recursive: true, force: true });
+  await cp(publicDir, distDir, { recursive: true });
+  await Promise.all([
+    write(new URL("site.css", distDir), stylesheet),
+    ...outputs.map(async (output) => write(new URL(output.path, distDir), output.content)),
+  ]);
+  return outputs.length + 1;
 }
