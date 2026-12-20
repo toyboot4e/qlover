@@ -47,7 +47,7 @@ bitflags! {
     }
 }
 
-/// Non-modifier keys.
+/// Key to tap, other than a modifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Key {
     /// Backspace key.
@@ -75,7 +75,7 @@ pub enum PlatformError {
 }
 
 impl PlatformError {
-    /// Wraps a backend error.
+    /// Wraps an error of the backend in [`PlatformError::Backend`].
     #[allow(dead_code, reason = "unused on platforms without a backend")]
     fn backend(e: impl std::error::Error + Send + Sync + 'static) -> Self {
         Self::Backend(Box::new(e))

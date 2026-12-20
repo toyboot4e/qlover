@@ -20,13 +20,13 @@ fn is_plover_hid(dev_info: &hidapi::DeviceInfo) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Bitmask(pub u64);
 
-/// Chord detection mode.
+/// When the HID thread reports a chord.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChordMode {
-    /// Emit chord when all keys are released.
+    /// Once all keys are released.
     AllKeysUp,
 
-    /// Emit chord as soon as any key is released.
+    /// As soon as any key is released.
     FirstUp,
 }
 
@@ -118,7 +118,7 @@ pub fn spawn_hid_thread(device: hidapi::HidDevice, mode: ChordMode) -> mpsc::Rec
     rx
 }
 
-/// Events from the HID thread.
+/// Event that the HID thread sends.
 #[derive(Debug)]
 pub enum HidEvent {
     /// Keys of a chord, not yet validated against a

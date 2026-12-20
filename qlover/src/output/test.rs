@@ -130,7 +130,7 @@ fn stroke_strategy() -> impl Strategy<Value = (Key, Modifiers)> {
     (key, any::<u8>().prop_map(Modifiers::from_bits_truncate))
 }
 
-/// Every press is released by the end, and no key is pressed twice in a row.
+/// Checks that every press is released by the end and no key is pressed twice in a row.
 #[proptest]
 fn releases_everything_it_presses(
     #[strategy(prop::collection::vec(stroke_strategy(), 0..16))] strokes: Vec<(Key, Modifiers)>,

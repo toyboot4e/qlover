@@ -41,7 +41,7 @@ pub struct MacOutput {
 }
 
 impl MacOutput {
-    /// Creates the event source.
+    /// Creates a [`MacOutput`] with a new event source.
     ///
     /// # Errors
     ///

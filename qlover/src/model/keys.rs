@@ -133,7 +133,9 @@ pub struct StenoKeyboardLayout {
 /// Error returned by [`StenoKeyboardLayout::new`].
 #[derive(Debug, Error)]
 pub enum StenoKeyboardLayoutError {
-    /// The implicit hyphen keys are invalid.
+    /// Implicit hyphen keys invalid for a reason that no other variant names.
+    ///
+    /// Not returned yet.
     #[error("invalid implicit hyphen keys")]
     InvalidImplicitHyphenKeys,
     /// The implicit hyphen key range goes past the last key.
