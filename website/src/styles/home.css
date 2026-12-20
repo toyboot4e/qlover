@@ -47,13 +47,6 @@
 .steno {
   margin: 2.5rem auto;
   max-width: 36rem;
-
-  & figcaption {
-    color: var(--muted);
-    font-size: 0.875rem;
-    margin-top: 1rem;
-    text-align: center;
-  }
 }
 
 .steno-keys {

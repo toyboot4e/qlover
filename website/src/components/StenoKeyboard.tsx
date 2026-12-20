@@ -44,7 +44,7 @@ function keyClass(key: Key): string {
 
 export function StenoKeyboard(): ReactElement {
   return (
-    <figure className="steno">
+    <div className="steno">
       <div className="steno-keys" aria-hidden="true">
         {keys.map((key) => (
           <span key={key.id} className={keyClass(key)}>
@@ -52,9 +52,6 @@ export function StenoKeyboard(): ReactElement {
           </span>
         ))}
       </div>
-      <figcaption>
-        The 23 keys of English stenotype: <code>#STKPWHRAO*EUFRPBLGTSDZ</code>
-      </figcaption>
-    </figure>
+    </div>
   );
 }
