@@ -15,7 +15,7 @@ use crate::{
     input::chord::ChordMode,
     model::{
         dictionary::{Dictionaries, Outline, Output, StenoDictionary},
-        formatting::{Formatter, OutputCommand, atoms},
+        formatting::{Case, Formatter, OutputCommand, atoms},
         systems::en::EnglishStenoSystem,
     },
 };
@@ -308,6 +308,30 @@ const EXAMPLES: &[Example] = &[
     ),
     (&[("KAT", "cat")], &["TKOG"], " TKOG"),
 ];
+
+/// Plover names of every [`Case`].
+const CASE_NAMES: &[(&str, Case)] = &[
+    ("cap_first_word", Case::CapFirstWord),
+    ("lower", Case::Lower),
+    ("lower_first_char", Case::LowerFirstChar),
+    ("title", Case::Title),
+    ("upper", Case::Upper),
+    ("upper_first_word", Case::UpperFirstWord),
+];
+
+#[proptest]
+fn case_names_parse_in_any_case(
+    #[strategy(prop::sample::select(CASE_NAMES))] entry: (&'static str, Case),
+    #[strategy(prop::collection::vec(any::<bool>(), 16))] upper: Vec<bool>,
+) {
+    let (name, case) = entry;
+    let name = name
+        .chars()
+        .zip(upper.iter().cycle())
+        .map(|(c, &up)| if up { c.to_ascii_uppercase() } else { c })
+        .collect::<String>();
+    prop_assert_eq!(Case::from_name(&name), Some(case));
+}
 
 #[test]
 fn formats_like_plover() {
