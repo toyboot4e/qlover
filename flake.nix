@@ -78,8 +78,29 @@
         system: craneLibFor.${system}.buildDepsOnly commonArgsFor.${system}
       );
 
+      # Libraries that the GUI opens at run time on Linux.
+      guiRuntimeLibsFor = forAllSystems (
+        system:
+        let
+          pkgs = pkgsFor.${system};
+        in
+        pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (
+          with pkgs;
+          [
+            libGL
+            libx11
+            libxcursor
+            libxi
+            libxkbcommon
+            libxrandr
+            vulkan-loader
+            wayland
+          ]
+        )
+      );
+
       crateFor = forAllSystems (
-        system: name: description:
+        system: name: description: extraArgs:
         craneLibFor.${system}.buildPackage (
           commonArgsFor.${system}
           // {
@@ -93,17 +114,27 @@
               mainProgram = name;
             };
           }
+          // extraArgs
         )
       );
 
-      qloverFor = forAllSystems (system: crateFor.${system} "qlover" "A stenography engine in Rust");
+      qloverFor = forAllSystems (system: crateFor.${system} "qlover" "A stenography engine in Rust" { });
     in
     {
       packages = forAllSystems (system: {
         default = qloverFor.${system};
         qlover = qloverFor.${system};
-        qlover-tui = crateFor.${system} "qlover-tui" "Terminal frontend of qlover";
-        qlover-gui = crateFor.${system} "qlover-gui" "GUI frontend of qlover";
+        qlover-tui = crateFor.${system} "qlover-tui" "Terminal frontend of qlover" { };
+        qlover-gui = crateFor.${system} "qlover-gui" "GUI frontend of qlover" (
+          let
+            libs = guiRuntimeLibsFor.${system};
+          in
+          pkgsFor.${system}.lib.optionalAttrs (libs != [ ]) {
+            postFixup = ''
+              patchelf --add-rpath ${pkgsFor.${system}.lib.makeLibraryPath libs} $out/bin/qlover-gui
+            '';
+          }
+        );
         treefmt = treefmtFor.${system}.config.build.wrapper;
       });
 
@@ -128,6 +159,7 @@
             shellcheck
             zizmor
           ];
+          LD_LIBRARY_PATH = pkgsFor.${system}.lib.makeLibraryPath guiRuntimeLibsFor.${system};
           shellHook = ''
             if git rev-parse --git-dir >/dev/null 2>&1; then
               hk install --quiet >/dev/null
