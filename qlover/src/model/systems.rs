@@ -2,7 +2,7 @@
 
 // TODO: name it keyboard etc?
 
-use crate::keys::{LetterWithSide, StenoKeyboardLayout};
+use crate::model::keys::{LetterWithSide, StenoKeyboardLayout};
 
 pub mod en;
 

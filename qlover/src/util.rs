@@ -17,10 +17,10 @@ where
     // iterate twice
     for<'a> &'a C: IntoIterator<Item = &'a T>,
 {
-    let cnts = counts(xs.into_iter());
+    let cnts = counts(&xs);
     xs.into_iter()
-        .cloned()
         .filter(|x| cnts.get(x) == Some(&1))
+        .cloned()
         .collect::<Vec<_>>()
 }
 
@@ -30,9 +30,8 @@ where
     // iterate twice
     for<'a> &'a C: IntoIterator<Item = &'a T>,
 {
-    let cnts = counts(xs.into_iter());
+    let cnts = counts(&xs);
     xs.into_iter()
-        .cloned()
         .enumerate()
         .filter(|(_, x)| cnts.get(x) == Some(&1))
         .map(|(i, _)| i)

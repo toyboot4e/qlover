@@ -239,8 +239,8 @@ impl StenoKeyboardLayout {
 
         for c in stroke_notation.chars() {
             // Meta key handling
-            match c {
-                '-' => match current_key_index.cmp(&self.right_keys_index) {
+            if c == '-' {
+                match current_key_index.cmp(&self.right_keys_index) {
                     // unreachable:
                     Ordering::Greater => return None,
                     // Equal: consecutive heyphens are allowed, right?
@@ -248,8 +248,7 @@ impl StenoKeyboardLayout {
                         current_key_index = self.right_keys_index;
                         continue;
                     }
-                },
-                _ => {}
+                }
             }
 
             // Find next character that matches to the input, in steno order.
@@ -302,15 +301,11 @@ impl StenoKeyboardLayout {
 
             // TODO: It should be more strict about steno order, e.g., it accepts `A- -A
             // A-`? It is the design of original `stroke` though.
-            if let Some(k) = self.keys[start..end]
+            let k = self.keys[start..end]
                 .iter()
-                .position(|steno_key| steno_key.letter == letter && steno_key.side == side)
-                .map(|i| i + start)
-            {
-                mask |= 1 << k;
-            } else {
-                return None;
-            }
+                .position(|steno_key| steno_key.letter == letter && steno_key.side == side)?
+                + start;
+            mask |= 1 << k;
         }
 
         Some(Stroke { mask })

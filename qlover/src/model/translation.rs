@@ -12,7 +12,7 @@ pub struct Translation {
     translated: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Translator {
     //
 }

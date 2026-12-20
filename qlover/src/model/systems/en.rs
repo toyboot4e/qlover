@@ -20,6 +20,12 @@ impl EnglishStenoSystem {
     }
 }
 
+impl Default for EnglishStenoSystem {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl StenoSystem for EnglishStenoSystem {
     fn keyboard(&self) -> &StenoKeyboardLayout {
         &self.kbd

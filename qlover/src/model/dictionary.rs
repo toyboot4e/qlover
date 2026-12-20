@@ -23,7 +23,7 @@ impl fmt::Display for Outline {
         for (i, s) in self.0.iter().enumerate() {
             write!(f, "{}", s)?;
             if i != self.0.len() - 1 {
-                write!(f, "{}", "/")?;
+                write!(f, "/")?;
             }
         }
         Ok(())

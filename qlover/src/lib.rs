@@ -18,11 +18,7 @@ use std::sync::mpsc;
 
 use crate::{
     input::plover_hid,
-    model::{
-        dictionary::Dictionaries,
-        keys::{self, LetterWithSide},
-        systems::{StenoSystem, en},
-    },
+    model::{dictionary::Dictionaries, systems::StenoSystem},
 };
 
 #[derive(Debug, Clone)]
@@ -121,9 +117,9 @@ impl Engine {
                         });
                     } else {
                         // invalid stroke
-                        commands.push(EngineCommand::NotTranslated(format!(
-                            "not translated, todo"
-                        )));
+                        commands.push(EngineCommand::NotTranslated(
+                            "not translated, todo".to_string(),
+                        ));
                     }
                 }
                 plover_hid::HidEvent::Disconnected => {
