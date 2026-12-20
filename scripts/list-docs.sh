@@ -2,7 +2,7 @@
 # Prints every documented item of the crate with its full docstring, read from rustdoc's JSON output.
 
 cd "$(dirname "$0")/.."
-cargo rustdoc --lib --quiet -- -Z unstable-options --output-format json --document-private-items
+cargo rustdoc -p qlover --lib --quiet -- -Z unstable-options --output-format json --document-private-items
 
 jq --raw-output '
   .index as $index

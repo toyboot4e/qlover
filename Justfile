@@ -19,9 +19,9 @@ default:
 build *args:
     cargo build {{ args }}
 
-# Runs the executable.
-run *args:
-    cargo run {{ args }}
+# Runs a binary crate of the workspace.
+run crate="qlover" *args:
+    cargo run -p {{ crate }} {{ args }}
 
 # Runs the unit tests and doctests.
 test *args:

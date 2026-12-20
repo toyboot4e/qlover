@@ -9,7 +9,7 @@ Run every command at the repository root.
 
 1. Read the "Docstrings" rules in `.agents/REVIEW.md`.
 2. Run `scripts/list-docs.sh`. It prints every docstring with its file, line and item path, such as
-   `src/model/keys.rs:89 struct Stroke`.
+   `qlover/src/model/keys.rs:89 struct Stroke`.
 3. Check each docstring against the rules. Read a source file only to confirm a fix or a behavior claim.
 4. Fix the violations in the sources. Leave docstrings that follow the rules unchanged.
 5. Run `cargo fmt` to wrap the docstrings. Then run `cargo clippy --locked --all-targets -- -D warnings` and

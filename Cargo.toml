@@ -1,34 +1,15 @@
-[package]
-name = "qlover"
+[workspace]
+resolver = "3"
+members = ["qlover"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 
-[features]
-default = ["x11"]
-x11 = ["dep:x11rb"]
-
-[package.metadata.docs.rs]
-all-features = true
-targets = ["x86_64-unknown-linux-gnu"]
-rustdoc-args = ["--cfg", "docsrs"]
-
-[dependencies]
-bitflags = "2.13.0"
-env_logger = "0.11.10"
-hidapi = "2.6.6"
-log = "0.4.29"
-rustc-hash = "2.1.1"
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.149"
-thiserror = "2.0.12"
-
-[target.'cfg(target_os = "linux")'.dependencies]
-x11rb = { version = "0.13.2", optional = true, features = ["xtest"] }
-
-[lints.rust]
+[workspace.lints.rust]
 missing_docs = "warn"
 
-[lints.clippy]
+[workspace.lints.clippy]
 missing_docs_in_private_items = "warn"
 doc_markdown = "warn"
 doc_paragraphs_missing_punctuation = "warn"
@@ -36,9 +17,5 @@ missing_errors_doc = "warn"
 missing_panics_doc = "warn"
 too_long_first_doc_paragraph = "warn"
 
-[lints.rustdoc]
+[workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
-
-[dev-dependencies]
-proptest = "1.11.0"
-test-strategy = "0.4.5"
