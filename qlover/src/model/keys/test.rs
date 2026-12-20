@@ -57,6 +57,61 @@ fn english_stroke() -> impl Strategy<Value = Stroke> {
     (1usize..1 << 23).prop_map(Stroke::new)
 }
 
+/// Any [`KeySide`].
+fn key_side() -> impl Strategy<Value = KeySide> {
+    prop_oneof![
+        Just(KeySide::None),
+        Just(KeySide::Left),
+        Just(KeySide::Right)
+    ]
+}
+
+#[proptest]
+fn letter_with_side_parses_its_display(
+    #[strategy(any::<char>().prop_filter("a hyphen", |&c| c != '-'))] letter: char,
+    #[strategy(key_side())] side: KeySide,
+) {
+    let key = LetterWithSide { letter, side };
+    prop_assert_eq!(LetterWithSide::parse(&key.to_string()), Some(key));
+}
+
+#[proptest]
+fn letter_with_side_parses_only_its_display(#[strategy("[-A-Z*#é😀]{0,4}")] s: String) {
+    if let Some(key) = LetterWithSide::parse(&s) {
+        prop_assert_eq!(key.to_string(), s);
+    }
+}
+
+/// Any stroke of the English keys, often the empty one.
+fn english_stroke_or_empty() -> impl Strategy<Value = Stroke> {
+    prop_oneof![Just(Stroke::new(0)), english_stroke()]
+}
+
+#[proptest]
+fn stroke_is_empty_without_keys(#[strategy(english_stroke_or_empty())] stroke: Stroke) {
+    let system = english_system();
+    prop_assert_eq!(
+        stroke.is_empty(),
+        system.stroke_to_keys(stroke).next().is_none()
+    );
+}
+
+#[proptest]
+fn stroke_from_bitmask_accepts_only_bits_of_keys(
+    #[strategy((any::<usize>(), 0..usize::BITS).prop_map(|(mask, shift)| mask >> shift))]
+    mask: usize,
+) {
+    let system = english_system();
+    let key_bits = (0..system.keys.len())
+        .filter(|i| mask & (1 << i) != 0)
+        .count();
+    let stroke = system.stroke_from_bitmask(mask);
+    prop_assert_eq!(stroke.is_some(), key_bits == mask.count_ones() as usize);
+    if let Some(stroke) = stroke {
+        prop_assert_eq!(stroke.mask, mask);
+    }
+}
+
 /// Renders a [`Stroke`] with digits as `plover_stroke` does, which qlover never does itself.
 fn plover_digit_notation(system: &StenoKeyboardLayout, stroke: Stroke) -> String {
     let mask = stroke.mask & !1;
