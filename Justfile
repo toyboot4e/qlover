@@ -63,7 +63,13 @@ docs-fix:
 check:
     just fmt --check
     cargo clippy --all-targets -- -D warnings
+    just check-targets
     cargo doc --no-deps --document-private-items
+
+# Lints the code of the other platforms, for the targets in `rust-toolchain.toml`.
+check-targets:
+    cargo clippy --all-targets --target x86_64-unknown-linux-gnu -- -D warnings
+    cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
 
 # Formats the code and applies clippy's fixes.
 fix:
