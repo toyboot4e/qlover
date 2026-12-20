@@ -1,20 +1,13 @@
 //! Plover HID protocol: steno chords sent as 64-bit key bitmasks over USB HID.
 
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
+mod device;
+#[cfg(test)]
+mod test;
 
-use hidapi::HidApi;
+pub use device::{HidEvent, open_device, spawn_hid_thread, spawn_mock_hid_thread};
 
 /// Report ID of the Plover HID key reports.
 const REPORT_ID: u8 = 0x50;
-
-/// Returns whether a [`hidapi::DeviceInfo`] has the usage page and usage of Plover HID.
-fn is_plover_hid(dev_info: &hidapi::DeviceInfo) -> bool {
-    const USAGE_PAGE: u16 = 0xFF50;
-    const USAGE: u16 = 0x4C56;
-    dev_info.usage_page() == USAGE_PAGE && dev_info.usage() == USAGE
-}
 
 /// Keys pressed on a Plover HID device, one bit per entry of [`STENO_KEY_CHART`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -78,79 +71,14 @@ pub const STENO_KEY_CHART: [Option<&str>; 64] = {
     chart
 };
 
-/// Opens the first Plover HID device in the device list of a [`HidApi`].
+/// Reads the held keys from one input report of a Plover HID device.
 ///
-/// Returns `None` if the list has no Plover HID device.
-pub fn open_device(api: &HidApi) -> Option<hidapi::HidResult<hidapi::HidDevice>> {
-    api.device_list().find_map(|dev_info| {
-        if is_plover_hid(dev_info) {
-            Some(dev_info.open_device(api))
-        } else {
-            None
-        }
-    })
-}
-
-/// Spawns a thread that reads the key states of a [`hidapi::HidDevice`], and returns the receiver
-/// of its [`HidEvent`]s.
-///
-/// The thread sends [`HidEvent::Disconnected`] when reading fails.
-pub fn spawn_hid_thread(device: hidapi::HidDevice) -> mpsc::Receiver<HidEvent> {
-    let (tx, rx) = mpsc::channel();
-
-    thread::spawn(move || {
-        if let Err(e) = hid_read_loop(&device, &tx) {
-            log::error!("HID read loop error: {}", e);
-            let _ = tx.send(HidEvent::Disconnected);
-        }
-    });
-
-    rx
-}
-
-/// Event that the HID thread sends.
-#[derive(Debug)]
-pub enum HidEvent {
-    /// Keys held now, as one report of the device.
-    Keys(Bitmask),
-    /// Reading from the device failed, and the HID thread stopped.
-    Disconnected,
-}
-
-/// Sends the key states of a [`hidapi::HidDevice`] as [`HidEvent::Keys`].
-///
-/// Returns when the receiver is dropped or reading fails.
-fn hid_read_loop(device: &hidapi::HidDevice, tx: &mpsc::Sender<HidEvent>) -> hidapi::HidResult<()> {
-    let mut buf = [0u8; 64];
-    loop {
-        // TODO: is this timeout OK?
-        let n = device.read_timeout(&mut buf, 1000)?;
-        if n < 9 || buf[0] != REPORT_ID {
-            continue;
-        }
-        let keys = u64::from_be_bytes([
-            buf[1], buf[2], buf[3], buf[4], buf[5], buf[6], buf[7], buf[8],
-        ]);
-        if tx.send(HidEvent::Keys(Bitmask(keys))).is_err() {
-            return Ok(());
-        }
+/// The report data excludes the report ID byte. Returns `None` for a report of another ID or one
+/// shorter than 8 bytes.
+pub fn parse_report(report_id: u8, data: &[u8]) -> Option<Bitmask> {
+    if report_id != REPORT_ID {
+        return None;
     }
-}
-
-/// Spawns a thread that sends an empty [`HidEvent::Keys`] every second, for testing without a
-/// device.
-pub fn spawn_mock_hid_thread() -> mpsc::Receiver<HidEvent> {
-    let (tx, rx) = mpsc::channel();
-
-    thread::spawn(move || {
-        // Just keep the sender alive until main thread drops receiver
-        loop {
-            thread::sleep(Duration::from_secs(1));
-            if tx.send(HidEvent::Keys(Bitmask(0))).is_err() {
-                break;
-            }
-        }
-    });
-
-    rx
+    let keys = data.first_chunk::<8>()?;
+    Some(Bitmask(u64::from_be_bytes(*keys)))
 }
