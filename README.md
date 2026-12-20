@@ -2,6 +2,17 @@
 
 WIP stenography engine in Rust, ported from [Plover](https://github.com/openstenoproject/plover).
 
+## Platforms
+
+Output works on:
+
+| Platform | Backend | Needs |
+|----------|---------|-------|
+| macOS | Quartz events | Accessibility permission |
+| Windows | `SendInput` | |
+| Linux, X11 | XTEST | |
+| Linux, Wayland | uinput | write access to `/dev/uinput`, `XKB_DEFAULT_LAYOUT` if not US |
+
 ## Running
 
 Assumes Plover HID protocol.
@@ -35,14 +46,3 @@ dictionaries = ["user.json", "main.json"] # Plover JSON, relative to this file, 
 Pass `--config <FILE>` and `--profile <NAME>` to override them. The TUI (`m`) and the GUI save the chord mode you switch to into the profile.
 
 `just run-test qlover-tui` runs with the test configuration and dictionaries in `qlover/testdata`.
-
-## Platforms
-
-Output works on:
-
-| Platform | Backend | Needs |
-|----------|---------|-------|
-| macOS | Quartz events | Accessibility permission |
-| Windows | `SendInput` | |
-| Linux, X11 | XTEST | |
-| Linux, Wayland | uinput | write access to `/dev/uinput`, `XKB_DEFAULT_LAYOUT` if not US |
