@@ -27,6 +27,8 @@ const ALPHABET: &[&str] = &["KAT", "HROG", "KATS", "-S", "-D", "TKOG", "A", "PH"
 const TEXTS: &[&str] = &[
     "cat",
     "dog",
+    "try",
+    "{^ed}",
     "foo bar",
     "{^ing}",
     "{^s}",
@@ -299,6 +301,11 @@ const EXAMPLES: &[Example] = &[
         &["KAT", "TK"],
         " $nan",
     ),
+    (
+        &[("KAT", "try"), ("A", "{^}"), ("-S", "{^s}")],
+        &["KAT", "A", "-S"],
+        " trys",
+    ),
     (&[("KAT", "cat")], &["TKOG"], " TKOG"),
 ];
 
@@ -308,6 +315,16 @@ fn formats_like_plover() {
         let mut engine = engine(entries);
         assert_eq!(type_strokes(&mut engine, strokes), expected, "{strokes:?}");
     }
+}
+
+// Plover fails an assertion here, so this is qlover's own behavior.
+#[test]
+fn retro_case_after_a_suffix_replaces_the_whole_word() {
+    let mut engine = engine(&[("KAT", "try"), ("-S", "{^ed}{*-|}")]);
+    assert_eq!(
+        type_strokes(&mut engine, &["KAT", "-S", "KAT"]),
+        " Tried try"
+    );
 }
 
 #[test]

@@ -521,12 +521,8 @@ impl TextFormatter {
             let appended = char_len(&self.appended_text);
             if replaced > appended {
                 replaced -= appended;
-                if replaced > char_len(&self.replaced_text) {
-                    self.replaced_text = take_chars(&action.prev_replace, replaced).to_string();
-                } else {
-                    self.replaced_text = drop_last_chars(&self.replaced_text, replaced).to_string()
-                        + take_chars(&action.prev_replace, replaced);
-                }
+                self.replaced_text =
+                    take_chars(&action.prev_replace, replaced).to_string() + &self.replaced_text;
                 self.appended_text.clear();
             } else {
                 self.appended_text = drop_last_chars(&self.appended_text, replaced).to_string();
