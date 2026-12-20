@@ -20,16 +20,6 @@ fn is_plover_hid(dev_info: &hidapi::DeviceInfo) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Bitmask(pub u64);
 
-/// When the HID thread reports a chord.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChordMode {
-    /// Once all keys are released.
-    AllKeysUp,
-
-    /// As soon as any key is released.
-    FirstUp,
-}
-
 /// Maps each bit of a Plover HID report to an English steno key name, such as `"T-"`.
 ///
 /// Each system maps these names to its own keys. Bits 0 to 25 (X1 to X26) have no name.
@@ -101,15 +91,15 @@ pub fn open_device(api: &HidApi) -> Option<hidapi::HidResult<hidapi::HidDevice>>
     })
 }
 
-/// Spawns a thread that reads chords from a [`hidapi::HidDevice`], and returns the receiver of its
-/// [`HidEvent`]s.
+/// Spawns a thread that reads the key states of a [`hidapi::HidDevice`], and returns the receiver
+/// of its [`HidEvent`]s.
 ///
 /// The thread sends [`HidEvent::Disconnected`] when reading fails.
-pub fn spawn_hid_thread(device: hidapi::HidDevice, mode: ChordMode) -> mpsc::Receiver<HidEvent> {
+pub fn spawn_hid_thread(device: hidapi::HidDevice) -> mpsc::Receiver<HidEvent> {
     let (tx, rx) = mpsc::channel();
 
     thread::spawn(move || {
-        if let Err(e) = hid_read_loop(&device, &tx, mode) {
+        if let Err(e) = hid_read_loop(&device, &tx) {
             log::error!("HID read loop error: {}", e);
             let _ = tx.send(HidEvent::Disconnected);
         }
@@ -121,73 +111,33 @@ pub fn spawn_hid_thread(device: hidapi::HidDevice, mode: ChordMode) -> mpsc::Rec
 /// Event that the HID thread sends.
 #[derive(Debug)]
 pub enum HidEvent {
-    /// Keys of a chord, not yet validated against a
-    /// [`StenoKeyboardLayout`](crate::model::keys::StenoKeyboardLayout).
-    StrokeBits(Bitmask),
+    /// Keys held now, as one report of the device.
+    Keys(Bitmask),
     /// Reading from the device failed, and the HID thread stopped.
     Disconnected,
 }
 
-/// Sends the chords of a [`hidapi::HidDevice`] as [`HidEvent`]s, detected by a [`ChordMode`].
+/// Sends the key states of a [`hidapi::HidDevice`] as [`HidEvent::Keys`].
 ///
 /// Returns when the receiver is dropped or reading fails.
-fn hid_read_loop(
-    device: &hidapi::HidDevice,
-    tx: &mpsc::Sender<HidEvent>,
-    mode: ChordMode,
-) -> hidapi::HidResult<()> {
+fn hid_read_loop(device: &hidapi::HidDevice, tx: &mpsc::Sender<HidEvent>) -> hidapi::HidResult<()> {
     let mut buf = [0u8; 64];
-    let mut acc: u64 = 0;
-    let mut sent_first_up = false;
-
     loop {
         // TODO: is this timeout OK?
         let n = device.read_timeout(&mut buf, 1000)?;
-
         if n < 9 || buf[0] != REPORT_ID {
             continue;
         }
-
-        let current_stroke = u64::from_be_bytes([
+        let keys = u64::from_be_bytes([
             buf[1], buf[2], buf[3], buf[4], buf[5], buf[6], buf[7], buf[8],
         ]);
-
-        match mode {
-            ChordMode::AllKeysUp => {
-                // Accumulate pressed keys
-                acc |= current_stroke;
-                if current_stroke == 0 && acc != 0 {
-                    // Released
-                    let bits = Bitmask(acc);
-                    acc = 0;
-                    if tx.send(HidEvent::StrokeBits(bits)).is_err() {
-                        // nobody is listening
-                        return Ok(());
-                    }
-                }
-            }
-            ChordMode::FirstUp => {
-                if !sent_first_up {
-                    // Handle release
-                    if acc & !current_stroke != 0 {
-                        let bits = Bitmask(acc);
-                        sent_first_up = true;
-                        if tx.send(HidEvent::StrokeBits(bits)).is_err() {
-                            return Ok(());
-                        }
-                    }
-                }
-                if current_stroke & !acc != 0u64 {
-                    sent_first_up = false;
-                }
-                // Snapshot current state
-                acc = current_stroke;
-            }
+        if tx.send(HidEvent::Keys(Bitmask(keys))).is_err() {
+            return Ok(());
         }
     }
 }
 
-/// Spawns a thread that sends an empty [`HidEvent::StrokeBits`] every second, for testing without a
+/// Spawns a thread that sends an empty [`HidEvent::Keys`] every second, for testing without a
 /// device.
 pub fn spawn_mock_hid_thread() -> mpsc::Receiver<HidEvent> {
     let (tx, rx) = mpsc::channel();
@@ -196,7 +146,7 @@ pub fn spawn_mock_hid_thread() -> mpsc::Receiver<HidEvent> {
         // Just keep the sender alive until main thread drops receiver
         loop {
             thread::sleep(Duration::from_secs(1));
-            if tx.send(HidEvent::StrokeBits(Bitmask(0))).is_err() {
+            if tx.send(HidEvent::Keys(Bitmask(0))).is_err() {
                 break;
             }
         }

@@ -6,7 +6,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlover::{Engine, EngineCommand, hidapi::HidApi, model::systems::en::EnglishStenoSystem};
+use qlover::{
+    Engine, EngineCommand, hidapi::HidApi, input::chord::ChordMode,
+    model::systems::en::EnglishStenoSystem,
+};
 use ratatui::{
     DefaultTerminal, Frame,
     crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
@@ -43,7 +46,7 @@ impl App {
     /// Creates an [`App`] with no device connected.
     fn new(hid: HidApi) -> Self {
         Self {
-            engine: Engine::new(Box::new(EnglishStenoSystem::new())),
+            engine: Engine::new(Box::new(EnglishStenoSystem::new()), ChordMode::default()),
             hid,
             connected: false,
             last_attempt: None,

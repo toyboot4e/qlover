@@ -3,7 +3,10 @@
 use std::{collections::VecDeque, sync::mpsc, thread, time::Duration};
 
 use eframe::egui::{self, RichText};
-use qlover::{Engine, EngineCommand, hidapi::HidApi, model::systems::en::EnglishStenoSystem};
+use qlover::{
+    Engine, EngineCommand, hidapi::HidApi, input::chord::ChordMode,
+    model::systems::en::EnglishStenoSystem,
+};
 
 /// Time the engine thread sleeps when the device has nothing new.
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
@@ -42,7 +45,7 @@ fn spawn_engine(ctx: egui::Context) -> mpsc::Receiver<EngineEvent> {
                 return;
             }
         };
-        let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()));
+        let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), ChordMode::default());
         loop {
             engine.connect_loop(&mut hid);
             if !send(EngineEvent::Connected) {

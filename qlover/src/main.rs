@@ -1,13 +1,15 @@
 //! A stenography engine in Rust.
 
-use qlover::{Engine, EngineCommand, model::systems::en::EnglishStenoSystem, output};
+use qlover::{
+    Engine, EngineCommand, input::chord::ChordMode, model::systems::en::EnglishStenoSystem, output,
+};
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
     let mut hid = hidapi::HidApi::new().unwrap_or_else(|e| panic!("unable to initialize HID: {e}"));
     let sys = EnglishStenoSystem::new();
-    let mut engine = Engine::new(Box::new(sys));
+    let mut engine = Engine::new(Box::new(sys), ChordMode::default());
     let _output = output::new().unwrap();
 
     // Test

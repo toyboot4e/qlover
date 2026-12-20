@@ -19,7 +19,10 @@ pub use hidapi;
 use std::sync::mpsc;
 
 use crate::{
-    input::plover_hid,
+    input::{
+        chord::{ChordDetector, ChordMode},
+        plover_hid,
+    },
     model::{dictionary::Dictionaries, systems::StenoSystem},
 };
 
@@ -46,21 +49,31 @@ pub struct Engine {
     pub dicts: Dictionaries,
     /// System that maps the device keys to steno keys.
     pub system: Box<dyn StenoSystem>,
-    /// When the HID thread reports a chord.
-    mode: plover_hid::ChordMode,
+    /// Turns the key states of the device into chords.
+    chords: ChordDetector,
     /// Receives the events of the HID thread, or `None` before a device is connected.
     rx: Option<mpsc::Receiver<plover_hid::HidEvent>>,
 }
 
 impl Engine {
     /// Creates an [`Engine`] for a [`StenoSystem`], with no dictionaries and no device.
-    pub fn new(system: Box<dyn StenoSystem>) -> Self {
+    pub fn new(system: Box<dyn StenoSystem>, mode: ChordMode) -> Self {
         Self {
             dicts: Dictionaries::default(),
             system,
-            mode: plover_hid::ChordMode::FirstUp,
+            chords: ChordDetector::new(mode),
             rx: None,
         }
+    }
+
+    /// Returns when chords are reported.
+    pub fn chord_mode(&self) -> ChordMode {
+        self.chords.mode()
+    }
+
+    /// Changes when chords are reported, dropping the chord in progress.
+    pub fn set_chord_mode(&mut self, mode: ChordMode) {
+        self.chords.set_mode(mode);
     }
 
     /// Connects to the first Plover HID device in the device list of a [`hidapi::HidApi`].
@@ -71,7 +84,8 @@ impl Engine {
         if let Some(device) = plover_hid::open_device(api) {
             match device {
                 Ok(device) => {
-                    self.rx = Some(plover_hid::spawn_hid_thread(device, self.mode));
+                    self.chords.reset();
+                    self.rx = Some(plover_hid::spawn_hid_thread(device));
                     true
                 }
                 Err(err) => {
@@ -112,11 +126,11 @@ impl Engine {
 
         for event in events {
             match event {
-                plover_hid::HidEvent::StrokeBits(bits) => {
-                    if bits.0 == 0 {
+                plover_hid::HidEvent::Keys(held) => {
+                    let Some(bits) = self.chords.update(held.0) else {
                         continue;
-                    }
-                    let keys = self.system.hid_to_keys(bits.0);
+                    };
+                    let keys = self.system.hid_to_keys(bits);
                     if let Some(stroke) = self.system.keyboard().canoncial_from_keys(&keys) {
                         commands.push(EngineCommand::Translated {
                             stroke,
