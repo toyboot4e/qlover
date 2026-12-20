@@ -14,6 +14,7 @@ use x11rb::{
         xtest::ConnectionExt as XTestExt,
     },
     rust_connection::RustConnection,
+    wrapper::ConnectionExt as _,
 };
 
 use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
@@ -189,7 +190,9 @@ impl KeyEvents for X11Output {
     }
 
     fn flush(&mut self) -> Result<()> {
-        self.conn.flush()?;
+        // A round trip, as the server may drop the unread requests of a client that disconnects
+        // right after sending them, and it reports the errors of the faked events.
+        self.conn.sync()?;
         Ok(())
     }
 }
