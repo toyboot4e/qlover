@@ -10,7 +10,7 @@ mod test;
 
 use thiserror::Error;
 
-use std::{cmp::Ordering, fmt, ops};
+use std::{fmt, ops};
 
 /// Side of the keyboard that a steno key belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -244,49 +244,27 @@ impl StenoKeyboardLayout {
     /// let system = StenoKeyboardLayout::new(&keys, Some(2..3)).unwrap();
     /// assert_eq!(system.parse_stroke("AE"), Some(Stroke { mask: 17 }));
     /// ```
-    pub fn parse_stroke(self, stroke_notation: &str) -> Option<Stroke> {
-        // Bitmask of keys  the `stroke` presses.
+    pub fn parse_stroke(&self, stroke_notation: &str) -> Option<Stroke> {
         let mut mask = 0;
-
-        let mut current_key_index = 0;
+        // Index of the key that the next letter is searched from.
+        let mut next = 0;
 
         for c in stroke_notation.chars() {
-            // Meta key handling
             if c == '-' {
-                match current_key_index.cmp(&self.right_keys_index) {
-                    // unreachable:
-                    Ordering::Greater => return None,
-                    // Equal: consecutive heyphens are allowed, right?
-                    Ordering::Equal | Ordering::Less => {
-                        current_key_index = self.right_keys_index;
-                        continue;
-                    }
+                // A hyphen after the first right-side key, as in `-FR-P`, is not in steno order.
+                if next > self.right_keys_index + 1 {
+                    return None;
                 }
+                next = next.max(self.right_keys_index);
+                continue;
             }
 
-            // Find next character that matches to the input, in steno order.
-            // while let Some(key) = self.keys.get(current_key_index)
-            while matches!(
-                self.keys.get(current_key_index),
-                Some(key) if key.letter != c,
-            ) {
-                current_key_index += 1;
-            }
-
-            if current_key_index == self.keys.len() {
-                // Failed to find the next key.
-                return None;
-            }
-
-            // This key is pressed.
-            mask |= 1 << current_key_index
+            let i = next + self.keys[next..].iter().position(|key| key.letter == c)?;
+            mask |= 1 << i;
+            next = i + 1;
         }
 
-        // We could remove this check, but let's prefer safety:
-        Some(
-            self.stroke_from_bitmask(mask)
-                .unwrap_or_else(|| unreachable!()),
-        )
+        Some(Stroke { mask })
     }
 
     /// _O(1)_ Creates a [`Stroke`] from a bitmask, or `None` if a bit is past the last key.
@@ -335,33 +313,24 @@ impl StenoKeyboardLayout {
         })
     }
 
-    /// Renders a [`Stroke`] in canonical steno notation, such as `R-R`.
+    /// Renders a [`Stroke`] in canonical steno notation, such as `R-R` or `KAT`.
+    ///
+    /// Keys are written in steno order, with a hyphen before the first right-side key unless an
+    /// implicit hyphen key is pressed, matching `plover_stroke`.
     pub fn canoncial_from_stroke(&self, stroke: Stroke) -> String {
-        let l = self
-            .stroke_to_keys(stroke)
-            .filter(|k| k.side == KeySide::Left)
-            .map(|k| k.letter)
-            .collect::<String>();
-
-        let r = self
-            .stroke_to_keys(stroke)
-            .filter(|k| k.side == KeySide::Right)
-            .map(|k| k.letter)
-            .collect::<String>();
-
-        // TODO: better to iterate bits by side
-        if (self.implicit_hyphen_mask | stroke.mask) != 0 {
-            // no need of "-"
-            let m = self
-                .stroke_to_keys(stroke)
-                .filter(|k| k.side == KeySide::None)
-                .map(|k| k.letter)
-                .collect::<String>();
-            format!("{l}{m}{r}")
-        } else {
-            // need "-"
-            format!("{l}-{r}")
+        let mut needs_hyphen = stroke.mask & self.implicit_hyphen_mask == 0;
+        let mut s = String::new();
+        for (i, key) in self.keys.iter().enumerate() {
+            if stroke.mask & (1 << i) == 0 {
+                continue;
+            }
+            if needs_hyphen && i >= self.right_keys_index {
+                s.push('-');
+                needs_hyphen = false;
+            }
+            s.push(key.letter);
         }
+        s
     }
 
     /// _O(kn)_ Renders [`LetterWithSide`] keys in any order in canonical steno notation.
