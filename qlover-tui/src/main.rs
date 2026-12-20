@@ -9,7 +9,7 @@ use std::{
 use anyhow::Context as _;
 use qlover::{
     Engine, EngineCommand,
-    config::{Args, Command, Config, Report, Setup},
+    config::{self, Args, Command, Config, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
     output::{self, Output},
@@ -50,6 +50,8 @@ struct App {
     last_attempt: Option<Instant>,
     /// Log lines, oldest first.
     log: VecDeque<Line<'static>>,
+    /// Configuration directory being typed, or `None` when not prompting for one.
+    prompt: Option<String>,
 }
 
 impl App {
@@ -64,6 +66,7 @@ impl App {
             connected: false,
             last_attempt: None,
             log: VecDeque::new(),
+            prompt: None,
         };
         match output::new() {
             Ok(output) => app.output = Some(output),
@@ -86,10 +89,29 @@ impl App {
             if key.kind != KeyEventKind::Press {
                 continue;
             }
+            if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                return Ok(());
+            }
+            if let Some(prompt) = &mut self.prompt {
+                match key.code {
+                    KeyCode::Char(c) => prompt.push(c),
+                    KeyCode::Backspace => {
+                        prompt.pop();
+                    }
+                    KeyCode::Enter => {
+                        if let Some(input) = self.prompt.take() {
+                            self.switch_config_dir(&input);
+                        }
+                    }
+                    KeyCode::Esc => self.prompt = None,
+                    _ => {}
+                }
+                continue;
+            }
             match key.code {
                 KeyCode::Char('q') | KeyCode::Esc => return Ok(()),
-                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                    return Ok(());
+                KeyCode::Char('c') => {
+                    self.prompt = Some(self.config.dir().display().to_string());
                 }
                 KeyCode::Char('m') => self.cycle_chord_mode(),
                 KeyCode::Char('o') => self.engine.toggle_output(),
@@ -107,6 +129,32 @@ impl App {
         let line = match self.config.save_chord_mode(&self.profile, mode) {
             Ok(()) => Line::from(format!("chord mode: {}", mode.name())),
             Err(e) => Line::from(format!("chord mode: {} (not saved: {e})", mode.name())).red(),
+        };
+        self.push(line);
+    }
+
+    /// Reads the configuration in a directory typed by the user and switches to its default
+    /// profile, keeping the current one if it fails.
+    fn switch_config_dir(&mut self, input: &str) {
+        let dir = config::expand_home(input.trim());
+        let setup = Setup::load_dir(&dir);
+        let line = match setup {
+            Ok(setup) => {
+                self.engine.set_system(Box::new(setup.system), setup.dicts);
+                self.engine.set_chord_mode(setup.profile.chord_mode);
+                self.config = setup.config;
+                self.profile = setup.profile_name;
+                Line::from(format!(
+                    "config: {} (profile: {})",
+                    self.config.path().display(),
+                    self.profile
+                ))
+            }
+            Err(e) => Line::from(format!(
+                "config dir not loaded: {:#}",
+                anyhow::Error::from(e)
+            ))
+            .red(),
         };
         self.push(line);
     }
@@ -160,10 +208,14 @@ impl App {
         self.log.push_back(line);
     }
 
-    /// Draws the status line above the newest log lines that fit.
+    /// Draws the status line and the configuration line above the newest log lines that fit.
     fn draw(&self, frame: &mut Frame) {
-        let [status, log] =
-            Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(frame.area());
+        let [status, config, log] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Fill(1),
+        ])
+        .areas(frame.area());
 
         let state = if self.connected {
             "connected".bold()
@@ -181,6 +233,20 @@ impl App {
             },
         );
         frame.render_widget(Line::from(vec![state, hints.dim()]), status);
+
+        let config_line = match &self.prompt {
+            Some(input) => Line::from(vec![
+                "config dir: ".into(),
+                input.clone().bold(),
+                "█".into(),
+                "  enter: load  esc: cancel".dim(),
+            ]),
+            None => Line::from(vec![
+                format!("config: {}", self.config.path().display()).into(),
+                "  c: change dir".dim(),
+            ]),
+        };
+        frame.render_widget(config_line, config);
 
         let skip = self.log.len().saturating_sub(usize::from(log.height));
         let lines: Vec<Line> = self.log.iter().skip(skip).cloned().collect();

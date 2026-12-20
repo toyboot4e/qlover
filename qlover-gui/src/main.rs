@@ -5,7 +5,7 @@ use std::{collections::VecDeque, sync::mpsc, thread, time::Duration};
 use eframe::egui::{self, RichText};
 use qlover::{
     Engine, EngineCommand,
-    config::{Args, Command, Config, Report, Setup},
+    config::{self, Args, Command, Config, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
     model::{dictionary::Dictionaries, systems::data::DataSystem},
@@ -38,6 +38,8 @@ enum Control {
     ChordMode(ChordMode),
     /// Resume or suspend typing.
     Output(bool),
+    /// Switch to a system and its dictionaries.
+    System(Box<DataSystem>, Dictionaries),
 }
 
 /// Runs the engine on a thread of its own, waking the UI on each event.
@@ -90,6 +92,7 @@ fn spawn_engine(
                     match control {
                         Control::ChordMode(mode) => engine.set_chord_mode(mode),
                         Control::Output(enabled) => engine.set_output(enabled),
+                        Control::System(system, dicts) => engine.set_system(system, dicts),
                     }
                 }
                 let commands = engine.poll();
@@ -152,6 +155,8 @@ struct App {
     config: Config,
     /// Name of the profile in use.
     profile: String,
+    /// Configuration directory in the text field.
+    config_dir: String,
     /// Whether a device is connected.
     connected: bool,
     /// Why the engine thread stopped, if it did.
@@ -162,22 +167,17 @@ struct App {
 
 impl App {
     /// Creates an [`App`] and starts the engine thread.
-    fn new(
-        ctx: &egui::Context,
-        config: Config,
-        profile: String,
-        chord_mode: ChordMode,
-        system: DataSystem,
-        dicts: Dictionaries,
-    ) -> Self {
-        let (events, controls) = spawn_engine(ctx.clone(), chord_mode, system, dicts);
+    fn new(ctx: &egui::Context, setup: Setup) -> Self {
+        let chord_mode = setup.profile.chord_mode;
+        let (events, controls) = spawn_engine(ctx.clone(), chord_mode, setup.system, setup.dicts);
         Self {
             events,
             controls,
             chord_mode,
             output_enabled: true,
-            config,
-            profile,
+            config_dir: setup.config.dir().display().to_string(),
+            config: setup.config,
+            profile: setup.profile_name,
             connected: false,
             failure: None,
             log: VecDeque::new(),
@@ -202,6 +202,49 @@ impl App {
             Err(e) => Entry::Error(format!("chord mode {} not saved: {e}", mode.name())),
         };
         self.push(entry);
+    }
+
+    /// Reads the configuration in the directory of the text field and switches to its default
+    /// profile, keeping the current one if it fails.
+    fn switch_config_dir(&mut self) {
+        let dir = config::expand_home(self.config_dir.trim());
+        let setup = Setup::load_dir(&dir);
+        let entry = match setup {
+            Ok(setup) => {
+                let mode = setup.profile.chord_mode;
+                let _ = self
+                    .controls
+                    .send(Control::System(Box::new(setup.system), setup.dicts));
+                let _ = self.controls.send(Control::ChordMode(mode));
+                self.chord_mode = mode;
+                self.config = setup.config;
+                self.profile = setup.profile_name;
+                self.config_dir = self.config.dir().display().to_string();
+                Entry::Setting(format!(
+                    "config: {} (profile: {})",
+                    self.config.path().display(),
+                    self.profile
+                ))
+            }
+            Err(e) => Entry::Error(format!(
+                "config dir not loaded: {:#}",
+                anyhow::Error::from(e)
+            )),
+        };
+        self.push(entry);
+    }
+
+    /// Draws the configuration directory field and its load button.
+    fn config_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label("config dir:");
+            let field =
+                ui.add(egui::TextEdit::singleline(&mut self.config_dir).desired_width(480.0));
+            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if ui.button("load").clicked() || entered {
+                self.switch_config_dir();
+            }
+        });
     }
 
     /// Draws the connection state, the profile, the chord mode selector and the output switch.
@@ -274,6 +317,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ui, |ui| {
             self.status_bar(ui);
+            self.config_bar(ui);
             ui.separator();
             // Colors come from the theme, so that they read on light and dark backgrounds alike.
             let error = ui.visuals().error_fg_color;
@@ -310,16 +354,7 @@ fn main() -> anyhow::Result<()> {
     eframe::run_native(
         "qlover",
         eframe::NativeOptions::default(),
-        Box::new(move |cc| {
-            Ok(Box::new(App::new(
-                &cc.egui_ctx,
-                setup.config,
-                setup.profile_name,
-                setup.profile.chord_mode,
-                setup.system,
-                setup.dicts,
-            )))
-        }),
+        Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, setup)))),
     )?;
     Ok(())
 }
