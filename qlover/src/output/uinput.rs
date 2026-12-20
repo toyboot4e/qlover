@@ -1,0 +1,152 @@
+//! Emits key presses from a virtual keyboard created with Linux uinput.
+//!
+//! It works under Wayland, X11 and the console alike, as the kernel sees a real keyboard. Writing
+//! to `/dev/uinput` needs permission, usually granted to the `input` group by a udev rule.
+//!
+//! The device sends evdev keycodes, so characters are looked up in the XKB keymap that
+//! `XKB_DEFAULT_LAYOUT` and the other `XKB_DEFAULT_*` variables name, US by default. It must match
+//! the layout of the session.
+
+use std::{collections::HashMap, io, thread, time::Duration};
+
+use evdev::{AttributeSet, EventType, InputEvent, KeyCode, uinput::VirtualDevice};
+use thiserror::Error;
+use xkbcommon::xkb;
+
+use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
+
+/// Offset from an XKB keycode to the evdev keycode of the same key.
+const XKB_TO_EVDEV: u32 = 8;
+
+/// Time for the session to pick up a new device. Events sent earlier are lost.
+const DEVICE_SETTLE_TIME: Duration = Duration::from_millis(300);
+
+/// Error of the uinput backend.
+#[derive(Debug, Error)]
+pub enum UinputError {
+    /// Creating or writing to the virtual device failed.
+    #[error("uinput device error")]
+    Device(#[from] io::Error),
+
+    /// The XKB keymap does not compile.
+    #[error("failed to compile the XKB keymap")]
+    Keymap,
+}
+
+impl From<UinputError> for PlatformError {
+    fn from(e: UinputError) -> Self {
+        PlatformError::backend(e)
+    }
+}
+
+/// [`Output`] backend that types with a uinput virtual keyboard.
+pub struct UinputOutput {
+    /// Virtual keyboard.
+    device: VirtualDevice,
+    /// Evdev keycode of each character, and whether it needs shift.
+    char_to_keycode: HashMap<char, (u16, bool)>,
+}
+
+impl UinputOutput {
+    /// Creates the virtual keyboard and reads the XKB keymap.
+    ///
+    /// Blocks for a moment so that the session picks up the device.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`UinputError`] if the device cannot be created or the keymap does not compile.
+    pub fn new() -> Result<Self, UinputError> {
+        let char_to_keycode = char_to_keycode()?;
+
+        let mut keys = AttributeSet::<KeyCode>::new();
+        for code in 1..=KeyCode::KEY_MICMUTE.code() {
+            keys.insert(KeyCode::new(code));
+        }
+        let device = VirtualDevice::builder()?
+            .name("qlover virtual keyboard")
+            .with_keys(&keys)?
+            .build()?;
+        thread::sleep(DEVICE_SETTLE_TIME);
+
+        Ok(Self {
+            device,
+            char_to_keycode,
+        })
+    }
+}
+
+/// Maps each character of the default XKB keymap to its evdev keycode and whether it needs shift.
+///
+/// Only the first two levels of the first layout are read, as they are the unshifted and the
+/// shifted symbol of a key.
+fn char_to_keycode() -> Result<HashMap<char, (u16, bool)>, UinputError> {
+    let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    // Empty names are read as the `XKB_DEFAULT_*` variables or the built-in defaults.
+    let keymap =
+        xkb::Keymap::new_from_names(&context, "", "", "", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS)
+            .ok_or(UinputError::Keymap)?;
+
+    let mut map = HashMap::new();
+    for raw in keymap.min_keycode().raw()..=keymap.max_keycode().raw() {
+        let Some(evdev) = raw
+            .checked_sub(XKB_TO_EVDEV)
+            .and_then(|c| u16::try_from(c).ok())
+        else {
+            continue;
+        };
+        let keycode = xkb::Keycode::new(raw);
+        let levels = keymap.num_levels_for_key(keycode, 0).min(2);
+        for level in 0..levels {
+            for &sym in keymap.key_get_syms_by_level(keycode, 0, level) {
+                if let Some(c) = char::from_u32(xkb::keysym_to_utf32(sym)).filter(|&c| c != '\0') {
+                    map.entry(c).or_insert((evdev, level == 1));
+                }
+            }
+        }
+    }
+    Ok(map)
+}
+
+impl KeyEvents for UinputOutput {
+    type Code = u16;
+    type Error = UinputError;
+
+    fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(u16, bool)> {
+        let code = match key {
+            Key::Backspace => KeyCode::KEY_BACKSPACE,
+            Key::Return => KeyCode::KEY_ENTER,
+            Key::Tab => KeyCode::KEY_TAB,
+            Key::Escape => KeyCode::KEY_ESC,
+            Key::Char(c) => return self.char_to_keycode.get(&c).copied(),
+        };
+        Some((code.code(), false))
+    }
+
+    fn modifier_code(&self, modifier: Modifiers) -> Option<u16> {
+        let code = if modifier == Modifiers::CTRL {
+            KeyCode::KEY_LEFTCTRL
+        } else if modifier == Modifiers::ALT {
+            KeyCode::KEY_LEFTALT
+        } else if modifier == Modifiers::SHIFT {
+            KeyCode::KEY_LEFTSHIFT
+        } else if modifier == Modifiers::SUPER {
+            KeyCode::KEY_LEFTMETA
+        } else {
+            return None;
+        };
+        Some(code.code())
+    }
+
+    fn key_event(&mut self, code: u16, press: bool) -> Result<(), UinputError> {
+        // `emit` follows the event with the `SYN_REPORT` that commits it.
+        self.device
+            .emit(&[InputEvent::new(EventType::KEY.0, code, i32::from(press))])?;
+        Ok(())
+    }
+}
+
+impl Output for UinputOutput {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
+        Ok(output::tap_keys(self, strokes)?)
+    }
+}

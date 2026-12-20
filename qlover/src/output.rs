@@ -1,10 +1,22 @@
 //! Platform output abstraction.
+//!
+//! [`new`] picks the backend for the running platform:
+//!
+//! | Platform | Backend |
+//! |----------|---------|
+//! | macOS | Quartz event services, in `macos` |
+//! | Windows | `SendInput`, in `windows` |
+//! | Linux, X11 session | XTEST in `x11`, falling back to uinput |
+//! | Linux, Wayland or console | uinput, in `uinput` |
 
 #[cfg(test)]
 mod test;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(all(target_os = "linux", feature = "uinput"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "uinput")))]
+pub mod uinput;
 #[cfg(windows)]
 pub mod windows;
 #[cfg(all(target_os = "linux", feature = "x11"))]
@@ -176,15 +188,57 @@ pub fn new() -> Result<Box<dyn Output>> {
     {
         Ok(Box::new(windows::WindowsOutput::new()))
     }
-    #[cfg(all(target_os = "linux", feature = "x11"))]
+    #[cfg(target_os = "linux")]
+    {
+        new_linux()
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        Err(PlatformError::Unsupported)
+    }
+}
+
+/// Creates the XTEST backend in an X11 session and the uinput backend otherwise, falling back from
+/// one to the other.
+#[cfg(target_os = "linux")]
+fn new_linux() -> Result<Box<dyn Output>> {
+    let is_set = |var: &str| std::env::var_os(var).is_some_and(|v| !v.is_empty());
+    // XWayland also sets `DISPLAY`, but XTEST there only reaches X11 clients.
+    let prefer_x11 = is_set("DISPLAY") && !is_set("WAYLAND_DISPLAY");
+
+    let mut result = Err(PlatformError::Unsupported);
+    for x11 in [prefer_x11, !prefer_x11] {
+        result = if x11 { new_x11() } else { new_uinput() };
+        match &result {
+            Ok(_) => break,
+            Err(PlatformError::Unsupported) => {}
+            Err(e) => log::info!("output backend unavailable: {e}"),
+        }
+    }
+    result
+}
+
+/// Creates the XTEST backend if the build has it.
+#[cfg(target_os = "linux")]
+fn new_x11() -> Result<Box<dyn Output>> {
+    #[cfg(feature = "x11")]
     {
         Ok(Box::new(x11::X11Output::new()?))
     }
-    #[cfg(not(any(
-        target_os = "macos",
-        windows,
-        all(target_os = "linux", feature = "x11")
-    )))]
+    #[cfg(not(feature = "x11"))]
+    {
+        Err(PlatformError::Unsupported)
+    }
+}
+
+/// Creates the uinput backend if the build has it.
+#[cfg(target_os = "linux")]
+fn new_uinput() -> Result<Box<dyn Output>> {
+    #[cfg(feature = "uinput")]
+    {
+        Ok(Box::new(uinput::UinputOutput::new()?))
+    }
+    #[cfg(not(feature = "uinput"))]
     {
         Err(PlatformError::Unsupported)
     }

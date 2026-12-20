@@ -69,6 +69,8 @@
           inherit (craneLib.crateNameFromCargoToml { cargoToml = ./Cargo.toml; }) version;
           src = craneLib.cleanCargoSource ./.;
           strictDeps = true;
+          # The uinput backend reads the keyboard layout with libxkbcommon.
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.libxkbcommon ];
         }
       );
 
