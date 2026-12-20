@@ -26,6 +26,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
       - run: cargo fmt --check
+      - run: npx --yes --package @ast-grep/cli@0.51.3 ast-grep scan
+      - run: npx --yes --package @ast-grep/cli@0.51.3 ast-grep test --skip-snapshot-tests
       - run: cargo doc --no-deps --document-private-items
         env:
           RUSTDOCFLAGS: -D warnings

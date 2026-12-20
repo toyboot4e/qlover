@@ -12,6 +12,11 @@ steps {
         env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
     }
     ["nix_fmt"] = Builtins.nix_fmt
+    // Keeps test modules out of line, so that only `#[cfg(test)]` builds read them.
+    ["ast_grep"] {
+        glob = List("**/*.rs", "sgconfig.yml", "ast-grep/**")
+        check = "ast-grep scan && ast-grep test --skip-snapshot-tests"
+    }
     // The builtin `just_format` globs `justfile` and needs GNU xargs.
     ["just_fmt"] {
         glob = "Justfile"

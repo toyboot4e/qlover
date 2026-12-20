@@ -150,6 +150,7 @@
         default = craneLibFor.${system}.devShell {
           inputsFrom = [ qloverFor.${system} ];
           packages = with pkgsFor.${system}; [
+            ast-grep
             cargo-nextest
             gh-actions-lock
             hk
