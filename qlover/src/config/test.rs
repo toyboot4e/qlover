@@ -3,7 +3,10 @@ use std::{fs, path::PathBuf};
 use super::{Args, Config, ConfigError, DEFAULT_PROFILE, Profile};
 use crate::{
     input::chord::ChordMode,
-    model::dictionary::{Outline, Output},
+    model::{
+        dictionary::{Outline, Output},
+        systems::{StenoSystem, en::EnglishStenoSystem},
+    },
 };
 
 /// Returns the path of a file in `testdata`.
@@ -45,7 +48,11 @@ fn test_config_picks_its_default_profile() {
 #[test]
 fn test_dictionaries_load_with_the_first_taking_precedence() {
     let config = Config::load(Some(&testdata("config.toml"))).unwrap();
-    let dicts = config.profile("test").unwrap().load_dictionaries().unwrap();
+    let dicts = config
+        .profile("test")
+        .unwrap()
+        .load_dictionaries(EnglishStenoSystem::new().keyboard())
+        .unwrap();
     assert_eq!(dicts.get(&outline("KAT")), Some(&string("Cat")));
     assert_eq!(dicts.get(&outline("KAT/HROG")), Some(&string("catalog")));
     assert_eq!(dicts.get(&outline("HRO*FR")), Some(&string("qlover")));
@@ -94,7 +101,7 @@ fn missing_dictionary_is_an_error() {
     let config = Config::load(Some(&path)).unwrap();
     let profile = config.profile(DEFAULT_PROFILE).unwrap();
     assert!(matches!(
-        profile.load_dictionaries(),
+        profile.load_dictionaries(EnglishStenoSystem::new().keyboard()),
         Err(ConfigError::Read { .. })
     ));
 }
@@ -106,7 +113,7 @@ fn invalid_dictionary_is_an_error() {
     let config = Config::load(Some(&path)).unwrap();
     let profile = config.profile(DEFAULT_PROFILE).unwrap();
     assert!(matches!(
-        profile.load_dictionaries(),
+        profile.load_dictionaries(EnglishStenoSystem::new().keyboard()),
         Err(ConfigError::Dictionary { .. })
     ));
 }

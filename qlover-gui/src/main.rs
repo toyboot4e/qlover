@@ -8,7 +8,10 @@ use qlover::{
     config::{Args, Config},
     hidapi::HidApi,
     input::chord::ChordMode,
-    model::{dictionary::Dictionaries, systems::en::EnglishStenoSystem},
+    model::{
+        dictionary::Dictionaries,
+        systems::{StenoSystem, en::EnglishStenoSystem},
+    },
 };
 
 /// Time the engine thread sleeps when the device has nothing new.
@@ -92,8 +95,8 @@ enum Entry {
     Connected,
     /// The device disconnected.
     Disconnected,
-    /// A chord formed a stroke.
-    Stroke(String),
+    /// A chord formed a stroke, with the change of the translations.
+    Stroke(String, String),
     /// A chord did not form a stroke, with a message.
     NotTranslated(String),
     /// The user changed a setting.
@@ -202,8 +205,8 @@ impl eframe::App for App {
                     self.connected = true;
                     Entry::Connected
                 }
-                EngineEvent::Command(EngineCommand::Translated { stroke, .. }) => {
-                    Entry::Stroke(stroke)
+                EngineEvent::Command(EngineCommand::Translated { stroke, diff }) => {
+                    Entry::Stroke(stroke, diff.to_string())
                 }
                 EngineEvent::Command(EngineCommand::NotTranslated(message)) => {
                     Entry::NotTranslated(message)
@@ -236,7 +239,9 @@ impl eframe::App for App {
                         let text = match entry {
                             Entry::Connected => RichText::new("connected"),
                             Entry::Disconnected => RichText::new("disconnected").color(error),
-                            Entry::Stroke(stroke) => RichText::new(stroke).strong(),
+                            Entry::Stroke(stroke, diff) => {
+                                RichText::new(format!("{stroke}  {diff}")).strong()
+                            }
                             Entry::NotTranslated(message) => RichText::new(message).weak(),
                             Entry::Setting(message) => RichText::new(message),
                             Entry::Error(message) => RichText::new(message).color(error),
@@ -254,7 +259,7 @@ fn main() -> anyhow::Result<()> {
     let config = Config::load(args.config.as_deref())?;
     let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
     let profile = config.profile(&profile_name)?;
-    let dicts = profile.load_dictionaries()?;
+    let dicts = profile.load_dictionaries(EnglishStenoSystem::new().keyboard())?;
 
     eframe::run_native(
         "qlover",

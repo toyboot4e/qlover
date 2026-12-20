@@ -121,7 +121,9 @@ impl App {
         }
         for command in self.engine.poll() {
             let line = match command {
-                EngineCommand::Translated { stroke, .. } => Line::from(stroke).bold(),
+                EngineCommand::Translated { stroke, diff } => {
+                    Line::from(vec![stroke.bold(), "  ".into(), diff.to_string().into()])
+                }
                 EngineCommand::NotTranslated(message) => Line::from(message).dim(),
                 EngineCommand::Disconnected => {
                     self.connected = false;
@@ -169,7 +171,7 @@ fn main() -> anyhow::Result<()> {
     let profile_name = config.profile_name(args.profile.as_deref()).to_owned();
     let profile = config.profile(&profile_name)?;
     let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), profile.chord_mode);
-    engine.dicts = profile.load_dictionaries()?;
+    engine.dicts = profile.load_dictionaries(engine.system.keyboard())?;
     let hid = HidApi::new().context("unable to initialize HID")?;
 
     let mut app = App::new(engine, config, profile_name, hid);

@@ -32,7 +32,7 @@ fn main() {
     let mut hid = hidapi::HidApi::new().unwrap_or_else(|e| exit_with(&e));
     let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), profile.chord_mode);
     engine.dicts = profile
-        .load_dictionaries()
+        .load_dictionaries(engine.system.keyboard())
         .unwrap_or_else(|e| exit_with(&e));
     let _output = output::new().unwrap();
 
@@ -44,9 +44,8 @@ fn main() {
         'connected: loop {
             for cmd in engine.poll() {
                 match cmd {
-                    EngineCommand::Translated { stroke, .. } => {
-                        // output.send(output).unwrap();
-                        println!("tr: {}", stroke);
+                    EngineCommand::Translated { stroke, diff } => {
+                        println!("{stroke}  {diff}");
                     }
                     EngineCommand::NotTranslated(s) => {
                         println!("{}", s);

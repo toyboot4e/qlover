@@ -2,7 +2,10 @@ use proptest::prelude::*;
 use rustc_hash::FxHashMap;
 use test_strategy::proptest;
 
-use crate::model::dictionary::{Outline, Output, StenoDictionary};
+use crate::model::{
+    dictionary::{Outline, Output, StenoDictionary},
+    systems::{StenoSystem, en::EnglishStenoSystem},
+};
 
 fn stroke_strategy() -> impl Strategy<Value = String> {
     prop::string::string_regex("[A-Z]+").unwrap()
@@ -70,4 +73,32 @@ fn dictionary_serde_roundtrip(
     let v1: serde_json::Value = serde_json::from_str(&json).unwrap();
     let v2: serde_json::Value = serde_json::from_str(&json2).unwrap();
     assert_eq!(v1, v2);
+}
+
+#[test]
+fn from_plover_json_normalizes_outlines() {
+    let system = EnglishStenoSystem::new();
+    let json = r#"{"RR": "a", "12K": "b", "1-/-9": "c", "KAT/HROG": "d", "XYZ": "e"}"#;
+    let dict = StenoDictionary::from_plover_json(json, system.keyboard()).unwrap();
+    let get = |s: &str| dict.get(&outline(s)).cloned();
+    assert_eq!(get("R-R"), Some(Output::String("a".to_string())));
+    assert_eq!(get("#STK"), Some(Output::String("b".to_string())));
+    assert_eq!(get("#S/#-T"), Some(Output::String("c".to_string())));
+    assert_eq!(dict.longest_outline(), 2);
+    assert_eq!(dict.get(&outline("XYZ")), None);
+}
+
+#[test]
+fn from_plover_json_keeps_the_last_of_duplicates() {
+    let system = EnglishStenoSystem::new();
+    let json = r#"{"R-R": "first", "RR": "second"}"#;
+    let dict = StenoDictionary::from_plover_json(json, system.keyboard()).unwrap();
+    assert_eq!(
+        dict.get(&outline("R-R")),
+        Some(&Output::String("second".to_string()))
+    );
+}
+
+fn outline(s: &str) -> Outline {
+    Outline(s.split('/').map(str::to_string).collect())
 }

@@ -6,9 +6,36 @@
 mod test;
 
 use rustc_hash::FxHashMap;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{
+    Deserialize, Deserializer, Serialize, Serializer,
+    de::{MapAccess, Visitor},
+};
 
 use std::fmt;
+
+use crate::model::keys::{DigitNotation, KeySide, LetterWithSide, StenoKeyboardLayout};
+
+/// Digit notation of Plover's English system, read only to load Plover dictionaries.
+pub const PLOVER_ENGLISH_DIGITS: DigitNotation<'static> = DigitNotation {
+    number_key: key('#', KeySide::None),
+    digits: &[
+        ('1', key('S', KeySide::Left)),
+        ('2', key('T', KeySide::Left)),
+        ('3', key('P', KeySide::Left)),
+        ('4', key('H', KeySide::Left)),
+        ('5', key('A', KeySide::Left)),
+        ('0', key('O', KeySide::Left)),
+        ('6', key('F', KeySide::Right)),
+        ('7', key('P', KeySide::Right)),
+        ('8', key('L', KeySide::Right)),
+        ('9', key('T', KeySide::Right)),
+    ],
+};
+
+/// Creates a [`LetterWithSide`] in a constant.
+const fn key(letter: char, side: KeySide) -> LetterWithSide {
+    LetterWithSide { letter, side }
+}
 
 /// Sequence of strokes, each in string notation.
 ///
@@ -17,6 +44,27 @@ use std::fmt;
 /// An outline is serialized as one string of its strokes joined with `/`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Outline(pub Vec<String>);
+
+impl Outline {
+    /// Rewrites each stroke in canonical notation of a [`StenoKeyboardLayout`], reading the digits
+    /// of a [`DigitNotation`].
+    ///
+    /// Returns `None` if a stroke does not parse.
+    pub fn normalize(
+        &self,
+        layout: &StenoKeyboardLayout,
+        digits: Option<&DigitNotation>,
+    ) -> Option<Self> {
+        self.0
+            .iter()
+            .map(|s| {
+                let stroke = layout.parse_stroke_with_digits(s, digits)?;
+                Some(layout.canoncial_from_stroke(stroke))
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(Self)
+    }
+}
 
 impl fmt::Display for Outline {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
@@ -71,6 +119,8 @@ pub struct StenoDictionary {
     entries: FxHashMap<Outline, Output>,
     /// Outlines of each output, the reverse of [`entries`](Self::entries).
     rev: FxHashMap<Output, Vec<Outline>>,
+    /// Number of strokes in the longest outline.
+    longest_outline: usize,
 }
 
 impl Serialize for StenoDictionary {
@@ -99,7 +149,47 @@ impl StenoDictionary {
         for (outline, output) in &entries {
             rev.entry(output.clone()).or_default().push(outline.clone());
         }
-        Self { entries, rev }
+        let longest_outline = entries.keys().map(|o| o.0.len()).max().unwrap_or(0);
+        Self {
+            entries,
+            rev,
+            longest_outline,
+        }
+    }
+
+    /// _O(n)_ Reads a dictionary in Plover JSON format, normalizing its outlines for a
+    /// [`StenoKeyboardLayout`].
+    ///
+    /// Digits read as [`PLOVER_ENGLISH_DIGITS`]. Outlines that do not parse are dropped with a
+    /// warning, and of outlines that normalize to the same one, the last in the file wins, as in
+    /// Plover.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`serde_json::Error`] if the text is not a JSON object of strings.
+    pub fn from_plover_json(
+        json: &str,
+        layout: &StenoKeyboardLayout,
+    ) -> Result<Self, serde_json::Error> {
+        let OrderedEntries(raw) = serde_json::from_str(json)?;
+        let mut entries = FxHashMap::default();
+        let mut invalid = Vec::new();
+        for (outline, output) in raw {
+            match outline.normalize(layout, Some(&PLOVER_ENGLISH_DIGITS)) {
+                Some(outline) => {
+                    entries.insert(outline, output);
+                }
+                None => invalid.push(outline),
+            }
+        }
+        if !invalid.is_empty() {
+            log::warn!(
+                "dropped {} outlines that do not parse, such as {}",
+                invalid.len(),
+                invalid[0]
+            );
+        }
+        Ok(Self::new(entries))
     }
 
     /// Looks up the [`Output`] of an [`Outline`].
@@ -110,6 +200,42 @@ impl StenoDictionary {
     /// Looks up the [`Outline`]s that translate to an [`Output`].
     pub fn rev_get(&self, output: &Output) -> Option<&Vec<Outline>> {
         self.rev.get(output)
+    }
+
+    /// Returns the number of strokes in the longest [`Outline`].
+    pub fn longest_outline(&self) -> usize {
+        self.longest_outline
+    }
+}
+
+/// Entries of a JSON object in file order.
+struct OrderedEntries(Vec<(Outline, Output)>);
+
+impl<'de> Deserialize<'de> for OrderedEntries {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        /// Collects the entries of a map in order.
+        struct EntriesVisitor;
+
+        impl<'de> Visitor<'de> for EntriesVisitor {
+            type Value = OrderedEntries;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a map from outlines to outputs")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut entries = Vec::with_capacity(map.size_hint().unwrap_or(0));
+                while let Some(entry) = map.next_entry()? {
+                    entries.push(entry);
+                }
+                Ok(OrderedEntries(entries))
+            }
+        }
+
+        deserializer.deserialize_map(EntriesVisitor)
     }
 }
 
@@ -129,5 +255,14 @@ impl Dictionaries {
     /// Looks up the [`Outline`]s of an [`Output`] in the first dictionary that has it.
     pub fn rev_get(&self, output: &Output) -> Option<&Vec<Outline>> {
         self.stack.iter().find_map(|d| d.rev_get(output))
+    }
+
+    /// Returns the number of strokes in the longest [`Outline`] of any dictionary.
+    pub fn longest_outline(&self) -> usize {
+        self.stack
+            .iter()
+            .map(StenoDictionary::longest_outline)
+            .max()
+            .unwrap_or(0)
     }
 }

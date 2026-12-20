@@ -3,7 +3,7 @@
 use crate::{
     input::plover_hid,
     model::{
-        keys::{self, LetterWithSide, StenoKeyboardLayout},
+        keys::{self, LetterWithSide, StenoKeyboardLayout, Stroke},
         systems::StenoSystem,
     },
 };
@@ -12,6 +12,10 @@ use crate::{
 pub struct EnglishStenoSystem {
     /// Keys from `#` to `-Z`, with `A-` to `-U` as the implicit hyphen keys.
     kbd: StenoKeyboardLayout,
+    /// `*`.
+    undo: Stroke,
+    /// `-Z`, `-D`, `-S` and `-G`, in Plover's order.
+    suffixes: [Stroke; 4],
 }
 
 impl EnglishStenoSystem {
@@ -22,8 +26,12 @@ impl EnglishStenoSystem {
     /// Panics if the builtin English keys do not form a valid [`StenoKeyboardLayout`], which is a
     /// bug.
     pub fn new() -> Self {
+        let kbd = StenoKeyboardLayout::new(&english_system_keys(), Some(8..13)).unwrap();
+        let stroke = |s: &str| kbd.parse_stroke(s).unwrap();
         Self {
-            kbd: StenoKeyboardLayout::new(&english_system_keys(), Some(8..13)).unwrap(),
+            undo: stroke("*"),
+            suffixes: ["-Z", "-D", "-S", "-G"].map(stroke),
+            kbd,
         }
     }
 }
@@ -54,6 +62,14 @@ impl StenoSystem for EnglishStenoSystem {
                 Some(canonical)
             })
             .collect::<Vec<_>>()
+    }
+
+    fn undo_stroke(&self) -> Option<Stroke> {
+        Some(self.undo)
+    }
+
+    fn suffix_keys(&self) -> &[Stroke] {
+        &self.suffixes
     }
 }
 

@@ -24,7 +24,11 @@ use crate::{
         chord::{ChordDetector, ChordMode},
         plover_hid,
     },
-    model::{dictionary::Dictionaries, systems::StenoSystem},
+    model::{
+        dictionary::Dictionaries,
+        systems::StenoSystem,
+        translation::{Diff, Translator},
+    },
 };
 
 /// Event that [`Engine::poll`] reports.
@@ -34,8 +38,8 @@ pub enum EngineCommand {
     Translated {
         /// Stroke in canonical steno notation, such as `KAT`.
         stroke: String,
-        /// Keys of the chord, rendered for debugging.
-        output: String,
+        /// Change of the translations by the stroke.
+        diff: Diff,
     },
     /// A chord did not form a valid stroke, with a message.
     NotTranslated(String),
@@ -52,6 +56,8 @@ pub struct Engine {
     pub system: Box<dyn StenoSystem>,
     /// Turns the key states of the device into chords.
     chords: ChordDetector,
+    /// Turns strokes into translations.
+    translator: Translator,
     /// Receives the events of the HID thread, or `None` before a device is connected.
     rx: Option<mpsc::Receiver<plover_hid::HidEvent>>,
 }
@@ -63,6 +69,7 @@ impl Engine {
             dicts: Dictionaries::default(),
             system,
             chords: ChordDetector::new(mode),
+            translator: Translator::new(),
             rx: None,
         }
     }
@@ -86,6 +93,7 @@ impl Engine {
             match device {
                 Ok(device) => {
                     self.chords.reset();
+                    self.translator.clear();
                     self.rx = Some(plover_hid::spawn_hid_thread(device));
                     true
                 }
@@ -132,19 +140,23 @@ impl Engine {
                         continue;
                     };
                     let keys = self.system.hid_to_keys(bits);
-                    if let Some(stroke) = self.system.keyboard().canoncial_from_keys(&keys) {
-                        commands.push(EngineCommand::Translated {
-                            stroke,
-                            output: format!(
-                                "{:?}",
-                                keys.iter().map(|k| k.to_string()).collect::<Vec<_>>()
-                            ),
-                        });
-                    } else {
-                        // invalid stroke
-                        commands.push(EngineCommand::NotTranslated(
-                            "not translated, todo".to_string(),
-                        ));
+                    let kbd = self.system.keyboard();
+                    match kbd.stroke_from_keys(&keys).filter(|s| !s.is_empty()) {
+                        Some(stroke) => {
+                            commands.push(EngineCommand::Translated {
+                                stroke: kbd.canoncial_from_stroke(stroke),
+                                diff: self.translator.translate(
+                                    stroke,
+                                    self.system.as_ref(),
+                                    &self.dicts,
+                                ),
+                            });
+                        }
+                        None => {
+                            commands.push(EngineCommand::NotTranslated(format!(
+                                "no stroke for keys {keys:?}"
+                            )));
+                        }
                     }
                 }
                 plover_hid::HidEvent::Disconnected => {

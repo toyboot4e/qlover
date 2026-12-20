@@ -1,26 +1,37 @@
 # Plover compatibility
 
-What qlover keeps from Plover's English system (`plover/system/english_stenotype.py` and `plover_stroke`), and what
-it drops.
+What qlover keeps from Plover's English system (`plover/system/english_stenotype.py`, `plover_stroke` and
+`plover/translation.py`), and what it drops.
 
 ## Kept
 
 - The 23 keys `#STKPWHRAO*EUFRPBLGTSDZ` in steno order, with `A- O- * -E -U` as the implicit hyphen keys.
 - Stroke notation: parsing and canonical rendering match `plover_stroke` for strokes without digits, as in `RR`
   parsed as `R-R`.
+- Plover JSON dictionaries: outlines are normalized on load, reading Plover's digits, so `12K` is stored as `#STK`.
+  Every outline of Plover's `main.json` parses to the same keys as in Plover.
+- Translation: the longest outline over recent strokes wins and replaces earlier translations, as in Plover.
+- Suffix keys `-Z -D -S -G` are folded off a stroke that has no translation of its own, joining the outputs with
+  a space.
+- Undo: `*` takes back the last translation unless a dictionary maps it, and so does an `=undo` entry.
+- Undo history of 100 strokes, Plover's default.
 
 ## Dropped
 
 | Feature | Plover | Reason |
 |---------|--------|--------|
 | Machine keymaps other than Plover HID | Gemini PR, Keyboard, Passport, Stentura, TX Bolt, Treal | qlover reads Plover HID only. |
+| Digit rendering | `#S` rendered as `1` | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries. |
+| Feral number key | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
 
 ## Undecided
 
 | Feature | Plover | Proposal |
 |---------|--------|----------|
-| Number key | `#` with `NUMBERS` turns `#S` into `1` in steno notation | Drop from the system. The Plover JSON loader rewrites digit notation such as `12K` into `#STK`, and numbers come from dictionary entries. |
-| Feral number key | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE | Drop. It is only parse-time leniency for imported dictionaries and does not move the key on the machine. |
-| Orthography | Regex rules and `able`/`ible` aliases, checked against a 4.4 MB word list | A language module in the formatting layer, not the keyboard system. Rules first, word list optional. |
-| Suffix keys | `-Z -D -S -G` folded off an untranslated stroke | Part of the translator. |
-| Undo stroke | `*` undoes the last translation | Part of the translator, configurable per system. |
+| Numbers | An untranslated `#S` outputs `1`, from digit rendering | A built-in numbers dictionary, or user entries. Today `#S` outputs `#S`. |
+| Formatting | `{^}`, `{&}`, `{-\|}`, spacing and capitalization | Next layer after the translator. Today dictionary text is shown as is. |
+| Orthography | Regex rules and `able`/`ible` aliases, checked against a 4.4 MB word list | A language module of the formatting layer. Rules first, word list optional. |
+| Prefix strokes | Outlines starting with `/`, only at the start of a word | Needs formatting to know where a word starts. |
+| Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Does nothing for now. |
+| Legacy macro aliases | `{*}`, `{*!}`, `{*?}`, `{*+}` | Drop, keeping the `=name` forms. |
+| Other macros | `=repeat_last_stroke`, `=retrospective_toggle_asterisk` and so on | Output as text for now. |

@@ -108,11 +108,24 @@ impl Stroke {
     pub fn is_empty(&self) -> bool {
         self.mask == 0
     }
+
+    /// Returns whether every key of another [`Stroke`] is pressed too.
+    pub fn contains(&self, other: Stroke) -> bool {
+        self.mask & other.mask == other.mask
+    }
+
+    /// Returns the [`Stroke`] without the keys of another one.
+    pub fn without(&self, other: Stroke) -> Stroke {
+        Stroke {
+            mask: self.mask & !other.mask,
+        }
+    }
 }
 
 /// Steno keys in steno order, with what it takes to parse and render a [`Stroke`].
 ///
-/// Unlike `plover_stroke`, it has no number keys, because numbers belong in dictionary data.
+/// Unlike `plover_stroke`, it never renders digits, because numbers belong in dictionary data.
+/// [`DigitNotation`] only reads them.
 // TODO: rename to keyboard layout?
 // TODO: define mapping for each input protocol
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -245,9 +258,23 @@ impl StenoKeyboardLayout {
     /// assert_eq!(system.parse_stroke("AE"), Some(Stroke { mask: 17 }));
     /// ```
     pub fn parse_stroke(&self, stroke_notation: &str) -> Option<Stroke> {
+        self.parse_stroke_with_digits(stroke_notation, None)
+    }
+
+    /// _O(min(64, n))_ Parses a [`Stroke`] like [`Self::parse_stroke`], also reading the digits of
+    /// a [`DigitNotation`].
+    ///
+    /// A digit stands for its key and presses the number key too, so that `12K` reads as `#STK`.
+    /// A missing [`DigitNotation`] is read as no digits.
+    pub fn parse_stroke_with_digits(
+        &self,
+        stroke_notation: &str,
+        digits: Option<&DigitNotation>,
+    ) -> Option<Stroke> {
         let mut mask = 0;
         // Index of the key that the next letter is searched from.
         let mut next = 0;
+        let mut has_digit = false;
 
         for c in stroke_notation.chars() {
             if c == '-' {
@@ -259,9 +286,22 @@ impl StenoKeyboardLayout {
                 continue;
             }
 
-            let i = next + self.keys[next..].iter().position(|key| key.letter == c)?;
+            let digit_key = digits.and_then(|d| d.key_of(c));
+            let i = next
+                + match digit_key {
+                    Some(key) => {
+                        has_digit = true;
+                        self.keys[next..].iter().position(|k| *k == key)?
+                    }
+                    None => self.keys[next..].iter().position(|k| k.letter == c)?,
+                };
             mask |= 1 << i;
             next = i + 1;
+        }
+
+        if has_digit {
+            let number_key = digits?.number_key;
+            mask |= 1 << self.keys.iter().position(|k| *k == number_key)?;
         }
 
         Some(Stroke { mask })
@@ -340,6 +380,24 @@ impl StenoKeyboardLayout {
         // convert to stroke first, because it does sorting and validaton:
         let stroke = self.stroke_from_keys(keys)?;
         Some(self.canoncial_from_stroke(stroke))
+    }
+}
+
+/// Digits that stand for keys in steno notation, with the number key they imply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DigitNotation<'a> {
+    /// Key that every digit presses.
+    pub number_key: LetterWithSide,
+    /// Each digit with the key it stands for.
+    pub digits: &'a [(char, LetterWithSide)],
+}
+
+impl DigitNotation<'_> {
+    /// Looks up the [`LetterWithSide`] key of a digit.
+    pub fn key_of(&self, digit: char) -> Option<LetterWithSide> {
+        self.digits
+            .iter()
+            .find_map(|&(c, key)| (c == digit).then_some(key))
     }
 }
 

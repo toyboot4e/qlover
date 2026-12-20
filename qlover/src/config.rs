@@ -29,7 +29,10 @@ use thiserror::Error;
 
 use crate::{
     input::chord::ChordMode,
-    model::dictionary::{Dictionaries, StenoDictionary},
+    model::{
+        dictionary::{Dictionaries, StenoDictionary},
+        keys::StenoKeyboardLayout,
+    },
 };
 
 /// Name of the profile used when the file names no default profile.
@@ -133,12 +136,15 @@ pub struct Profile {
 }
 
 impl Profile {
-    /// Reads the dictionaries in order.
+    /// Reads the dictionaries in order, normalizing their outlines for a [`StenoKeyboardLayout`].
     ///
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if a dictionary cannot be read or is not valid.
-    pub fn load_dictionaries(&self) -> Result<Dictionaries, ConfigError> {
+    pub fn load_dictionaries(
+        &self,
+        layout: &StenoKeyboardLayout,
+    ) -> Result<Dictionaries, ConfigError> {
         let stack = self
             .dictionaries
             .iter()
@@ -147,7 +153,7 @@ impl Profile {
                     path: path.clone(),
                     source,
                 })?;
-                serde_json::from_str::<StenoDictionary>(&text).map_err(|source| {
+                StenoDictionary::from_plover_json(&text, layout).map_err(|source| {
                     ConfigError::Dictionary {
                         path: path.clone(),
                         source,
