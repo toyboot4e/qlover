@@ -71,7 +71,7 @@
           strictDeps = true;
           nativeBuildInputs = [ pkgs.pkg-config ];
           # hidapi's hidraw backend links libudev.
-          buildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.udev ];
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.udev ];
         }
       );
 
