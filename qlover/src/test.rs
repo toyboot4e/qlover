@@ -1,8 +1,13 @@
-use std::{path::Path, process::Command, sync::LazyLock};
+use std::{
+    io::{BufRead, BufReader, Write},
+    path::Path,
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+    sync::{LazyLock, Mutex},
+};
 
 use proptest::prelude::*;
 use rustc_hash::FxHashMap;
-use serde_json::Value;
+use serde_json::{Value, json};
 use test_strategy::proptest;
 
 use crate::{
@@ -127,3 +132,151 @@ pub(crate) static PLOVER_ENGLISH: LazyLock<Option<Value>> = LazyLock::new(|| {
     );
     Some(serde_json::from_slice(&output.stdout).unwrap())
 });
+
+/// Plover's translator and formatter answering queries in `testdata/plover_formatter_oracle.py`.
+struct PloverEngine {
+    /// Queries to the script, one per line.
+    stdin: ChildStdin,
+    /// Answers of the script, one per line.
+    stdout: BufReader<ChildStdout>,
+    /// The script, kept so that it lives as long as the pipes.
+    _child: Child,
+}
+
+impl PloverEngine {
+    /// Runs the script with the Python of `PLOVER_STROKE_PYTHON` on the Plover sources in
+    /// `PLOVER_SRC`, or returns `None` if either is unset.
+    fn spawn() -> Option<Self> {
+        let (Some(python), Some(_)) = (
+            std::env::var_os("PLOVER_STROKE_PYTHON"),
+            std::env::var_os("PLOVER_SRC"),
+        ) else {
+            eprintln!(
+                "PLOVER_STROKE_PYTHON or PLOVER_SRC is unset: skipping the engine differential tests"
+            );
+            return None;
+        };
+        let script =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/plover_formatter_oracle.py");
+        let mut child = Command::new(python)
+            .arg(script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("PLOVER_STROKE_PYTHON should run");
+        Some(Self {
+            stdin: child.stdin.take().unwrap(),
+            stdout: BufReader::new(child.stdout.take().unwrap()),
+            _child: child,
+        })
+    }
+
+    /// Returns the output of each stroke in Plover, or `None` if Plover raises.
+    fn query(&mut self, entries: &[(String, &str)], strokes: &[&str]) -> Option<Vec<Value>> {
+        let entries = entries
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::from(*v)))
+            .collect::<serde_json::Map<_, _>>();
+        let query = json!({ "entries": entries, "strokes": strokes });
+        writeln!(self.stdin, "{query}").unwrap();
+        let mut line = String::new();
+        assert_ne!(
+            self.stdout.read_line(&mut line).unwrap(),
+            0,
+            "the script exited"
+        );
+        match serde_json::from_str(&line).unwrap() {
+            Value::Array(steps) => Some(steps),
+            _ => None,
+        }
+    }
+}
+
+/// The one [`PloverEngine`] of the test process, or `None` without Python or Plover.
+static PLOVER_ENGINE: LazyLock<Option<Mutex<PloverEngine>>> =
+    LazyLock::new(|| PloverEngine::spawn().map(Mutex::new));
+
+/// Strokes of the engine differential tests.
+const MACRO_STROKES: &[&str] = &[
+    "S", "T", "KAT", "HROG", "-G", "-S", "-Z", "A", "TK", "*", "S*",
+];
+
+/// Texts of the engine differential tests: words, suffixes, attachment and Plover's macros.
+const MACRO_TEXTS: &[&str] = &[
+    "cat",
+    "log",
+    "{^ing}",
+    "{^s}",
+    "{so^}",
+    "{^}",
+    "{-|}",
+    "{.}",
+    "=undo",
+    "=repeat_last_stroke",
+    "=retro_toggle_asterisk",
+    "=retrospective_toggle_asterisk",
+    "=retro_delete_space",
+    "=retrospective_delete_space",
+    "=retro_insert_space",
+    "=retrospective_insert_space",
+];
+
+/// Any dictionary entries over [`MACRO_STROKES`] and [`MACRO_TEXTS`], some of them prefix
+/// outlines.
+fn macro_entries() -> impl Strategy<Value = Vec<(String, &'static str)>> {
+    let outline = (
+        any::<bool>(),
+        prop::collection::vec(prop::sample::select(MACRO_STROKES), 1..=2),
+    )
+        .prop_map(|(prefix, strokes)| {
+            let outline = strokes.join("/");
+            if prefix {
+                format!("/{outline}")
+            } else {
+                outline
+            }
+        });
+    prop::collection::vec((outline, prop::sample::select(MACRO_TEXTS)), 0..=10)
+}
+
+#[proptest]
+fn macros_and_prefix_strokes_match_plover(
+    #[strategy(macro_entries())] entries: Vec<(String, &'static str)>,
+    #[strategy(prop::collection::vec(prop::sample::select(MACRO_STROKES), 0..=20))] strokes: Vec<
+        &'static str,
+    >,
+) {
+    let Some(oracle) = PLOVER_ENGINE.as_ref() else {
+        return Ok(());
+    };
+    let Some(expected) = oracle.lock().unwrap().query(&entries, &strokes) else {
+        return Ok(());
+    };
+    let map = entries
+        .iter()
+        .map(|(k, v)| {
+            (
+                Outline(k.split('/').map(str::to_string).collect()),
+                Output::String(v.to_string()),
+            )
+        })
+        .collect::<FxHashMap<_, _>>();
+    let mut engine = Engine::new(Box::new(EnglishStenoSystem::new()), ChordMode::FirstUp);
+    engine.dicts = Dictionaries {
+        stack: vec![StenoDictionary::new(map)],
+    };
+    for (steno, expected) in strokes.iter().zip(expected) {
+        let stroke = engine.system.keyboard().parse_stroke(steno).unwrap();
+        let (_, output) = engine.translate(stroke);
+        let output = output
+            .iter()
+            .map(|c| match c {
+                OutputCommand::Backspace(n) => json!(["b", n]),
+                OutputCommand::Text(s) => json!(["s", s]),
+                OutputCommand::KeyCombo(combo) => json!(["c", combo]),
+                OutputCommand::Command(command) => json!(["e", command]),
+            })
+            .collect::<Value>();
+        prop_assert_eq!(output, expected, "{}", steno);
+    }
+}

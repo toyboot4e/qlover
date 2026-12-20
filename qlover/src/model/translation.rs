@@ -19,9 +19,6 @@ use crate::model::{
 /// default.
 pub const UNDO_LEVELS: usize = 100;
 
-/// Dictionary output that runs Plover's undo macro, as `commands.json` maps `*` to.
-const UNDO_MACRO: &str = "=undo";
-
 /// Strokes with the [`Output`] that they translate to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Translation {
@@ -33,6 +30,8 @@ pub struct Translation {
     pub output: Option<Output>,
     /// Translations that this one replaced, restored when it is undone.
     replaced: Vec<Translation>,
+    /// Whether a retrospective macro made the translation, which the next one leaves alone.
+    is_retrospective_command: bool,
     /// Actions that formatting the translation made, which later formatting reads.
     pub formatting: Vec<Action>,
 }
@@ -156,69 +155,163 @@ impl Translator {
         system: &dyn StenoSystem,
         dicts: &Dictionaries,
     ) -> Diff {
-        let lookup = Lookup { system, dicts };
-        let max_len = dicts.longest_outline();
-
-        let output = lookup.with_suffix(&[stroke], &[], max_len);
-        let is_undo = match &output {
-            None => system.undo_stroke() == Some(stroke),
-            Some(Output::String(s)) => s == UNDO_MACRO,
+        let lookup = Lookup {
+            system,
+            dicts,
+            max_len: dicts.longest_outline(),
         };
-        if is_undo {
-            return self.undo();
+        let mut pending = Pending::default();
+        self.translate_stroke(&lookup, stroke, &mut pending);
+        let done = self.translations[self.translations.len() - pending.n_done..].to_vec();
+        self.restrict_size(lookup.max_len);
+        Diff {
+            undone: pending.undone,
+            done,
         }
+    }
 
+    /// Translates a [`Stroke`], or runs the macro that it maps to.
+    fn translate_stroke(&mut self, lookup: &Lookup, stroke: Stroke, pending: &mut Pending) {
+        let output = lookup.with_prefix(&self.translations, &[stroke], &[]);
+        if let Some(m) = Macro::of(output.as_ref(), stroke, lookup.system) {
+            self.run_macro(lookup, m, stroke, pending);
+            return;
+        }
         let t = self
-            .longest_match(&lookup, 2, max_len, stroke, &[])
+            .longest_match(lookup, 2, stroke, &[])
             .or_else(|| output.map(|output| lookup.translation(vec![stroke], Some(output))))
             .or_else(|| {
                 let suffixes = lookup.involved_suffixes(stroke);
                 if suffixes.is_empty() {
                     return None;
                 }
-                self.longest_match(&lookup, 1, max_len, stroke, &suffixes)
+                self.longest_match(lookup, 1, stroke, &suffixes)
             })
             .unwrap_or_else(|| lookup.translation(vec![stroke], None));
-
-        let undone = self
-            .translations
-            .split_off(self.translations.len() - t.replaced.len());
-        self.translations.push(t.clone());
-        self.restrict_size(max_len);
-        Diff {
-            undone,
-            done: vec![t],
-        }
+        self.translate_translation(t, pending);
     }
 
-    /// Takes back the last translations up to one that changed the text, and restores the ones
-    /// it replaced.
-    ///
-    /// Plover deletes the previous word with a key combination when there is nothing to undo.
-    /// This takes back nothing instead.
-    fn undo(&mut self) -> Diff {
-        let mut diff = Diff::default();
-        while let Some(t) = self.translations.pop() {
-            let has_undo = t.has_undo();
-            self.translations.extend(t.replaced.iter().cloned());
-            diff.done = t.replaced.clone();
-            diff.undone.insert(0, t);
-            if has_undo {
-                break;
+    /// Adds a [`Translation`] in place of the ones it replaced.
+    fn translate_translation(&mut self, t: Translation, pending: &mut Pending) {
+        self.take_back(&t.replaced, pending);
+        self.push(vec![t], pending);
+    }
+
+    /// Takes back a [`Translation`] and restores the ones it replaced.
+    fn untranslate_translation(&mut self, t: Translation, pending: &mut Pending) {
+        let replaced = t.replaced.clone();
+        self.take_back(&[t], pending);
+        self.push(replaced, pending);
+    }
+
+    /// Pops the last translations, which must be `ts`, cancelling ones added by the same stroke.
+    fn take_back(&mut self, ts: &[Translation], pending: &mut Pending) {
+        for expected in ts.iter().rev() {
+            let t = self
+                .translations
+                .pop()
+                .expect("translations to take back exist");
+            debug_assert_eq!(&t, expected);
+            if pending.n_done > 0 {
+                pending.n_done -= 1;
+            } else {
+                pending.undone.insert(0, t);
             }
         }
-        diff
     }
 
-    /// Finds the longest outline of at least `min_len` and at most `max_len` strokes that ends
-    /// with a [`Stroke`] and replaces recent translations.
+    /// Appends translations.
+    fn push(&mut self, ts: Vec<Translation>, pending: &mut Pending) {
+        pending.n_done += ts.len();
+        self.translations.extend(ts);
+    }
+
+    /// Runs one of Plover's builtin macros.
+    ///
+    /// Plover deletes the previous word with a key combination when there is nothing to undo.
+    /// Undo takes back nothing instead.
+    fn run_macro(&mut self, lookup: &Lookup, m: Macro, stroke: Stroke, pending: &mut Pending) {
+        match m {
+            Macro::Undo => {
+                while let Some(t) = self.translations.last().cloned() {
+                    let has_undo = t.has_undo();
+                    self.untranslate_translation(t, pending);
+                    if has_undo {
+                        break;
+                    }
+                }
+            }
+            Macro::RepeatLastStroke => {
+                let last = self.translations.last().and_then(|t| t.strokes.last());
+                if let Some(&last) = last {
+                    self.translate_stroke(lookup, last, pending);
+                }
+            }
+            Macro::ToggleAsterisk => {
+                let Some(asterisk) = lookup.asterisk() else {
+                    return;
+                };
+                let Some(t) = self.translations.last().cloned() else {
+                    return;
+                };
+                let last = *t.strokes.last().expect("translations have strokes");
+                self.untranslate_translation(t, pending);
+                let toggled = Stroke::new(last.mask ^ asterisk.mask);
+                self.translate_stroke(lookup, toggled, pending);
+            }
+            Macro::DeleteSpace => {
+                let n = self.translations.len();
+                if n < 2 || self.translations[n - 1].is_retrospective_command {
+                    return;
+                }
+                let replaced = self.translations[n - 2..].to_vec();
+                let texts = replaced
+                    .iter()
+                    .filter_map(|t| t.output.as_ref())
+                    .map(|Output::String(s)| s.as_str())
+                    .collect::<Vec<_>>();
+                if texts.len() > 1 {
+                    let output = Output::String(texts.join("{^~|^}"));
+                    let mut t = lookup.translation(vec![stroke], Some(output));
+                    t.replaced = replaced;
+                    t.is_retrospective_command = true;
+                    self.translate_translation(t, pending);
+                }
+            }
+            Macro::InsertSpace => {
+                let Some(last) = self.translations.last() else {
+                    return;
+                };
+                if last.is_retrospective_command || last.replaced.is_empty() {
+                    return;
+                }
+                let lookup_stroke = *last.strokes.last().expect("translations have strokes");
+                let mut texts = last
+                    .replaced
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>();
+                texts.push(match lookup.with_suffix_fallback(lookup_stroke) {
+                    Some(Output::String(s)) => s,
+                    None => lookup.outline(&[lookup_stroke]).to_string(),
+                });
+                let mut t = lookup.translation(vec![stroke], Some(Output::String(texts.join(" "))));
+                t.replaced = vec![last.clone()];
+                t.is_retrospective_command = true;
+                self.translate_translation(t, pending);
+            }
+            Macro::Unknown(name) => log::warn!("skipping unknown macro {name:?}"),
+        }
+    }
+
+    /// Finds the longest outline of at least `min_len` strokes that ends with a [`Stroke`] and
+    /// replaces recent translations.
     ///
     /// With suffixes, the stroke must contain one of them, which is looked up separately.
     fn longest_match(
         &self,
         lookup: &Lookup,
         min_len: usize,
-        max_len: usize,
         stroke: Stroke,
         suffixes: &[(Stroke, Output)],
     ) -> Option<Translation> {
@@ -229,7 +322,7 @@ impl Translator {
             .rev()
             .take_while(|t| {
                 n_strokes += t.strokes.len();
-                n_strokes <= max_len
+                n_strokes <= lookup.max_len
             })
             .count();
         let candidates = &self.translations[self.translations.len() - n_translations..];
@@ -244,7 +337,7 @@ impl Translator {
             if strokes.len() < min_len {
                 return None;
             }
-            let output = lookup.with_suffix(&strokes, suffixes, max_len)?;
+            let output = lookup.with_prefix(&candidates[..i], &strokes, suffixes)?;
             let mut t = lookup.translation(strokes, Some(output));
             t.replaced = replaced.to_vec();
             Some(t)
@@ -269,12 +362,66 @@ impl Translator {
     }
 }
 
+/// Translations that one stroke took back and added, as Plover's translator counts them.
+#[derive(Default)]
+struct Pending {
+    /// Translations taken back that were there before the stroke, oldest first.
+    undone: Vec<Translation>,
+    /// Number of translations at the end added by the stroke.
+    n_done: usize,
+}
+
+/// Macro of Plover that a dictionary output, or the undo stroke, runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Macro {
+    /// `=undo`: takes back the last translation.
+    Undo,
+    /// `=repeat_last_stroke`: strokes the last stroke again.
+    RepeatLastStroke,
+    /// `=retro_toggle_asterisk`: strokes the last stroke again with `*` toggled.
+    ToggleAsterisk,
+    /// `=retro_delete_space`: joins the last two translations.
+    DeleteSpace,
+    /// `=retro_insert_space`: splits the last translation into the strokes it replaced.
+    InsertSpace,
+    /// A macro that qlover does not have.
+    Unknown(String),
+}
+
+impl Macro {
+    /// Returns the macro that a dictionary output runs, as `=name` or `=name:arguments`, or the
+    /// undo of an unmapped undo stroke.
+    fn of(output: Option<&Output>, stroke: Stroke, system: &dyn StenoSystem) -> Option<Self> {
+        let Some(Output::String(s)) = output else {
+            return (system.undo_stroke() == Some(stroke)).then_some(Self::Undo);
+        };
+        let rest = s.strip_prefix('=')?;
+        let name_len = rest
+            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let (name, after) = rest.split_at(name_len);
+        if name.is_empty() || !(after.is_empty() || after.starts_with(':')) {
+            return None;
+        }
+        Some(match name {
+            "undo" => Self::Undo,
+            "repeat_last_stroke" => Self::RepeatLastStroke,
+            "retro_toggle_asterisk" | "retrospective_toggle_asterisk" => Self::ToggleAsterisk,
+            "retro_delete_space" | "retrospective_delete_space" => Self::DeleteSpace,
+            "retro_insert_space" | "retrospective_insert_space" => Self::InsertSpace,
+            name => Self::Unknown(name.to_owned()),
+        })
+    }
+}
+
 /// [`Dictionaries`] looked up with the notation of a [`StenoSystem`].
 struct Lookup<'a> {
     /// System that renders strokes.
     system: &'a dyn StenoSystem,
     /// Dictionaries to look up.
     dicts: &'a Dictionaries,
+    /// Number of strokes of the longest outline.
+    max_len: usize,
 }
 
 impl Lookup<'_> {
@@ -296,29 +443,60 @@ impl Lookup<'_> {
             strokes,
             output,
             replaced: Vec::new(),
+            is_retrospective_command: false,
             formatting: Vec::new(),
         }
     }
 
-    /// Looks up [`Stroke`]s of at most `max_len`.
-    fn get(&self, strokes: &[Stroke], max_len: usize) -> Option<Output> {
-        if strokes.len() > max_len {
+    /// Returns the stroke of the `*` key, or `None` if the system has none.
+    fn asterisk(&self) -> Option<Stroke> {
+        self.system.keyboard().parse_stroke("*")
+    }
+
+    /// Looks up [`Stroke`]s of at most the longest outline.
+    fn get(&self, strokes: &[Stroke]) -> Option<Output> {
+        if strokes.len() > self.max_len {
             return None;
         }
         self.dicts.get(&self.outline(strokes)).cloned()
     }
 
+    /// Looks up [`Stroke`]s like [`Lookup::with_suffix`], first as the rest of a prefix outline
+    /// when the previous translation finished its word.
+    ///
+    /// A prefix outline starts with an empty stroke, written with a leading `/` as in `/S`.
+    fn with_prefix(
+        &self,
+        previous: &[Translation],
+        strokes: &[Stroke],
+        suffixes: &[(Stroke, Output)],
+    ) -> Option<Output> {
+        let word_is_finished = previous
+            .last()
+            .and_then(|t| t.formatting.last())
+            .is_none_or(|a| a.word_is_finished);
+        if strokes.len() < self.max_len && word_is_finished {
+            let mut prefixed = vec![Stroke::new(0)];
+            prefixed.extend_from_slice(strokes);
+            if let Some(output) = self.with_suffix(&prefixed, suffixes) {
+                return Some(output);
+            }
+        }
+        self.with_suffix(strokes, suffixes)
+    }
+
+    /// Looks up a [`Stroke`] alone, or else with a suffix key folded off it.
+    fn with_suffix_fallback(&self, stroke: Stroke) -> Option<Output> {
+        self.get(&[stroke])
+            .or_else(|| self.with_suffix(&[stroke], &self.involved_suffixes(stroke)))
+    }
+
     /// Looks up [`Stroke`]s, or with suffixes, the strokes with a suffix folded off the last one.
     ///
     /// The output of the suffix follows the main output after a space, as in Plover.
-    fn with_suffix(
-        &self,
-        strokes: &[Stroke],
-        suffixes: &[(Stroke, Output)],
-        max_len: usize,
-    ) -> Option<Output> {
+    fn with_suffix(&self, strokes: &[Stroke], suffixes: &[(Stroke, Output)]) -> Option<Output> {
         if suffixes.is_empty() {
-            return self.get(strokes, max_len);
+            return self.get(strokes);
         }
         let (&last, init) = strokes.split_last()?;
         suffixes
@@ -326,7 +504,7 @@ impl Lookup<'_> {
             .find_map(|(suffix, Output::String(suffix_output))| {
                 let mut main = init.to_vec();
                 main.push(last.without(*suffix));
-                let Output::String(main_output) = self.get(&main, max_len)?;
+                let Output::String(main_output) = self.get(&main)?;
                 Some(Output::String(format!("{main_output} {suffix_output}")))
             })
     }
@@ -337,7 +515,7 @@ impl Lookup<'_> {
             .suffix_keys()
             .iter()
             .filter(|&&suffix| stroke.contains(suffix))
-            .filter_map(|&suffix| Some((suffix, self.get(&[suffix], usize::MAX)?)))
+            .filter_map(|&suffix| Some((suffix, self.dicts.get(&self.outline(&[suffix]))?.clone())))
             .collect()
     }
 }

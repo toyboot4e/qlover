@@ -244,3 +244,14 @@ fn undo_restores_the_translations_before_a_stroke(
         prop_assert_eq!(undone.translations(), &before[..]);
     }
 }
+
+#[test]
+fn unknown_macro_translates_to_nothing() {
+    assert_eq!(run(&[("KAT", "=nope:arg")], &["KAT"]), [""]);
+}
+
+#[test]
+fn prefix_outline_matches_at_the_start_of_a_word() {
+    let entries = [("/S", "so"), ("S", "is")];
+    assert_eq!(run(&entries, &["S", "S"]), ["so", "so"]);
+}

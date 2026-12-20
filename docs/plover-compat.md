@@ -13,6 +13,10 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Translation: the longest outline over recent strokes wins and replaces earlier translations, as in Plover.
 - Suffix keys `-Z -D -S -G` are folded off a stroke that has no translation of its own, joining the outputs with
   a space.
+- Macros: `=repeat_last_stroke`, `=retro_toggle_asterisk`, `=retro_delete_space` and `=retro_insert_space`,
+  also under their `retrospective_` names. An unknown `=name` translates to nothing; Plover raises an error.
+- Prefix strokes: outlines starting with `/`, as in `/S`, match only when the previous translation finished its word.
+- Macros and prefix strokes match Plover's translator and formatter on random dictionaries and strokes.
 - Undo: `*` takes back the last translation unless a dictionary maps it, and so does an `=undo` entry. It goes on
   past translations that wrote nothing, as in Plover.
 - Undo history of 100 strokes, Plover's default.
@@ -44,5 +48,3 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 | Orthography word list | Candidates of the rules, and of the `able`/`ible` aliases, checked against a 4.4 MB word list | An optional file. Without it the first rule that matches wins, as in Plover without the list, and the aliases do nothing. |
 | Conditionals | `{=pattern/then/else}` picks text by the next word | Port with the lookahead actions of the formatter. Today it writes nothing. |
 | Formatter settings | Space placement, start capitalized, start attached | Profile fields. |
-| Prefix strokes | Outlines starting with `/`, only at the start of a word | Port now that formatting tells where a word starts. |
-| Other macros | `=repeat_last_stroke`, `=retrospective_toggle_asterisk` and so on | Port. Today they are written as text. |
