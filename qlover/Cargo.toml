@@ -26,6 +26,9 @@ thiserror = "2.0.12"
 hidapi = { version = "2.6.6", default-features = false, features = ["linux-native-basic-udev"] }
 x11rb = { version = "0.13.2", optional = true, features = ["xtest"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+core-graphics = "0.25.0"
+
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2.6.6", default-features = false, features = ["windows-native"] }
 

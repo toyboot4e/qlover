@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod test;
 
+#[cfg(target_os = "macos")]
+pub mod macos;
 #[cfg(all(target_os = "linux", feature = "x11"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "x11")))]
 pub mod x11;
@@ -164,11 +166,15 @@ fn change_modifiers<K: KeyEvents>(
 /// Returns [`PlatformError::Unsupported`] if the build has no backend for the platform, and
 /// [`PlatformError::Backend`] if the backend fails to start.
 pub fn new() -> Result<Box<dyn Output>> {
+    #[cfg(target_os = "macos")]
+    {
+        Ok(Box::new(macos::MacOutput::new()?))
+    }
     #[cfg(all(target_os = "linux", feature = "x11"))]
     {
         Ok(Box::new(x11::X11Output::new()?))
     }
-    #[cfg(not(all(target_os = "linux", feature = "x11")))]
+    #[cfg(not(any(target_os = "macos", all(target_os = "linux", feature = "x11"))))]
     {
         Err(PlatformError::Unsupported)
     }
