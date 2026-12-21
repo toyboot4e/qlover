@@ -286,3 +286,24 @@ fn parse_stroke_with_digits_matches_plover_stroke(
         .map(|s| (system.canoncial_from_stroke(s), s.mask));
     prop_assert_eq!(actual, expected, "{}", notation);
 }
+
+#[test]
+fn paper_tape_puts_keys_in_their_columns() {
+    let layout = english_system();
+    assert_eq!(layout.paper_tape_header(), "#STKPWHRAO*EUFRPBLGTSDZ");
+    let stroke = layout.parse_stroke("KAT").unwrap();
+    assert_eq!(layout.paper_tape(stroke), "   K    A          T   ");
+}
+
+#[proptest]
+fn paper_tape_lines_up_with_the_header(#[strategy(0..1usize << 23)] mask: usize) {
+    let layout = english_system();
+    let stroke = Stroke::new(mask);
+    let header = layout.paper_tape_header().chars().collect::<Vec<_>>();
+    let line = layout.paper_tape(stroke).chars().collect::<Vec<_>>();
+    prop_assert_eq!(line.len(), header.len());
+    for (i, (&c, &h)) in line.iter().zip(&header).enumerate() {
+        prop_assert_eq!(c != ' ', mask & (1 << i) != 0);
+        prop_assert!(c == ' ' || c == h);
+    }
+}

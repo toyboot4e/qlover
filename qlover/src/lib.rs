@@ -45,6 +45,9 @@ pub enum EngineCommand {
     Translated {
         /// Stroke in canonical steno notation, such as `KAT`.
         stroke: String,
+        /// Stroke as a line of Plover's paper tape, under
+        /// [`paper_tape_header`](model::keys::StenoKeyboardLayout::paper_tape_header).
+        paper: String,
         /// Change of the translations by the stroke.
         diff: Diff,
         /// Edits that the stroke makes to the text, empty while output is suspended.
@@ -260,9 +263,11 @@ impl Engine {
             )));
         };
         let notation = kbd.canoncial_from_stroke(stroke);
+        let paper = kbd.paper_tape(stroke);
         let (diff, output) = self.stroke(stroke);
         Some(EngineCommand::Translated {
             stroke: notation,
+            paper,
             diff,
             output,
         })

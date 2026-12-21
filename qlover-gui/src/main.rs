@@ -8,7 +8,11 @@ use qlover::{
     config::{self, Args, Command, Config, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
-    model::{dictionary::Dictionaries, formatting::FormatOptions, systems::data::DataSystem},
+    model::{
+        dictionary::Dictionaries,
+        formatting::FormatOptions,
+        systems::{StenoSystem, data::DataSystem},
+    },
     output,
 };
 
@@ -134,8 +138,9 @@ enum Entry {
     Connected,
     /// The device disconnected.
     Disconnected,
-    /// A chord formed a stroke, with the edits it makes to the text.
-    Stroke(String, String),
+    /// A chord formed a stroke, in steno notation and as a line of Plover's paper tape, with the
+    /// edits it makes to the text.
+    Stroke(String, String, String),
     /// A chord did not form a stroke, with a message.
     NotTranslated(String),
     /// The user changed a setting.
@@ -166,12 +171,17 @@ struct App {
     failure: Option<String>,
     /// Log lines, oldest first.
     log: VecDeque<Entry>,
+    /// Whether strokes show as Plover's paper tape instead of steno notation.
+    paper_tape: bool,
+    /// Keys of the system in steno order, above the paper tape.
+    tape_header: String,
 }
 
 impl App {
     /// Creates an [`App`] and starts the engine thread.
     fn new(ctx: &egui::Context, setup: Setup) -> Self {
         let chord_mode = setup.profile.chord_mode;
+        let tape_header = setup.system.keyboard().paper_tape_header();
         let (events, controls) = spawn_engine(ctx.clone(), chord_mode, setup.system, setup.dicts);
         let _ = controls.send(Control::Format(setup.profile.format_options()));
         Self {
@@ -185,6 +195,8 @@ impl App {
             connected: false,
             failure: None,
             log: VecDeque::new(),
+            paper_tape: false,
+            tape_header,
         }
     }
 
@@ -216,6 +228,7 @@ impl App {
         let entry = match setup {
             Ok(setup) => {
                 let mode = setup.profile.chord_mode;
+                self.tape_header = setup.system.keyboard().paper_tape_header();
                 let _ = self
                     .controls
                     .send(Control::System(Box::new(setup.system), setup.dicts));
@@ -284,6 +297,8 @@ impl App {
             if ui.checkbox(&mut self.output_enabled, "output").changed() {
                 let _ = self.controls.send(Control::Output(self.output_enabled));
             }
+            ui.separator();
+            ui.checkbox(&mut self.paper_tape, "paper tape");
         });
     }
 }
@@ -296,9 +311,12 @@ impl eframe::App for App {
                     self.connected = true;
                     Entry::Connected
                 }
-                EngineEvent::Command(EngineCommand::Translated { stroke, output, .. }) => {
-                    Entry::Stroke(stroke, output::summary(&output))
-                }
+                EngineEvent::Command(EngineCommand::Translated {
+                    stroke,
+                    paper,
+                    output,
+                    ..
+                }) => Entry::Stroke(stroke, paper, output::summary(&output)),
                 EngineEvent::OutputFailed(reason) => Entry::Error(reason),
                 EngineEvent::OutputEnabled(enabled) => {
                     self.output_enabled = enabled;
@@ -328,6 +346,9 @@ impl eframe::App for App {
             ui.separator();
             // Colors come from the theme, so that they read on light and dark backgrounds alike.
             let error = ui.visuals().error_fg_color;
+            if self.paper_tape {
+                ui.label(RichText::new(&self.tape_header).monospace().weak());
+            }
             egui::ScrollArea::vertical()
                 .auto_shrink(false)
                 .stick_to_bottom(true)
@@ -336,7 +357,8 @@ impl eframe::App for App {
                         let text = match entry {
                             Entry::Connected => RichText::new("connected"),
                             Entry::Disconnected => RichText::new("disconnected").color(error),
-                            Entry::Stroke(stroke, diff) => {
+                            Entry::Stroke(stroke, paper, diff) => {
+                                let stroke = if self.paper_tape { paper } else { stroke };
                                 RichText::new(format!("{stroke}  {diff}")).strong()
                             }
                             Entry::NotTranslated(message) => RichText::new(message).weak(),

@@ -382,6 +382,31 @@ impl StenoKeyboardLayout {
         s
     }
 
+    /// Returns the letters of all keys in steno order, the header of [`paper_tape`].
+    ///
+    /// [`paper_tape`]: Self::paper_tape
+    pub fn paper_tape_header(&self) -> String {
+        self.keys.iter().map(|k| k.letter).collect()
+    }
+
+    /// Renders a [`Stroke`] as a line of Plover's paper tape: the letter of each pressed key in
+    /// its column under [`paper_tape_header`], and a space for each other key.
+    ///
+    /// [`paper_tape_header`]: Self::paper_tape_header
+    pub fn paper_tape(&self, stroke: Stroke) -> String {
+        self.keys
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                if stroke.mask & (1 << i) == 0 {
+                    ' '
+                } else {
+                    k.letter
+                }
+            })
+            .collect()
+    }
+
     /// _O(kn)_ Renders [`LetterWithSide`] keys in any order in canonical steno notation.
     ///
     /// Returns `None` if a key is not in the layout.

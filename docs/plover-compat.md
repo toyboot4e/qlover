@@ -33,6 +33,9 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   `catting`. The English rules live in its `system.toml`. With Plover's `american_english_words.txt` in the
   configuration directory, candidates and the `able`/`ible` aliases are checked against it as in Plover; without it,
   the first rule that matches wins. Both match Plover's `add_suffix`.
+- Paper tape: the TUI (`t`) and the GUI show strokes as Plover's paper tape, each key in its column under the keys
+  of the system, or in steno notation as Plover's raw style. Plover sizes the columns by the display width of the
+  keys; qlover gives each key one column.
 - Output settings: `space_placement = "before"` or `"after"`, `start_capitalized` and `start_attached` in a profile,
   as Plover's output settings.
 - Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as
@@ -46,6 +49,7 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 | Digit rendering | `#S` rendered as `1` | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries. |
 | Feral number key | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
 | Legacy macro aliases | `{*}`, `{*!}`, `{*?}`, `{*+}` | None of Plover's dictionaries use them. The `=name` forms remain. |
+| RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software | qlover reads Plover JSON dictionaries only. |
 | Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Undo does nothing when there is nothing to take back. |
 
 ## Undecided

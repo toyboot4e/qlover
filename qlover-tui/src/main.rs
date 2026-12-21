@@ -32,6 +32,42 @@ const FRAME_TIME: Duration = Duration::from_millis(16);
 /// Number of log lines kept.
 const LOG_CAPACITY: usize = 1000;
 
+/// Line of the log.
+enum Entry {
+    /// Stroke with the edits it made.
+    Stroke {
+        /// Stroke in steno notation.
+        stroke: String,
+        /// Stroke as a line of Plover's paper tape.
+        paper: String,
+        /// Summary of the edits.
+        output: String,
+    },
+    /// Message of the frontend.
+    Message(Line<'static>),
+}
+
+impl Entry {
+    /// Renders the entry, with strokes as raw notation or as the paper tape.
+    fn line(&self, paper_tape: bool) -> Line<'static> {
+        match self {
+            Self::Stroke {
+                stroke,
+                paper,
+                output,
+            } => {
+                let stroke = if paper_tape { paper } else { stroke };
+                Line::from(vec![
+                    stroke.clone().bold(),
+                    "  ".into(),
+                    output.clone().into(),
+                ])
+            }
+            Self::Message(line) => line.clone(),
+        }
+    }
+}
+
 /// State of the terminal frontend.
 struct App {
     /// Engine that reads the device.
@@ -49,7 +85,9 @@ struct App {
     /// Time of the last attempt to connect, or `None` before the first.
     last_attempt: Option<Instant>,
     /// Log lines, oldest first.
-    log: VecDeque<Line<'static>>,
+    log: VecDeque<Entry>,
+    /// Whether strokes show as Plover's paper tape instead of steno notation.
+    paper_tape: bool,
     /// Configuration directory being typed, or `None` when not prompting for one.
     prompt: Option<String>,
 }
@@ -66,6 +104,7 @@ impl App {
             connected: false,
             last_attempt: None,
             log: VecDeque::new(),
+            paper_tape: false,
             prompt: None,
         };
         match output::new() {
@@ -115,6 +154,7 @@ impl App {
                 }
                 KeyCode::Char('m') => self.cycle_chord_mode(),
                 KeyCode::Char('o') => self.engine.toggle_output(),
+                KeyCode::Char('t') => self.paper_tape = !self.paper_tape,
                 _ => {}
             }
         }
@@ -180,17 +220,23 @@ impl App {
         }
         for command in self.engine.poll() {
             let line = match command {
-                EngineCommand::Translated { stroke, output, .. } => {
+                EngineCommand::Translated {
+                    stroke,
+                    paper,
+                    output,
+                    ..
+                } => {
                     if let Some(backend) = &mut self.output
                         && let Err(e) = output::send(backend.as_mut(), &output)
                     {
                         self.push(Line::from(format!("failed to type: {e}")).red());
                     }
-                    Line::from(vec![
-                        stroke.bold(),
-                        "  ".into(),
-                        output::summary(&output).into(),
-                    ])
+                    self.push_entry(Entry::Stroke {
+                        stroke,
+                        paper,
+                        output: output::summary(&output),
+                    });
+                    continue;
                 }
                 EngineCommand::NotTranslated(message) => Line::from(message).dim(),
                 EngineCommand::Disconnected => {
@@ -202,12 +248,17 @@ impl App {
         }
     }
 
-    /// Appends a log line, dropping the oldest past [`LOG_CAPACITY`].
+    /// Appends a message to the log.
     fn push(&mut self, line: Line<'static>) {
+        self.push_entry(Entry::Message(line));
+    }
+
+    /// Appends a log entry, dropping the oldest past [`LOG_CAPACITY`].
+    fn push_entry(&mut self, entry: Entry) {
         if self.log.len() == LOG_CAPACITY {
             self.log.pop_front();
         }
-        self.log.push_back(line);
+        self.log.push_back(entry);
     }
 
     /// Draws the status line and the configuration line above the newest log lines that fit.
@@ -225,7 +276,7 @@ impl App {
             "waiting for a Plover HID device".into()
         };
         let hints = format!(
-            "  profile: {}  chord mode: {}  m: switch  output: {}  o: toggle  q: quit",
+            "  profile: {}  chord mode: {}  m: switch  output: {}  o: toggle  t: tape  q: quit",
             self.profile,
             self.engine.chord_mode().name(),
             if self.engine.output_enabled() {
@@ -250,8 +301,22 @@ impl App {
         };
         frame.render_widget(config_line, config);
 
+        let log = if self.paper_tape {
+            let [header, log] =
+                Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(log);
+            let keys = self.engine.system.keyboard().paper_tape_header();
+            frame.render_widget(Line::from(keys).dim(), header);
+            log
+        } else {
+            log
+        };
         let skip = self.log.len().saturating_sub(usize::from(log.height));
-        let lines: Vec<Line> = self.log.iter().skip(skip).cloned().collect();
+        let lines: Vec<Line> = self
+            .log
+            .iter()
+            .skip(skip)
+            .map(|e| e.line(self.paper_tape))
+            .collect();
         frame.render_widget(Paragraph::new(lines), log);
     }
 }
