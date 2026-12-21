@@ -59,7 +59,7 @@ Dictionary files are Plover JSON, relative to the configuration file. `builtin:n
 
 Copy Plover's `american_english_words.txt` into the configuration directory to spell suffixes as Plover does with its word list, as in `{^able}` choosing between `-able` and `-ible`.
 
-Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. While running, the TUI (`c`) and the GUI (the `config dir` field) switch to the `config.toml` of another directory and its default profile. The TUI (`m`) and the GUI save the chord mode you switch to into the profile.
+Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. While running, the TUI (`c`) and the GUI (the `config dir` field) switch to the `config.toml` of another directory and its default profile. The TUI (`m`) and the GUI save the chord mode you switch to into the profile. The TUI (`t`) and the GUI show strokes as Plover's paper tape. `{PLOVER:lookup}` and `{PLOVER:add_translation}` open Plover's lookup and add-translation windows in both, and new entries go to the first dictionary file of the profile.
 
 `qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any. `qlover-tui doctor` and `qlover-gui doctor` do the same.
 

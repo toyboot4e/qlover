@@ -30,7 +30,7 @@ use crate::{
         plover_hid,
     },
     model::{
-        dictionary::Dictionaries,
+        dictionary::{Dictionaries, Outline, Output, PLOVER_ENGLISH_DIGITS},
         formatting::{FormatOptions, Formatter, OutputCommand},
         keys::Stroke,
         systems::StenoSystem,
@@ -60,6 +60,54 @@ pub enum EngineCommand {
     Disconnected,
 }
 
+/// Request of a `{PLOVER:…}` command for the frontend, as Plover's engine hooks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EngineRequest {
+    /// `{PLOVER:quit}`: quit, which works while output is suspended too.
+    Quit,
+    /// `{PLOVER:lookup}`: open a window to look up the outlines of a text.
+    Lookup,
+    /// `{PLOVER:add_translation}`: open a window to add an entry to a dictionary.
+    AddTranslation,
+}
+
+impl EngineRequest {
+    /// Reads the request of an [`OutputCommand::Command`], if it is one, ignoring case and any
+    /// argument as Plover does.
+    pub fn of(command: &OutputCommand) -> Option<Self> {
+        let OutputCommand::Command(command) = command else {
+            return None;
+        };
+        let name = command.split(':').next().unwrap_or_default();
+        match name.to_lowercase().as_str() {
+            "quit" => Some(Self::Quit),
+            "lookup" => Some(Self::Lookup),
+            "add_translation" => Some(Self::AddTranslation),
+            _ => None,
+        }
+    }
+}
+
+/// Field of a lookup or add-translation window that strokes write into, as in Plover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EntryField {
+    /// Outline field: strokes write their steno notation joined by `/`, and only undo and entries
+    /// with commands or key combinations translate.
+    Outline,
+    /// Text field: strokes translate as usual into a fresh text.
+    Text,
+}
+
+/// Translation state that an [`EntryField`] set aside.
+struct SetAside {
+    /// Translator of the text typed before.
+    translator: Translator,
+    /// Formatter of the text typed before.
+    formatter: Formatter,
+    /// Dictionaries, if the field filtered them.
+    dicts: Option<Dictionaries>,
+}
+
 /// Steno engine that turns the chords of a Plover HID device into [`EngineCommand`]s.
 // TODO: separate Plover HID protocol
 pub struct Engine {
@@ -76,6 +124,8 @@ pub struct Engine {
     /// Translator and formatter of the text typed before output was suspended, or `None` while
     /// output is enabled.
     suspended: Option<(Translator, Formatter)>,
+    /// State from before an [`EntryField`] took the focus, or `None` while none has it.
+    set_aside: Option<SetAside>,
     /// Receives the events of the HID thread, or `None` before a device is connected.
     #[cfg(not(target_family = "wasm"))]
     rx: Option<mpsc::Receiver<plover_hid::HidEvent>>,
@@ -93,6 +143,7 @@ impl Engine {
             translator: Translator::new(),
             formatter,
             suspended: None,
+            set_aside: None,
             #[cfg(not(target_family = "wasm"))]
             rx: None,
         }
@@ -147,11 +198,91 @@ impl Engine {
         }
     }
 
+    /// Gives an [`EntryField`] the focus, or takes it back with `None`, as Plover does while its
+    /// lookup and add-translation windows are open.
+    ///
+    /// The field translates strokes afresh, starting attached and uncapitalized, and the text
+    /// typed before comes back with its translations when the focus does.
+    pub fn focus_entry(&mut self, field: Option<EntryField>) {
+        if let Some(set_aside) = self.set_aside.take() {
+            self.translator = set_aside.translator;
+            self.formatter = set_aside.formatter;
+            if let Some(dicts) = set_aside.dicts {
+                self.dicts = dicts;
+            }
+        }
+        let Some(field) = field else {
+            return;
+        };
+        let mut formatter = Formatter::new();
+        formatter.orthography = self.formatter.orthography.clone();
+        formatter.start_attached = true;
+        let dicts = match field {
+            EntryField::Outline => {
+                formatter.space_char = "/".to_owned();
+                let filtered = self.dicts.retain(|Output::String(text)| {
+                    let escaped = text.replace("\\\\", "").replace("\\{", "");
+                    text == "=undo" || escaped.contains("{#") || escaped.contains("{PLOVER:")
+                });
+                Some(std::mem::replace(&mut self.dicts, filtered))
+            }
+            EntryField::Text => None,
+        };
+        self.set_aside = Some(SetAside {
+            translator: std::mem::take(&mut self.translator),
+            formatter: std::mem::replace(&mut self.formatter, formatter),
+            dicts,
+        });
+    }
+
+    /// Returns the [`Dictionaries`] as loaded, not as an [`EntryField`] filters them.
+    pub fn dictionaries(&self) -> &Dictionaries {
+        match &self.set_aside {
+            Some(SetAside {
+                dicts: Some(dicts), ..
+            }) => dicts,
+            _ => &self.dicts,
+        }
+    }
+
+    /// Reads an outline typed in an add-translation window, with strokes separated by `/` or
+    /// spaces, in the notation of the system.
+    ///
+    /// Returns `None` if there is no stroke or one does not parse.
+    pub fn parse_outline(&self, text: &str) -> Option<Outline> {
+        let strokes = text
+            .split(|c: char| c == '/' || c.is_whitespace())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        if strokes.is_empty() {
+            return None;
+        }
+        Outline(strokes).normalize(self.system.keyboard(), Some(&PLOVER_ENGLISH_DIGITS))
+    }
+
+    /// Maps an [`Outline`] to an [`Output`] in one of the [`Dictionaries`], by its index, so that
+    /// strokes translate to it at once. Saving it to a file is up to the caller.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no dictionary at the index.
+    pub fn add_entry(&mut self, index: usize, outline: Outline, output: Output) {
+        let dicts = match &mut self.set_aside {
+            Some(SetAside {
+                dicts: Some(dicts), ..
+            }) => dicts,
+            _ => &mut self.dicts,
+        };
+        dicts.stack[index].insert(outline, output);
+    }
+
     /// Switches to a [`StenoSystem`] and its [`Dictionaries`], keeping the device connected.
     ///
     /// The chord in progress and the translations that undo could erase are dropped, as on
-    /// [`Engine::connect`].
+    /// [`Engine::connect`], and an [`EntryField`] loses the focus.
     pub fn set_system(&mut self, system: Box<dyn StenoSystem>, dicts: Dictionaries) {
+        self.focus_entry(None);
         self.formatter.orthography = system.orthography().clone();
         if let Some((_, formatter)) = &mut self.suspended {
             formatter.orthography = system.orthography().clone();
@@ -228,6 +359,7 @@ impl Engine {
         let (diff, formatted) = self.translate(stroke);
         let mut enabled = was_enabled;
         let mut output = Vec::new();
+        let mut quit = Vec::new();
         for command in formatted {
             if let OutputCommand::Command(c) = &command {
                 let name = c.split(':').next().unwrap_or_default().to_lowercase();
@@ -235,6 +367,7 @@ impl Engine {
                     "resume" => enabled = true,
                     "toggle" => enabled = !enabled,
                     "suspend" if enabled => enabled = false,
+                    "quit" => quit.push(command),
                     _ if enabled => output.push(command),
                     _ => {}
                 }
@@ -245,6 +378,7 @@ impl Engine {
         if !was_enabled {
             output.clear();
         }
+        output.extend(quit);
         self.set_output(enabled);
         (diff, output)
     }

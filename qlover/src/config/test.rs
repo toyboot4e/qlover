@@ -586,3 +586,27 @@ fn profile_reads_the_output_settings() {
     let (_dir, path) = write_config("[profiles.default]\nspace_placement = \"middle\"\n");
     assert!(Config::load(Some(&path)).is_err());
 }
+
+#[test]
+fn entries_go_to_the_first_dictionary_file() {
+    let (dir, path) = write_config(
+        "[profiles.default]\ndictionaries = [\"builtin:numbers\", \"user.json\", \"main.json\"]\n",
+    );
+    fs::write(dir.path().join("user.json"), "{\"KAT\": \"cat\"}").unwrap();
+    let config = Config::load(Some(&path)).unwrap();
+    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let system = english();
+    let (index, user) = profile.writable_dictionary(&system).unwrap();
+    assert_eq!((index, user.clone()), (1, dir.path().join("user.json")));
+
+    super::add_entry(&user, &outline("TKOG"), &string("dog"), system.keyboard()).unwrap();
+    assert_eq!(
+        fs::read_to_string(&user).unwrap(),
+        "{\n\"KAT\": \"cat\",\n\"TKOG\": \"dog\"\n}\n"
+    );
+    let builtin_only = Profile {
+        dictionaries: Some(vec![DictionarySource::Builtin(Builtin::Numbers)]),
+        ..Profile::default()
+    };
+    assert_eq!(builtin_only.writable_dictionary(&system), None);
+}

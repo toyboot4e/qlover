@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use test_strategy::proptest;
 
 use crate::{
-    Engine,
+    Engine, EngineRequest, EntryField,
     input::chord::ChordMode,
     model::{
         dictionary::{Dictionaries, Outline, Output, StenoDictionary},
@@ -29,6 +29,8 @@ const ENTRIES: &[(&str, &str)] = &[
     ("SUS", "{PLOVER:suspend}"),
     ("RE", "{PLOVER:resume}"),
     ("KP", "{#control(c)}"),
+    ("KWEUT", "{PLOVER:quit}"),
+    ("HRUP", "{PLOVER:LOOKUP}"),
 ];
 
 /// Strokes of the dictionary and the undo stroke.
@@ -336,4 +338,104 @@ fn format_options_apply_at_the_start_and_while_suspended() {
     suspended.set_format_options(options);
     stroke(&mut suspended, "RE");
     assert_eq!(stroke(&mut suspended, "KAT"), text(" cat "));
+}
+
+#[test]
+fn quit_and_lookup_reach_the_frontend() {
+    let mut engine = engine();
+    let requests = |output: Vec<OutputCommand>| {
+        output
+            .iter()
+            .filter_map(EngineRequest::of)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        requests(stroke(&mut engine, "HRUP")),
+        [EngineRequest::Lookup]
+    );
+    stroke(&mut engine, "SUS");
+    assert_eq!(requests(stroke(&mut engine, "HRUP")), []);
+    assert_eq!(
+        requests(stroke(&mut engine, "KWEUT")),
+        [EngineRequest::Quit]
+    );
+}
+
+#[test]
+fn entry_fields_write_apart_from_the_text() {
+    let mut engine = engine();
+    let text = |s: &str| vec![OutputCommand::Text(s.to_string())];
+    assert_eq!(stroke(&mut engine, "KAT"), text(" cat"));
+
+    engine.focus_entry(Some(EntryField::Outline));
+    assert_eq!(stroke(&mut engine, "KAT"), text("KAT"));
+    assert_eq!(stroke(&mut engine, "TKOG"), text("/TKOG"));
+    assert_eq!(stroke(&mut engine, "*"), vec![OutputCommand::Backspace(5)]);
+    assert_eq!(
+        stroke(&mut engine, "KP"),
+        vec![OutputCommand::KeyCombo("control(c)".to_string())]
+    );
+
+    engine.focus_entry(Some(EntryField::Text));
+    assert_eq!(stroke(&mut engine, "TKOG"), text("dog"));
+
+    engine.focus_entry(None);
+    assert_eq!(stroke(&mut engine, "-G"), text("ting"));
+}
+
+/// Strokes that neither switch output nor ask the frontend for anything.
+const PLAIN_STROKES: &[&str] = &["KAT", "TKOG", "-G", "KP", "*"];
+
+#[proptest]
+fn entry_fields_leave_the_text_as_it_was(
+    #[strategy(prop::collection::vec(prop::sample::select(PLAIN_STROKES), 0..8))] before: Vec<
+        &'static str,
+    >,
+    #[strategy(prop::collection::vec(prop::sample::select(PLAIN_STROKES), 0..8))] during: Vec<
+        &'static str,
+    >,
+    #[strategy(prop::collection::vec(prop::sample::select(PLAIN_STROKES), 0..8))] after: Vec<
+        &'static str,
+    >,
+    outline: bool,
+) {
+    let mut with_entry = engine();
+    let mut without = engine();
+    for s in &before {
+        stroke(&mut with_entry, s);
+        stroke(&mut without, s);
+    }
+    let field = if outline {
+        EntryField::Outline
+    } else {
+        EntryField::Text
+    };
+    with_entry.focus_entry(Some(field));
+    for s in &during {
+        stroke(&mut with_entry, s);
+    }
+    with_entry.focus_entry(None);
+    for s in &after {
+        prop_assert_eq!(stroke(&mut with_entry, s), stroke(&mut without, s), "{}", s);
+    }
+}
+
+#[test]
+fn added_entries_translate_at_once() {
+    let mut engine = engine();
+    assert_eq!(engine.parse_outline(" "), None);
+    let outline = engine.parse_outline(" PWAT / TKOG ").unwrap();
+    assert_eq!(outline, Outline(vec!["PWAT".to_owned(), "TKOG".to_owned()]));
+
+    engine.focus_entry(Some(EntryField::Outline));
+    engine.add_entry(
+        0,
+        Outline(vec!["PWAT".to_owned()]),
+        Output::String("bat".to_owned()),
+    );
+    engine.focus_entry(None);
+    assert_eq!(
+        stroke(&mut engine, "PWAT"),
+        vec![OutputCommand::Text(" bat".to_string())]
+    );
 }

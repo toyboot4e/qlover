@@ -1,16 +1,17 @@
 //! The GUI frontend of qlover.
 
-use std::{collections::VecDeque, sync::mpsc, thread, time::Duration};
+use std::{collections::VecDeque, path::PathBuf, sync::mpsc, thread, time::Duration};
 
 use eframe::egui::{self, RichText};
 use qlover::{
-    Engine, EngineCommand,
+    Engine, EngineCommand, EngineRequest, EntryField,
     config::{self, Args, Command, Config, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
     model::{
-        dictionary::Dictionaries,
+        dictionary::{Dictionaries, Output as Translation},
         formatting::FormatOptions,
+        suggestions::{self, Suggestion},
         systems::{StenoSystem, data::DataSystem},
     },
     output,
@@ -34,6 +35,14 @@ enum EngineEvent {
     OutputEnabled(bool),
     /// The engine thread stopped, with the reason.
     Failed(String),
+    /// Outlines of the text of the lookup window.
+    Suggestions(Vec<Suggestion>),
+    /// What the dictionaries map the outline and the text of the add-translation window to.
+    EntryInfo(String, String),
+    /// An entry was added, with a message.
+    Added(String),
+    /// An entry was not added, with the reason.
+    NotAdded(String),
 }
 
 /// Change that the UI asks of the engine thread.
@@ -46,6 +55,71 @@ enum Control {
     System(Box<DataSystem>, Dictionaries),
     /// Apply output settings.
     Format(FormatOptions),
+    /// Give a field of a window the focus of the engine, or take it back.
+    Focus(Option<EntryField>),
+    /// Look up the outlines of a text.
+    Lookup(String),
+    /// Describe what an outline and a text map to.
+    DescribeEntry(String, String),
+    /// Add an entry, of an outline and a text, to the first dictionary file.
+    AddEntry(String, String),
+    /// Use another dictionary file for new entries, by index and path.
+    Writable(Option<(usize, PathBuf)>),
+}
+
+/// Describes what the dictionaries map an outline and a text to, as Plover's add-translation
+/// window does.
+fn describe_entry(engine: &Engine, outline: &str, text: &str) -> (String, String) {
+    let dicts = engine.dictionaries();
+    let outline_info = match engine.parse_outline(outline) {
+        None => String::new(),
+        Some(parsed) => match dicts.get(&parsed) {
+            Some(Translation::String(t)) => format!("{parsed} maps to {t}"),
+            None => format!("{parsed} is not mapped in any dictionary"),
+        },
+    };
+    let text = text.trim();
+    let text_info = if text.is_empty() {
+        String::new()
+    } else {
+        let mut found = dicts
+            .reverse_lookup(&Translation::String(text.to_owned()))
+            .into_iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        found.sort();
+        if found.is_empty() {
+            format!("{text} is not in the dictionary")
+        } else {
+            format!("{text} is mapped to: {}", found.join(", "))
+        }
+    };
+    (outline_info, text_info)
+}
+
+/// Adds an entry to a dictionary file and to the engine, returning a message or the reason it
+/// was not added.
+fn add_entry(
+    engine: &mut Engine,
+    writable: Option<&(usize, PathBuf)>,
+    outline: &str,
+    text: &str,
+) -> Result<String, String> {
+    let parsed = engine
+        .parse_outline(outline)
+        .ok_or_else(|| format!("not added: invalid outline {outline:?}"))?;
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("not added: no text".to_owned());
+    }
+    let (index, path) =
+        writable.ok_or_else(|| "not added: the profile has no dictionary file".to_owned())?;
+    let output = Translation::String(text.to_owned());
+    config::add_entry(path, &parsed, &output, engine.system.keyboard())
+        .map_err(|e| format!("not added: {:#}", anyhow::Error::from(e)))?;
+    let message = format!("added {parsed} → {text} to {}", path.display());
+    engine.add_entry(*index, parsed, output);
+    Ok(message)
 }
 
 /// Runs the engine on a thread of its own, waking the UI on each event.
@@ -60,6 +134,7 @@ fn spawn_engine(
     mode: ChordMode,
     system: DataSystem,
     dicts: Dictionaries,
+    mut writable: Option<(usize, PathBuf)>,
 ) -> (mpsc::Receiver<EngineEvent>, mpsc::Sender<Control>) {
     let (tx, rx) = mpsc::channel();
     let (control_tx, control_rx) = mpsc::channel();
@@ -100,6 +175,27 @@ fn spawn_engine(
                         Control::Output(enabled) => engine.set_output(enabled),
                         Control::System(system, dicts) => engine.set_system(system, dicts),
                         Control::Format(options) => engine.set_format_options(options),
+                        Control::Focus(field) => engine.focus_entry(field),
+                        Control::Lookup(text) => {
+                            send(EngineEvent::Suggestions(suggestions::find(
+                                engine.dictionaries(),
+                                &text,
+                            )));
+                        }
+                        Control::DescribeEntry(outline, text) => {
+                            let (outline_info, text_info) =
+                                describe_entry(&engine, &outline, &text);
+                            send(EngineEvent::EntryInfo(outline_info, text_info));
+                        }
+                        Control::AddEntry(outline, text) => {
+                            send(
+                                match add_entry(&mut engine, writable.as_ref(), &outline, &text) {
+                                    Ok(message) => EngineEvent::Added(message),
+                                    Err(reason) => EngineEvent::NotAdded(reason),
+                                },
+                            );
+                        }
+                        Control::Writable(path) => writable = path,
                     }
                 }
                 let commands = engine.poll();
@@ -149,6 +245,22 @@ enum Entry {
     Error(String),
 }
 
+/// Window that strokes and keys type into, as Plover's tools.
+enum Window {
+    /// Looks up the outlines of a text.
+    Lookup {
+        /// Text to look up.
+        text: String,
+    },
+    /// Adds an entry to the first dictionary file.
+    AddTranslation {
+        /// Outline of the entry.
+        outline: String,
+        /// Text of the entry.
+        text: String,
+    },
+}
+
 /// State of the GUI frontend.
 struct App {
     /// Receives the events of the engine thread.
@@ -175,6 +287,16 @@ struct App {
     paper_tape: bool,
     /// Keys of the system in steno order, above the paper tape.
     tape_header: String,
+    /// Dictionary file that takes new entries, if the profile has one.
+    writable: Option<PathBuf>,
+    /// Open window, if any.
+    window: Option<Window>,
+    /// Whether the open window still has to take the keyboard focus.
+    focus_window: bool,
+    /// Outlines of the text of the lookup window.
+    suggestions: Vec<Suggestion>,
+    /// What the outline and the text of the add-translation window map to.
+    entry_info: (String, String),
 }
 
 impl App {
@@ -182,7 +304,10 @@ impl App {
     fn new(ctx: &egui::Context, setup: Setup) -> Self {
         let chord_mode = setup.profile.chord_mode;
         let tape_header = setup.system.keyboard().paper_tape_header();
-        let (events, controls) = spawn_engine(ctx.clone(), chord_mode, setup.system, setup.dicts);
+        let writable = setup.profile.writable_dictionary(&setup.system);
+        let writable_path = writable.as_ref().map(|(_, path)| path.clone());
+        let (events, controls) =
+            spawn_engine(ctx.clone(), chord_mode, setup.system, setup.dicts, writable);
         let _ = controls.send(Control::Format(setup.profile.format_options()));
         Self {
             events,
@@ -197,6 +322,116 @@ impl App {
             log: VecDeque::new(),
             paper_tape: false,
             tape_header,
+            writable: writable_path,
+            window: None,
+            focus_window: false,
+            suggestions: Vec::new(),
+            entry_info: (String::new(), String::new()),
+        }
+    }
+
+    /// Opens a window, whose first field takes the focus.
+    fn open(&mut self, window: Window) {
+        self.window = Some(window);
+        self.focus_window = true;
+        self.suggestions.clear();
+        self.entry_info = (String::new(), String::new());
+    }
+
+    /// Closes the window, giving the focus of the engine back to the text typed before.
+    fn close(&mut self) {
+        self.window = None;
+        let _ = self.controls.send(Control::Focus(None));
+    }
+
+    /// Draws a text field of a window, which gives the engine the focus of a field while it has
+    /// the keyboard focus, and returns its response.
+    fn field(&mut self, ui: &mut egui::Ui, text: &mut String, field: EntryField) -> egui::Response {
+        let response = ui.add(egui::TextEdit::singleline(text).desired_width(320.0));
+        if response.gained_focus() {
+            let _ = self.controls.send(Control::Focus(Some(field)));
+        }
+        if response.lost_focus() {
+            let _ = self.controls.send(Control::Focus(None));
+        }
+        response
+    }
+
+    /// Draws the open window, as Plover's lookup and add-translation tools.
+    fn window(&mut self, ctx: &egui::Context) {
+        let Some(mut window) = self.window.take() else {
+            return;
+        };
+        let title = match window {
+            Window::Lookup { .. } => "lookup",
+            Window::AddTranslation { .. } => "add translation",
+        };
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new(title)
+            .open(&mut open)
+            .collapsible(false)
+            .show(ctx, |ui| match &mut window {
+                Window::Lookup { text } => {
+                    let response = self.field(ui, text, EntryField::Text);
+                    if std::mem::take(&mut self.focus_window) {
+                        response.request_focus();
+                    }
+                    if response.changed() {
+                        let _ = self.controls.send(Control::Lookup(text.clone()));
+                    }
+                    if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        close = true;
+                    }
+                    for s in &self.suggestions {
+                        let outlines = s.outlines.iter().map(ToString::to_string);
+                        let outlines = outlines.collect::<Vec<_>>().join(", ");
+                        ui.label(RichText::new(format!("{}  {outlines}", s.text)).monospace());
+                    }
+                    if self.suggestions.is_empty() && !text.is_empty() {
+                        ui.label(RichText::new("no outlines").weak());
+                    }
+                }
+                Window::AddTranslation { outline, text } => {
+                    let target = match &self.writable {
+                        Some(path) => format!("to {}", path.display()),
+                        None => "nowhere: the profile has no dictionary file".to_owned(),
+                    };
+                    ui.label(RichText::new(target).weak());
+                    ui.label("outline:");
+                    let outline_field = self.field(ui, outline, EntryField::Outline);
+                    if std::mem::take(&mut self.focus_window) {
+                        outline_field.request_focus();
+                    }
+                    ui.label(RichText::new(&self.entry_info.0).weak());
+                    ui.label("text:");
+                    let text_field = self.field(ui, text, EntryField::Text);
+                    ui.label(RichText::new(&self.entry_info.1).weak());
+                    if outline_field.changed() || text_field.changed() {
+                        let _ = self
+                            .controls
+                            .send(Control::DescribeEntry(outline.clone(), text.clone()));
+                    }
+                    let entered = (outline_field.lost_focus() || text_field.lost_focus())
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    ui.horizontal(|ui| {
+                        if ui.button("add").clicked() || entered {
+                            let _ = self.controls.send(Control::Focus(None));
+                            let _ = self
+                                .controls
+                                .send(Control::AddEntry(outline.clone(), text.clone()));
+                            close = true;
+                        }
+                        if ui.button("cancel").clicked() {
+                            close = true;
+                        }
+                    });
+                }
+            });
+        if open && !close {
+            self.window = Some(window);
+        } else {
+            self.close();
         }
     }
 
@@ -229,6 +464,10 @@ impl App {
             Ok(setup) => {
                 let mode = setup.profile.chord_mode;
                 self.tape_header = setup.system.keyboard().paper_tape_header();
+                let writable = setup.profile.writable_dictionary(&setup.system);
+                self.writable = writable.as_ref().map(|(_, path)| path.clone());
+                self.window = None;
+                let _ = self.controls.send(Control::Writable(writable));
                 let _ = self
                     .controls
                     .send(Control::System(Box::new(setup.system), setup.dicts));
@@ -304,7 +543,7 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(event) = self.events.try_recv() {
             let entry = match event {
                 EngineEvent::Connected => {
@@ -316,7 +555,33 @@ impl eframe::App for App {
                     paper,
                     output,
                     ..
-                }) => Entry::Stroke(stroke, paper, output::summary(&output)),
+                }) => {
+                    for request in output.iter().filter_map(EngineRequest::of) {
+                        match request {
+                            EngineRequest::Quit => {
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                            EngineRequest::Lookup => self.open(Window::Lookup {
+                                text: String::new(),
+                            }),
+                            EngineRequest::AddTranslation => self.open(Window::AddTranslation {
+                                outline: String::new(),
+                                text: String::new(),
+                            }),
+                        }
+                    }
+                    Entry::Stroke(stroke, paper, output::summary(&output))
+                }
+                EngineEvent::Suggestions(suggestions) => {
+                    self.suggestions = suggestions;
+                    continue;
+                }
+                EngineEvent::EntryInfo(outline_info, text_info) => {
+                    self.entry_info = (outline_info, text_info);
+                    continue;
+                }
+                EngineEvent::Added(message) => Entry::Setting(message),
+                EngineEvent::NotAdded(reason) => Entry::Error(reason),
                 EngineEvent::OutputFailed(reason) => Entry::Error(reason),
                 EngineEvent::OutputEnabled(enabled) => {
                     self.output_enabled = enabled;
@@ -340,6 +605,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.window(&ui.ctx().clone());
         egui::CentralPanel::default().show(ui, |ui| {
             self.status_bar(ui);
             self.config_bar(ui);

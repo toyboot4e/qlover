@@ -188,8 +188,10 @@ pub fn send(output: &mut dyn Output, commands: &[OutputCommand]) -> Result<()> {
                 Ok(combo_keys) => keys.extend(combo_keys),
                 Err(e) => log::warn!("skipping key combination {combo:?}: {e}"),
             },
-            OutputCommand::Command(command) => {
-                log::warn!("skipping command {command:?}: commands are not supported yet");
+            OutputCommand::Command(name) => {
+                if crate::EngineRequest::of(command).is_none() {
+                    log::warn!("skipping command {name:?}: not supported");
+                }
             }
         }
     }

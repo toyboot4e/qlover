@@ -3,7 +3,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use test_strategy::proptest;
 
 use crate::model::{
-    dictionary::{Dictionaries, Outline, Output, PLOVER_ENGLISH_DIGITS, StenoDictionary},
+    dictionary::{
+        Dictionaries, OrderedEntries, Outline, Output, PLOVER_ENGLISH_DIGITS, StenoDictionary,
+        add_to_plover_json,
+    },
     keys::Stroke,
     systems::{StenoSystem, en::EnglishStenoSystem},
 };
@@ -244,4 +247,109 @@ fn from_plover_json_finds_entries_by_canonical_outline(
             Some(&Output::String(output.clone()))
         );
     }
+}
+
+/// Asserts that two dictionaries have the same entries and indices.
+fn assert_same(a: &StenoDictionary, b: &StenoDictionary) -> Result<(), TestCaseError> {
+    let sorted = |rev: &FxHashMap<Output, Vec<Outline>>| {
+        rev.iter()
+            .map(|(k, v)| {
+                let mut v = v.clone();
+                v.sort();
+                (k.clone(), v)
+            })
+            .collect::<FxHashMap<_, _>>()
+    };
+    let sorted_case = |rev: &FxHashMap<String, Vec<Output>>| {
+        rev.iter()
+            .map(|(k, v)| {
+                let mut v = v.clone();
+                v.sort();
+                (k.clone(), v)
+            })
+            .collect::<FxHashMap<_, _>>()
+    };
+    prop_assert_eq!(&a.entries, &b.entries);
+    prop_assert_eq!(sorted(&a.rev), sorted(&b.rev));
+    prop_assert_eq!(sorted_case(&a.case_rev), sorted_case(&b.case_rev));
+    prop_assert_eq!(a.longest_outline, b.longest_outline);
+    Ok(())
+}
+
+/// Outputs that differ only in case, so that inserts replace and share lowercase forms.
+const CASED_OUTPUTS: &[&str] = &["cat", "Cat", "CAT", "dog"];
+
+#[proptest]
+fn insert_keeps_the_indices_of_a_new_dictionary(
+    #[strategy(prop::collection::vec(
+        (prop::sample::select(&["KAT", "TKOG", "KA/-T"][..]), prop::sample::select(CASED_OUTPUTS)),
+        0..12,
+    ))]
+    inserts: Vec<(&'static str, &'static str)>,
+) {
+    let mut inserted = StenoDictionary::new(FxHashMap::default());
+    let mut map = FxHashMap::default();
+    for (o, v) in inserts {
+        inserted.insert(outline(o), Output::String(v.to_owned()));
+        map.insert(outline(o), Output::String(v.to_owned()));
+    }
+    assert_same(&inserted, &StenoDictionary::new(map))?;
+}
+
+#[test]
+fn plover_json_is_written_as_plover_saves_it() {
+    let system = EnglishStenoSystem::new();
+    let json = "{\"KAT\": \"cat\"}";
+    let text = "d\"o\\g\n\t\u{e9}\u{3042}\u{1}\u{2028}".to_owned();
+    let added = add_to_plover_json(
+        json,
+        &outline("TKOG"),
+        &Output::String(text),
+        system.keyboard(),
+    );
+    assert_eq!(
+        added.unwrap(),
+        "{\n\"KAT\": \"cat\",\n\"TKOG\": \"d\\\"o\\\\g\\n\\t\u{e9}\u{3042}\\u0001\u{2028}\"\n}\n"
+    );
+}
+
+#[proptest]
+fn added_entry_reads_back_as_an_insert(
+    #[strategy(prop::collection::vec((prop::collection::vec(canonical_stroke(), 1..=2), ".*"), 0..=8))]
+    entries: Vec<(Vec<String>, String)>,
+    #[strategy(prop::collection::vec(canonical_stroke(), 1..=2))] strokes: Vec<String>,
+    text: String,
+    #[strategy(any::<prop::sample::Index>())] reuse: prop::sample::Index,
+) {
+    let system = EnglishStenoSystem::new();
+    let layout = system.keyboard();
+    let mut pairs = entries
+        .iter()
+        .map(|(s, v)| (s.join("/"), v.clone()))
+        .collect::<Vec<_>>();
+    let new = if pairs.is_empty() {
+        Outline(strokes)
+    } else {
+        Outline(
+            pairs[reuse.index(pairs.len())]
+                .0
+                .split('/')
+                .map(str::to_owned)
+                .collect(),
+        )
+    };
+    let json = serde_json::to_string(
+        &pairs
+            .drain(..)
+            .collect::<std::collections::BTreeMap<_, _>>(),
+    )
+    .unwrap();
+    let output = Output::String(text);
+    let added = add_to_plover_json(&json, &new, &output, layout).unwrap();
+    let mut expected = StenoDictionary::from_plover_json(&json, layout).unwrap();
+    expected.insert(new, output);
+    let read = StenoDictionary::from_plover_json(&added, layout).unwrap();
+    assert_same(&read, &expected)?;
+    let OrderedEntries(written) = serde_json::from_str(&added).unwrap();
+    prop_assert_eq!(written.len(), read.entries.len());
 }

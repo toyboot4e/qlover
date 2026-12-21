@@ -250,6 +250,50 @@ impl StenoDictionary {
         self.rev.get(output)
     }
 
+    /// Maps an [`Outline`] to an [`Output`], replacing the output it had.
+    pub fn insert(&mut self, outline: Outline, output: Output) {
+        if let Some(old) = self.entries.insert(outline.clone(), output.clone()) {
+            if old == output {
+                return;
+            }
+            if let Some(outlines) = self.rev.get_mut(&old) {
+                outlines.retain(|o| *o != outline);
+                if outlines.is_empty() {
+                    self.rev.remove(&old);
+                    let Output::String(text) = &old;
+                    let lowercase = text.to_lowercase();
+                    if let Some(outputs) = self.case_rev.get_mut(&lowercase) {
+                        outputs.retain(|o| *o != old);
+                        if outputs.is_empty() {
+                            self.case_rev.remove(&lowercase);
+                        }
+                    }
+                }
+            }
+        }
+        self.longest_outline = self.longest_outline.max(outline.0.len());
+        let outlines = self.rev.entry(output.clone()).or_default();
+        if outlines.is_empty() {
+            let Output::String(text) = &output;
+            self.case_rev
+                .entry(text.to_lowercase())
+                .or_default()
+                .push(output.clone());
+        }
+        outlines.push(outline);
+    }
+
+    /// Returns a dictionary of the entries whose [`Output`] passes a test.
+    pub fn retain(&self, keep: impl Fn(&Output) -> bool) -> Self {
+        let entries = self
+            .entries
+            .iter()
+            .filter(|(_, output)| keep(output))
+            .map(|(outline, output)| (outline.clone(), output.clone()))
+            .collect();
+        Self::new(entries)
+    }
+
     /// Looks up the [`Output`]s whose lowercase is the given text.
     pub fn case_rev_get(&self, lowercase: &str) -> &[Output] {
         self.case_rev.get(lowercase).map_or(&[], Vec::as_slice)
@@ -259,6 +303,47 @@ impl StenoDictionary {
     pub fn longest_outline(&self) -> usize {
         self.longest_outline
     }
+}
+
+/// Adds an entry to the text of a Plover JSON dictionary, and returns the text to save.
+///
+/// Entries keep their order, and the new one replaces those whose outlines normalize to its
+/// [`Outline`] for a [`StenoKeyboardLayout`], or else comes last. The text is written as Plover
+/// saves dictionaries: an entry per line, without indentation or escaped non-ASCII characters.
+///
+/// # Errors
+///
+/// Returns a [`serde_json::Error`] if the text is not a JSON object of strings.
+pub fn add_to_plover_json(
+    json: &str,
+    outline: &Outline,
+    output: &Output,
+    layout: &StenoKeyboardLayout,
+) -> Result<String, serde_json::Error> {
+    let OrderedEntries(mut entries) = serde_json::from_str(json)?;
+    let mut replaced = false;
+    entries.retain_mut(|(o, v)| {
+        if o.normalize(layout, Some(&PLOVER_ENGLISH_DIGITS)).as_ref() != Some(outline) {
+            return true;
+        }
+        if replaced {
+            return false;
+        }
+        replaced = true;
+        *o = outline.clone();
+        *v = output.clone();
+        true
+    });
+    if !replaced {
+        entries.push((outline.clone(), output.clone()));
+    }
+    let mut text = Vec::new();
+    let formatter = serde_json::ser::PrettyFormatter::with_indent(b"");
+    let mut serializer = serde_json::Serializer::with_formatter(&mut text, formatter);
+    serializer.collect_map(entries.iter().map(|(o, v)| (o, v)))?;
+    let mut text = String::from_utf8_lossy(&text).into_owned();
+    text.push('\n');
+    Ok(text)
 }
 
 /// Entries of a JSON object in file order.
@@ -360,6 +445,13 @@ impl Dictionaries {
             .iter()
             .flat_map(|d| d.case_rev_get(lowercase))
             .collect()
+    }
+
+    /// Returns the dictionaries with only the entries whose [`Output`] passes a test.
+    pub fn retain(&self, keep: impl Fn(&Output) -> bool) -> Self {
+        Self {
+            stack: self.stack.iter().map(|d| d.retain(&keep)).collect(),
+        }
     }
 
     /// Returns the number of strokes in the longest [`Outline`] of any dictionary.

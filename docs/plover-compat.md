@@ -28,7 +28,12 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   `regex` crate, which lacks lookarounds and backreferences; such a pattern never matches, where Plover would accept it.
 - Typing into the focused application, with key combinations `{#…}` in Plover's key names. `{PLOVER:resume}`,
   `{PLOVER:suspend}` and `{PLOVER:toggle}` switch typing on and off, as do the TUI and the GUI; the switch is not saved.
-  Other engine commands are skipped.
+  `{PLOVER:quit}` quits, even while typing is off. Other engine commands are skipped.
+- Lookup and adding translations: `{PLOVER:lookup}` and `{PLOVER:add_translation}` open windows in the TUI and the GUI.
+  As in Plover, strokes write into the focused field with a fresh translation state, the outline field writes steno
+  joined by `/` with only undo and command entries translating, lookup lists Plover's suggestions, and new entries
+  go to the first dictionary file of the profile, at once. The file keeps its order and takes Plover's format. Plover
+  fills the fields with the last stroke or word; qlover opens them empty.
 - Orthography: suffixes such as `{^ing}` join the previous word by the rules of the system, as in `cat` to
   `catting`. The English rules live in its `system.toml`. With Plover's `american_english_words.txt` in the
   configuration directory, candidates and the `able`/`ible` aliases are checked against it as in Plover; without it,

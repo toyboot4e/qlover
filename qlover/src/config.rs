@@ -42,7 +42,7 @@ use thiserror::Error;
 use crate::{
     input::chord::ChordMode,
     model::{
-        dictionary::{Builtin, Dictionaries, StenoDictionary},
+        dictionary::{self, Builtin, Dictionaries, Outline, Output, StenoDictionary},
         formatting::FormatOptions,
         keys::StenoKeyboardLayout,
         orthography::OrthographyError,
@@ -147,10 +147,10 @@ pub enum ConfigError {
         key: String,
     },
 
-    /// Writing the configuration file failed.
+    /// Writing the configuration file or a dictionary failed.
     #[error("cannot write {}", path.display())]
     Write {
-        /// Configuration file.
+        /// File written.
         path: PathBuf,
         /// Error of the write.
         #[source]
@@ -349,6 +349,19 @@ impl Profile {
             .collect()
     }
 
+    /// Returns the first dictionary file of the profile, which takes new entries as Plover's
+    /// first writable dictionary does, with its index among the
+    /// [dictionaries](Self::dictionary_sources).
+    pub fn writable_dictionary(&self, system: &DataSystem) -> Option<(usize, PathBuf)> {
+        self.dictionary_sources(system)
+            .into_iter()
+            .enumerate()
+            .find_map(|(i, source)| match source {
+                DictionarySource::File(path) => Some((i, path)),
+                DictionarySource::Builtin(_) => None,
+            })
+    }
+
     /// Reads or generates the [dictionaries](Self::dictionary_sources) in order, normalizing
     /// their outlines for the system.
     ///
@@ -363,6 +376,35 @@ impl Profile {
             .collect::<Result<_, _>>()?;
         Ok(Dictionaries { stack })
     }
+}
+
+/// Adds an entry to a Plover JSON dictionary file, as
+/// [`add_to_plover_json`](crate::model::dictionary::add_to_plover_json) does.
+///
+/// # Errors
+///
+/// Returns a [`ConfigError`] if the file cannot be read or written, or is not valid.
+pub fn add_entry(
+    path: &Path,
+    outline: &Outline,
+    output: &Output,
+    layout: &StenoKeyboardLayout,
+) -> Result<(), ConfigError> {
+    let json = fs::read_to_string(path).map_err(|source| ConfigError::Read {
+        path: path.to_owned(),
+        source,
+    })?;
+    let text =
+        dictionary::add_to_plover_json(&json, outline, output, layout).map_err(|source| {
+            ConfigError::Dictionary {
+                path: path.to_owned(),
+                source,
+            }
+        })?;
+    fs::write(path, text).map_err(|source| ConfigError::Write {
+        path: path.to_owned(),
+        source,
+    })
 }
 
 /// Returns a path typed by the user, with a leading `~` component read as the home directory.

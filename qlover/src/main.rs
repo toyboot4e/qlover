@@ -3,7 +3,7 @@
 use std::{error::Error, process};
 
 use qlover::{
-    Engine, EngineCommand,
+    Engine, EngineCommand, EngineRequest,
     config::{Args, Command, Report, Setup},
     output,
 };
@@ -47,6 +47,14 @@ fn main() {
                         println!("{stroke}  {}", output::summary(&output));
                         if let Err(e) = output::send(out.as_mut(), &output) {
                             log::error!("failed to type: {e}");
+                        }
+                        for request in output.iter().filter_map(EngineRequest::of) {
+                            match request {
+                                EngineRequest::Quit => return,
+                                EngineRequest::Lookup | EngineRequest::AddTranslation => {
+                                    println!("{request:?} needs the TUI or the GUI");
+                                }
+                            }
                         }
                     }
                     EngineCommand::NotTranslated(s) => println!("{s}"),

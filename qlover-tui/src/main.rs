@@ -3,15 +3,17 @@
 use std::{
     collections::VecDeque,
     io,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
 use anyhow::Context as _;
 use qlover::{
-    Engine, EngineCommand,
+    Engine, EngineCommand, EngineRequest, EntryField,
     config::{self, Args, Command, Config, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
+    model::{dictionary::Output as Translation, suggestions},
     output::{self, Output},
 };
 use ratatui::{
@@ -68,6 +70,24 @@ impl Entry {
     }
 }
 
+/// Window that strokes and keys type into, as Plover's tools.
+enum Window {
+    /// Looks up the outlines of a text.
+    Lookup {
+        /// Text to look up.
+        text: String,
+    },
+    /// Adds an entry to the first dictionary file.
+    AddTranslation {
+        /// Outline of the entry.
+        outline: String,
+        /// Text of the entry.
+        text: String,
+        /// Field that strokes and keys type into.
+        field: EntryField,
+    },
+}
+
 /// State of the terminal frontend.
 struct App {
     /// Engine that reads the device.
@@ -90,11 +110,23 @@ struct App {
     paper_tape: bool,
     /// Configuration directory being typed, or `None` when not prompting for one.
     prompt: Option<String>,
+    /// Index and path of the dictionary file that takes new entries, if the profile has one.
+    writable: Option<(usize, PathBuf)>,
+    /// Open window, if any.
+    window: Option<Window>,
+    /// Whether `{PLOVER:quit}` was stroked.
+    quit: bool,
 }
 
 impl App {
     /// Creates an [`App`] with no device connected.
-    fn new(engine: Engine, config: Config, profile: String, hid: HidApi) -> Self {
+    fn new(
+        engine: Engine,
+        config: Config,
+        profile: String,
+        hid: HidApi,
+        writable: Option<(usize, PathBuf)>,
+    ) -> Self {
         let mut app = Self {
             engine,
             config,
@@ -106,6 +138,9 @@ impl App {
             log: VecDeque::new(),
             paper_tape: false,
             prompt: None,
+            writable,
+            window: None,
+            quit: false,
         };
         match output::new() {
             Ok(output) => app.output = Some(output),
@@ -118,6 +153,9 @@ impl App {
     fn run(&mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
         loop {
             self.update();
+            if self.quit {
+                return Ok(());
+            }
             terminal.draw(|frame| self.draw(frame))?;
             if !event::poll(FRAME_TIME)? {
                 continue;
@@ -130,6 +168,10 @@ impl App {
             }
             if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
                 return Ok(());
+            }
+            if self.window.is_some() {
+                self.window_key(key.code);
+                continue;
             }
             if let Some(prompt) = &mut self.prompt {
                 match key.code {
@@ -160,6 +202,168 @@ impl App {
         }
     }
 
+    /// Opens a window, giving its first field the focus of the engine.
+    fn open(&mut self, window: Window) {
+        let field = match &window {
+            Window::Lookup { .. } => EntryField::Text,
+            Window::AddTranslation { field, .. } => *field,
+        };
+        self.engine.focus_entry(Some(field));
+        self.window = Some(window);
+    }
+
+    /// Closes the window, giving the focus back to the text typed before.
+    fn close(&mut self) {
+        self.engine.focus_entry(None);
+        self.window = None;
+    }
+
+    /// Edits the open window by a key: typing, `tab` to switch fields, `enter` to save a new entry
+    /// or close a lookup, and `esc` to close.
+    fn window_key(&mut self, code: KeyCode) {
+        let Some(window) = &mut self.window else {
+            return;
+        };
+        let input = match window {
+            Window::Lookup { text } => text,
+            Window::AddTranslation {
+                outline,
+                text,
+                field,
+            } => match field {
+                EntryField::Outline => outline,
+                EntryField::Text => text,
+            },
+        };
+        match code {
+            KeyCode::Char(c) => input.push(c),
+            KeyCode::Backspace => {
+                input.pop();
+            }
+            KeyCode::Tab => {
+                if let Window::AddTranslation { field, .. } = window {
+                    *field = match field {
+                        EntryField::Outline => EntryField::Text,
+                        EntryField::Text => EntryField::Outline,
+                    };
+                    let field = *field;
+                    self.engine.focus_entry(Some(field));
+                }
+            }
+            KeyCode::Enter => {
+                if let Some(Window::AddTranslation { outline, text, .. }) = self.window.take() {
+                    self.engine.focus_entry(None);
+                    self.save_entry(&outline, &text);
+                } else {
+                    self.close();
+                }
+            }
+            KeyCode::Esc => self.close(),
+            _ => {}
+        }
+    }
+
+    /// Adds an entry to the first dictionary file, and to the engine so that it translates at once.
+    fn save_entry(&mut self, outline: &str, text: &str) {
+        let Some(parsed) = self.engine.parse_outline(outline) else {
+            self.push(Line::from(format!("not added: invalid outline {outline:?}")).red());
+            return;
+        };
+        let text = text.trim();
+        if text.is_empty() {
+            self.push(Line::from("not added: no text").red());
+            return;
+        }
+        let Some((index, path)) = self.writable.clone() else {
+            self.push(Line::from("not added: the profile has no dictionary file").red());
+            return;
+        };
+        let output = Translation::String(text.to_owned());
+        let line = match config::add_entry(&path, &parsed, &output, self.engine.system.keyboard()) {
+            Ok(()) => {
+                let line = format!("added {parsed} → {text} to {}", path.display());
+                self.engine.add_entry(index, parsed, output);
+                Line::from(line)
+            }
+            Err(e) => Line::from(format!("not added: {:#}", anyhow::Error::from(e))).red(),
+        };
+        self.push(line);
+    }
+
+    /// Returns the lines that describe the open window, as Plover's tools show them.
+    fn window_lines(&self, window: &Window) -> Vec<Line<'static>> {
+        let dicts = self.engine.dictionaries();
+        let field_line = |label: &str, input: &str, focused: bool| {
+            let cursor = if focused { "█" } else { "" };
+            Line::from(vec![
+                format!("{label}: ").into(),
+                input.to_owned().bold(),
+                cursor.into(),
+            ])
+        };
+        match window {
+            Window::Lookup { text } => {
+                let mut lines = vec![field_line("lookup", text, true)];
+                lines[0].push_span("  esc: close".dim());
+                for s in suggestions::find(dicts, text) {
+                    let outlines = s
+                        .outlines
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>();
+                    lines.push(Line::from(format!("  {}  {}", s.text, outlines.join(", "))));
+                }
+                if lines.len() == 1 && !text.is_empty() {
+                    lines.push(Line::from("  no outlines").dim());
+                }
+                lines
+            }
+            Window::AddTranslation {
+                outline,
+                text,
+                field,
+            } => {
+                let outline_info = match self.engine.parse_outline(outline) {
+                    None => String::new(),
+                    Some(parsed) => match dicts.get(&parsed) {
+                        Some(Translation::String(t)) => format!("  {parsed} maps to {t}"),
+                        None => format!("  {parsed} is not mapped in any dictionary"),
+                    },
+                };
+                let trimmed = text.trim();
+                let text_info = if trimmed.is_empty() {
+                    String::new()
+                } else {
+                    let mut found = dicts
+                        .reverse_lookup(&Translation::String(trimmed.to_owned()))
+                        .into_iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>();
+                    found.sort();
+                    if found.is_empty() {
+                        format!("  {trimmed} is not in the dictionary")
+                    } else {
+                        format!("  {trimmed} is mapped to: {}", found.join(", "))
+                    }
+                };
+                let target = match &self.writable {
+                    Some((_, path)) => format!("to {}", path.display()),
+                    None => "nowhere: the profile has no dictionary file".to_owned(),
+                };
+                vec![
+                    Line::from(
+                        format!("add translation {target}  tab: switch  enter: add  esc: cancel")
+                            .dim(),
+                    ),
+                    field_line("outline", outline, *field == EntryField::Outline),
+                    Line::from(outline_info).dim(),
+                    field_line("text", text, *field == EntryField::Text),
+                    Line::from(text_info).dim(),
+                ]
+            }
+        }
+    }
+
     /// Switches to the next [`ChordMode`] and saves it to the profile.
     fn cycle_chord_mode(&mut self) {
         let modes = ChordMode::ALL;
@@ -180,6 +384,8 @@ impl App {
         let setup = Setup::load_dir(&dir);
         let line = match setup {
             Ok(setup) => {
+                self.window = None;
+                self.writable = setup.profile.writable_dictionary(&setup.system);
                 self.engine.set_system(Box::new(setup.system), setup.dicts);
                 self.engine.set_chord_mode(setup.profile.chord_mode);
                 self.engine
@@ -230,6 +436,19 @@ impl App {
                         && let Err(e) = output::send(backend.as_mut(), &output)
                     {
                         self.push(Line::from(format!("failed to type: {e}")).red());
+                    }
+                    for request in output.iter().filter_map(EngineRequest::of) {
+                        match request {
+                            EngineRequest::Quit => self.quit = true,
+                            EngineRequest::Lookup => self.open(Window::Lookup {
+                                text: String::new(),
+                            }),
+                            EngineRequest::AddTranslation => self.open(Window::AddTranslation {
+                                outline: String::new(),
+                                text: String::new(),
+                                field: EntryField::Outline,
+                            }),
+                        }
                     }
                     self.push_entry(Entry::Stroke {
                         stroke,
@@ -301,6 +520,17 @@ impl App {
         };
         frame.render_widget(config_line, config);
 
+        let log = match &self.window {
+            Some(window) => {
+                let lines = self.window_lines(window);
+                let height = u16::try_from(lines.len() + 1).unwrap_or(u16::MAX);
+                let [area, log] =
+                    Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(log);
+                frame.render_widget(Paragraph::new(lines), area);
+                log
+            }
+            None => log,
+        };
         let log = if self.paper_tape {
             let [header, log] =
                 Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(log);
@@ -327,12 +557,13 @@ fn main() -> anyhow::Result<()> {
         Report::new(&args).print_and_exit();
     }
     let setup = Setup::load(args.load_config()?, args.profile.as_deref())?;
+    let writable = setup.profile.writable_dictionary(&setup.system);
     let mut engine = Engine::new(Box::new(setup.system), setup.profile.chord_mode);
     engine.dicts = setup.dicts;
     engine.set_format_options(setup.profile.format_options());
     let hid = HidApi::new().context("unable to initialize HID")?;
 
-    let mut app = App::new(engine, setup.config, setup.profile_name, hid);
+    let mut app = App::new(engine, setup.config, setup.profile_name, hid, writable);
     ratatui::run(|terminal| app.run(terminal))?;
     Ok(())
 }
