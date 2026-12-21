@@ -9,3 +9,4 @@ target-ra
 /result
 
 /plover
+__pycache__/

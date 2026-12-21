@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod test;
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
     de::{MapAccess, Visitor},
@@ -119,6 +119,8 @@ pub struct StenoDictionary {
     entries: FxHashMap<Outline, Output>,
     /// Outlines of each output, the reverse of [`entries`](Self::entries).
     rev: FxHashMap<Output, Vec<Outline>>,
+    /// Outputs of each lowercased output.
+    case_rev: FxHashMap<String, Vec<Output>>,
     /// Number of strokes in the longest outline.
     longest_outline: usize,
 }
@@ -149,10 +151,19 @@ impl StenoDictionary {
         for (outline, output) in &entries {
             rev.entry(output.clone()).or_default().push(outline.clone());
         }
+        let mut case_rev = FxHashMap::<String, Vec<Output>>::default();
+        for output in rev.keys() {
+            let Output::String(text) = output;
+            case_rev
+                .entry(text.to_lowercase())
+                .or_default()
+                .push(output.clone());
+        }
         let longest_outline = entries.keys().map(|o| o.0.len()).max().unwrap_or(0);
         Self {
             entries,
             rev,
+            case_rev,
             longest_outline,
         }
     }
@@ -239,6 +250,11 @@ impl StenoDictionary {
         self.rev.get(output)
     }
 
+    /// Looks up the [`Output`]s whose lowercase is the given text.
+    pub fn case_rev_get(&self, lowercase: &str) -> &[Output] {
+        self.case_rev.get(lowercase).map_or(&[], Vec::as_slice)
+    }
+
     /// Returns the number of strokes in the longest [`Outline`].
     pub fn longest_outline(&self) -> usize {
         self.longest_outline
@@ -320,9 +336,30 @@ impl Dictionaries {
         self.stack.iter().find_map(|d| d.get(outline))
     }
 
-    /// Looks up the [`Outline`]s of an [`Output`] in the first dictionary that has it.
-    pub fn rev_get(&self, output: &Output) -> Option<&Vec<Outline>> {
-        self.stack.iter().find_map(|d| d.rev_get(output))
+    /// Looks up the [`Outline`]s that translate to an [`Output`], leaving out those that an
+    /// earlier dictionary maps to something else, as Plover's `reverse_lookup`.
+    pub fn reverse_lookup(&self, output: &Output) -> FxHashSet<&Outline> {
+        let mut found = FxHashSet::default();
+        for (i, dict) in self.stack.iter().enumerate() {
+            let Some(outlines) = dict.rev_get(output) else {
+                continue;
+            };
+            found.extend(
+                outlines
+                    .iter()
+                    .filter(|o| self.stack[..i].iter().all(|d| d.get(o).is_none())),
+            );
+        }
+        found
+    }
+
+    /// Looks up the [`Output`]s of any dictionary whose lowercase is the given text, as Plover's
+    /// `casereverse_lookup`.
+    pub fn case_reverse_lookup(&self, lowercase: &str) -> FxHashSet<&Output> {
+        self.stack
+            .iter()
+            .flat_map(|d| d.case_rev_get(lowercase))
+            .collect()
     }
 
     /// Returns the number of strokes in the longest [`Outline`] of any dictionary.

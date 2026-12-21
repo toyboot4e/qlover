@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use test_strategy::proptest;
 
 use crate::model::{
@@ -93,19 +93,29 @@ fn rev_get_finds_every_outline_of_an_output(
 }
 
 #[proptest]
-fn dictionaries_rev_get_from_the_first_with_the_output(
+fn reverse_lookup_finds_the_outlines_that_translate_to_the_output(
     #[strategy(prop::collection::vec(shared_output_dictionary(), 0..=3))] maps: Vec<
         FxHashMap<Outline, Output>,
     >,
 ) {
+    let outlines = maps
+        .iter()
+        .flat_map(|m| m.keys().cloned())
+        .collect::<Vec<_>>();
     let dicts = Dictionaries {
         stack: maps.into_iter().map(StenoDictionary::new).collect(),
     };
     for output in SHARED_OUTPUTS.iter().map(|s| Output::String(s.to_string())) {
-        let first = dicts.stack.iter().find_map(|d| d.rev_get(&output));
-        prop_assert_eq!(dicts.rev_get(&output), first);
-        if let Some(outlines) = first {
-            prop_assert!(!outlines.is_empty());
+        let expected = outlines
+            .iter()
+            .filter(|o| dicts.get(o) == Some(&output))
+            .collect::<FxHashSet<_>>();
+        prop_assert_eq!(dicts.reverse_lookup(&output), expected);
+        let Output::String(text) = &output;
+        let lowercase = text.to_lowercase();
+        for found in dicts.case_reverse_lookup(&lowercase) {
+            let Output::String(found) = found;
+            prop_assert_eq!(found.to_lowercase(), lowercase.clone());
         }
     }
 }
