@@ -10,6 +10,8 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   parsed as `R-R`.
 - Plover JSON dictionaries: outlines are normalized on load, reading Plover's digits, so `12K` is stored as `#STK`.
   Every outline of Plover's `main.json` parses to the same keys as in Plover.
+- Deleted entries: `{plover:deleted}`, in any case, makes its outline translate to nothing and hides the entries of
+  later dictionaries, in lookups and suggestions alike, as in Plover.
 - Translation: the longest outline over recent strokes wins and replaces earlier translations, as in Plover.
 - Suffix keys `-Z -D -S -G` are folded off a stroke that has no translation of its own, joining the outputs with
   a space.

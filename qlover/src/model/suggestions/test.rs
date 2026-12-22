@@ -34,10 +34,21 @@ const TEXTS: &[&str] = &[
     "{#cat}",
     "dog",
     "{^dog}",
+    "{plover:deleted}",
+    "{PLOVER:DELETED}",
 ];
 
 /// Texts that are looked up.
-const QUERIES: &[&str] = &["cat", "Cat", " cat ", "CAT", "dog", "x", " "];
+const QUERIES: &[&str] = &[
+    "cat",
+    "Cat",
+    " cat ",
+    "CAT",
+    "dog",
+    "x",
+    " ",
+    "{plover:deleted}",
+];
 
 /// Creates [`Dictionaries`] from entries, the first taking precedence.
 fn dictionaries(maps: &[Vec<(&str, &str)>]) -> Dictionaries {
@@ -126,8 +137,17 @@ fn normalized(mut suggestions: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<S
     suggestions
 }
 
+/// Answer of `testdata/plover_suggestions_oracle.py`.
+#[derive(serde::Deserialize)]
+struct PloverAnswer {
+    /// Suggestions in Plover's order.
+    suggestions: Vec<(String, Vec<String>)>,
+    /// Translation of each of [`OUTLINES`].
+    lookups: Vec<Option<String>>,
+}
+
 #[proptest]
-fn finds_what_plover_suggests(
+fn looks_up_and_suggests_as_plover(
     #[strategy(prop::collection::vec(
         prop::collection::vec(
             (prop::sample::select(OUTLINES), prop::sample::select(TEXTS)),
@@ -152,13 +172,23 @@ fn finds_what_plover_suggests(
         })
         .collect::<Vec<_>>();
     let mut oracle = oracle.lock().unwrap();
-    let line = json!({ "dicts": json_dicts, "text": query });
+    let line = json!({ "dicts": json_dicts, "text": query, "outlines": OUTLINES });
     writeln!(oracle.stdin, "{line}").unwrap();
     let mut answer = String::new();
     oracle.stdout.read_line(&mut answer).unwrap();
-    let expected: Vec<(String, Vec<String>)> = serde_json::from_str(&answer).unwrap();
+    let expected: PloverAnswer = serde_json::from_str(&answer).unwrap();
 
-    let found = find(&dictionaries(&maps), query)
+    let dicts = dictionaries(&maps);
+    let lookups = OUTLINES
+        .iter()
+        .map(|o| {
+            let outline = Outline(o.split('/').map(str::to_owned).collect());
+            dicts.get(&outline).map(|Output::String(text)| text.clone())
+        })
+        .collect::<Vec<_>>();
+    prop_assert_eq!(lookups, expected.lookups);
+
+    let found = find(&dicts, query)
         .into_iter()
         .map(|s| {
             let outlines = s.outlines.iter().map(|o| o.0.join("/")).collect::<Vec<_>>();
@@ -169,5 +199,5 @@ fn finds_what_plover_suggests(
         let sorted = normalized(vec![(text.clone(), outlines.clone())]);
         prop_assert_eq!(&sorted[0].1, outlines);
     }
-    prop_assert_eq!(normalized(found), normalized(expected));
+    prop_assert_eq!(normalized(found), normalized(expected.suggestions));
 }

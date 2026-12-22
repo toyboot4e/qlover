@@ -1,6 +1,4 @@
 //! Steno dictionaries that map outlines to outputs.
-//!
-//! `{plover:deleted}` entries are not supported.
 
 #[cfg(test)]
 mod test;
@@ -106,6 +104,17 @@ pub enum Output {
     /// Text to type.
     String(String),
     // Command
+}
+
+impl Output {
+    /// Text of an entry that hides the outline from later dictionaries, in any case.
+    pub const DELETED: &'static str = "{plover:deleted}";
+
+    /// Tells if the output is [`DELETED`](Self::DELETED), which translates to nothing.
+    pub fn is_deleted(&self) -> bool {
+        let Self::String(text) = self;
+        text.eq_ignore_ascii_case(Self::DELETED)
+    }
 }
 
 /// Maps [`Outline`]s to [`Output`]s, with a reverse index from outputs to outlines.
@@ -416,13 +425,18 @@ pub struct Dictionaries {
 }
 
 impl Dictionaries {
-    /// Looks up the [`Output`] of an [`Outline`] in the first dictionary that has it.
+    /// Looks up the [`Output`] of an [`Outline`] in the first dictionary that has it, or `None`
+    /// if that one maps it to [`Output::DELETED`], as Plover's `lookup`.
     pub fn get(&self, outline: &Outline) -> Option<&Output> {
-        self.stack.iter().find_map(|d| d.get(outline))
+        self.stack
+            .iter()
+            .find_map(|d| d.get(outline))
+            .filter(|o| !o.is_deleted())
     }
 
     /// Looks up the [`Outline`]s that translate to an [`Output`], leaving out those that an
-    /// earlier dictionary maps to something else, as Plover's `reverse_lookup`.
+    /// earlier dictionary maps to something else, [`Output::DELETED`] included, as Plover's
+    /// `reverse_lookup`.
     pub fn reverse_lookup(&self, output: &Output) -> FxHashSet<&Outline> {
         let mut found = FxHashSet::default();
         for (i, dict) in self.stack.iter().enumerate() {
