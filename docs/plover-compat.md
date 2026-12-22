@@ -51,6 +51,10 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Paper tape: the TUI (`t`) and the GUI show strokes as Plover's paper tape, each key in its column under the keys
   of the system, or in steno notation as Plover's raw style. Plover sizes the columns by the display width of the
   keys; qlover gives each key one column.
+- Double-tap repeat: `double_tap_repeat`, `repeat_delay_ms` and `repeat_interval_ms` in a profile, as Plover HID's
+  machine options. A chord stroked, then pressed again and held past the delay, repeats at each interval, and chords
+  and repeats match Plover's machine loop on random key reports in both chord modes. One difference: in all-keys-up
+  mode Plover strokes a repeated chord once more when it is released, against its own comment; qlover does not.
 - Output settings: `space_placement = "before"` or `"after"`, `start_capitalized` and `start_attached` in a profile,
   as Plover's output settings.
 - Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as

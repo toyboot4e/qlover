@@ -47,6 +47,9 @@ default_profile = "main"
 [profiles.main]
 system = "builtin:english" # or the folder of a system.toml
 chord_mode = "first-up" # or "all-keys-up"
+double_tap_repeat = false # Plover HID: a chord stroked, then held, repeats
+repeat_delay_ms = 200
+repeat_interval_ms = 30
 dictionaries = ["user.json", "main.json", "builtin:numbers"] # first wins
 space_placement = "before" # or "after"
 start_capitalized = false

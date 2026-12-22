@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, time::Duration};
 
 use proptest::prelude::*;
 use test_strategy::proptest;
@@ -8,7 +8,7 @@ use super::{
     DictionarySource, Profile, Report, Setup, SpacePlacement, SystemSource, config_dir,
     expand_home,
 };
-use crate::input::chord::ChordMode;
+use crate::input::chord::{ChordMode, Repeat};
 use crate::model::{
     dictionary::{Builtin, Outline, Output},
     formatting::FormatOptions,
@@ -731,4 +731,20 @@ fn reload_reads_the_edited_file_and_dictionaries() {
         Setup::reload(&config, DEFAULT_PROFILE),
         Err(ConfigError::Parse { .. })
     ));
+}
+
+#[test]
+fn profile_reads_double_tap_repeat() {
+    let (_dir, path) = write_config(
+        "[profiles.on]\ndouble_tap_repeat = true\nrepeat_delay_ms = 150\n\n[profiles.off]\nrepeat_interval_ms = 10\n",
+    );
+    let config = Config::load(Some(&path)).unwrap();
+    assert_eq!(
+        config.profile("on").unwrap().repeat(),
+        Some(Repeat {
+            delay: Duration::from_millis(150),
+            interval: Duration::from_millis(30),
+        })
+    );
+    assert_eq!(config.profile("off").unwrap().repeat(), None);
 }

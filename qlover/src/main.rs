@@ -50,6 +50,7 @@ fn reload_config(engine: &mut Engine, config: &mut Config, profile: &str) {
     }
     engine.set_chord_mode(setup.profile.chord_mode);
     engine.set_format_options(setup.profile.format_options());
+    engine.set_repeat(setup.profile.repeat());
     *config = setup.config;
     println!("configuration reloaded");
 }
@@ -68,6 +69,7 @@ fn main() {
     let mut engine = Engine::new(Box::new(setup.system), setup.profile.chord_mode);
     engine.dicts = setup.dicts;
     engine.set_format_options(setup.profile.format_options());
+    engine.set_repeat(setup.profile.repeat());
     let (mut config, profile) = (setup.config, setup.profile_name);
     let mut out = output::new().unwrap_or_else(|e| exit_with(&e));
 

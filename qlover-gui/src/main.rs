@@ -7,7 +7,7 @@ use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
     config::{self, Args, Command, Config, DictionaryConfig, Profile, Report, Setup},
     hidapi::HidApi,
-    input::chord::ChordMode,
+    input::chord::{ChordMode, Repeat},
     model::{
         dictionary::{Dictionaries, Output as Translation},
         formatting::FormatOptions,
@@ -49,6 +49,8 @@ enum EngineEvent {
 enum Control {
     /// Switch to a chord mode.
     ChordMode(ChordMode),
+    /// Turn double-tap repeat on or off.
+    Repeat(Option<Repeat>),
     /// Resume or suspend typing.
     Output(bool),
     /// Switch to a system and its dictionaries.
@@ -178,6 +180,7 @@ fn spawn_engine(
                 while let Ok(control) = control_rx.try_recv() {
                     match control {
                         Control::ChordMode(mode) => engine.set_chord_mode(mode),
+                        Control::Repeat(repeat) => engine.set_repeat(repeat),
                         Control::Output(enabled) => engine.set_output(enabled),
                         Control::System(system, dicts) => engine.set_system(system, dicts),
                         Control::Format(options) => engine.set_format_options(options),
@@ -329,6 +332,7 @@ impl App {
         let (events, controls) =
             spawn_engine(ctx.clone(), chord_mode, setup.system, setup.dicts, writable);
         let _ = controls.send(Control::Format(setup.profile.format_options()));
+        let _ = controls.send(Control::Repeat(setup.profile.repeat()));
         Self {
             events,
             controls,
@@ -494,6 +498,7 @@ impl App {
                     .controls
                     .send(Control::System(Box::new(setup.system), setup.dicts));
                 let _ = self.controls.send(Control::ChordMode(mode));
+                let _ = self.controls.send(Control::Repeat(setup.profile.repeat()));
                 let _ = self
                     .controls
                     .send(Control::Format(setup.profile.format_options()));
@@ -596,6 +601,7 @@ impl App {
         }
         self.chord_mode = setup.profile.chord_mode;
         let _ = self.controls.send(Control::ChordMode(self.chord_mode));
+        let _ = self.controls.send(Control::Repeat(setup.profile.repeat()));
         let _ = self
             .controls
             .send(Control::Format(setup.profile.format_options()));

@@ -23,7 +23,7 @@ pub use hidapi;
 
 use crate::{
     input::{
-        chord::{ChordDetector, ChordMode},
+        chord::{ChordDetector, ChordMode, Repeat},
         plover_hid,
     },
     model::{
@@ -146,6 +146,9 @@ pub struct Engine {
     /// Receives the events of the HID thread, or `None` before a device is connected.
     #[cfg(not(target_family = "wasm"))]
     rx: Option<plover_hid::HidLink>,
+    /// Time that [`Engine::poll`] measures key changes from.
+    #[cfg(not(target_family = "wasm"))]
+    epoch: std::time::Instant,
 }
 
 impl Engine {
@@ -163,6 +166,8 @@ impl Engine {
             set_aside: None,
             #[cfg(not(target_family = "wasm"))]
             rx: None,
+            #[cfg(not(target_family = "wasm"))]
+            epoch: std::time::Instant::now(),
         }
     }
 
@@ -205,6 +210,11 @@ impl Engine {
     /// Changes when chords are reported, dropping the chord in progress.
     pub fn set_chord_mode(&mut self, mode: ChordMode) {
         self.chords.set_mode(mode);
+    }
+
+    /// Turns double-tap repeat on with a [`Repeat`], or off with `None`.
+    pub fn set_repeat(&mut self, repeat: Option<Repeat>) {
+        self.chords.set_repeat(repeat);
     }
 
     /// Applies [`FormatOptions`] to the output from now on, while typing or suspended.
@@ -436,28 +446,42 @@ impl Engine {
         (diff, output)
     }
 
-    /// Feeds the keys held on a Plover HID device, and returns the [`EngineCommand`] of the chord
-    /// they complete.
+    /// Takes the keys held on the device at a time, as a duration since any fixed point, and
+    /// reports the stroke of a complete chord.
     ///
     /// Returns `None` while a chord is still in progress.
-    pub fn update_keys(&mut self, held: plover_hid::Bitmask) -> Option<EngineCommand> {
-        let bits = self.chords.update(held.0)?;
+    pub fn update_keys(
+        &mut self,
+        held: plover_hid::Bitmask,
+        now: std::time::Duration,
+    ) -> Option<EngineCommand> {
+        let bits = self.chords.update(held.0, now)?;
+        Some(self.chord(bits))
+    }
+
+    /// Reports the held chord again if double-tap repeat makes it due at a time, measured as in
+    /// [`Engine::update_keys`].
+    pub fn update_repeat(&mut self, now: std::time::Duration) -> Option<EngineCommand> {
+        let bits = self.chords.update_repeat(now)?;
+        Some(self.chord(bits))
+    }
+
+    /// Strokes the keys of a chord.
+    fn chord(&mut self, bits: u64) -> EngineCommand {
         let keys = self.system.hid_to_keys(bits);
         let kbd = self.system.keyboard();
         let Some(stroke) = kbd.stroke_from_keys(&keys).filter(|s| !s.is_empty()) else {
-            return Some(EngineCommand::NotTranslated(format!(
-                "no stroke for keys {keys:?}"
-            )));
+            return EngineCommand::NotTranslated(format!("no stroke for keys {keys:?}"));
         };
         let notation = kbd.canoncial_from_stroke(stroke);
         let paper = kbd.paper_tape(stroke);
         let (diff, output) = self.stroke(stroke);
-        Some(EngineCommand::Translated {
+        EngineCommand::Translated {
             stroke: notation,
             paper,
             diff,
             output,
-        })
+        }
     }
 
     /// Drains the pending HID events into [`EngineCommand`]s.
@@ -473,16 +497,19 @@ impl Engine {
         };
 
         let mut commands = Vec::new();
+        let now = self.epoch.elapsed();
 
         for event in events {
             match event {
-                plover_hid::HidEvent::Keys(held) => commands.extend(self.update_keys(held)),
+                plover_hid::HidEvent::Keys(held) => commands.extend(self.update_keys(held, now)),
                 plover_hid::HidEvent::Disconnected => {
                     self.rx = None;
                     commands.push(EngineCommand::Disconnected);
+                    return commands;
                 }
             }
         }
+        commands.extend(self.update_repeat(now));
 
         commands
     }

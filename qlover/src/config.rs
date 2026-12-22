@@ -11,6 +11,9 @@
 //! [profiles.main]
 //! system = "builtin:english"
 //! chord_mode = "first-up"
+//! double_tap_repeat = false
+//! repeat_delay_ms = 200
+//! repeat_interval_ms = 30
 //! dictionaries = ["user.json", { path = "main.json", enabled = false }, "builtin:numbers"]
 //! space_placement = "before"
 //! start_capitalized = false
@@ -24,7 +27,9 @@
 //! translate, as a dictionary unchecked in Plover. Every field is optional: the system defaults to
 //! English Stenotype, and missing dictionaries are read as the default dictionaries of the system.
 //! The output settings are Plover's: spaces `before` or `after` words, and whether the first word
-//! is capitalized or attached to the text before it, all off by default.
+//! is capitalized or attached to the text before it, all off by default. Double-tap repeat is
+//! Plover HID's: a chord stroked, then pressed again and held past the delay, repeats at each
+//! interval.
 
 #[cfg(test)]
 mod test;
@@ -35,6 +40,7 @@ use std::{
     fmt, fs, io,
     path::{Path, PathBuf},
     process,
+    time::Duration,
 };
 
 use serde::{
@@ -44,7 +50,7 @@ use serde::{
 use thiserror::Error;
 
 use crate::{
-    input::chord::ChordMode,
+    input::chord::{ChordMode, Repeat},
     model::{
         dictionary::{self, Builtin, Dictionaries, Outline, Output, StenoDictionary},
         formatting::FormatOptions,
@@ -181,6 +187,12 @@ pub struct Profile {
     pub system: SystemSource,
     /// When chords are reported.
     pub chord_mode: ChordMode,
+    /// Whether a chord stroked and then held repeats.
+    pub double_tap_repeat: bool,
+    /// Milliseconds a chord is held before it repeats.
+    pub repeat_delay_ms: u64,
+    /// Milliseconds between repeats.
+    pub repeat_interval_ms: u64,
     /// Dictionaries, the first taking precedence, or `None` for the defaults of the system.
     pub dictionaries: Option<Vec<DictionaryConfig>>,
     /// Whether spaces go before or after words.
@@ -196,6 +208,9 @@ impl Default for Profile {
         Self {
             system: SystemSource::Builtin(BuiltinSystem::English),
             chord_mode: ChordMode::default(),
+            double_tap_repeat: false,
+            repeat_delay_ms: 200,
+            repeat_interval_ms: 30,
             dictionaries: None,
             space_placement: SpacePlacement::Before,
             start_capitalized: false,
@@ -216,6 +231,14 @@ pub enum SpacePlacement {
 }
 
 impl Profile {
+    /// Returns the double-tap [`Repeat`], or `None` if off.
+    pub fn repeat(&self) -> Option<Repeat> {
+        self.double_tap_repeat.then(|| Repeat {
+            delay: Duration::from_millis(self.repeat_delay_ms),
+            interval: Duration::from_millis(self.repeat_interval_ms),
+        })
+    }
+
     /// Returns the [`FormatOptions`] of the output settings.
     pub fn format_options(&self) -> FormatOptions {
         FormatOptions {

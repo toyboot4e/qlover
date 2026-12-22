@@ -452,6 +452,7 @@ impl App {
                 self.writable = Profile::writable_of(&self.dictionaries);
                 self.engine.set_system(Box::new(setup.system), setup.dicts);
                 self.engine.set_chord_mode(setup.profile.chord_mode);
+                self.engine.set_repeat(setup.profile.repeat());
                 self.engine
                     .set_format_options(setup.profile.format_options());
                 self.config = setup.config;
@@ -513,6 +514,7 @@ impl App {
             self.engine.set_system(Box::new(setup.system), setup.dicts);
         }
         self.engine.set_chord_mode(setup.profile.chord_mode);
+        self.engine.set_repeat(setup.profile.repeat());
         self.engine
             .set_format_options(setup.profile.format_options());
         self.config = setup.config;
@@ -682,6 +684,7 @@ fn main() -> anyhow::Result<()> {
     let mut engine = Engine::new(Box::new(setup.system), setup.profile.chord_mode);
     engine.dicts = setup.dicts;
     engine.set_format_options(setup.profile.format_options());
+    engine.set_repeat(setup.profile.repeat());
     let hid = HidApi::new().context("unable to initialize HID")?;
 
     let mut app = App::new(engine, setup.config, setup.profile_name, hid, dictionaries);
