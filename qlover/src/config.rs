@@ -608,6 +608,33 @@ impl Config {
         Ok(Self { path, file })
     }
 
+    /// Reads the file of the configuration again, which reads as an empty configuration if it is
+    /// gone.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
+    pub fn reload(&self) -> Result<Self, ConfigError> {
+        Self::read(self.path.clone(), false)
+    }
+
+    /// Reads the dictionaries of a profile from their files again, as Plover's
+    /// `reload_dictionaries`, and returns them with their [`DictionaryConfig`]s.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the profile is unknown, or its system or a dictionary cannot be
+    /// read or is not valid.
+    pub fn load_dictionaries(
+        &self,
+        profile: &str,
+    ) -> Result<(Vec<DictionaryConfig>, Dictionaries), ConfigError> {
+        let profile = self.profile(profile)?;
+        let system = self.load_system(&profile)?;
+        let dicts = profile.load_dictionaries(&system)?;
+        Ok((profile.dictionary_sources(&system), dicts))
+    }
+
     /// Returns the file that the configuration was read from.
     pub fn path(&self) -> &Path {
         &self.path
@@ -920,6 +947,16 @@ impl Setup {
             system,
             dicts,
         })
+    }
+
+    /// Reads the file of a [`Config`] again and the profile of the name, as Plover's
+    /// `reload_config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::reload`] and [`Setup::load`] do.
+    pub fn reload(config: &Config, profile: &str) -> Result<Self, ConfigError> {
+        Self::load(config.reload()?, Some(profile))
     }
 
     /// Reads the configuration of a directory as [`Config::load_dir`] does, and its default

@@ -439,3 +439,100 @@ fn added_entries_translate_at_once() {
         vec![OutputCommand::Text(" bat".to_string())]
     );
 }
+
+#[proptest]
+fn requests_read_plover_command_names_in_any_case(
+    #[strategy(prop::sample::select(&[
+        ("quit", EngineRequest::Quit),
+        ("lookup", EngineRequest::Lookup),
+        ("add_translation", EngineRequest::AddTranslation),
+        ("reload_dictionaries", EngineRequest::ReloadDictionaries),
+        ("reload_config", EngineRequest::ReloadConfig),
+        ("reconnect_machine", EngineRequest::ReconnectMachine),
+    ][..]))]
+    request: (&'static str, EngineRequest),
+    #[strategy(prop::collection::vec(any::<bool>(), 20))] upper: Vec<bool>,
+    #[strategy(prop::option::of("[a-z]{0,4}"))] arg: Option<String>,
+) {
+    let (name, expected) = request;
+    let mut command = name
+        .chars()
+        .zip(&upper)
+        .map(|(c, &u)| if u { c.to_ascii_uppercase() } else { c })
+        .collect::<String>();
+    if let Some(arg) = arg {
+        command = format!("{command}:{arg}");
+    }
+    prop_assert_eq!(
+        EngineRequest::of(&OutputCommand::Command(command)),
+        Some(expected)
+    );
+}
+
+#[proptest]
+fn reloaded_dictionaries_keep_the_translations(
+    #[strategy(prop::collection::vec(prop::sample::select(PLAIN_STROKES), 0..8))] before: Vec<
+        &'static str,
+    >,
+    #[strategy(prop::collection::vec(prop::sample::select(PLAIN_STROKES), 0..8))] after: Vec<
+        &'static str,
+    >,
+    outline_focused: bool,
+) {
+    let mut reloaded = engine();
+    let mut kept = engine();
+    for s in &before {
+        stroke(&mut reloaded, s);
+        stroke(&mut kept, s);
+    }
+    if outline_focused {
+        reloaded.focus_entry(Some(EntryField::Outline));
+    }
+    reloaded.set_dictionaries(engine().dicts);
+    reloaded.focus_entry(None);
+    for s in &after {
+        prop_assert_eq!(stroke(&mut reloaded, s), stroke(&mut kept, s), "{}", s);
+    }
+}
+
+#[test]
+fn reloaded_dictionaries_translate_while_undo_erases_the_old_text() {
+    let mut engine = engine();
+    stroke(&mut engine, "KAT");
+    let kitty = Dictionaries {
+        stack: vec![StenoDictionary::new(FxHashMap::from_iter([(
+            Outline(vec!["KAT".to_owned()]),
+            Output::String("kitty".to_owned()),
+        )]))],
+    };
+    engine.focus_entry(Some(EntryField::Outline));
+    engine.set_dictionaries(kitty);
+    assert_eq!(
+        stroke(&mut engine, "KAT"),
+        vec![OutputCommand::Text("KAT".to_string())]
+    );
+    engine.focus_entry(None);
+    assert_eq!(stroke(&mut engine, "*"), vec![OutputCommand::Backspace(4)]);
+    assert_eq!(
+        stroke(&mut engine, "KAT"),
+        vec![OutputCommand::Text(" kitty".to_string())]
+    );
+}
+
+#[test]
+fn disabled_dictionaries_stay_disabled_past_an_entry_field() {
+    let mut engine = engine();
+    engine.focus_entry(Some(EntryField::Outline));
+    engine.set_dictionary_enabled(0, false);
+    assert!(!engine.dictionaries().stack[0].enabled);
+    engine.focus_entry(None);
+    assert_eq!(
+        stroke(&mut engine, "KAT"),
+        vec![OutputCommand::Text(" KAT".to_string())]
+    );
+    engine.set_dictionary_enabled(0, true);
+    assert_eq!(
+        stroke(&mut engine, "TKOG"),
+        vec![OutputCommand::Text(" dog".to_string())]
+    );
+}

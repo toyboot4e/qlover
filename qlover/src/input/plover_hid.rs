@@ -6,7 +6,9 @@ mod device;
 mod test;
 
 #[cfg(not(target_family = "wasm"))]
-pub use device::{HidEvent, open_device, spawn_hid_thread, spawn_mock_hid_thread};
+pub use device::{
+    HidEvent, HidLink, READ_TIMEOUT_MS, open_device, spawn_hid_thread, spawn_mock_hid_thread,
+};
 
 /// Report ID of the Plover HID key reports.
 const REPORT_ID: u8 = 0x50;

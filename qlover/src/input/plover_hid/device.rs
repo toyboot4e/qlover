@@ -1,6 +1,6 @@
 //! Plover HID devices read through [`hidapi`].
 
-use std::sync::mpsc;
+use std::sync::{Arc, Weak, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -28,21 +28,47 @@ pub fn open_device(api: &HidApi) -> Option<hidapi::HidResult<hidapi::HidDevice>>
     })
 }
 
-/// Spawns a thread that reads the key states of a [`hidapi::HidDevice`], and returns the receiver
-/// of its [`HidEvent`]s.
+/// Receiver of the [`HidEvent`]s of a thread that [`spawn_hid_thread`] started.
+///
+/// Dropping it stops the thread within [`READ_TIMEOUT_MS`], which closes the device.
+#[derive(Debug)]
+pub struct HidLink {
+    /// Events of the thread.
+    events: mpsc::Receiver<HidEvent>,
+    /// Kept while the thread should run, which it watches through a [`Weak`].
+    _alive: Arc<()>,
+}
+
+impl HidLink {
+    /// Returns the events received so far, without waiting.
+    pub fn try_iter(&self) -> mpsc::TryIter<'_, HidEvent> {
+        self.events.try_iter()
+    }
+}
+
+/// Longest wait for a report before the HID thread checks whether its [`HidLink`] is gone.
+pub const READ_TIMEOUT_MS: i32 = 1000;
+
+/// Spawns a thread that reads the key states of a [`hidapi::HidDevice`], and returns the
+/// [`HidLink`] of its [`HidEvent`]s.
 ///
 /// The thread sends [`HidEvent::Disconnected`] when reading fails.
-pub fn spawn_hid_thread(device: hidapi::HidDevice) -> mpsc::Receiver<HidEvent> {
-    let (tx, rx) = mpsc::channel();
+pub fn spawn_hid_thread(device: hidapi::HidDevice) -> HidLink {
+    let (tx, events) = mpsc::channel();
+    let alive = Arc::new(());
+    let watch = Arc::downgrade(&alive);
 
     thread::spawn(move || {
-        if let Err(e) = hid_read_loop(&device, &tx) {
+        if let Err(e) = hid_read_loop(&device, &tx, &watch) {
             log::error!("HID read loop error: {}", e);
             let _ = tx.send(HidEvent::Disconnected);
         }
     });
 
-    rx
+    HidLink {
+        events,
+        _alive: alive,
+    }
 }
 
 /// Event that the HID thread sends.
@@ -56,12 +82,18 @@ pub enum HidEvent {
 
 /// Sends the key states of a [`hidapi::HidDevice`] as [`HidEvent::Keys`].
 ///
-/// Returns when the receiver is dropped or reading fails.
-fn hid_read_loop(device: &hidapi::HidDevice, tx: &mpsc::Sender<HidEvent>) -> hidapi::HidResult<()> {
+/// Returns when the [`HidLink`] is dropped or reading fails.
+fn hid_read_loop(
+    device: &hidapi::HidDevice,
+    tx: &mpsc::Sender<HidEvent>,
+    alive: &Weak<()>,
+) -> hidapi::HidResult<()> {
     let mut buf = [0u8; 64];
     loop {
-        // TODO: is this timeout OK?
-        let n = device.read_timeout(&mut buf, 1000)?;
+        let n = device.read_timeout(&mut buf, READ_TIMEOUT_MS)?;
+        if alive.strong_count() == 0 {
+            return Ok(());
+        }
         let Some((&id, data)) = buf[..n].split_first() else {
             continue;
         };

@@ -471,6 +471,54 @@ impl App {
         self.push(line);
     }
 
+    /// Reads the dictionaries of the profile again, keeping the current ones if it fails.
+    fn reload_dictionaries(&mut self) {
+        let line = match self.config.load_dictionaries(&self.profile) {
+            Ok((dictionaries, dicts)) => {
+                self.engine.set_dictionaries(dicts);
+                self.writable = Profile::writable_of(&dictionaries);
+                self.dictionaries = dictionaries;
+                Line::from("dictionaries reloaded")
+            }
+            Err(e) => Line::from(format!(
+                "dictionaries not reloaded: {:#}",
+                anyhow::Error::from(e)
+            ))
+            .red(),
+        };
+        self.push(line);
+    }
+
+    /// Reads the configuration file again and applies the profile, keeping the current one if it
+    /// fails. The translations survive unless the profile switched systems.
+    fn reload_config(&mut self) {
+        let setup = match Setup::reload(&self.config, &self.profile) {
+            Ok(setup) => setup,
+            Err(e) => {
+                let e = anyhow::Error::from(e);
+                self.push(Line::from(format!("configuration not reloaded: {e:#}")).red());
+                return;
+            }
+        };
+        let same_system = self
+            .config
+            .profile(&self.profile)
+            .is_ok_and(|p| p.system == setup.profile.system);
+        self.dictionaries = setup.profile.dictionary_sources(&setup.system);
+        self.writable = Profile::writable_of(&self.dictionaries);
+        if same_system {
+            self.engine.set_dictionaries(setup.dicts);
+        } else {
+            self.window = None;
+            self.engine.set_system(Box::new(setup.system), setup.dicts);
+        }
+        self.engine.set_chord_mode(setup.profile.chord_mode);
+        self.engine
+            .set_format_options(setup.profile.format_options());
+        self.config = setup.config;
+        self.push(Line::from("configuration reloaded"));
+    }
+
     /// Connects to a device if it is time to retry, or drains the commands of the engine.
     fn update(&mut self) {
         if !self.connected {
@@ -512,6 +560,15 @@ impl App {
                                 text: String::new(),
                                 field: EntryField::Outline,
                             }),
+                            EngineRequest::ReloadDictionaries => self.reload_dictionaries(),
+                            EngineRequest::ReloadConfig => self.reload_config(),
+                            EngineRequest::ReconnectMachine => {
+                                self.reload_dictionaries();
+                                self.engine.disconnect();
+                                self.connected = false;
+                                self.last_attempt = None;
+                                self.push(Line::from("reconnecting"));
+                            }
                         }
                     }
                     self.push_entry(Entry::Stroke {

@@ -67,6 +67,10 @@ enum Control {
     Writable(Option<(usize, PathBuf)>),
     /// Enable or disable a dictionary, by index.
     DictionaryEnabled(usize, bool),
+    /// Replace the dictionaries, keeping the translations.
+    Dictionaries(Dictionaries),
+    /// Drop the device and connect again.
+    Reconnect,
 }
 
 /// Describes what the dictionaries map an outline and a text to, as Plover's add-translation
@@ -200,6 +204,14 @@ fn spawn_engine(
                         Control::Writable(path) => writable = path,
                         Control::DictionaryEnabled(index, enabled) => {
                             engine.set_dictionary_enabled(index, enabled);
+                        }
+                        Control::Dictionaries(dicts) => engine.set_dictionaries(dicts),
+                        Control::Reconnect => {
+                            engine.disconnect();
+                            if !send(EngineEvent::Command(EngineCommand::Disconnected)) {
+                                return;
+                            }
+                            break 'connected;
                         }
                     }
                 }
@@ -541,6 +553,64 @@ impl App {
         self.push(entry);
     }
 
+    /// Reads the dictionaries of the profile again, keeping the current ones if it fails.
+    fn reload_dictionaries(&mut self) {
+        let entry = match self.config.load_dictionaries(&self.profile) {
+            Ok((dictionaries, dicts)) => {
+                let _ = self.controls.send(Control::Dictionaries(dicts));
+                self.set_dictionaries(dictionaries);
+                Entry::Setting("dictionaries reloaded".to_owned())
+            }
+            Err(e) => Entry::Error(format!(
+                "dictionaries not reloaded: {:#}",
+                anyhow::Error::from(e)
+            )),
+        };
+        self.push(entry);
+    }
+
+    /// Reads the configuration file again and applies the profile, keeping the current one if it
+    /// fails. The translations survive unless the profile switched systems.
+    fn reload_config(&mut self) {
+        let setup = match Setup::reload(&self.config, &self.profile) {
+            Ok(setup) => setup,
+            Err(e) => {
+                let e = anyhow::Error::from(e);
+                self.push(Entry::Error(format!("configuration not reloaded: {e:#}")));
+                return;
+            }
+        };
+        let same_system = self
+            .config
+            .profile(&self.profile)
+            .is_ok_and(|p| p.system == setup.profile.system);
+        self.set_dictionaries(setup.profile.dictionary_sources(&setup.system));
+        if same_system {
+            let _ = self.controls.send(Control::Dictionaries(setup.dicts));
+        } else {
+            self.tape_header = setup.system.keyboard().paper_tape_header();
+            self.window = None;
+            let _ = self
+                .controls
+                .send(Control::System(Box::new(setup.system), setup.dicts));
+        }
+        self.chord_mode = setup.profile.chord_mode;
+        let _ = self.controls.send(Control::ChordMode(self.chord_mode));
+        let _ = self
+            .controls
+            .send(Control::Format(setup.profile.format_options()));
+        self.config = setup.config;
+        self.push(Entry::Setting("configuration reloaded".to_owned()));
+    }
+
+    /// Shows a new list of dictionaries, and points the engine at its first enabled file.
+    fn set_dictionaries(&mut self, dictionaries: Vec<DictionaryConfig>) {
+        let writable = Profile::writable_of(&dictionaries);
+        self.writable = writable.as_ref().map(|(_, path)| path.clone());
+        let _ = self.controls.send(Control::Writable(writable));
+        self.dictionaries = dictionaries;
+    }
+
     /// Draws the configuration directory field and its load button.
     fn config_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
@@ -616,6 +686,12 @@ impl eframe::App for App {
                                 outline: String::new(),
                                 text: String::new(),
                             }),
+                            EngineRequest::ReloadDictionaries => self.reload_dictionaries(),
+                            EngineRequest::ReloadConfig => self.reload_config(),
+                            EngineRequest::ReconnectMachine => {
+                                self.reload_dictionaries();
+                                let _ = self.controls.send(Control::Reconnect);
+                            }
                         }
                     }
                     Entry::Stroke(stroke, paper, output::summary(&output))

@@ -706,3 +706,29 @@ fn saving_default_dictionaries_lists_them() {
         Some(dictionaries)
     );
 }
+
+#[test]
+fn reload_reads_the_edited_file_and_dictionaries() {
+    let (dir, path) = write_config("[profiles.default]\ndictionaries = [\"a.json\"]\n");
+    fs::write(dir.path().join("a.json"), "{\"KAT\": \"cat\"}").unwrap();
+    let config = Config::load(Some(&path)).unwrap();
+
+    fs::write(dir.path().join("a.json"), "{\"KAT\": \"kitty\"}").unwrap();
+    let (dictionaries, dicts) = config.load_dictionaries(DEFAULT_PROFILE).unwrap();
+    assert_eq!(
+        dictionaries,
+        [DictionarySource::File(dir.path().join("a.json")).into()]
+    );
+    assert_eq!(dicts.get(&outline("KAT")), Some(&string("kitty")));
+
+    fs::write(&path, "[profiles.default]\nchord_mode = \"all-keys-up\"\n").unwrap();
+    let setup = Setup::reload(&config, DEFAULT_PROFILE).unwrap();
+    assert_eq!(setup.profile.chord_mode, ChordMode::AllKeysUp);
+    assert_eq!(setup.dicts.get(&outline("KAT")), None);
+
+    fs::write(&path, "[profiles.default]\nchord_mode = 1\n").unwrap();
+    assert!(matches!(
+        Setup::reload(&config, DEFAULT_PROFILE),
+        Err(ConfigError::Parse { .. })
+    ));
+}

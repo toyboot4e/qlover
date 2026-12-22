@@ -21,9 +21,6 @@ mod test;
 #[cfg(not(target_family = "wasm"))]
 pub use hidapi;
 
-#[cfg(not(target_family = "wasm"))]
-use std::sync::mpsc;
-
 use crate::{
     input::{
         chord::{ChordDetector, ChordMode},
@@ -69,6 +66,14 @@ pub enum EngineRequest {
     Lookup,
     /// `{PLOVER:add_translation}`: open a window to add an entry to a dictionary.
     AddTranslation,
+    /// `{PLOVER:reload_dictionaries}`: read the dictionaries of the profile again, keeping the
+    /// translations that undo can erase.
+    ReloadDictionaries,
+    /// `{PLOVER:reload_config}`: read the configuration file again and apply the profile, keeping
+    /// the current one if it fails.
+    ReloadConfig,
+    /// `{PLOVER:reconnect_machine}`: reconnect to the device and read the dictionaries again.
+    ReconnectMachine,
 }
 
 impl EngineRequest {
@@ -83,6 +88,9 @@ impl EngineRequest {
             "quit" => Some(Self::Quit),
             "lookup" => Some(Self::Lookup),
             "add_translation" => Some(Self::AddTranslation),
+            "reload_dictionaries" => Some(Self::ReloadDictionaries),
+            "reload_config" => Some(Self::ReloadConfig),
+            "reconnect_machine" => Some(Self::ReconnectMachine),
             _ => None,
         }
     }
@@ -108,6 +116,15 @@ struct SetAside {
     dicts: Option<Dictionaries>,
 }
 
+/// Returns the dictionaries with only the entries that an [`EntryField::Outline`] translates:
+/// undo, and those with commands or key combinations.
+fn outline_field_dictionaries(dicts: &Dictionaries) -> Dictionaries {
+    dicts.retain(|Output::String(text)| {
+        let escaped = text.replace("\\\\", "").replace("\\{", "");
+        text == "=undo" || escaped.contains("{#") || escaped.contains("{PLOVER:")
+    })
+}
+
 /// Steno engine that turns the chords of a Plover HID device into [`EngineCommand`]s.
 // TODO: separate Plover HID protocol
 pub struct Engine {
@@ -128,7 +145,7 @@ pub struct Engine {
     set_aside: Option<SetAside>,
     /// Receives the events of the HID thread, or `None` before a device is connected.
     #[cfg(not(target_family = "wasm"))]
-    rx: Option<mpsc::Receiver<plover_hid::HidEvent>>,
+    rx: Option<plover_hid::HidLink>,
 }
 
 impl Engine {
@@ -220,10 +237,7 @@ impl Engine {
         let dicts = match field {
             EntryField::Outline => {
                 formatter.space_char = "/".to_owned();
-                let filtered = self.dicts.retain(|Output::String(text)| {
-                    let escaped = text.replace("\\\\", "").replace("\\{", "");
-                    text == "=undo" || escaped.contains("{#") || escaped.contains("{PLOVER:")
-                });
+                let filtered = outline_field_dictionaries(&self.dicts);
                 Some(std::mem::replace(&mut self.dicts, filtered))
             }
             EntryField::Text => None,
@@ -291,6 +305,29 @@ impl Engine {
         {
             dicts.stack[index].enabled = enabled;
         }
+    }
+
+    /// Replaces the [`Dictionaries`], keeping the translations that undo can erase, as Plover
+    /// does when it reloads them.
+    pub fn set_dictionaries(&mut self, dicts: Dictionaries) {
+        match &mut self.set_aside {
+            Some(SetAside {
+                dicts: Some(loaded),
+                ..
+            }) => {
+                self.dicts = outline_field_dictionaries(&dicts);
+                *loaded = dicts;
+            }
+            _ => self.dicts = dicts,
+        }
+    }
+
+    /// Drops the device, so that [`Engine::poll`] reports nothing until [`Engine::connect`] runs
+    /// again, and the chord in progress.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn disconnect(&mut self) {
+        self.rx = None;
+        self.chords.reset();
     }
 
     /// Switches to a [`StenoSystem`] and its [`Dictionaries`], keeping the device connected.
