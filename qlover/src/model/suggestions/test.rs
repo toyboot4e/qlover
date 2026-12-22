@@ -157,10 +157,12 @@ fn looks_up_and_suggests_as_plover(
     ))]
     maps: Vec<Vec<(&'static str, &'static str)>>,
     #[strategy(prop::sample::select(QUERIES))] query: &'static str,
+    #[strategy(prop::collection::vec(prop::bool::weighted(0.75), 3))] enabled: Vec<bool>,
 ) {
     let Some(oracle) = PLOVER_SUGGESTIONS.as_ref() else {
         return Ok(());
     };
+    let enabled = &enabled[..maps.len()];
     // Of entries with the same outline, the last wins in both.
     let json_dicts = maps
         .iter()
@@ -172,13 +174,21 @@ fn looks_up_and_suggests_as_plover(
         })
         .collect::<Vec<_>>();
     let mut oracle = oracle.lock().unwrap();
-    let line = json!({ "dicts": json_dicts, "text": query, "outlines": OUTLINES });
+    let line = json!({
+        "dicts": json_dicts,
+        "enabled": enabled,
+        "text": query,
+        "outlines": OUTLINES,
+    });
     writeln!(oracle.stdin, "{line}").unwrap();
     let mut answer = String::new();
     oracle.stdout.read_line(&mut answer).unwrap();
     let expected: PloverAnswer = serde_json::from_str(&answer).unwrap();
 
-    let dicts = dictionaries(&maps);
+    let mut dicts = dictionaries(&maps);
+    for (dict, &enabled) in dicts.stack.iter_mut().zip(enabled) {
+        dict.enabled = enabled;
+    }
     let lookups = OUTLINES
         .iter()
         .map(|o| {

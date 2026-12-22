@@ -10,6 +10,9 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   parsed as `R-R`.
 - Plover JSON dictionaries: outlines are normalized on load, reading Plover's digits, so `12K` is stored as `#STK`.
   Every outline of Plover's `main.json` parses to the same keys as in Plover.
+- Disabled dictionaries: `{ path = "main.json", enabled = false }` in a profile keeps a dictionary loaded but out of
+  lookups, suggestions and the longest outline, as an unchecked dictionary in Plover. The TUI (`d`) and the GUI switch
+  dictionaries on and off and save it to the profile.
 - Deleted entries: `{plover:deleted}`, in any case, makes its outline translate to nothing and hides the entries of
   later dictionaries, in lookups and suggestions alike, as in Plover.
 - Translation: the longest outline over recent strokes wins and replaces earlier translations, as in Plover.
@@ -34,7 +37,7 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Lookup and adding translations: `{PLOVER:lookup}` and `{PLOVER:add_translation}` open windows in the TUI and the GUI.
   As in Plover, strokes write into the focused field with a fresh translation state, the outline field writes steno
   joined by `/` with only undo and command entries translating, lookup lists Plover's suggestions, and new entries
-  go to the first dictionary file of the profile, at once. The file keeps its order and takes Plover's format. Plover
+  go to the first enabled dictionary file of the profile, at once, as Plover picks one by default. The file keeps its order and takes Plover's format. Plover
   fills the fields with the last stroke or word; qlover opens them empty.
 - Orthography: suffixes such as `{^ing}` join the previous word by the rules of the system, as in `cat` to
   `catting`. The English rules live in its `system.toml`. With Plover's `american_english_words.txt` in the

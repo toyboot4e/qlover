@@ -121,9 +121,12 @@ impl Output {
 ///
 /// # Serialization format
 ///
-/// A dictionary is serialized as a map from outlines to outputs.
+/// A dictionary is serialized as a map from outlines to outputs, without
+/// [`enabled`](Self::enabled).
 #[derive(Debug, Clone)]
 pub struct StenoDictionary {
+    /// Whether [`Dictionaries`] search the dictionary, as a dictionary checked in Plover's list.
+    pub enabled: bool,
     /// Output of each outline.
     entries: FxHashMap<Outline, Output>,
     /// Outlines of each output, the reverse of [`entries`](Self::entries).
@@ -170,6 +173,7 @@ impl StenoDictionary {
         }
         let longest_outline = entries.keys().map(|o| o.0.len()).max().unwrap_or(0);
         Self {
+            enabled: true,
             entries,
             rev,
             case_rev,
@@ -292,7 +296,7 @@ impl StenoDictionary {
         outlines.push(outline);
     }
 
-    /// Returns a dictionary of the entries whose [`Output`] passes a test.
+    /// Returns a dictionary of the entries whose [`Output`] passes a test, enabled as this one.
     pub fn retain(&self, keep: impl Fn(&Output) -> bool) -> Self {
         let entries = self
             .entries
@@ -300,7 +304,9 @@ impl StenoDictionary {
             .filter(|(_, output)| keep(output))
             .map(|(outline, output)| (outline.clone(), output.clone()))
             .collect();
-        Self::new(entries)
+        let mut dict = Self::new(entries);
+        dict.enabled = self.enabled;
+        dict
     }
 
     /// Looks up the [`Output`]s whose lowercase is the given text.
@@ -417,7 +423,7 @@ impl Builtin {
     }
 }
 
-/// Stack of [`StenoDictionary`]s, searched from the first.
+/// Stack of [`StenoDictionary`]s, searched from the first, skipping disabled ones.
 #[derive(Debug, Clone, Default)]
 pub struct Dictionaries {
     /// Dictionaries in search order.
@@ -425,11 +431,15 @@ pub struct Dictionaries {
 }
 
 impl Dictionaries {
+    /// Returns the enabled dictionaries in search order.
+    fn enabled(&self) -> impl Iterator<Item = &StenoDictionary> {
+        self.stack.iter().filter(|d| d.enabled)
+    }
+
     /// Looks up the [`Output`] of an [`Outline`] in the first dictionary that has it, or `None`
     /// if that one maps it to [`Output::DELETED`], as Plover's `lookup`.
     pub fn get(&self, outline: &Outline) -> Option<&Output> {
-        self.stack
-            .iter()
+        self.enabled()
             .find_map(|d| d.get(outline))
             .filter(|o| !o.is_deleted())
     }
@@ -440,14 +450,14 @@ impl Dictionaries {
     pub fn reverse_lookup(&self, output: &Output) -> FxHashSet<&Outline> {
         let mut found = FxHashSet::default();
         for (i, dict) in self.stack.iter().enumerate() {
-            let Some(outlines) = dict.rev_get(output) else {
+            let Some(outlines) = dict.rev_get(output).filter(|_| dict.enabled) else {
                 continue;
             };
-            found.extend(
-                outlines
+            found.extend(outlines.iter().filter(|o| {
+                self.stack[..i]
                     .iter()
-                    .filter(|o| self.stack[..i].iter().all(|d| d.get(o).is_none())),
-            );
+                    .all(|d| !d.enabled || d.get(o).is_none())
+            }));
         }
         found
     }
@@ -455,8 +465,7 @@ impl Dictionaries {
     /// Looks up the [`Output`]s of any dictionary whose lowercase is the given text, as Plover's
     /// `casereverse_lookup`.
     pub fn case_reverse_lookup(&self, lowercase: &str) -> FxHashSet<&Output> {
-        self.stack
-            .iter()
+        self.enabled()
             .flat_map(|d| d.case_rev_get(lowercase))
             .collect()
     }
@@ -468,10 +477,9 @@ impl Dictionaries {
         }
     }
 
-    /// Returns the number of strokes in the longest [`Outline`] of any dictionary.
+    /// Returns the number of strokes in the longest [`Outline`] of any enabled dictionary.
     pub fn longest_outline(&self) -> usize {
-        self.stack
-            .iter()
+        self.enabled()
             .map(StenoDictionary::longest_outline)
             .max()
             .unwrap_or(0)

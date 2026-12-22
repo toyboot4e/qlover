@@ -10,7 +10,7 @@ use std::{
 use anyhow::Context as _;
 use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
-    config::{self, Args, Command, Config, Report, Setup},
+    config::{self, Args, Command, Config, DictionaryConfig, Profile, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
     model::{dictionary::Output as Translation, suggestions},
@@ -86,6 +86,11 @@ enum Window {
         /// Field that strokes and keys type into.
         field: EntryField,
     },
+    /// Lists the dictionaries to enable or disable.
+    Dictionaries {
+        /// Index of the selected dictionary.
+        selected: usize,
+    },
 }
 
 /// State of the terminal frontend.
@@ -110,6 +115,8 @@ struct App {
     paper_tape: bool,
     /// Configuration directory being typed, or `None` when not prompting for one.
     prompt: Option<String>,
+    /// Dictionaries of the profile, with whether each is enabled.
+    dictionaries: Vec<DictionaryConfig>,
     /// Index and path of the dictionary file that takes new entries, if the profile has one.
     writable: Option<(usize, PathBuf)>,
     /// Open window, if any.
@@ -125,7 +132,7 @@ impl App {
         config: Config,
         profile: String,
         hid: HidApi,
-        writable: Option<(usize, PathBuf)>,
+        dictionaries: Vec<DictionaryConfig>,
     ) -> Self {
         let mut app = Self {
             engine,
@@ -138,7 +145,8 @@ impl App {
             log: VecDeque::new(),
             paper_tape: false,
             prompt: None,
-            writable,
+            writable: Profile::writable_of(&dictionaries),
+            dictionaries,
             window: None,
             quit: false,
         };
@@ -194,6 +202,7 @@ impl App {
                 KeyCode::Char('c') => {
                     self.prompt = Some(self.config.dir().display().to_string());
                 }
+                KeyCode::Char('d') => self.open(Window::Dictionaries { selected: 0 }),
                 KeyCode::Char('m') => self.cycle_chord_mode(),
                 KeyCode::Char('o') => self.engine.toggle_output(),
                 KeyCode::Char('t') => self.paper_tape = !self.paper_tape,
@@ -202,13 +211,14 @@ impl App {
         }
     }
 
-    /// Opens a window, giving its first field the focus of the engine.
+    /// Opens a window, giving its first field the focus of the engine if it has one.
     fn open(&mut self, window: Window) {
         let field = match &window {
-            Window::Lookup { .. } => EntryField::Text,
-            Window::AddTranslation { field, .. } => *field,
+            Window::Lookup { .. } => Some(EntryField::Text),
+            Window::AddTranslation { field, .. } => Some(*field),
+            Window::Dictionaries { .. } => None,
         };
-        self.engine.focus_entry(Some(field));
+        self.engine.focus_entry(field);
         self.window = Some(window);
     }
 
@@ -224,7 +234,23 @@ impl App {
         let Some(window) = &mut self.window else {
             return;
         };
+        if let Window::Dictionaries { selected } = window {
+            match code {
+                KeyCode::Up => *selected = selected.saturating_sub(1),
+                KeyCode::Down => {
+                    *selected = (*selected + 1).min(self.dictionaries.len().saturating_sub(1));
+                }
+                KeyCode::Char(' ') | KeyCode::Enter => {
+                    let index = *selected;
+                    self.toggle_dictionary(index);
+                }
+                KeyCode::Esc | KeyCode::Char('d' | 'q') => self.close(),
+                _ => {}
+            }
+            return;
+        }
         let input = match window {
+            Window::Dictionaries { .. } => return,
             Window::Lookup { text } => text,
             Window::AddTranslation {
                 outline,
@@ -261,6 +287,30 @@ impl App {
             KeyCode::Esc => self.close(),
             _ => {}
         }
+    }
+
+    /// Enables or disables a dictionary, by index, and saves it to the profile.
+    fn toggle_dictionary(&mut self, index: usize) {
+        let Some(d) = self.dictionaries.get_mut(index) else {
+            return;
+        };
+        d.enabled = !d.enabled;
+        let (enabled, source) = (d.enabled, d.source.to_string());
+        self.engine.set_dictionary_enabled(index, enabled);
+        self.writable = Profile::writable_of(&self.dictionaries);
+        let state = if enabled { "enabled" } else { "disabled" };
+        let line = match self
+            .config
+            .save_dictionaries(&self.profile, &self.dictionaries)
+        {
+            Ok(()) => Line::from(format!("{state} {source}")),
+            Err(e) => Line::from(format!(
+                "{state} {source} (not saved: {:#})",
+                anyhow::Error::from(e)
+            ))
+            .red(),
+        };
+        self.push(line);
     }
 
     /// Adds an entry to the first dictionary file, and to the engine so that it translates at once.
@@ -302,6 +352,19 @@ impl App {
             ])
         };
         match window {
+            Window::Dictionaries { selected } => {
+                let mut lines =
+                    vec![Line::from("dictionaries  ↑↓: select  space: toggle  esc: close").dim()];
+                for (i, d) in self.dictionaries.iter().enumerate() {
+                    let check = if d.enabled { "[x]" } else { "[ ]" };
+                    let line = Line::from(format!("{check} {}", d.source));
+                    lines.push(if i == *selected { line.bold() } else { line });
+                }
+                if self.dictionaries.is_empty() {
+                    lines.push(Line::from("  no dictionaries").dim());
+                }
+                lines
+            }
             Window::Lookup { text } => {
                 let mut lines = vec![field_line("lookup", text, true)];
                 lines[0].push_span("  esc: close".dim());
@@ -385,7 +448,8 @@ impl App {
         let line = match setup {
             Ok(setup) => {
                 self.window = None;
-                self.writable = setup.profile.writable_dictionary(&setup.system);
+                self.dictionaries = setup.profile.dictionary_sources(&setup.system);
+                self.writable = Profile::writable_of(&self.dictionaries);
                 self.engine.set_system(Box::new(setup.system), setup.dicts);
                 self.engine.set_chord_mode(setup.profile.chord_mode);
                 self.engine
@@ -495,7 +559,7 @@ impl App {
             "waiting for a Plover HID device".into()
         };
         let hints = format!(
-            "  profile: {}  chord mode: {}  m: switch  output: {}  o: toggle  t: tape  q: quit",
+            "  profile: {}  chord mode: {}  m: switch  output: {}  o: toggle  t: tape  d: dictionaries  q: quit",
             self.profile,
             self.engine.chord_mode().name(),
             if self.engine.output_enabled() {
@@ -557,13 +621,13 @@ fn main() -> anyhow::Result<()> {
         Report::new(&args).print_and_exit();
     }
     let setup = Setup::load(args.load_config()?, args.profile.as_deref())?;
-    let writable = setup.profile.writable_dictionary(&setup.system);
+    let dictionaries = setup.profile.dictionary_sources(&setup.system);
     let mut engine = Engine::new(Box::new(setup.system), setup.profile.chord_mode);
     engine.dicts = setup.dicts;
     engine.set_format_options(setup.profile.format_options());
     let hid = HidApi::new().context("unable to initialize HID")?;
 
-    let mut app = App::new(engine, setup.config, setup.profile_name, hid, writable);
+    let mut app = App::new(engine, setup.config, setup.profile_name, hid, dictionaries);
     ratatui::run(|terminal| app.run(terminal))?;
     Ok(())
 }

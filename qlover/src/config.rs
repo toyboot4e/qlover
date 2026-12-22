@@ -11,7 +11,7 @@
 //! [profiles.main]
 //! system = "builtin:english"
 //! chord_mode = "first-up"
-//! dictionaries = ["user.json", "main.json", "builtin:numbers"]
+//! dictionaries = ["user.json", { path = "main.json", enabled = false }, "builtin:numbers"]
 //! space_placement = "before"
 //! start_capitalized = false
 //! start_attached = false
@@ -20,10 +20,11 @@
 //! `system` is `builtin:<name>` for a [`BuiltinSystem`], or the folder of a `system.toml` as in
 //! [`data`](crate::model::systems::data). Dictionary paths are relative to the directory of the
 //! file, and earlier dictionaries take precedence. `builtin:<name>` names a [`Builtin`]
-//! dictionary. Every field is optional: the system defaults to English Stenotype, and missing
-//! dictionaries are read as the default dictionaries of the system. The output settings are
-//! Plover's: spaces `before` or `after` words, and whether the first word is capitalized or
-//! attached to the text before it, all off by default.
+//! dictionary. A dictionary written as a table with `enabled = false` is read but does not
+//! translate, as a dictionary unchecked in Plover. Every field is optional: the system defaults to
+//! English Stenotype, and missing dictionaries are read as the default dictionaries of the system.
+//! The output settings are Plover's: spaces `before` or `after` words, and whether the first word
+//! is capitalized or attached to the text before it, all off by default.
 
 #[cfg(test)]
 mod test;
@@ -36,7 +37,10 @@ use std::{
     process,
 };
 
-use serde::Deserialize;
+use serde::{
+    Deserialize, Deserializer,
+    de::{self, MapAccess, Visitor, value::MapAccessDeserializer},
+};
 use thiserror::Error;
 
 use crate::{
@@ -178,7 +182,7 @@ pub struct Profile {
     /// When chords are reported.
     pub chord_mode: ChordMode,
     /// Dictionaries, the first taking precedence, or `None` for the defaults of the system.
-    pub dictionaries: Option<Vec<DictionarySource>>,
+    pub dictionaries: Option<Vec<DictionaryConfig>>,
     /// Whether spaces go before or after words.
     pub space_placement: SpacePlacement,
     /// Whether the first word is capitalized.
@@ -296,6 +300,15 @@ impl TryFrom<String> for DictionarySource {
     }
 }
 
+impl fmt::Display for DictionarySource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::File(path) => write!(f, "{}", path.display()),
+            Self::Builtin(builtin) => write!(f, "builtin:{}", builtin.name()),
+        }
+    }
+}
+
 impl DictionarySource {
     /// Reads or generates the dictionary, normalizing its outlines for a [`StenoKeyboardLayout`].
     ///
@@ -318,6 +331,93 @@ impl DictionarySource {
     }
 }
 
+/// Dictionary of a [`Profile`], with whether it translates, as in Plover's dictionary list.
+///
+/// # Serialization format
+///
+/// A dictionary is serialized as its [`DictionarySource`] when enabled, or else as the table
+/// `{ path = "<source>", enabled = false }`. `enabled` defaults to `true`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DictionaryConfig {
+    /// Where the dictionary comes from.
+    pub source: DictionarySource,
+    /// Whether the dictionary translates.
+    pub enabled: bool,
+}
+
+impl From<DictionarySource> for DictionaryConfig {
+    fn from(source: DictionarySource) -> Self {
+        Self {
+            source,
+            enabled: true,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for DictionaryConfig {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        /// Table form of a [`DictionaryConfig`].
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Table {
+            /// Where the dictionary comes from.
+            path: DictionarySource,
+            /// Whether the dictionary translates.
+            #[serde(default = "enabled")]
+            enabled: bool,
+        }
+
+        /// Default of [`Table::enabled`].
+        fn enabled() -> bool {
+            true
+        }
+
+        /// Reads a [`DictionaryConfig`] from a string or a table.
+        struct ConfigVisitor;
+
+        impl<'de> Visitor<'de> for ConfigVisitor {
+            type Value = DictionaryConfig;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a dictionary path or a table of `path` and `enabled`")
+            }
+
+            fn visit_str<E: de::Error>(self, s: &str) -> Result<Self::Value, E> {
+                DictionarySource::try_from(s.to_owned())
+                    .map(DictionaryConfig::from)
+                    .map_err(E::custom)
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                let table = Table::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(DictionaryConfig {
+                    source: table.path,
+                    enabled: table.enabled,
+                })
+            }
+        }
+
+        deserializer.deserialize_any(ConfigVisitor)
+    }
+}
+
+impl DictionaryConfig {
+    /// Returns the TOML value that the dictionary is written as in a profile, with the source
+    /// written as given.
+    fn to_toml(&self, source: &str) -> toml_edit::Value {
+        if self.enabled {
+            return source.into();
+        }
+        let mut table = toml_edit::InlineTable::new();
+        table.insert("path", source.into());
+        table.insert("enabled", false.into());
+        toml_edit::Value::InlineTable(table)
+    }
+}
+
 impl Profile {
     /// Reads the system of the profile.
     ///
@@ -328,9 +428,9 @@ impl Profile {
         self.system.load()
     }
 
-    /// Returns the dictionaries of the profile, or else the default dictionaries of its system
-    /// with their paths resolved against the folder of the system.
-    pub fn dictionary_sources(&self, system: &DataSystem) -> Vec<DictionarySource> {
+    /// Returns the dictionaries of the profile, or else the default dictionaries of its system,
+    /// enabled, with their paths resolved against the folder of the system.
+    pub fn dictionary_sources(&self, system: &DataSystem) -> Vec<DictionaryConfig> {
         if let Some(dictionaries) = &self.dictionaries {
             return dictionaries.clone();
         }
@@ -340,30 +440,35 @@ impl Profile {
             .map(
                 |d| match (DictionarySource::try_from(d.clone()), &self.system) {
                     (Ok(DictionarySource::File(path)), SystemSource::Dir(dir)) => {
-                        DictionarySource::File(dir.join(path))
+                        DictionarySource::File(dir.join(path)).into()
                     }
-                    (Ok(source), _) => source,
+                    (Ok(source), _) => source.into(),
                     (Err(e), _) => unreachable!("systems check their default dictionaries: {e}"),
                 },
             )
             .collect()
     }
 
-    /// Returns the first dictionary file of the profile, which takes new entries as Plover's
-    /// first writable dictionary does, with its index among the
+    /// Returns the first enabled dictionary file of the profile, which takes new entries as
+    /// Plover's add-translation window picks one, with its index among the
     /// [dictionaries](Self::dictionary_sources).
     pub fn writable_dictionary(&self, system: &DataSystem) -> Option<(usize, PathBuf)> {
-        self.dictionary_sources(system)
-            .into_iter()
+        Self::writable_of(&self.dictionary_sources(system))
+    }
+
+    /// Returns the first enabled dictionary file of a list, with its index.
+    pub fn writable_of(dictionaries: &[DictionaryConfig]) -> Option<(usize, PathBuf)> {
+        dictionaries
+            .iter()
             .enumerate()
-            .find_map(|(i, source)| match source {
-                DictionarySource::File(path) => Some((i, path)),
-                DictionarySource::Builtin(_) => None,
+            .find_map(|(i, d)| match &d.source {
+                DictionarySource::File(path) if d.enabled => Some((i, path.clone())),
+                _ => None,
             })
     }
 
-    /// Reads or generates the [dictionaries](Self::dictionary_sources) in order, normalizing
-    /// their outlines for the system.
+    /// Reads or generates the [dictionaries](Self::dictionary_sources) in order, disabled ones
+    /// included, normalizing their outlines for the system.
     ///
     /// # Errors
     ///
@@ -372,7 +477,11 @@ impl Profile {
         let stack = self
             .dictionary_sources(system)
             .iter()
-            .map(|source| source.load(system.keyboard()))
+            .map(|d| {
+                let mut dict = d.source.load(system.keyboard())?;
+                dict.enabled = d.enabled;
+                Ok(dict)
+            })
             .collect::<Result<_, _>>()?;
         Ok(Dictionaries { stack })
     }
@@ -573,8 +682,8 @@ impl Config {
         if let SystemSource::Dir(path) = &mut profile.system {
             *path = dir.join(&*path);
         }
-        for source in profile.dictionaries.iter_mut().flatten() {
-            if let DictionarySource::File(path) = source {
+        for d in profile.dictionaries.iter_mut().flatten() {
+            if let DictionarySource::File(path) = &mut d.source {
                 *path = dir.join(&*path);
             }
         }
@@ -609,7 +718,11 @@ impl Config {
             if !seen {
                 checked_systems.push(profile.system.clone());
             }
-            for source in profile.dictionary_sources(&system) {
+            for source in profile
+                .dictionary_sources(&system)
+                .into_iter()
+                .map(|d| d.source)
+            {
                 if checked.contains(&source) {
                     continue;
                 }
@@ -630,6 +743,99 @@ impl Config {
     ///
     /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
     pub fn save_chord_mode(&mut self, profile: &str, mode: ChordMode) -> Result<(), ConfigError> {
+        self.edit_profile(profile, |table| {
+            match table
+                .get_mut("chord_mode")
+                .and_then(toml_edit::Item::as_value_mut)
+            {
+                Some(value) => {
+                    let decor = value.decor().clone();
+                    *value = mode.name().into();
+                    *value.decor_mut() = decor;
+                }
+                None => {
+                    table.insert("chord_mode", toml_edit::value(mode.name()));
+                }
+            }
+        })?;
+        self.file
+            .profiles
+            .entry(profile.to_owned())
+            .or_default()
+            .chord_mode = mode;
+        Ok(())
+    }
+
+    /// Writes which dictionaries of a profile are enabled to the file, keeping the rest of it as
+    /// written, from the [dictionaries](Profile::dictionary_sources) of the profile with their
+    /// new states.
+    ///
+    /// A profile that lists as many dictionaries keeps their paths as written. Otherwise the
+    /// list is written in full, as when the profile reads the defaults of its system.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
+    pub fn save_dictionaries(
+        &mut self,
+        profile: &str,
+        dictionaries: &[DictionaryConfig],
+    ) -> Result<(), ConfigError> {
+        let mut in_place = false;
+        self.edit_profile(profile, |table| {
+            if let Some(array) = table
+                .get_mut("dictionaries")
+                .and_then(toml_edit::Item::as_array_mut)
+                && array.len() == dictionaries.len()
+            {
+                in_place = true;
+                for (value, d) in array.iter_mut().zip(dictionaries) {
+                    let source = match &*value {
+                        toml_edit::Value::String(s) => Some(s.value().clone()),
+                        toml_edit::Value::InlineTable(t) => t
+                            .get("path")
+                            .and_then(toml_edit::Value::as_str)
+                            .map(str::to_owned),
+                        _ => None,
+                    };
+                    let source = source.unwrap_or_else(|| d.source.to_string());
+                    let decor = value.decor().clone();
+                    *value = d.to_toml(&source);
+                    *value.decor_mut() = decor;
+                }
+                return;
+            }
+            let array = dictionaries
+                .iter()
+                .map(|d| d.to_toml(&d.source.to_string()))
+                .collect::<toml_edit::Array>();
+            table.insert("dictionaries", toml_edit::value(array));
+        })?;
+        let entry = self.file.profiles.entry(profile.to_owned()).or_default();
+        match &mut entry.dictionaries {
+            Some(listed) if in_place => {
+                for (d, new) in listed.iter_mut().zip(dictionaries) {
+                    d.enabled = new.enabled;
+                }
+            }
+            listed => *listed = Some(dictionaries.to_vec()),
+        }
+        Ok(())
+    }
+
+    /// Edits the table of a profile in the file, keeping the rest of it as written, and writes
+    /// the file.
+    ///
+    /// Creates the file and the profile if they do not exist.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
+    fn edit_profile(
+        &self,
+        profile: &str,
+        edit: impl FnOnce(&mut dyn toml_edit::TableLike),
+    ) -> Result<(), ConfigError> {
         let text = match fs::read_to_string(&self.path) {
             Ok(text) => text,
             Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
@@ -664,19 +870,7 @@ impl Config {
             .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
             .as_table_like_mut()
             .ok_or_else(|| not_a_table(&format!("profiles.{profile}")))?;
-        match table
-            .get_mut("chord_mode")
-            .and_then(toml_edit::Item::as_value_mut)
-        {
-            Some(value) => {
-                let decor = value.decor().clone();
-                *value = mode.name().into();
-                *value.decor_mut() = decor;
-            }
-            None => {
-                table.insert("chord_mode", toml_edit::value(mode.name()));
-            }
-        }
+        edit(table);
 
         let write = |path: &Path| -> io::Result<()> {
             if let Some(dir) = path.parent() {
@@ -687,13 +881,7 @@ impl Config {
         write(&self.path).map_err(|source| ConfigError::Write {
             path: self.path.clone(),
             source,
-        })?;
-        self.file
-            .profiles
-            .entry(profile.to_owned())
-            .or_default()
-            .chord_mode = mode;
-        Ok(())
+        })
     }
 }
 

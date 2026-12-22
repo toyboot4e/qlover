@@ -55,11 +55,11 @@ start_attached = false
 
 `system` defaults to the builtin English Stenotype. Another system is a folder with a `system.toml`, relative to the configuration file; see [docs/systems.md](docs/systems.md).
 
-Dictionary files are Plover JSON, relative to the configuration file. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`. Without `dictionaries`, the default dictionaries of the system are used, which for English Stenotype is `builtin:numbers` alone.
+Dictionary files are Plover JSON, relative to the configuration file. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`. Without `dictionaries`, the default dictionaries of the system are used, which for English Stenotype is `builtin:numbers` alone. A dictionary written as `{ path = "main.json", enabled = false }` is read but does not translate.
 
 Copy Plover's `american_english_words.txt` into the configuration directory to spell suffixes as Plover does with its word list, as in `{^able}` choosing between `-able` and `-ible`.
 
-Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. While running, the TUI (`c`) and the GUI (the `config dir` field) switch to the `config.toml` of another directory and its default profile. The TUI (`m`) and the GUI save the chord mode you switch to into the profile. The TUI (`t`) and the GUI show strokes as Plover's paper tape. `{PLOVER:lookup}` and `{PLOVER:add_translation}` open Plover's lookup and add-translation windows in both, and new entries go to the first dictionary file of the profile.
+Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. While running, the TUI (`c`) and the GUI (the `config dir` field) switch to the `config.toml` of another directory and its default profile. The TUI (`m`) and the GUI save the chord mode you switch to into the profile. The TUI (`t`) and the GUI show strokes as Plover's paper tape. The TUI (`d`) and the GUI enable or disable dictionaries and save it to the profile. `{PLOVER:lookup}` and `{PLOVER:add_translation}` open Plover's lookup and add-translation windows in both, and new entries go to the first enabled dictionary file of the profile.
 
 `qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any. `qlover-tui doctor` and `qlover-gui doctor` do the same.
 

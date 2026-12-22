@@ -5,7 +5,7 @@ use std::{collections::VecDeque, path::PathBuf, sync::mpsc, thread, time::Durati
 use eframe::egui::{self, RichText};
 use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
-    config::{self, Args, Command, Config, Report, Setup},
+    config::{self, Args, Command, Config, DictionaryConfig, Profile, Report, Setup},
     hidapi::HidApi,
     input::chord::ChordMode,
     model::{
@@ -65,6 +65,8 @@ enum Control {
     AddEntry(String, String),
     /// Use another dictionary file for new entries, by index and path.
     Writable(Option<(usize, PathBuf)>),
+    /// Enable or disable a dictionary, by index.
+    DictionaryEnabled(usize, bool),
 }
 
 /// Describes what the dictionaries map an outline and a text to, as Plover's add-translation
@@ -196,6 +198,9 @@ fn spawn_engine(
                             );
                         }
                         Control::Writable(path) => writable = path,
+                        Control::DictionaryEnabled(index, enabled) => {
+                            engine.set_dictionary_enabled(index, enabled);
+                        }
                     }
                 }
                 let commands = engine.poll();
@@ -287,6 +292,8 @@ struct App {
     paper_tape: bool,
     /// Keys of the system in steno order, above the paper tape.
     tape_header: String,
+    /// Dictionaries of the profile, with whether each is enabled.
+    dictionaries: Vec<DictionaryConfig>,
     /// Dictionary file that takes new entries, if the profile has one.
     writable: Option<PathBuf>,
     /// Open window, if any.
@@ -304,7 +311,8 @@ impl App {
     fn new(ctx: &egui::Context, setup: Setup) -> Self {
         let chord_mode = setup.profile.chord_mode;
         let tape_header = setup.system.keyboard().paper_tape_header();
-        let writable = setup.profile.writable_dictionary(&setup.system);
+        let dictionaries = setup.profile.dictionary_sources(&setup.system);
+        let writable = Profile::writable_of(&dictionaries);
         let writable_path = writable.as_ref().map(|(_, path)| path.clone());
         let (events, controls) =
             spawn_engine(ctx.clone(), chord_mode, setup.system, setup.dicts, writable);
@@ -322,6 +330,7 @@ impl App {
             log: VecDeque::new(),
             paper_tape: false,
             tape_header,
+            dictionaries,
             writable: writable_path,
             window: None,
             focus_window: false,
@@ -464,7 +473,8 @@ impl App {
             Ok(setup) => {
                 let mode = setup.profile.chord_mode;
                 self.tape_header = setup.system.keyboard().paper_tape_header();
-                let writable = setup.profile.writable_dictionary(&setup.system);
+                self.dictionaries = setup.profile.dictionary_sources(&setup.system);
+                let writable = Profile::writable_of(&self.dictionaries);
                 self.writable = writable.as_ref().map(|(_, path)| path.clone());
                 self.window = None;
                 let _ = self.controls.send(Control::Writable(writable));
@@ -487,6 +497,44 @@ impl App {
             }
             Err(e) => Entry::Error(format!(
                 "config dir not loaded: {:#}",
+                anyhow::Error::from(e)
+            )),
+        };
+        self.push(entry);
+    }
+
+    /// Draws the dictionaries with a checkbox each, which enables or disables one and saves it to
+    /// the profile.
+    fn dictionaries_list(&mut self, ui: &mut egui::Ui) {
+        let mut toggled = None;
+        egui::CollapsingHeader::new("dictionaries").show(ui, |ui| {
+            for (i, d) in self.dictionaries.iter_mut().enumerate() {
+                if ui.checkbox(&mut d.enabled, d.source.to_string()).changed() {
+                    toggled = Some((i, d.enabled));
+                }
+            }
+            if self.dictionaries.is_empty() {
+                ui.label(RichText::new("no dictionaries").weak());
+            }
+        });
+        let Some((index, enabled)) = toggled else {
+            return;
+        };
+        let _ = self
+            .controls
+            .send(Control::DictionaryEnabled(index, enabled));
+        let writable = Profile::writable_of(&self.dictionaries);
+        self.writable = writable.as_ref().map(|(_, path)| path.clone());
+        let _ = self.controls.send(Control::Writable(writable));
+        let source = self.dictionaries[index].source.to_string();
+        let state = if enabled { "enabled" } else { "disabled" };
+        let entry = match self
+            .config
+            .save_dictionaries(&self.profile, &self.dictionaries)
+        {
+            Ok(()) => Entry::Setting(format!("{state} {source}")),
+            Err(e) => Entry::Error(format!(
+                "{state} {source} (not saved: {:#})",
                 anyhow::Error::from(e)
             )),
         };
@@ -609,6 +657,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| {
             self.status_bar(ui);
             self.config_bar(ui);
+            self.dictionaries_list(ui);
             ui.separator();
             // Colors come from the theme, so that they read on light and dark backgrounds alike.
             let error = ui.visuals().error_fg_color;

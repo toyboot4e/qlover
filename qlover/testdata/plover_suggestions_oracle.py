@@ -1,7 +1,7 @@
 """Answers queries with Plover's lookups and suggestions, for the differential tests.
 
 Each query is a JSON object of `dicts`, Plover JSON dictionaries with the first taking precedence,
-`text` and `outlines`. The answer is a JSON object of `suggestions`, a list of
+`enabled`, whether each dictionary is enabled, `text` and `outlines`. The answer is a JSON object of `suggestions`, a list of
 `[text, [outline, ...]]` in Plover's order, and `lookups`, the translation of each outline or null.
 """
 
@@ -17,9 +17,10 @@ from plover.suggestions import Suggestions
 
 def answer(query):
     dicts = []
-    for entries in query["dicts"]:
+    for entries, enabled in zip(query["dicts"], query["enabled"]):
         d = StenoDictionary()
         d.update((tuple(k.split("/")), v) for k, v in entries.items())
+        d.enabled = enabled
         dicts.append(d)
     collection = StenoDictionaryCollection(dicts)
     suggestions = Suggestions(collection).find(query["text"])

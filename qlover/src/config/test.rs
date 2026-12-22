@@ -54,9 +54,9 @@ fn test_config_picks_its_default_profile() {
         profile.dictionaries.as_deref(),
         Some(
             &[
-                DictionarySource::File(testdata("user.json")),
-                DictionarySource::File(testdata("main.json")),
-                DictionarySource::Builtin(Builtin::Numbers),
+                DictionarySource::File(testdata("user.json")).into(),
+                DictionarySource::File(testdata("main.json")).into(),
+                DictionarySource::Builtin(Builtin::Numbers).into(),
             ][..]
         )
     );
@@ -89,7 +89,7 @@ fn missing_dictionaries_read_as_those_of_the_system() {
     assert_eq!(profile.dictionaries, None);
     assert_eq!(
         profile.dictionary_sources(&english()),
-        [DictionarySource::Builtin(Builtin::Numbers)]
+        [DictionarySource::Builtin(Builtin::Numbers).into()]
     );
 }
 
@@ -114,7 +114,7 @@ fn system_folder_brings_its_keys_and_dictionaries() {
     assert_eq!(system.name(), "Mine");
     assert_eq!(
         profile.dictionary_sources(&system),
-        [DictionarySource::File(system_dir.join("words.json"))]
+        [DictionarySource::File(system_dir.join("words.json")).into()]
     );
     let dicts = profile.load_dictionaries(&system).unwrap();
     assert_eq!(dicts.get(&outline("KAT")), Some(&string("cat")));
@@ -478,7 +478,7 @@ fn load_dir_reads_its_config_file_and_resolves_paths_against_it(exists: bool) {
     let config = Config::load_dir(dir.path()).unwrap();
     prop_assert_eq!(config.path(), dir.path().join(CONFIG_FILE));
     prop_assert_eq!(config.dir(), dir.path());
-    let expected = exists.then(|| vec![DictionarySource::File(dir.path().join("d.json"))]);
+    let expected = exists.then(|| vec![DictionarySource::File(dir.path().join("d.json")).into()]);
     prop_assert_eq!(
         config.profile(DEFAULT_PROFILE).unwrap().dictionaries,
         expected
@@ -605,8 +605,104 @@ fn entries_go_to_the_first_dictionary_file() {
         "{\n\"KAT\": \"cat\",\n\"TKOG\": \"dog\"\n}\n"
     );
     let builtin_only = Profile {
-        dictionaries: Some(vec![DictionarySource::Builtin(Builtin::Numbers)]),
+        dictionaries: Some(vec![DictionarySource::Builtin(Builtin::Numbers).into()]),
         ..Profile::default()
     };
     assert_eq!(builtin_only.writable_dictionary(&system), None);
+}
+
+#[test]
+fn disabled_dictionaries_load_without_translating() {
+    let (dir, path) = write_config(
+        "[profiles.default]\ndictionaries = [{ path = \"a.json\", enabled = false }, { path = \"b.json\" }]\n",
+    );
+    fs::write(dir.path().join("a.json"), "{\"KAT\": \"cat\"}").unwrap();
+    fs::write(dir.path().join("b.json"), "{\"KAT\": \"Cat\"}").unwrap();
+    let config = Config::load(Some(&path)).unwrap();
+    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let system = english();
+    let dicts = profile.load_dictionaries(&system).unwrap();
+    assert_eq!(dicts.stack.len(), 2);
+    assert_eq!(dicts.get(&outline("KAT")), Some(&string("Cat")));
+    assert_eq!(
+        profile.writable_dictionary(&system),
+        Some((1, dir.path().join("b.json")))
+    );
+}
+
+#[test]
+fn dictionary_table_rejects_unknown_fields() {
+    let (_dir, path) =
+        write_config("[profiles.default]\ndictionaries = [{ path = \"a.json\", on = true }]\n");
+    assert!(matches!(
+        Config::load(Some(&path)),
+        Err(ConfigError::Parse { .. })
+    ));
+}
+
+#[proptest]
+fn saved_dictionaries_read_back_keeping_the_paths_as_written(
+    #[strategy(prop::collection::vec(any::<bool>(), 1..=4))] before: Vec<bool>,
+    #[strategy(prop::collection::vec(any::<bool>(), 4))] after: Vec<bool>,
+) {
+    let after = &after[..before.len()];
+    let entries = before
+        .iter()
+        .enumerate()
+        .map(|(i, &enabled)| {
+            if enabled {
+                format!("\"d{i}.json\"")
+            } else {
+                format!("{{ path = \"d{i}.json\", enabled = false }}")
+            }
+        })
+        .collect::<Vec<_>>();
+    let text = format!(
+        "# Comment.\n[profiles.a]\nchord_mode = \"first-up\"\ndictionaries = [{}] # Inline.\n",
+        entries.join(", ")
+    );
+    let (dir, path) = write_config(&text);
+    let mut config = Config::load(Some(&path)).unwrap();
+    let mut dictionaries = config.profile("a").unwrap().dictionaries.unwrap();
+    for (d, &enabled) in dictionaries.iter_mut().zip(after) {
+        d.enabled = enabled;
+    }
+    config.save_dictionaries("a", &dictionaries).unwrap();
+
+    let saved = fs::read_to_string(&path).unwrap();
+    prop_assert!(saved.starts_with("# Comment.\n[profiles.a]\nchord_mode = \"first-up\"\n"));
+    prop_assert!(saved.ends_with("] # Inline.\n"));
+    prop_assert!(!saved.contains(&dir.path().display().to_string()));
+    prop_assert_eq!(
+        config.profile("a").unwrap().dictionaries,
+        Some(dictionaries.clone())
+    );
+    let reloaded = Config::load(Some(&path)).unwrap();
+    prop_assert_eq!(
+        reloaded.profile("a").unwrap().dictionaries,
+        Some(dictionaries)
+    );
+}
+
+#[test]
+fn saving_default_dictionaries_lists_them() {
+    let (_dir, path) = write_config("[profiles.default]\n");
+    let mut config = Config::load(Some(&path)).unwrap();
+    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let mut dictionaries = profile.dictionary_sources(&english());
+    dictionaries[0].enabled = false;
+    config
+        .save_dictionaries(DEFAULT_PROFILE, &dictionaries)
+        .unwrap();
+
+    let saved = fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        saved,
+        "[profiles.default]\ndictionaries = [{ path = \"builtin:numbers\", enabled = false }]\n"
+    );
+    let reloaded = Config::load(Some(&path)).unwrap();
+    assert_eq!(
+        reloaded.profile(DEFAULT_PROFILE).unwrap().dictionaries,
+        Some(dictionaries)
+    );
 }

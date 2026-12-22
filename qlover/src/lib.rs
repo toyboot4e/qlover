@@ -277,6 +277,22 @@ impl Engine {
         dicts.stack[index].insert(outline, output);
     }
 
+    /// Enables or disables one of the [`Dictionaries`], by its index, as checking a dictionary in
+    /// Plover's list does. Saving it to the configuration is up to the caller.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no dictionary at the index.
+    pub fn set_dictionary_enabled(&mut self, index: usize, enabled: bool) {
+        self.dicts.stack[index].enabled = enabled;
+        if let Some(SetAside {
+            dicts: Some(dicts), ..
+        }) = &mut self.set_aside
+        {
+            dicts.stack[index].enabled = enabled;
+        }
+    }
+
     /// Switches to a [`StenoSystem`] and its [`Dictionaries`], keeping the device connected.
     ///
     /// The chord in progress and the translations that undo could erase are dropped, as on
