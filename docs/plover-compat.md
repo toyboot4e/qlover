@@ -71,6 +71,18 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 | RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software | qlover reads Plover JSON dictionaries only. |
 | Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Undo does nothing when there is nothing to take back. |
 
-## Undecided
+## Not yet
 
-Nothing, for the features that need no scripting.
+Plover features that qlover lacks but does not drop:
+
+- Dictionaries: Plover's `main.json`, `commands.json` and word list are not bundled, since they are under the GPL and
+  qlover has no license yet. There is no dictionary editor and no way to add or remove dictionaries while running.
+- Engine commands: `{PLOVER:focus}`, `{PLOVER:configure}`, `{PLOVER:suggestions}` and `{PLOVER:set_config:…}`, and
+  `plover_send_command`.
+- Settings: undo levels (fixed at 100), the delay between key presses, the keyboard layout of the output.
+- Tools: the live suggestions window, stroke and translation logs, saving the paper tape, add-translation fields that
+  start with the last stroke or word, and a choice of dictionary when adding an entry.
+- Application: a settings window, a tray icon, starting minimized, the on-screen stroke display, the light or dark
+  appearance and translated messages.
+- Plugins: Python dictionaries, metas, macros, commands, extensions and the plugin manager, which wait for the choice of
+  a scripting runtime.
