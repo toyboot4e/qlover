@@ -52,7 +52,7 @@ const WINDOW_BUTTONS: f32 = 68.0;
 const INDENT: f32 = 14.0;
 
 /// Seconds that a key takes to light up or go dark.
-const KEY_FADE: f32 = 0.12;
+const KEY_FADE: f32 = 0.08;
 
 /// Seconds that a dictionary takes to slide to its new place.
 const ROW_SLIDE: f32 = 0.18;
