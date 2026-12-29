@@ -71,6 +71,9 @@ const SUGGESTION_ROWS: f32 = 2.0;
 /// The window would otherwise keep the height that it had before they came.
 const VIEW_HEIGHT: f32 = 400.0;
 
+/// Height that a window of entries needs around its list: the title, the filter and the line below.
+const AROUND_ENTRIES: f32 = 180.0;
+
 /// Space between the rows of the suggestions.
 const SUGGESTION_GAP: f32 = 4.0;
 
@@ -784,18 +787,25 @@ fn draw_suggestions(app: &App, ui: &mut Ui) {
     });
 }
 
-/// Draws the field of a text to look up with its outlines, and returns the field if it has the
-/// focus.
+/// Draws the field of a text to look up with its outlines and the button to edit entries, and
+/// returns the field if it has the focus.
 fn draw_lookup(app: &mut App, ui: &mut Ui) -> Option<EntryField> {
     card(ui, "", |ui| {
         let input = ui.horizontal(|ui| {
             let label = ui.label(card_title(ui, "Lookup"));
-            let field = TextEdit::singleline(&mut app.lookup)
-                .hint_text("text to find the outlines of")
-                .desired_width(ui.available_width());
-            ui.add(field).labelled_by(label.id)
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let edit = ui.button("Edit entries");
+                let edit = edit.on_hover_text("find entries of all dictionaries to change them");
+                if edit.clicked() {
+                    app.open_entries();
+                }
+                let field = TextEdit::singleline(&mut app.lookup)
+                    .hint_text("text to find the outlines of")
+                    .desired_width(ui.available_width());
+                ui.add(field).labelled_by(label.id)
+            })
         });
-        let input = input.inner;
+        let input = input.inner.inner;
         if std::mem::take(&mut app.focus_lookup) {
             input.request_focus();
             input.scroll_to_me(None);
@@ -1308,15 +1318,10 @@ fn entered(ui: &Ui, field: &egui::Response) -> bool {
     field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
-/// Draws the title of the dictionaries, and the buttons that open the windows on their entries.
+/// Draws the title of the dictionaries, and the button to add a translation.
 fn draw_dictionary_tools(app: &mut App, ui: &mut Ui) {
     ui.label(card_title(ui, "Dictionaries"))
         .on_hover_text("the first one with an outline wins");
-    let editor = ui.button("Dictionary editor");
-    let editor = editor.on_hover_text("find, change and remove the entries of the dictionaries");
-    if editor.clicked() {
-        app.open_entries();
-    }
     if ui.button("Add translation").clicked() {
         app.ask_add_translation();
     }
@@ -1815,6 +1820,12 @@ fn draw_entry_texts(ui: &mut Ui, entry: &FoundEntry) {
     ui.add(egui::Label::new(&entry.text).truncate());
 }
 
+/// Returns the height of a list of entries, up to a limit, with which its window fits the screen.
+fn entry_list_height(ui: &Ui, limit: f32) -> f32 {
+    let screen = ui.ctx().content_rect().height();
+    (screen - AROUND_ENTRIES).clamp(0.0, limit)
+}
+
 /// Draws the entries of one dictionary, and returns the field with the focus.
 fn draw_view(
     app: &mut App,
@@ -1831,11 +1842,12 @@ fn draw_view(
         return focus;
     };
     let height = ui.text_style_height(&egui::TextStyle::Body);
+    let list_height = entry_list_height(ui, VIEW_HEIGHT);
     ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     // A large dictionary has too many entries to draw them all.
     ScrollArea::vertical()
-        .max_height(VIEW_HEIGHT)
-        .min_scrolled_height(VIEW_HEIGHT)
+        .max_height(list_height)
+        .min_scrolled_height(list_height)
         .auto_shrink([false, true])
         .show_rows(ui, height, entries.len(), |ui, rows| {
             for entry in &entries[rows] {
@@ -1865,8 +1877,10 @@ fn draw_entries(
     if changed {
         app.find_entries(filter);
     }
+    let height = entry_list_height(ui, 280.0);
     ScrollArea::vertical()
-        .max_height(280.0)
+        .max_height(height)
+        .min_scrolled_height(height)
         .auto_shrink([false, true])
         .show(ui, |ui| draw_found_entries(app, ui, filter, edited));
     ui.horizontal(|ui| {
@@ -1940,7 +1954,7 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
     let mut window = app.window.take()?;
     let title = match &window {
         Window::AddTranslation { .. } => "Add translation".to_owned(),
-        Window::Entries { .. } => "Dictionary editor".to_owned(),
+        Window::Entries { .. } => "Edit entries".to_owned(),
         Window::View { source, .. } => {
             format!("Entries of {}", app.session.config().source_name(source))
         }

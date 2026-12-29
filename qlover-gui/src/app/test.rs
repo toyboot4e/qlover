@@ -1102,7 +1102,7 @@ fn an_entry_is_found_changed_removed_and_restored() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     let [before, _] = main_entries(&gui);
-    gui.click("Dictionary editor");
+    gui.click("Edit entries");
     assert!(gui.shows("type how an outline or a text starts"));
     gui.type_text("tkog");
     assert!(gui.shows("1 entry"));
@@ -1138,7 +1138,7 @@ fn an_entry_is_found_changed_removed_and_restored() {
 fn an_entry_that_cannot_be_saved_stays_open() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.click("Dictionary editor");
+    gui.click("Edit entries");
     gui.type_text("TKOG");
     gui.click("Edit");
     // The outline is selected, so that typing replaces it.
@@ -1160,7 +1160,7 @@ fn an_entry_that_cannot_be_saved_stays_open() {
 fn moving_a_dictionary_keeps_the_entries_in_theirs() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.click("Dictionary editor");
+    gui.click("Edit entries");
     gui.type_text("TKOG");
     assert_eq!(gui.app().found_entries.0[0].dictionary, 1);
     let action = DictionaryAction::Move(1, 0);
@@ -1213,6 +1213,45 @@ fn a_dictionary_shows_its_own_entries_to_read() {
     gui.harness.state_mut().change_dictionaries(none);
     gui.run();
     assert!(gui.shows("no entries to list"));
+}
+
+/// Checks that the windows of entries fit the screen, also when it changes under them.
+#[proptest(cases = 24)]
+fn windows_of_entries_fit_the_screen(
+    edit: bool,
+    #[strategy(prop::collection::vec(260.0..1100.0_f32, 1..4))] heights: Vec<f32>,
+) {
+    let dir = directory();
+    let entries = (0..300).map(|i| format!("\"{}S\": \"w{i}\"", "KAT/".repeat(i)));
+    let entries = format!("{{{}}}", entries.collect::<Vec<_>>().join(","));
+    fs::write(dir.path().join("user.json"), entries).unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(1000.0, heights[0]));
+    gui.run();
+    if edit {
+        gui.harness.state_mut().open_entries();
+        gui.run();
+        gui.type_text("s");
+        gui.type_text("k");
+    } else {
+        let view = DictionaryAction::View(0);
+        gui.harness.state_mut().change_dictionaries(view);
+        gui.run();
+    }
+    let title = if edit {
+        "Edit entries"
+    } else {
+        "Entries of user.json"
+    };
+    for height in heights {
+        gui.harness.set_size(vec2(1000.0, height));
+        gui.run();
+        let titles = gui.harness.get_all_by_label(title);
+        let top = titles.map(|t| t.rect().top()).next_back().unwrap();
+        let count = gui.harness.get_all_by_label_contains(" entries");
+        let bottom = count.map(|c| c.rect().bottom()).next_back().unwrap();
+        prop_assert!(top >= 0.0 && bottom <= height, "{top} {bottom} {height}");
+    }
 }
 
 /// Step of a user or the engine that concerns the log.
@@ -1631,7 +1670,7 @@ fn controls_stay_where_they_are(
     let places = |gui: &Gui| {
         let labels = [
             "Enable steno",
-            "Dictionary editor",
+            "Edit entries",
             "Lookup",
             "Add translation",
             "Settings",
@@ -1856,7 +1895,7 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
     }
     let last = rows.last().unwrap().bottom();
     assert!(last <= gui.harness.get_by_label("Add builtin").rect().top());
-    for label in ["Dictionary editor", "Add translation"] {
+    for label in ["Edit entries", "Add translation"] {
         assert!(gui.harness.get_by_label(label).rect().height() >= 24.0);
     }
 }

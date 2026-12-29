@@ -62,14 +62,14 @@ const WINDOW_WIDTH: u16 = 76;
 const KEYS: &[(char, &str, &str)] = &[
     ('l', "Lookup", "look up the outlines of a text"),
     (
+        'f',
+        "Edit entries",
+        "find, change and remove dictionary entries",
+    ),
+    (
         'a',
         "Add translation",
         "add a translation, from the last stroke or word",
-    ),
-    (
-        'f',
-        "Dictionary editor",
-        "find, change and remove dictionary entries",
     ),
     (
         'd',
@@ -791,7 +791,7 @@ fn window_content(app: &App, window: &Window) -> Content {
                 ("^z", "undo", Target::Control('z')),
                 CLOSE,
             ];
-            ("Dictionary editor", lines, hints)
+            ("Edit entries", lines, hints)
         }
         Window::EditEntry {
             list,
