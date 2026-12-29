@@ -1624,14 +1624,18 @@ fn draw_dictionary(
 fn draw_candidates(app: &App, ui: &mut Ui) -> Option<Option<String>> {
     let mut picked = None;
     draw_items(ui, |ui, items| {
-        if items.draw(ui, false, "Open…") {
-            picked = Some(None);
-        }
-        ui.separator();
-        for name in app.session.unused_builtins() {
+        let builtins = app.session.unused_builtins();
+        let any = !builtins.is_empty();
+        for name in builtins {
             if items.draw(ui, false, &name) {
                 picked = Some(Some(name));
             }
+        }
+        if any {
+            ui.separator();
+        }
+        if items.draw(ui, false, "Open…") {
+            picked = Some(None);
         }
     });
     picked
