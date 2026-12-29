@@ -175,9 +175,10 @@ impl Gui {
         self.run();
     }
 
-    /// Scrolls down what is on the left of the window.
+    /// Scrolls down what is on the right of the window.
     fn scroll(&mut self, by: f32) {
-        self.harness.hover_at(pos2(100.0, 200.0));
+        let width = self.harness.ctx.content_rect().width();
+        self.harness.hover_at(pos2(width * 0.75, 200.0));
         self.harness.event(eframe::egui::Event::MouseWheel {
             unit: MouseWheelUnit::Point,
             delta: vec2(0.0, -by),
@@ -274,6 +275,7 @@ fn strokes_show_with_the_outlines_of_the_last_words() {
 fn dictionaries_change_by_their_buttons() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
     let named = |names: &[(&str, bool)]| {
         let names = names.iter().map(|&(n, on)| (n.to_owned(), on));
         names.collect::<Vec<_>>()
@@ -286,7 +288,10 @@ fn dictionaries_change_by_their_buttons() {
         gui.dictionaries(),
         named(&[("user.json", false), ("main.json", true)])
     );
-    gui.harness.get_all_by_label("Down").next().unwrap().click();
+    row(&gui, "user.json").click();
+    gui.run();
+    gui.harness
+        .key_press_modifiers(Modifiers::ALT, Key::ArrowDown);
     gui.run();
     assert_eq!(
         gui.dictionaries(),
@@ -341,6 +346,7 @@ fn an_entry_starts_from_the_last_stroke_and_translates_once_added() {
 fn going_back_a_field_keeps_the_focus_of_the_engine() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
     gui.click("Add translation");
     gui.press(Key::Tab);
     gui.harness.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
@@ -685,6 +691,7 @@ fn a_protocol_and_a_board_are_picked_without_the_settings() {
 fn a_builtin_dictionary_is_added_from_a_menu() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
     gui.click("Add builtin");
     gui.click("builtin:numbers");
     assert_eq!(gui.dictionaries()[0], ("builtin:numbers".to_owned(), true));
@@ -971,13 +978,14 @@ fn a_narrow_window_shows_the_setup_and_the_dictionaries() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.harness.set_size(vec2(420.0, 320.0));
+    gui.harness.state_mut().log_tab = LogTab::Dictionaries;
     gui.run();
     for label in [
         "Protocol",
         "Profile",
         "Keyboard display",
         "main.json",
-        "Outline",
+        "Lookup",
     ] {
         assert!(gui.shows(label), "{label}");
     }
@@ -1097,6 +1105,7 @@ fn a_new_profile_starts_from_the_defaults() {
 fn picked_files_become_dictionaries() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
     fs::write(dir.path().join("a.json"), "{}").unwrap();
     fs::write(dir.path().join("b.json"), "{}").unwrap();
     // The dialog starts in the configuration directory.
@@ -1111,6 +1120,7 @@ fn picked_files_become_dictionaries() {
 fn a_blank_path_adds_nothing() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
     gui.harness.state_mut().new_dictionary = " ".to_owned();
     gui.run();
     gui.click("Add");
@@ -1243,6 +1253,7 @@ fn a_dictionary_shows_its_own_entries_to_read() {
     gui.run();
     assert_eq!(gui.app().window, None);
 
+    gui.click("Dictionaries");
     gui.click("View");
     assert!(gui.shows("3000 entries"));
     gui.type_text("zebra");
@@ -1318,6 +1329,7 @@ fn each_line_of_the_log_goes_to_its_tab(
         LogStep::Disconnection,
         LogStep::Error,
         LogStep::Open(LogTab::Lookup),
+        LogStep::Open(LogTab::Dictionaries),
         LogStep::Open(LogTab::Strokes),
         LogStep::Open(LogTab::Messages),
     ]), 0..12))]
@@ -1345,12 +1357,8 @@ fn each_line_of_the_log_goes_to_its_tab(
                 unread += 1;
                 Event::OutputFailed(i.to_string())
             }
-            LogStep::Open(tab @ (LogTab::Lookup | LogTab::Strokes)) => {
-                gui.click(if tab == LogTab::Lookup {
-                    "Lookup"
-                } else {
-                    "Strokes"
-                });
+            LogStep::Open(tab @ (LogTab::Lookup | LogTab::Dictionaries | LogTab::Strokes)) => {
+                gui.click(&format!("{tab:?}"));
                 continue;
             }
             LogStep::Open(LogTab::Messages) => {
@@ -1715,13 +1723,11 @@ fn controls_stay_where_they_are(
         let labels = [
             "Enable steno",
             "Lookup",
-            "Add translation",
             "Settings",
             "Profile",
             "Protocol",
             "Keyboard display",
             "Dictionaries",
-            "main.json",
             "Strokes",
             "paper tape",
             "Save",
@@ -1739,7 +1745,8 @@ fn controls_stay_where_they_are(
     }
 }
 
-/// Checks that the suggestions show between the keyboard and the dictionaries.
+/// Checks that the suggestions show below the keyboard, and the tabs below them only in a narrow
+/// window.
 #[proptest(cases = 24)]
 fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width: f32) {
     let dir = directory();
@@ -1751,7 +1758,7 @@ fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width:
         nodes.next().unwrap().rect().top()
     };
     prop_assert!(top("Keyboard display") < top("Suggestions"));
-    prop_assert!(top("Suggestions") < top("main.json"));
+    prop_assert_eq!(top("Lookup") > top("Suggestions"), width < 748.0);
 }
 
 /// Checks that each suggestion takes one row within the card, however long it is.
@@ -1797,7 +1804,9 @@ fn a_suggestion_takes_one_row(
     if let [first, second] = rows[..] {
         prop_assert!((20.0..24.0).contains(&(second.top() - first.top())));
         // Two rows show in full, above the margins of the cards.
-        prop_assert!(rect("Dictionaries").top() - second.bottom() >= 28.0);
+        if width < 748.0 {
+            prop_assert!(rect("Lookup").top() - second.bottom() >= 28.0);
+        }
     }
 }
 
@@ -1805,6 +1814,7 @@ fn a_suggestion_takes_one_row(
 fn a_profile_without_dictionary_files_tells_that_they_are_read_only() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
     let app = gui.harness.state_mut();
     app.change_dictionaries(DictionaryAction::Remove(0));
     app.change_dictionaries(DictionaryAction::Remove(0));
@@ -1895,6 +1905,7 @@ fn an_item_of_a_list_is_found_by_typing(
 fn a_builtin_dictionary_is_found_by_typing() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
     gui.click("Add builtin");
     gui.type_text("n");
     gui.press(Key::Enter);
@@ -1908,6 +1919,7 @@ fn with_dictionaries(dir: &Path) -> (Gui, Vec<String>) {
         fs::write(dir.join(name), "{}").unwrap();
     }
     let mut gui = Gui::new(dir);
+    gui.click("Dictionaries");
     for name in names[..3].iter().rev() {
         assert!(gui.harness.state_mut().add_dictionary(name));
     }
@@ -1920,6 +1932,7 @@ fn with_dictionaries(dir: &Path) -> (Gui, Vec<String>) {
 fn the_dictionaries_have_tall_rows_that_all_show() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
     let names = (0..12).map(|i| format!("{i}.json")).collect::<Vec<_>>();
     for name in &names {
         fs::write(dir.path().join(name), "{}").unwrap();
@@ -1960,9 +1973,11 @@ fn an_empty_dictionary_is_moved_then_changed(
     app.change_dictionaries(DictionaryAction::Enable(to, enabled));
     gui.run();
     let button = gui.harness.get_by_label("Open…").rect();
+    let left = row(&gui, "a.json").rect().left();
     let mut buttons = gui
         .harness
-        .get_all_by_label("Change")
+        .get_all_by_role(Role::ComboBox)
+        .filter(|b| b.rect().left() > left)
         .map(|b| (b.rect().top(), b))
         .collect::<Vec<_>>();
     buttons.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -2059,6 +2074,7 @@ fn the_menu_of_a_dictionary_takes_the_keys() {
 fn a_right_click_offers_the_commands_of_a_dictionary() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
     let both = ["user.json", "main.json"].map(|name| (name.to_owned(), true));
     let [user, main] = both;
     let off = ("main.json".to_owned(), false);
@@ -2223,10 +2239,10 @@ fn the_dictionaries_scroll_past_their_end() {
     let before = bottom(&gui);
     gui.scroll(5000.0);
     assert_eq!(bottom(&gui), before);
-    gui.harness.set_size(vec2(1000.0, 400.0));
+    gui.harness.set_size(vec2(1000.0, 300.0));
     gui.run();
     gui.scroll(5000.0);
-    assert!((150.0..250.0).contains(&bottom(&gui)), "{}", bottom(&gui));
+    assert!((100.0..200.0).contains(&bottom(&gui)), "{}", bottom(&gui));
 }
 
 /// Checks that nothing scrolls when the user grabs a dictionary, even one that shows in part.

@@ -38,11 +38,13 @@ use crate::worker::{Control, Event};
 /// Number of log lines kept.
 const LOG_CAPACITY: usize = 1000;
 
-/// Tab of the lookup and the log.
+/// Tab on the right of a wide window, or at the end of a narrow one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum LogTab {
     /// Fields to look up an outline or a text.
     Lookup,
+    /// Dictionaries of the profile.
+    Dictionaries,
     /// Chords, as strokes or not.
     Strokes,
     /// What changed and what failed.

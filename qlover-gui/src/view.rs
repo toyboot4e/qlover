@@ -7,6 +7,7 @@ use eframe::egui::{
     RichText, ScrollArea, Sense, TextEdit, Ui,
     containers::menu::MenuButton,
     pos2,
+    scroll_area::ScrollSource,
     text::{CCursorRange, LayoutJob, TextFormat},
     vec2,
 };
@@ -72,7 +73,7 @@ const SUGGESTION_ROWS: f32 = 2.0;
 const VIEW_HEIGHT: f32 = 400.0;
 
 /// Height that a window of entries needs around its list: the title, the filter and the line below.
-const AROUND_ENTRIES: f32 = 180.0;
+const AROUND_ENTRIES: f32 = 190.0;
 
 /// Space between the rows of the suggestions.
 const SUGGESTION_GAP: f32 = 4.0;
@@ -92,6 +93,9 @@ const DICTIONARY_ROW: f32 = 32.0;
 
 /// Space between the rows of the dictionaries.
 const ROW_GAP: f32 = 2.0;
+
+/// Width of a card below which the names of the tabs move closer together, to stay on one line.
+const NARROW_TABS: f32 = 400.0;
 
 /// Shortest that the log gets before the window scrolls.
 const MIN_LOG: f32 = 120.0;
@@ -311,40 +315,32 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             bottom: 14,
         });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
+        if app.show_settings {
+            ScrollArea::vertical()
+                .id_salt("settings")
+                .show(ui, |ui| draw_settings(app, ui));
+            return;
+        }
         let height = ui.available_height();
         if ui.available_width() < WIDE {
             ScrollArea::vertical().show(ui, |ui| {
-                if app.show_settings {
-                    draw_settings(app, ui);
-                    return;
-                }
                 let bottom = ui.cursor().top() + height;
                 draw_board(app, ui);
                 draw_suggestions(app, ui);
-                draw_dictionaries(app, ui);
-                lookup_focus = draw_log(app, ui, bottom);
+                lookup_focus = draw_tabs(app, ui, bottom, false);
             });
             return;
         }
         ui.columns(2, |columns| {
-            let left = &mut columns[0];
-            ScrollArea::vertical().id_salt("left").show(left, |ui| {
-                draw_board(app, ui);
-                draw_suggestions(app, ui);
-                draw_dictionaries(app, ui);
-                if ui.min_rect().height() > height {
-                    ui.add_space(height / 2.0);
-                }
-            });
+            ScrollArea::vertical()
+                .id_salt("left")
+                .show(&mut columns[0], |ui| {
+                    draw_board(app, ui);
+                    draw_suggestions(app, ui);
+                });
             let right = &mut columns[1];
             let bottom = right.cursor().top() + height;
-            if app.show_settings {
-                ScrollArea::vertical()
-                    .id_salt("settings")
-                    .show(right, |ui| draw_settings(app, ui));
-            } else {
-                lookup_focus = draw_log(app, right, bottom);
-            }
+            lookup_focus = draw_tabs(app, right, bottom, true);
         });
     });
     // Strokes made in another application belong to its text.
@@ -355,6 +351,10 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
 /// Adds the files dropped on the window to the dictionaries.
 fn add_dropped_files(app: &mut App, ctx: &egui::Context) {
     let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+    if !dropped.is_empty() {
+        app.show_settings = false;
+        app.log_tab = LogTab::Dictionaries;
+    }
     for file in dropped {
         app.add_dictionary(&file.path().display().to_string());
     }
@@ -810,6 +810,13 @@ fn draw_lookup_field(app: &mut App, ui: &mut Ui, of: EntryField) -> egui::Respon
 /// Draws the fields of a text and an outline to look up with what they find, down to a height of
 /// the window. Returns the field with the focus.
 fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
+    let edit = ui.button("Edit entries");
+    if edit
+        .on_hover_text("find entries of all dictionaries to change them")
+        .clicked()
+    {
+        app.open_entries();
+    }
     let (outline, text) = ui.columns(2, |columns| {
         let text = draw_lookup_field(app, &mut columns[0], EntryField::Text);
         let outline = draw_lookup_field(app, &mut columns[1], EntryField::Outline);
@@ -826,14 +833,17 @@ fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
         EntryField::Outline => (&app.found[..], "no text"),
         EntryField::Text => (&app.found[..], "no outlines"),
     };
-    let height = (bottom - ui.cursor().top() - CARD_MARGIN).max(MIN_LOG);
-    draw_suggestion_list(ui, "lookup", found, hint, height);
+    draw_suggestion_list(ui, "lookup", found, hint, height_left(ui, bottom));
     focused(&outline, &text)
 }
 
-/// Draws the tabs of the lookup and the log.
-fn draw_log_tabs(app: &mut App, ui: &mut Ui) {
+/// Draws the names of the tabs, which switch to them.
+fn draw_tab_names(app: &mut App, ui: &mut Ui) {
     let bad = palette(ui).bad;
+    if ui.available_width() < NARROW_TABS {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.spacing_mut().button_padding.x = 7.0;
+    }
     let mut tab = |app: &mut App, tab, text: RichText| {
         let button = choice(ui, app.log_tab == tab, text);
         if button.clicked() {
@@ -842,86 +852,90 @@ fn draw_log_tabs(app: &mut App, ui: &mut Ui) {
         }
     };
     tab(app, LogTab::Lookup, "Lookup".into());
+    tab(app, LogTab::Dictionaries, "Dictionaries".into());
     tab(app, LogTab::Strokes, "Strokes".into());
     let errors = app.unread_errors;
-    let messages = if errors == 0 {
-        RichText::new("Messages")
-    } else {
-        RichText::new(format!("Messages ({errors})")).color(bad)
+    let messages = match errors {
+        0 => RichText::new("Messages"),
+        1..100 => RichText::new(format!("Messages ({errors})")).color(bad),
+        _ => RichText::new("Messages (99+)").color(bad),
     };
     tab(app, LogTab::Messages, messages);
 }
 
-/// Draws the lookup or a tab of the log, the newest line last, down to a height of the window.
+/// Draws the open tab with the names of all, down to a height of the window. In a window that
+/// scrolls as a whole, the dictionaries do not scroll by themselves.
+///
 /// Returns the field of the lookup with the focus.
-fn draw_log(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
-    let colors = palette(ui);
+fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<EntryField> {
     if app.log_tab == LogTab::Messages {
         app.unread_errors = 0;
     }
     card(ui, "", |ui| {
-        ui.horizontal(|ui| {
-            draw_log_tabs(app, ui);
-            if app.log_tab == LogTab::Messages {
-                return;
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if app.log_tab == LogTab::Lookup {
-                    let edit = ui.button("Edit entries");
-                    let hint = "find entries of all dictionaries to change them";
-                    if edit.on_hover_text(hint).clicked() {
-                        app.open_entries();
-                    }
-                    return;
-                }
-                let save = ui.add_enabled(app.strokes > 0, egui::Button::new("Save").small());
-                if save.on_hover_text("save the strokes to a file").clicked() {
-                    app.save_paper_tape();
-                }
-                ui.checkbox(&mut app.paper_tape, "paper tape");
-                let count = format!("{} strokes", app.strokes);
-                let count = RichText::new(count).size(12.0).color(colors.weak);
-                // In a narrow window, it gives way to the tabs.
-                ui.add(egui::Label::new(count).truncate());
-            });
-        });
-        if app.log_tab == LogTab::Lookup {
-            return draw_lookup(app, ui, bottom);
+        ui.horizontal(|ui| draw_tab_names(app, ui));
+        match app.log_tab {
+            LogTab::Lookup => return draw_lookup(app, ui, bottom),
+            LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
+            LogTab::Strokes => draw_strokes(app, ui, bottom),
+            LogTab::Messages => draw_messages(app, ui, bottom),
         }
-        if app.log_tab == LogTab::Strokes && app.paper_tape {
-            let keys = app.session.layout().paper_tape_header();
-            ui.label(RichText::new(keys).monospace().color(colors.weak));
-        }
-        let height = (bottom - ui.cursor().top() - CARD_MARGIN).max(MIN_LOG);
-        let mut child = fixed_area(ui, height);
-        // Messages keep to one line each, however long.
-        ScrollArea::new([app.log_tab == LogTab::Messages, true])
-            .id_salt(app.log_tab)
-            .auto_shrink(false)
-            .stick_to_bottom(true)
-            .show(&mut child, |ui| {
-                ui.spacing_mut().item_spacing.y = 3.0;
-                match app.log_tab {
-                    LogTab::Lookup => {}
-                    LogTab::Strokes => {
-                        for entry in &app.chords {
-                            draw_entry(ui, entry, app.paper_tape);
-                        }
-                    }
-                    LogTab::Messages => {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        for (time, entry) in &app.messages {
-                            ui.horizontal_top(|ui| {
-                                let time = time.strftime("%H:%M:%S").to_string();
-                                ui.label(RichText::new(time).monospace().color(colors.weak));
-                                draw_entry(ui, entry, app.paper_tape);
-                            });
-                        }
-                    }
-                }
-            });
         None
     })
+}
+
+/// Returns the height that is left in a card, down to a height of the window.
+fn height_left(ui: &Ui, bottom: f32) -> f32 {
+    (bottom - ui.cursor().top() - CARD_MARGIN).max(MIN_LOG)
+}
+
+/// Draws the strokes, the newest one last, with the controls to show and save them.
+fn draw_strokes(app: &mut App, ui: &mut Ui, bottom: f32) {
+    let colors = palette(ui);
+    ui.horizontal(|ui| {
+        ui.checkbox(&mut app.paper_tape, "paper tape");
+        let save = ui.add_enabled(app.strokes > 0, egui::Button::new("Save").small());
+        if save.on_hover_text("save the strokes to a file").clicked() {
+            app.save_paper_tape();
+        }
+        let count = RichText::new(format!("{} strokes", app.strokes));
+        ui.add(egui::Label::new(count.size(12.0).color(colors.weak)).truncate());
+    });
+    if app.paper_tape {
+        let keys = app.session.layout().paper_tape_header();
+        ui.label(RichText::new(keys).monospace().color(colors.weak));
+    }
+    let mut child = fixed_area(ui, height_left(ui, bottom));
+    ScrollArea::vertical()
+        .id_salt(LogTab::Strokes)
+        .auto_shrink(false)
+        .stick_to_bottom(true)
+        .show(&mut child, |ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            for entry in &app.chords {
+                draw_entry(ui, entry, app.paper_tape);
+            }
+        });
+}
+
+/// Draws the messages, the newest one last, on one line each however long.
+fn draw_messages(app: &App, ui: &mut Ui, bottom: f32) {
+    let colors = palette(ui);
+    let mut child = fixed_area(ui, height_left(ui, bottom));
+    ScrollArea::both()
+        .id_salt(LogTab::Messages)
+        .auto_shrink(false)
+        .stick_to_bottom(true)
+        .show(&mut child, |ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            for (time, entry) in &app.messages {
+                ui.horizontal_top(|ui| {
+                    let time = time.strftime("%H:%M:%S").to_string();
+                    ui.label(RichText::new(time).monospace().color(colors.weak));
+                    draw_entry(ui, entry, app.paper_tape);
+                });
+            }
+        });
 }
 
 /// Draws a log entry, with strokes in steno notation or as the paper tape.
@@ -1351,25 +1365,30 @@ fn entered(ui: &Ui, field: &egui::Response) -> bool {
     field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
-/// Draws the title of the dictionaries, and the button to add a translation.
-fn draw_dictionary_tools(app: &mut App, ui: &mut Ui) {
-    ui.label(card_title(ui, "Dictionaries"))
-        .on_hover_text("the first one with an outline wins");
-    if ui.button("Add translation").clicked() {
-        app.ask_add_translation();
-    }
-}
-
-/// Draws the dictionaries, and the controls to add one.
-fn draw_dictionaries(app: &mut App, ui: &mut Ui) {
-    card(ui, "", |ui| {
-        ui.scope(|ui| {
-            ui.spacing_mut().interact_size.y = ROW;
-            ui.horizontal_wrapped(|ui| draw_dictionary_tools(app, ui));
-        });
+/// Draws the dictionaries down to a height of the window, and the controls to add one. They scroll
+/// by themselves unless the window does.
+fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
+    let height = height_left(ui, bottom);
+    let draw = |app: &mut App, ui: &mut Ui| {
+        ui.weak("the first one with an outline wins");
         draw_dictionary_list(app, ui);
         draw_new_dictionary(app, ui);
-    });
+    };
+    if !scrolls {
+        ui.set_min_height(height);
+        draw(app, ui);
+        return;
+    }
+    let mut child = fixed_area(ui, height);
+    ScrollArea::vertical()
+        .id_salt(LogTab::Dictionaries)
+        .auto_shrink(false)
+        .show(&mut child, |ui| {
+            draw(app, ui);
+            if ui.min_rect().height() > height {
+                ui.add_space(height / 2.0);
+            }
+        });
 }
 
 /// Row that the user drags in a list.
@@ -1571,14 +1590,6 @@ fn draw_dictionary(
         if remove.on_hover_text("remove, keeping the file").clicked() {
             action = Some(DictionaryAction::Remove(index));
         }
-        let down = ui.add_enabled(index < last, egui::Button::new("Down"));
-        if down.on_hover_text("move down").clicked() {
-            action = Some(DictionaryAction::Move(index, index + 1));
-        }
-        let up = ui.add_enabled(index > 0, egui::Button::new("Up"));
-        if up.on_hover_text("move up").clicked() {
-            action = Some(DictionaryAction::Move(index, index - 1));
-        }
         action = action.take().or(draw_replacements(app, ui, index));
         let view = ui.button("View");
         if view.on_hover_text("list its entries").clicked() {
@@ -1590,14 +1601,19 @@ fn draw_dictionary(
             if check.changed() {
                 action = Some(DictionaryAction::Enable(index, enabled));
             }
-            // It leaves the clicks to the row.
             let text = if source == EMPTY {
                 RichText::new("empty").color(colors.weak)
             } else {
                 name.into()
             };
-            let label = ui.add(egui::Label::new(text).selectable(false).truncate());
-            check.labelled_by(label.id);
+            let label = egui::Label::new(text).selectable(false).extend();
+            // A long name scrolls sideways. Clicks and drags are for the row.
+            let label = ScrollArea::horizontal()
+                .id_salt("name")
+                .auto_shrink([false, true])
+                .scroll_source(ScrollSource::SCROLL_BAR | ScrollSource::MOUSE_WHEEL)
+                .show(ui, |ui| ui.add(label));
+            check.labelled_by(label.inner.id);
         });
     });
     action
@@ -1621,13 +1637,15 @@ fn draw_candidates(app: &App, ui: &mut Ui) -> Option<Option<String>> {
     picked
 }
 
-/// Draws the button to put another dictionary in the place of one, and returns what the user asks
-/// for.
+/// Draws the list that drops down to put another dictionary in the place of one, and returns what
+/// the user asks for.
 fn draw_replacements(app: &App, ui: &mut Ui, index: usize) -> Option<DictionaryAction> {
-    let menu = MenuButton::from_button(egui::Button::new("Change"));
-    let (button, picked) = menu.ui(ui, |ui| draw_candidates(app, ui));
-    button.on_hover_text("put another dictionary in its place");
-    Some(replacement(index, picked?.inner?))
+    let list = egui::ComboBox::from_id_salt("replacement")
+        .width(0.0)
+        .show_ui(ui, |ui| draw_candidates(app, ui));
+    let hint = "put another dictionary in its place";
+    list.response.on_hover_text(hint);
+    Some(replacement(index, list.inner??))
 }
 
 /// Returns the action that puts a dictionary, or a file to ask for, in the place of another one.
@@ -1677,6 +1695,9 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
 /// Draws the buttons that add a dictionary or undo a change of them, and the field to add one.
 fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
+        if ui.button("Add translation").clicked() {
+            app.ask_add_translation();
+        }
         ui.menu_button("Add builtin", |ui| {
             let unused = app.session.unused_builtins();
             if unused.is_empty() {
