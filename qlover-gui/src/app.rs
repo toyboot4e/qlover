@@ -5,12 +5,11 @@ mod test;
 
 use std::{
     collections::VecDeque,
-    io,
+    fmt, io,
     path::{Path, PathBuf},
     process::Command,
     sync::mpsc,
     thread,
-    time::{Duration, Instant},
 };
 
 use eframe::egui;
@@ -44,9 +43,28 @@ struct Loading {
     /// Changed session, with what to do once it is in use.
     result: mpsc::Receiver<(Session, Task)>,
     /// What is read.
-    what: String,
-    /// When it started.
-    start: Instant,
+    what: Reading,
+}
+
+/// What another thread reads files for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Reading {
+    /// Value that a setting is to take.
+    Setting(Setting),
+    /// Profile to switch to, by its name.
+    Profile(String),
+    /// Anything else, as messages call it.
+    Other(String),
+}
+
+impl fmt::Display for Reading {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Setting(setting) => setting.fmt(f),
+            Self::Profile(name) => write!(f, "profile {name}"),
+            Self::Other(what) => f.write_str(what),
+        }
+    }
 }
 
 /// Number of log lines kept.
@@ -553,7 +571,7 @@ impl App {
     /// with the result. The rest of the window goes on, but nothing else may change the session.
     fn load<T: Send + 'static>(
         &mut self,
-        what: String,
+        what: Reading,
         change: impl FnOnce(&mut Session) -> T + Send + 'static,
         done: impl FnOnce(&mut Self, T) + Send + 'static,
     ) {
@@ -574,11 +592,11 @@ impl App {
                 ctx.request_repaint();
             }
         });
-        self.loading = Some(Loading {
-            result,
-            what,
-            start: Instant::now(),
-        });
+        self.loading = Some(Loading { result, what });
+        // The controls drawn before this one still show the old value.
+        if let Some(ctx) = &self.ctx {
+            ctx.request_repaint();
+        }
     }
 
     /// Goes on with the session that another thread changed, if it is done.
@@ -605,10 +623,28 @@ impl App {
         }
     }
 
-    /// Returns what is being read and for how long, during which nothing may change the session.
-    pub(crate) fn loading(&self) -> Option<(&str, Duration)> {
-        let loading = self.loading.as_ref()?;
-        Some((&loading.what, loading.start.elapsed()))
+    /// Returns what is being read, during which nothing may change the session.
+    pub(crate) fn loading(&self) -> Option<&Reading> {
+        self.loading.as_ref().map(|loading| &loading.what)
+    }
+
+    /// Returns the profile to show as the one in use, which is the next one while it is read.
+    pub(crate) fn shown_profile(&self) -> &str {
+        match self.loading() {
+            Some(Reading::Profile(name)) => name,
+            _ => self.session.profile_name(),
+        }
+    }
+
+    /// Returns the value to show for a setting, which is the next one while it is read.
+    pub(crate) fn shown_setting(&self, setting: Setting) -> Setting {
+        match self.loading() {
+            Some(Reading::Setting(next)) if next.key() == setting.key() => match next {
+                Setting::System(system) => Setting::System(self.session.config().full_name(system)),
+                _ => next.clone(),
+            },
+            _ => setting,
+        }
     }
 
     /// Takes in an event of the engine thread.
@@ -720,7 +756,8 @@ impl App {
             EngineRequest::Suggestions | EngineRequest::Focus => self.show(ctx),
             EngineRequest::ReloadDictionaries => self.reload_dictionaries(),
             EngineRequest::ReloadConfig => {
-                self.reload("configuration", |session| Ok(session.reload()?));
+                let what = Reading::Other("configuration".to_owned());
+                self.reload(what, |session| Ok(session.reload()?));
             }
             EngineRequest::SetConfig(options) => match Setting::from_command(&options) {
                 Ok(settings) => settings.into_iter().for_each(|s| self.set(s)),
@@ -958,7 +995,7 @@ impl App {
         };
         // Only another system reads files. The others wait for one under way.
         if self.loading.is_some() || matches!(setting, Setting::System(_)) {
-            let what = setting.to_string();
+            let what = Reading::Setting(setting.clone());
             self.load(what, |session| Ok(session.set(setting)?), done);
         } else {
             let changed = self.session.set(setting);
@@ -990,9 +1027,9 @@ impl App {
 
     /// Switches to a profile of the configuration.
     pub(crate) fn switch_profile(&mut self, name: &str) {
-        let what = format!("profile {name}");
         let name = name.to_owned();
-        self.reload(&what, move |session| Ok(session.switch_profile(&name)?));
+        let what = Reading::Profile(name.clone());
+        self.reload(what, move |session| Ok(session.switch_profile(&name)?));
     }
 
     /// Shows the text field that names a new profile.
@@ -1007,7 +1044,7 @@ impl App {
         let name = self.new_profile.clone();
         let what = format!("profile {}", name.trim());
         self.load(
-            what.clone(),
+            Reading::Other(what.clone()),
             move |session| Ok(session.add_profile(&name, copy)?),
             move |app, update| {
                 if update.is_ok() {
@@ -1046,7 +1083,7 @@ impl App {
         let name = self.session.profile_name().to_owned();
         let removed = name.clone();
         self.load(
-            "another profile".to_owned(),
+            Reading::Other("another profile".to_owned()),
             move |session| Ok(session.remove_profile(&removed)?),
             move |app, update: anyhow::Result<_>| match update {
                 Ok(update) => {
@@ -1278,7 +1315,7 @@ impl App {
     pub(crate) fn switch_config_dir(&mut self) {
         let dir = self.config_dir.clone();
         self.load(
-            "configuration".to_owned(),
+            Reading::Other("configuration".to_owned()),
             move |session| Ok(session.switch_dir(&dir)?),
             |app, update| {
                 if update.is_ok() {
@@ -1321,17 +1358,18 @@ impl App {
 
     /// Reads the dictionaries again.
     fn reload_dictionaries(&mut self) {
-        self.reload("dictionaries", |session| Ok(session.reload_dictionaries()?));
+        let what = Reading::Other("dictionaries".to_owned());
+        self.reload(what, |session| Ok(session.reload_dictionaries()?));
     }
 
     /// Reads files for the session in another thread, and then goes on with them.
     fn reload(
         &mut self,
-        what: &str,
+        what: Reading,
         read: impl FnOnce(&mut Session) -> anyhow::Result<Update> + Send + 'static,
     ) {
-        let name = what.to_owned();
-        self.load(name.clone(), read, move |app, update| {
+        let name = what.to_string();
+        self.load(what, read, move |app, update| {
             app.reloaded(update, &name);
         });
     }

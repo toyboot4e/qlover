@@ -1,6 +1,6 @@
 //! Drawing of the GUI.
 
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Layout, Margin,
@@ -71,9 +71,6 @@ const SUGGESTION_ROWS: f32 = 2.0;
 ///
 /// The window would otherwise keep the height that it had before they came.
 const VIEW_HEIGHT: f32 = 400.0;
-
-/// How long reading files takes before the window tells so, as a flash would only disturb.
-const LOADING_DELAY: Duration = Duration::from_millis(150);
 
 /// Entries that the lookup has room for in a window that scrolls as a whole.
 const LOOKUP_ROWS: f32 = 8.0;
@@ -490,7 +487,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     let mut lookup_focus = None;
     draw_profile_removal(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
-    draw_loading(app, ui.ctx());
+    block_while_loading(app, ui.ctx());
     egui::Panel::top("bar")
         .frame(Frame::new().fill(palette(ui).background))
         .show_separator_line(false)
@@ -565,24 +562,15 @@ fn add_dropped_files(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// Keeps clicks and keys from all of the window while the session changes in another thread, and
-/// tells what is read if that takes a while.
-fn draw_loading(app: &App, ctx: &egui::Context) {
-    let Some((what, elapsed)) = app.loading() else {
-        return;
-    };
-    let hidden = LOADING_DELAY.checked_sub(elapsed);
-    let frame = hidden.map_or_else(|| Frame::popup(&ctx.global_style()), |_| Frame::NONE);
-    egui::Modal::new(Id::unique("loading"))
-        .backdrop_color(Color32::TRANSPARENT)
-        .frame(frame)
-        .show(ctx, |ui| {
-            if let Some(left) = hidden {
-                ctx.request_repaint_after(left);
-            } else {
-                ui.label(format!("loading {what}…"));
-            }
-        });
+/// Keeps clicks and keys from all of the window while the session changes in another thread, with
+/// nothing to see.
+fn block_while_loading(app: &App, ctx: &egui::Context) {
+    if app.loading().is_some() {
+        egui::Modal::new(Id::unique("loading"))
+            .backdrop_color(Color32::TRANSPARENT)
+            .frame(Frame::NONE)
+            .show(ctx, |_| ());
+    }
 }
 
 /// Moves the window as the user drags the bar, and zooms it on a double click.
@@ -809,7 +797,7 @@ fn draw_permission_list(app: &mut App, ui: &mut Ui) {
 
 /// Draws the list of the profiles.
 fn draw_profile_list(app: &mut App, ui: &mut Ui) {
-    let current = app.session.profile_name();
+    let current = app.shown_profile();
     let mut picked = current.to_owned();
     let mut new = false;
     let label = ui.label("Profile");
@@ -1363,6 +1351,7 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
     let loads = app.loading().is_some();
     let config = app.session.config();
     let current = app.session.profile_name();
+    let shown = app.shown_profile();
     let mut switch = None;
     let mut moved = None;
     let mut save = false;
@@ -1376,7 +1365,7 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
                 buttons.push(field);
                 continue;
             }
-            let button = draw_profile_button(ui, i, profile_label(app, name), *name == current);
+            let button = draw_profile_button(ui, i, profile_label(app, name), *name == shown);
             if button.clicked() && *name != current {
                 switch = Some((*name).to_owned());
             }
@@ -1577,6 +1566,7 @@ fn profile_dropped(ui: &Ui, buttons: &[egui::Response]) -> Option<(usize, usize)
 
 /// Draws a setting with the control to change it.
 fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
+    let setting = app.shown_setting(setting);
     match setting {
         Setting::System(_) => {
             let systems = app.session.systems().into_iter();

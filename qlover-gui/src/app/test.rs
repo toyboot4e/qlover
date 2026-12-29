@@ -7,9 +7,14 @@ use std::{
 use eframe::egui::{
     Context, Key, Modifiers, MouseWheelSource, MouseWheelUnit, RawInput, Rect, Theme,
     ThemePreference, TouchPhase, ViewportCommand, ViewportEvent, ViewportId, WindowLevel,
-    accesskit::Role, os::OperatingSystem, pos2, vec2,
+    accesskit::{Role, Toggled},
+    os::OperatingSystem,
+    pos2, vec2,
 };
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use proptest::prelude::*;
 use qlover::{
     Engine, EngineCommand,
@@ -18,7 +23,7 @@ use qlover::{
         app::{AppSetting, AppSettings, Appearance},
         plugin::Plugin,
     },
-    input::{ConnectError, DeviceInfo, Machine},
+    input::{ConnectError, DeviceInfo, Machine, chord::ChordMode},
     model::{
         board::BoardShape,
         dictionary::{Outline, Output},
@@ -33,7 +38,7 @@ use qlover::{
 
 use test_strategy::proptest;
 
-use super::{App, DictionaryAction, Entry, LOG_CAPACITY, LogTab, TrayAction, Window};
+use super::{App, DictionaryAction, Entry, LOG_CAPACITY, LogTab, Reading, TrayAction, Window};
 use crate::{
     theme, view,
     worker::{Control, Event, Worker},
@@ -1085,7 +1090,8 @@ fn changes_wait_for_the_files_under_way(
     }
 }
 
-/// Checks that strokes show while files are read, which the window tells, and clicks do nothing.
+/// Checks that strokes show while files are read, with nothing over the window, and clicks do
+/// nothing.
 #[test]
 fn the_window_goes_on_while_files_are_read() {
     let dir = directory();
@@ -1093,10 +1099,9 @@ fn the_window_goes_on_while_files_are_read() {
     let (go, wait) = mpsc::channel::<()>();
     let read = move |_: &mut Session| wait.recv().unwrap();
     let app = gui.harness.state_mut();
-    app.load("slow files".to_owned(), read, |_, ()| ());
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    app.load(Reading::Other("slow files".to_owned()), read, |_, ()| ());
     gui.harness.run();
-    assert!(gui.shows("loading slow files…"));
+    assert!(!gui.shows("slow files"));
     gui.harness.get_by_label("Dictionaries").click();
     gui.harness.run();
     assert_eq!(gui.app().log_tab, LogTab::Lookup);
@@ -1110,9 +1115,75 @@ fn the_window_goes_on_while_files_are_read() {
     assert_eq!(gui.app().strokes, strokes + 1);
     go.send(()).unwrap();
     gui.run();
-    assert!(!gui.shows("loading"));
     gui.click("Dictionaries");
     assert_eq!(gui.app().log_tab, LogTab::Dictionaries);
+}
+
+/// Checks that the settings show the chord mode of the profile switched to.
+#[test]
+fn the_chord_mode_shown_is_that_of_the_profile() {
+    let dir = directory();
+    let path = dir.path().join("config.toml");
+    let config = fs::read_to_string(&path).unwrap();
+    // It goes to the last profile, which is the quiet one.
+    fs::write(&path, format!("{config}chord_mode = \"all-keys-up\"\n")).unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    let picked = |gui: &Gui| {
+        ChordMode::ALL.map(|mode| {
+            let label = Setting::ChordMode(mode).to_string();
+            let button = gui.harness.get_by_role_and_label(Role::Button, &label);
+            button.accesskit_node().toggled() == Some(Toggled::True)
+        })
+    };
+    let expected = |mode| ChordMode::ALL.map(|m| m == mode);
+    assert_eq!(picked(&gui), expected(ChordMode::default()));
+    gui.click("quiet");
+    assert_eq!(picked(&gui), expected(ChordMode::AllKeysUp));
+}
+
+/// Checks that a system or a profile looks picked while its files are read, and no longer does if
+/// that fails.
+#[proptest(cases = 8)]
+fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    let app = gui.app();
+    let (old, new, what) = if profile {
+        let what = Reading::Profile("quiet".to_owned());
+        ("default".to_owned(), "quiet".to_owned(), what)
+    } else {
+        let settings = app.session.settings();
+        let is_system = |s: &Setting| matches!(s, Setting::System(_));
+        let old = settings.into_iter().find(is_system).unwrap();
+        let systems = app.session.systems().into_iter().map(Setting::System);
+        let new = systems.into_iter().find(|s| *s != old).unwrap();
+        (old.to_string(), new.to_string(), Reading::Setting(new))
+    };
+    let picked = |gui: &Gui, label: &str| {
+        let mut buttons = gui.harness.get_all_by_role_and_label(Role::Button, label);
+        buttons.any(|b| b.accesskit_node().toggled() == Some(Toggled::True))
+    };
+    prop_assert!(picked(&gui, &old) && !picked(&gui, &new));
+    let (go, wait) = mpsc::channel::<()>();
+    let target = what.clone();
+    let read = move |session: &mut Session| {
+        wait.recv().unwrap();
+        match target {
+            _ if fails => {}
+            Reading::Setting(setting) => drop(session.set(setting).unwrap()),
+            Reading::Profile(name) => drop(session.switch_profile(&name).unwrap()),
+            Reading::Other(_) => unreachable!(),
+        }
+    };
+    gui.harness.state_mut().load(what, read, |_, ()| ());
+    gui.harness.run();
+    prop_assert!(picked(&gui, &new) && !picked(&gui, &old));
+    go.send(()).unwrap();
+    gui.run();
+    prop_assert_eq!(picked(&gui, &new), !fails);
+    prop_assert_eq!(picked(&gui, &old), fails);
 }
 
 /// Checks that a double or a right click renames a profile in its place, whichever is in use.
