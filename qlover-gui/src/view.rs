@@ -314,9 +314,6 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         let height = ui.available_height();
         if ui.available_width() < WIDE {
             ScrollArea::vertical().show(ui, |ui| {
-                if app.focus_lookup {
-                    app.show_settings = false;
-                }
                 if app.show_settings {
                     draw_settings(app, ui);
                     return;
@@ -324,9 +321,8 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
                 let bottom = ui.cursor().top() + height;
                 draw_board(app, ui);
                 draw_suggestions(app, ui);
-                lookup_focus = draw_lookup(app, ui);
                 draw_dictionaries(app, ui);
-                draw_log(app, ui, bottom);
+                lookup_focus = draw_log(app, ui, bottom);
             });
             return;
         }
@@ -335,7 +331,6 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             ScrollArea::vertical().id_salt("left").show(left, |ui| {
                 draw_board(app, ui);
                 draw_suggestions(app, ui);
-                lookup_focus = draw_lookup(app, ui);
                 draw_dictionaries(app, ui);
                 if ui.min_rect().height() > height {
                     ui.add_space(height / 2.0);
@@ -348,7 +343,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
                     .id_salt("settings")
                     .show(right, |ui| draw_settings(app, ui));
             } else {
-                draw_log(app, right, bottom);
+                lookup_focus = draw_log(app, right, bottom);
             }
         });
     });
@@ -756,11 +751,16 @@ fn draw_suggestion(ui: &mut Ui, suggestion: &Suggestion, height: f32) {
     });
 }
 
-/// Draws suggestions in an area for some of them, which scrolls to the others, or a hint if there
+/// Draws suggestions in an area of a height, which scrolls to the others, or a hint if there
 /// are none.
-fn draw_suggestion_list(ui: &mut Ui, id: &str, suggestions: &[Suggestion], hint: &str) {
+fn draw_suggestion_list(
+    ui: &mut Ui,
+    id: &str,
+    suggestions: &[Suggestion],
+    hint: &str,
+    height: f32,
+) {
     let row = ui.text_style_height(&egui::TextStyle::Body);
-    let height = SUGGESTION_ROWS * (row + SUGGESTION_GAP) - SUGGESTION_GAP;
     let mut child = fixed_area(ui, height);
     // The next row would otherwise show in the margin of the card.
     child.shrink_clip_rect(child.max_rect());
@@ -783,52 +783,65 @@ fn draw_suggestion_list(ui: &mut Ui, id: &str, suggestions: &[Suggestion], hint:
 fn draw_suggestions(app: &App, ui: &mut Ui) {
     card(ui, "Suggestions", |ui| {
         let hint = "outlines of your last words show here";
-        draw_suggestion_list(ui, "suggestions", &app.suggestions, hint);
+        let row = ui.text_style_height(&egui::TextStyle::Body);
+        let height = SUGGESTION_ROWS * (row + SUGGESTION_GAP) - SUGGESTION_GAP;
+        draw_suggestion_list(ui, "suggestions", &app.suggestions, hint, height);
     });
 }
 
-/// Draws the field of a text to look up with its outlines and the button to edit entries, and
-/// returns the field if it has the focus.
-fn draw_lookup(app: &mut App, ui: &mut Ui) -> Option<EntryField> {
-    card(ui, "", |ui| {
-        let input = ui.horizontal(|ui| {
-            let label = ui.label(card_title(ui, "Lookup"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let edit = ui.button("Edit entries");
-                let edit = edit.on_hover_text("find entries of all dictionaries to change them");
-                if edit.clicked() {
-                    app.open_entries();
-                }
-                let field = TextEdit::singleline(&mut app.lookup)
-                    .hint_text("text to find the outlines of")
-                    .desired_width(ui.available_width());
-                ui.add(field).labelled_by(label.id)
-            })
-        });
-        let input = input.inner.inner;
-        if std::mem::take(&mut app.focus_lookup) {
-            input.request_focus();
-            input.scroll_to_me(None);
-        }
-        if input.changed() {
-            app.look_up();
-        }
-        if !app.lookup.trim().is_empty() {
-            draw_suggestion_list(ui, "lookup", &app.found, "no outlines");
-        }
-        input.has_focus().then_some(EntryField::Text)
-    })
+/// Draws a field of the lookup, which is empty if the user looks up by the other one.
+fn draw_lookup_field(app: &mut App, ui: &mut Ui, of: EntryField) -> egui::Response {
+    let mut typed = if app.lookup_field == of {
+        app.lookup.clone()
+    } else {
+        String::new()
+    };
+    let label = match of {
+        EntryField::Outline => "Outline",
+        EntryField::Text => "Text",
+    };
+    let response = field(ui, label, &mut typed);
+    if response.changed() {
+        app.look_up(of, typed);
+    }
+    response
 }
 
-/// Draws the tabs of the log.
+/// Draws the fields of an outline and a text to look up with what they find, down to a height of
+/// the window. Returns the field with the focus.
+fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
+    let (outline, text) = ui.columns(2, |columns| {
+        let outline = draw_lookup_field(app, &mut columns[0], EntryField::Outline);
+        let text = draw_lookup_field(app, &mut columns[1], EntryField::Text);
+        (outline, text)
+    });
+    if std::mem::take(&mut app.focus_lookup) {
+        text.request_focus();
+        text.scroll_to_me(None);
+    }
+    let (found, hint) = match app.lookup_field {
+        _ if app.lookup.trim().is_empty() => {
+            (&[][..], "type an outline or a text to find the other")
+        }
+        EntryField::Outline => (&app.found[..], "no text"),
+        EntryField::Text => (&app.found[..], "no outlines"),
+    };
+    let height = (bottom - ui.cursor().top() - CARD_MARGIN).max(MIN_LOG);
+    draw_suggestion_list(ui, "lookup", found, hint, height);
+    focused(&outline, &text)
+}
+
+/// Draws the tabs of the lookup and the log.
 fn draw_log_tabs(app: &mut App, ui: &mut Ui) {
     let bad = palette(ui).bad;
     let mut tab = |app: &mut App, tab, text: RichText| {
         let button = choice(ui, app.log_tab == tab, text);
         if button.clicked() {
             app.log_tab = tab;
+            app.focus_lookup = tab == LogTab::Lookup;
         }
     };
+    tab(app, LogTab::Lookup, "Lookup".into());
     tab(app, LogTab::Strokes, "Strokes".into());
     let errors = app.unread_errors;
     let messages = if errors == 0 {
@@ -839,8 +852,9 @@ fn draw_log_tabs(app: &mut App, ui: &mut Ui) {
     tab(app, LogTab::Messages, messages);
 }
 
-/// Draws a tab of the log, the newest line last, down to a height of the window.
-fn draw_log(app: &mut App, ui: &mut Ui, bottom: f32) {
+/// Draws the lookup or a tab of the log, the newest line last, down to a height of the window.
+/// Returns the field of the lookup with the focus.
+fn draw_log(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
     let colors = palette(ui);
     if app.log_tab == LogTab::Messages {
         app.unread_errors = 0;
@@ -852,6 +866,14 @@ fn draw_log(app: &mut App, ui: &mut Ui, bottom: f32) {
                 return;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if app.log_tab == LogTab::Lookup {
+                    let edit = ui.button("Edit entries");
+                    let hint = "find entries of all dictionaries to change them";
+                    if edit.on_hover_text(hint).clicked() {
+                        app.open_entries();
+                    }
+                    return;
+                }
                 let save = ui.add_enabled(app.strokes > 0, egui::Button::new("Save").small());
                 if save.on_hover_text("save the strokes to a file").clicked() {
                     app.save_paper_tape();
@@ -863,6 +885,9 @@ fn draw_log(app: &mut App, ui: &mut Ui, bottom: f32) {
                 ui.add(egui::Label::new(count).truncate());
             });
         });
+        if app.log_tab == LogTab::Lookup {
+            return draw_lookup(app, ui, bottom);
+        }
         if app.log_tab == LogTab::Strokes && app.paper_tape {
             let keys = app.session.layout().paper_tape_header();
             ui.label(RichText::new(keys).monospace().color(colors.weak));
@@ -877,6 +902,7 @@ fn draw_log(app: &mut App, ui: &mut Ui, bottom: f32) {
             .show(&mut child, |ui| {
                 ui.spacing_mut().item_spacing.y = 3.0;
                 match app.log_tab {
+                    LogTab::Lookup => {}
                     LogTab::Strokes => {
                         for entry in &app.chords {
                             draw_entry(ui, entry, app.paper_tape);
@@ -894,7 +920,8 @@ fn draw_log(app: &mut App, ui: &mut Ui, bottom: f32) {
                     }
                 }
             });
-    });
+        None
+    })
 }
 
 /// Draws a log entry, with strokes in steno notation or as the paper tape.

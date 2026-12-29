@@ -38,9 +38,11 @@ use crate::worker::{Control, Event};
 /// Number of log lines kept.
 const LOG_CAPACITY: usize = 1000;
 
-/// Tab of the log.
+/// Tab of the lookup and the log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum LogTab {
+    /// Fields to look up an outline or a text.
+    Lookup,
     /// Chords, as strokes or not.
     Strokes,
     /// What changed and what failed.
@@ -246,11 +248,13 @@ pub(crate) struct App {
     pub focus_window: bool,
     /// Field that the engine was last told to have the focus.
     focus: Option<EntryField>,
-    /// Text to look up in its text field.
+    /// What the user looks up, in the text field that `lookup_field` names.
     pub lookup: String,
-    /// Whether that text field still has to take the keyboard focus.
+    /// Whether the user looks up an outline or a text.
+    pub lookup_field: EntryField,
+    /// Whether the text field of a text to look up still has to take the keyboard focus.
     pub focus_lookup: bool,
-    /// Outlines of the text to look up.
+    /// What the lookup found.
     pub found: Vec<Suggestion>,
     /// Entries that the entries window lists, and how many there are with those it leaves out.
     pub found_entries: (Vec<FoundEntry>, usize),
@@ -361,6 +365,7 @@ impl App {
             focus_window: false,
             focus: None,
             lookup: String::new(),
+            lookup_field: EntryField::Text,
             focus_lookup: false,
             found: Vec::new(),
             found_entries: (Vec::new(), 0),
@@ -640,11 +645,15 @@ impl App {
         self.entry_info = (String::new(), String::new());
     }
 
-    /// Empties the text field of the lookup and gives it the focus, closing the open window.
+    /// Shows the lookup, empties it and gives the field of a text the focus, closing the open
+    /// window.
     pub(crate) fn start_lookup(&mut self) {
         self.window = None;
         self.lookup.clear();
+        self.lookup_field = EntryField::Text;
         self.found.clear();
+        self.log_tab = LogTab::Lookup;
+        self.show_settings = false;
         self.focus_lookup = true;
     }
 
@@ -781,9 +790,11 @@ impl App {
         }
     }
 
-    /// Looks up the text of the lookup.
-    pub(crate) fn look_up(&self) {
-        self.send(Control::Lookup(self.lookup.clone()));
+    /// Looks up what the user typed into a field of the lookup, which empties the other one.
+    pub(crate) fn look_up(&mut self, field: EntryField, typed: String) {
+        self.send(Control::Lookup(field, typed.clone()));
+        self.lookup_field = field;
+        self.lookup = typed;
     }
 
     /// Looks up what the outline and the text of the add-translation window map to.

@@ -13,7 +13,7 @@ use qlover::{
     input::{self, ConnectError, DeviceInfo},
     model::{
         entries::{EntryFilter, FoundEntry},
-        suggestions::{self, Suggestion},
+        suggestions::Suggestion,
     },
     output::{self, Output},
     permission::{Permission, PermissionWatch},
@@ -74,8 +74,8 @@ pub(crate) enum Control {
     Output(bool),
     /// Give a field of a window the focus of the engine, or take it back.
     Focus(Option<EntryField>),
-    /// Look up the outlines of a text.
-    Lookup(String),
+    /// Look up the outlines of a text, or the text of an outline.
+    Lookup(EntryField, String),
     /// Find entries of the dictionaries.
     FindEntries(EntryFilter),
     /// List the entries of one dictionary, by its index.
@@ -106,9 +106,8 @@ impl Worker {
             Control::Update(update) => update.apply(engine),
             Control::Output(enabled) => engine.set_output(enabled),
             Control::Focus(field) => engine.focus_entry(field),
-            Control::Lookup(text) => {
-                let found = suggestions::find(engine.dictionaries(), &text);
-                return Some(Event::Found(found));
+            Control::Lookup(field, typed) => {
+                return Some(Event::Found(engine.look_up(field, &typed)));
             }
             Control::FindEntries(filter) => {
                 let layout = engine.system.keyboard();

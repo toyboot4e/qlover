@@ -15,7 +15,7 @@ use egui_kittest::{
 };
 use proptest::prelude::*;
 use qlover::{
-    Engine, EngineCommand,
+    Engine, EngineCommand, EntryField,
     config::{
         Config, Setting, Setup,
         app::{AppSetting, AppSettings, Appearance},
@@ -364,6 +364,26 @@ fn a_lookup_finds_outlines_and_gives_the_focus_back() {
     assert_eq!(gui.app().found[0].outlines, [outline("KAT")]);
     gui.type_text("zebra");
     assert!(gui.shows("no outlines"));
+}
+
+#[test]
+fn a_lookup_finds_the_text_of_an_outline() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.stroke("HRUP");
+    gui.type_text("dog");
+    gui.harness
+        .get_by_role_and_label(Role::TextInput, "Outline")
+        .focus();
+    gui.run();
+    // Strokes write their notation there, and what it finds takes the place of the other lookup.
+    assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\"TKOG\"");
+    gui.type_text("TKOG");
+    assert_eq!(gui.app().lookup_field, EntryField::Outline);
+    assert_eq!(gui.app().lookup, "TKOG");
+    assert_eq!(gui.app().found[0].text, "dog");
+    gui.type_text("/TKOG");
+    assert!(gui.shows("no text"));
 }
 
 #[test]
@@ -1120,6 +1140,7 @@ fn an_entry_is_found_changed_removed_and_restored() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     let [before, _] = main_entries(&gui);
+    gui.click("Lookup");
     gui.click("Edit entries");
     assert!(gui.shows("type how an outline or a text starts"));
     gui.type_text("tkog");
@@ -1156,6 +1177,7 @@ fn an_entry_is_found_changed_removed_and_restored() {
 fn an_entry_that_cannot_be_saved_stays_open() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Lookup");
     gui.click("Edit entries");
     gui.type_text("TKOG");
     gui.click("Edit");
@@ -1178,6 +1200,7 @@ fn an_entry_that_cannot_be_saved_stays_open() {
 fn moving_a_dictionary_keeps_the_entries_in_theirs() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Lookup");
     gui.click("Edit entries");
     gui.type_text("TKOG");
     assert_eq!(gui.app().found_entries.0[0].dictionary, 1);
@@ -1295,6 +1318,7 @@ fn each_line_of_the_log_goes_to_its_tab(
         LogStep::Message,
         LogStep::Disconnection,
         LogStep::Error,
+        LogStep::Open(LogTab::Lookup),
         LogStep::Open(LogTab::Strokes),
         LogStep::Open(LogTab::Messages),
     ]), 0..12))]
@@ -1322,8 +1346,12 @@ fn each_line_of_the_log_goes_to_its_tab(
                 unread += 1;
                 Event::OutputFailed(i.to_string())
             }
-            LogStep::Open(LogTab::Strokes) => {
-                gui.click("Strokes");
+            LogStep::Open(tab @ (LogTab::Lookup | LogTab::Strokes)) => {
+                gui.click(if tab == LogTab::Lookup {
+                    "Lookup"
+                } else {
+                    "Strokes"
+                });
                 continue;
             }
             LogStep::Open(LogTab::Messages) => {
@@ -1688,7 +1716,6 @@ fn controls_stay_where_they_are(
     let places = |gui: &Gui| {
         let labels = [
             "Enable steno",
-            "Edit entries",
             "Lookup",
             "Add translation",
             "Settings",
@@ -1726,8 +1753,7 @@ fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width:
         nodes.next().unwrap().rect().top()
     };
     prop_assert!(top("Keyboard display") < top("Suggestions"));
-    prop_assert!(top("Suggestions") < top("Lookup"));
-    prop_assert!(top("Lookup") < top("main.json"));
+    prop_assert!(top("Suggestions") < top("main.json"));
 }
 
 /// Checks that each suggestion takes one row within the card, however long it is.
@@ -1773,7 +1799,7 @@ fn a_suggestion_takes_one_row(
     if let [first, second] = rows[..] {
         prop_assert!((20.0..24.0).contains(&(second.top() - first.top())));
         // Two rows show in full, above the margins of the cards.
-        prop_assert!(rect("Lookup").top() - second.bottom() >= 28.0);
+        prop_assert!(rect("Dictionaries").top() - second.bottom() >= 28.0);
     }
 }
 
@@ -1913,9 +1939,8 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
     }
     let last = rows.last().unwrap().bottom();
     assert!(last <= gui.harness.get_by_label("Add builtin").rect().top());
-    for label in ["Edit entries", "Add translation"] {
-        assert!(gui.harness.get_by_label(label).rect().height() >= 24.0);
-    }
+    let add = gui.harness.get_by_label("Add translation").rect();
+    assert!(add.height() >= 24.0);
 }
 
 /// Checks that a place is held first and filled later, by a builtin dictionary or a file.
