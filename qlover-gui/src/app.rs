@@ -103,6 +103,17 @@ pub(crate) struct EditedEntry {
     pub text: String,
 }
 
+/// Profile that the user renames in its place in the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RenamedProfile {
+    /// Name that it has.
+    pub name: String,
+    /// What the user typed.
+    pub typed: String,
+    /// Whether the text field still has to take the keyboard focus.
+    pub takes_focus: bool,
+}
+
 /// Dictionary that holds the place of one to pick later.
 pub(crate) const EMPTY: DictionarySource = DictionarySource::Builtin(Builtin::Empty);
 
@@ -189,6 +200,8 @@ pub(crate) struct App {
     pub new_profile: String,
     /// Whether that text field still has to take the keyboard focus.
     pub focus_new_profile: bool,
+    /// Profile that the user renames in the list, if any.
+    pub renamed_profile: Option<RenamedProfile>,
     /// Whether the user is asked to confirm removing the profile in use.
     pub removing_profile: bool,
     /// Connected device, if any.
@@ -330,6 +343,7 @@ impl App {
             show_folder,
             new_profile: String::new(),
             focus_new_profile: false,
+            renamed_profile: None,
             removing_profile: false,
             device: None,
             devices: None,
@@ -892,16 +906,18 @@ impl App {
         self.reload(update, &what);
     }
 
-    /// Gives the profile in use the name in the text field.
-    pub(crate) fn rename_profile(&mut self) {
-        let name = self.session.profile_name().to_owned();
-        match self.session.rename_profile(&name, &self.new_profile) {
+    /// Gives a profile another name, and returns whether it could.
+    pub(crate) fn rename_profile(&mut self, name: &str, new: &str) -> bool {
+        match self.session.rename_profile(name, new) {
             Ok(()) => {
-                self.new_profile.clear();
-                let new = self.session.profile_name();
+                let new = new.trim();
                 self.push(Entry::Message(format!("renamed profile {name} to {new}")));
+                true
             }
-            Err(e) => self.fail(&format!("not renamed, profile {name}"), e),
+            Err(e) => {
+                self.fail(&format!("not renamed, profile {name}"), e);
+                false
+            }
         }
     }
 

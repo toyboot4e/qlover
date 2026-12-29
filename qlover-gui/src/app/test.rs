@@ -1052,6 +1052,72 @@ fn the_profile_in_use_is_renamed() {
     );
 }
 
+/// Checks that a double or a right click renames a profile in its place, whichever is in use.
+#[proptest(cases = 24)]
+fn a_profile_is_renamed_in_its_place(
+    #[strategy(0..2usize)] index: usize,
+    right: bool,
+    #[strategy("[a-z]{1,30}")] new: String,
+    #[strategy(prop::sample::select(vec![Key::Enter, Key::Tab, Key::Escape]))] end: Key,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    let mut names = ["default", "quiet"].map(str::to_owned);
+    if right {
+        gui.harness
+            .get_by_role_and_label(Role::Button, &names[index])
+            .click_secondary();
+    } else {
+        // The steps of the harness are too long for one otherwise.
+        let options = |o: &mut eframe::egui::Options| o.input_options.max_double_click_delay = 0.9;
+        gui.harness.ctx.options_mut(options);
+        for _ in 0..2 {
+            gui.harness
+                .get_by_role_and_label(Role::Button, &names[index])
+                .click();
+        }
+    }
+    gui.run();
+    let used = usize::from(!right && index == 1);
+    prop_assert_eq!(gui.app().session.profile_name(), &names[used]);
+    // A taken name can be corrected.
+    let other = names[1 - index].clone();
+    gui.type_text(&other);
+    gui.press(Key::Enter);
+    prop_assert_eq!(gui.app().unread_errors, 1);
+    gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    gui.type_text(&new);
+    gui.press(end);
+    prop_assert!(gui.app().renamed_profile.is_none());
+    if end != Key::Escape && new != other {
+        names[index] = new;
+    }
+    let config = Config::load_dir(dir.path()).unwrap();
+    prop_assert_eq!(config.profile_names(), names.each_ref());
+    prop_assert_eq!(gui.app().session.profile_name(), &names[used]);
+}
+
+/// Checks that a dropped profile takes the place of the nearest one, wherever it is dropped.
+#[test]
+fn a_profile_is_dropped_beside_the_others() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    let place =
+        |gui: &Gui, name: &str| gui.harness.get_by_role_and_label(Role::Button, name).rect();
+    let from = place(&gui, "default").center();
+    let to = place(&gui, "quiet").right_center() + vec2(60.0, 12.0);
+    gui.harness.drag_at(from);
+    gui.run();
+    gui.harness.hover_at(to);
+    gui.run();
+    gui.harness.drop_at(to);
+    gui.run();
+    let config = Config::load_dir(dir.path()).unwrap();
+    assert_eq!(config.profile_names(), ["quiet", "default"]);
+}
+
 #[test]
 fn profiles_are_moved_by_dragging_and_by_keys() {
     let dir = directory();

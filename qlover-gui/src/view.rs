@@ -28,7 +28,7 @@ use qlover::{
 };
 
 use crate::{
-    app::{App, DictionaryAction, EMPTY, EditedEntry, Entry, LogTab, Window},
+    app::{App, DictionaryAction, EMPTY, EditedEntry, Entry, LogTab, RenamedProfile, Window},
     theme::Palette,
     type_ahead::TypeAhead,
 };
@@ -1331,33 +1331,33 @@ struct DraggedProfile(usize);
 /// one.
 fn draw_profiles(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = ROW;
+    let mut renamed = app.renamed_profile.take();
+    let mut finished = None;
     let config = app.session.config();
     let current = app.session.profile_name();
     let mut switch = None;
     let mut moved = None;
     let mut save = false;
     let names = config.profile_names();
-    let mut ids = Vec::new();
+    let mut buttons = Vec::new();
     ui.horizontal_wrapped(|ui| {
         for (i, name) in names.iter().enumerate() {
-            let button = egui::Button::selectable(*name == current, profile_label(app, name))
-                .frame_when_inactive(true)
-                .sense(Sense::click_and_drag());
-            let button = ui.add(button);
-            let button = button.on_hover_text("drag it, or press Alt and an arrow key, to move it");
-            ids.push(button.id);
+            if let Some(profile) = renamed.as_mut().filter(|p| p.name == *name) {
+                let (field, end) = draw_renamed_profile(ui, profile);
+                finished = finished.or(end);
+                buttons.push(field);
+                continue;
+            }
+            let button = draw_profile_button(ui, i, profile_label(app, name), *name == current);
             if button.clicked() && *name != current {
                 switch = Some((*name).to_owned());
             }
-            button.dnd_set_drag_payload(DraggedProfile(i));
-            if button.dnd_hover_payload::<DraggedProfile>().is_some() {
-                let stroke = (2.0, palette(ui).accent);
-                let rect = button.rect;
-                ui.painter()
-                    .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Outside);
-            }
-            if let Some(dragged) = button.dnd_release_payload::<DraggedProfile>() {
-                moved = Some((dragged.0, i));
+            if button.double_clicked() || button.secondary_clicked() {
+                renamed = Some(RenamedProfile {
+                    name: (*name).to_owned(),
+                    typed: (*name).to_owned(),
+                    takes_focus: true,
+                });
             }
             if button.has_focus() {
                 let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::ALT, key));
@@ -1367,7 +1367,9 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
                     moved = Some((i, i + 1));
                 }
             }
+            buttons.push(button);
         }
+        moved = moved.or(profile_dropped(ui, &buttons));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if config.profile_name(None) == current {
                 ui.weak("This is the default");
@@ -1386,7 +1388,7 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
     }
     if let Some((name, to)) = moved {
         app.move_profile(&name, to);
-        ui.memory_mut(|m| m.request_focus(ids[to]));
+        ui.memory_mut(|m| m.request_focus(buttons[to].id));
     }
     let only = app.session.config().profile_names().len() == 1;
     let name = app.session.profile_name().to_owned();
@@ -1395,7 +1397,12 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
         // The rest is for the buttons.
         let width = (ui.available_width() - 285.0).clamp(50.0, 150.0);
         let edit = TextEdit::singleline(&mut app.new_profile).hint_text("new profile name");
-        let field = long_field(ui, "new profile", edit, Margin::ZERO, width);
+        // The line below is to be near the text, however high the row is.
+        let field = ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = 0.0;
+            long_field(ui, "new profile", edit, Margin::ZERO, width)
+        });
+        let field = field.inner;
         let colors = palette(ui);
         let color = if field.has_focus() {
             colors.accent
@@ -1420,7 +1427,10 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
         let rename = ui.add_enabled(named, egui::Button::new("Rename"));
         let rename = rename.on_hover_text(format!("give {name} this name"));
         if rename.clicked() {
-            app.rename_profile();
+            let new = app.new_profile.clone();
+            if app.rename_profile(&name, &new) {
+                app.new_profile.clear();
+            }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let remove = ui.add_enabled(!only, egui::Button::new("Remove…"));
@@ -1433,6 +1443,94 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
     if let Some(name) = switch {
         app.switch_profile(&name);
     }
+    if let (Some(profile), Some(end)) = (&mut renamed, finished) {
+        let same = profile.typed.trim() == profile.name;
+        let done = match end {
+            RenameEnd::Cancel => true,
+            _ if same => true,
+            _ => app.rename_profile(&profile.name, &profile.typed),
+        };
+        // A name that is taken can be corrected.
+        profile.takes_focus = true;
+        if done || end == RenameEnd::Leave {
+            renamed = None;
+        }
+    }
+    app.renamed_profile = renamed;
+}
+
+/// How the user ends renaming a profile in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RenameEnd {
+    /// By enter.
+    Enter,
+    /// By going elsewhere, which takes the name as enter does.
+    Leave,
+    /// By escape, or as the list went out of sight.
+    Cancel,
+}
+
+/// Draws the text field in the place of a profile that the user renames, and returns it with how
+/// the user ends it, if so.
+fn draw_renamed_profile(
+    ui: &mut Ui,
+    profile: &mut RenamedProfile,
+) -> (egui::Response, Option<RenameEnd>) {
+    let edit = TextEdit::singleline(&mut profile.typed).hint_text("profile name");
+    let field = framed_field(ui, "renamed profile", edit, field_margin(ui), 120.0);
+    if std::mem::take(&mut profile.takes_focus) {
+        focus_field(ui, &field, &profile.typed);
+        return (field, None);
+    }
+    let end = if entered(ui, &field) {
+        Some(RenameEnd::Enter)
+    } else if field.lost_focus() && !ui.input(|i| i.key_pressed(Key::Escape)) {
+        Some(RenameEnd::Leave)
+    } else {
+        (!field.has_focus()).then_some(RenameEnd::Cancel)
+    };
+    (field, end)
+}
+
+/// Draws the button of a profile by its index, which follows the pointer while it is dragged.
+fn draw_profile_button(ui: &mut Ui, index: usize, label: String, selected: bool) -> egui::Response {
+    let new = |label: String| {
+        egui::Button::selectable(selected, label)
+            .frame_when_inactive(true)
+            .sense(Sense::click_and_drag())
+    };
+    let button = ui.add(new(label.clone()));
+    button.dnd_set_drag_payload(DraggedProfile(index));
+    if button.dragged()
+        && let Some((at, from)) =
+            ui.input(|i| Some((i.pointer.interact_pos()?, i.pointer.press_origin()?)))
+    {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        egui::Area::new(Id::unique("dragged profile"))
+            .order(egui::Order::Tooltip)
+            .interactable(false)
+            .fixed_pos(button.rect.min + (at - from))
+            .show(ui.ctx(), |ui| ui.add(new(label)));
+    }
+    button.on_hover_text(
+        "double-click it to rename it; drag it, or press Alt and an arrow key, to move it",
+    )
+}
+
+/// Marks the profile whose place the dragged one would take, which is the nearest to the pointer.
+/// Returns the places to move it from and to once it is dropped.
+fn profile_dropped(ui: &Ui, buttons: &[egui::Response]) -> Option<(usize, usize)> {
+    let from = egui::DragAndDrop::payload::<DraggedProfile>(ui.ctx())?.0;
+    let at = ui.input(|i| i.pointer.interact_pos())?;
+    let distance = |i: &usize| buttons[*i].rect.distance_sq_to_pos(at);
+    let to = (0..buttons.len()).min_by(|a, b| distance(a).total_cmp(&distance(b)))?;
+    if to != from {
+        let stroke = (2.0, palette(ui).accent);
+        let rect = buttons[to].rect;
+        ui.painter()
+            .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Outside);
+    }
+    ui.input(|i| i.pointer.any_released()).then_some((from, to))
 }
 
 /// Draws a setting with the control to change it.
