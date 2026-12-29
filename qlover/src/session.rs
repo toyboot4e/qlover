@@ -170,7 +170,10 @@ pub struct Change {
 }
 
 /// Configuration, profile and dictionaries that a frontend runs.
-#[derive(Debug)]
+///
+/// Changes that read files can take long. A frontend can make them to a clone in another thread,
+/// and go on with that one in the place of the original, if nothing changes the original meanwhile.
+#[derive(Debug, Clone)]
 pub struct Session {
     /// Configuration that changes are saved to.
     config: Config,

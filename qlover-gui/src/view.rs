@@ -1,6 +1,6 @@
 //! Drawing of the GUI.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Layout, Margin,
@@ -71,6 +71,9 @@ const SUGGESTION_ROWS: f32 = 2.0;
 ///
 /// The window would otherwise keep the height that it had before they came.
 const VIEW_HEIGHT: f32 = 400.0;
+
+/// How long reading files takes before the window tells so, as a flash would only disturb.
+const LOADING_DELAY: Duration = Duration::from_millis(150);
 
 /// Entries that the lookup has room for in a window that scrolls as a whole.
 const LOOKUP_ROWS: f32 = 8.0;
@@ -469,7 +472,11 @@ fn is_macos(ctx: &egui::Context) -> bool {
 
 /// Draws the whole window.
 pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
-    add_dropped_files(app, ui.ctx());
+    let loads = app.loading().is_some();
+    if !loads {
+        add_dropped_files(app, ui.ctx());
+        take_undo_keys(app, &ui.ctx().clone());
+    }
     if is_macos(ui.ctx()) && ui.input_mut(|i| i.consume_shortcut(&QUIT_SHORTCUT)) {
         app.request(EngineRequest::Quit, ui.ctx());
     }
@@ -479,11 +486,11 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     if ui.input_mut(|i| i.consume_shortcut(&SETTINGS_SHORTCUT)) {
         app.show_settings = !app.show_settings;
     }
-    take_undo_keys(app, &ui.ctx().clone());
     let window_focus = draw_window(app, &ui.ctx().clone());
     let mut lookup_focus = None;
     draw_profile_removal(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
+    draw_loading(app, ui.ctx());
     egui::Panel::top("bar")
         .frame(Frame::new().fill(palette(ui).background))
         .show_separator_line(false)
@@ -556,6 +563,26 @@ fn add_dropped_files(app: &mut App, ctx: &egui::Context) {
     for file in dropped {
         app.add_dictionary(&file.path().display().to_string());
     }
+}
+
+/// Keeps clicks and keys from all of the window while the session changes in another thread, and
+/// tells what is read if that takes a while.
+fn draw_loading(app: &App, ctx: &egui::Context) {
+    let Some((what, elapsed)) = app.loading() else {
+        return;
+    };
+    let hidden = LOADING_DELAY.checked_sub(elapsed);
+    let frame = hidden.map_or_else(|| Frame::popup(&ctx.global_style()), |_| Frame::NONE);
+    egui::Modal::new(Id::unique("loading"))
+        .backdrop_color(Color32::TRANSPARENT)
+        .frame(frame)
+        .show(ctx, |ui| {
+            if let Some(left) = hidden {
+                ctx.request_repaint_after(left);
+            } else {
+                ui.label(format!("loading {what}…"));
+            }
+        });
 }
 
 /// Moves the window as the user drags the bar, and zooms it on a double click.
@@ -1333,6 +1360,7 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = ROW;
     let mut renamed = app.renamed_profile.take();
     let mut finished = None;
+    let loads = app.loading().is_some();
     let config = app.session.config();
     let current = app.session.profile_name();
     let mut switch = None;
@@ -1343,7 +1371,7 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         for (i, name) in names.iter().enumerate() {
             if let Some(profile) = renamed.as_mut().filter(|p| p.name == *name) {
-                let (field, end) = draw_renamed_profile(ui, profile);
+                let (field, end) = draw_renamed_profile(ui, profile, loads);
                 finished = finished.or(end);
                 buttons.push(field);
                 continue;
@@ -1352,7 +1380,15 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
             if button.clicked() && *name != current {
                 switch = Some((*name).to_owned());
             }
-            if button.double_clicked() || button.secondary_clicked() {
+            // The first click may have started to switch to the profile, which blocks the second.
+            let twice = loads
+                && ui.input(|i| {
+                    let at = i.pointer.interact_pos();
+                    i.pointer
+                        .button_double_clicked(egui::PointerButton::Primary)
+                        && at.is_some_and(|at| button.rect.contains(at))
+                });
+            if twice || button.double_clicked() || button.secondary_clicked() {
                 renamed = Some(RenamedProfile {
                     name: (*name).to_owned(),
                     typed: (*name).to_owned(),
@@ -1470,14 +1506,20 @@ enum RenameEnd {
     Cancel,
 }
 
-/// Draws the text field in the place of a profile that the user renames, and returns it with how
-/// the user ends it, if so.
+/// Draws the text field in the place of a profile that the user renames, which waits while the
+/// session changes in another thread. Returns it with how the user ends it, if so.
 fn draw_renamed_profile(
     ui: &mut Ui,
     profile: &mut RenamedProfile,
+    loads: bool,
 ) -> (egui::Response, Option<RenameEnd>) {
     let edit = TextEdit::singleline(&mut profile.typed).hint_text("profile name");
     let field = framed_field(ui, "renamed profile", edit, field_margin(ui), 120.0);
+    if loads {
+        // It cannot have the focus yet.
+        profile.takes_focus = true;
+        return (field, None);
+    }
     if std::mem::take(&mut profile.takes_focus) {
         focus_field(ui, &field, &profile.typed);
         return (field, None);

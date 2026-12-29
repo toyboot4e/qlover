@@ -10,6 +10,7 @@ use std::{
     process::Command,
     sync::mpsc,
     thread,
+    time::{Duration, Instant},
 };
 
 use eframe::egui;
@@ -34,6 +35,19 @@ use qlover::{
 };
 
 use crate::worker::{Control, Event};
+
+/// What to do with the [`App`] later.
+type Task = Box<dyn FnOnce(&mut App, &egui::Context) + Send>;
+
+/// Change of the [`Session`] that another thread makes, as it reads files.
+struct Loading {
+    /// Changed session, with what to do once it is in use.
+    result: mpsc::Receiver<(Session, Task)>,
+    /// What is read.
+    what: String,
+    /// When it started.
+    start: Instant,
+}
 
 /// Number of log lines kept.
 const LOG_CAPACITY: usize = 1000;
@@ -196,6 +210,12 @@ pub(crate) struct App {
     pub pick_folder: fn(&Path) -> Option<PathBuf>,
     /// Shows a directory in the file manager. Tests replace it.
     pub show_folder: fn(&Path) -> io::Result<()>,
+    /// Change of the session under way, during which nothing else may change it.
+    loading: Option<Loading>,
+    /// What to do after that change, in order.
+    deferred: VecDeque<Task>,
+    /// Context to draw again with, once the first frame starts.
+    ctx: Option<egui::Context>,
     /// Name of a profile to add in its text field.
     pub new_profile: String,
     /// Whether that text field still has to take the keyboard focus.
@@ -332,6 +352,9 @@ impl App {
             controls,
             output_enabled: true,
             state: None,
+            loading: None,
+            deferred: VecDeque::new(),
+            ctx: None,
             config_dir: String::new(),
             new_dictionary: String::new(),
             selected_dictionary: None,
@@ -511,6 +534,10 @@ impl App {
 
     /// Takes in the events of the engine thread, and follows the settings of the application.
     pub(crate) fn receive(&mut self, ctx: &egui::Context) {
+        if self.ctx.is_none() {
+            self.ctx = Some(ctx.clone());
+        }
+        self.finish_loading(ctx);
         self.follow_app(ctx);
         while let Ok(event) = self.events.try_recv() {
             self.event(event, ctx);
@@ -520,6 +547,68 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.hide(ctx);
         }
+    }
+
+    /// Changes the session in another thread, as reading files takes long, and then does something
+    /// with the result. The rest of the window goes on, but nothing else may change the session.
+    fn load<T: Send + 'static>(
+        &mut self,
+        what: String,
+        change: impl FnOnce(&mut Session) -> T + Send + 'static,
+        done: impl FnOnce(&mut Self, T) + Send + 'static,
+    ) {
+        if self.loading.is_some() {
+            let task = |app: &mut Self, _: &egui::Context| app.load(what, change, done);
+            self.deferred.push_back(Box::new(task));
+            return;
+        }
+        let (tx, result) = mpsc::channel();
+        let mut session = self.session.clone();
+        let ctx = self.ctx.clone();
+        thread::spawn(move || {
+            let changed = change(&mut session);
+            let task: Task = Box::new(|app, _| done(app, changed));
+            // The window may be closed by now.
+            let _ = tx.send((session, task));
+            if let Some(ctx) = ctx {
+                ctx.request_repaint();
+            }
+        });
+        self.loading = Some(Loading {
+            result,
+            what,
+            start: Instant::now(),
+        });
+    }
+
+    /// Goes on with the session that another thread changed, if it is done.
+    fn finish_loading(&mut self, ctx: &egui::Context) {
+        while let Some(loading) = &self.loading {
+            match loading.result.try_recv() {
+                Ok((session, task)) => {
+                    self.loading = None;
+                    self.session = session;
+                    task(self, ctx);
+                }
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    let message = format!("{} not loaded: it crashed", loading.what);
+                    self.loading = None;
+                    self.push(Entry::Error(message));
+                }
+            }
+            while self.loading.is_none()
+                && let Some(task) = self.deferred.pop_front()
+            {
+                task(self, ctx);
+            }
+        }
+    }
+
+    /// Returns what is being read and for how long, during which nothing may change the session.
+    pub(crate) fn loading(&self) -> Option<(&str, Duration)> {
+        let loading = self.loading.as_ref()?;
+        Some((&loading.what, loading.start.elapsed()))
     }
 
     /// Takes in an event of the engine thread.
@@ -605,6 +694,11 @@ impl App {
 
     /// Does what a `{PLOVER:…}` command asks of the frontend.
     pub(crate) fn request(&mut self, request: EngineRequest, ctx: &egui::Context) {
+        if self.loading.is_some() && request != EngineRequest::Quit {
+            let task = |app: &mut Self, ctx: &egui::Context| app.request(request, ctx);
+            self.deferred.push_back(Box::new(task));
+            return;
+        }
         match request {
             EngineRequest::Quit => {
                 self.quitting = true;
@@ -626,8 +720,7 @@ impl App {
             EngineRequest::Suggestions | EngineRequest::Focus => self.show(ctx),
             EngineRequest::ReloadDictionaries => self.reload_dictionaries(),
             EngineRequest::ReloadConfig => {
-                let update = self.session.reload();
-                self.reload(update, "configuration");
+                self.reload("configuration", |session| Ok(session.reload()?));
             }
             EngineRequest::SetConfig(options) => match Setting::from_command(&options) {
                 Ok(settings) => settings.into_iter().for_each(|s| self.set(s)),
@@ -852,12 +945,24 @@ impl App {
     /// Changes a setting and saves it to the profile.
     pub(crate) fn set(&mut self, setting: Setting) {
         let message = format!("{}: {setting}", setting.label());
-        match self.session.set(setting) {
+        let done = move |app: &mut Self, changed: anyhow::Result<Change>| match changed {
             Ok(change) => {
-                self.follow(&change.update);
-                self.apply(change, &message);
+                let another_system = matches!(change.update, Update::System(_));
+                app.follow(&change.update);
+                app.apply(change, &message);
+                if another_system {
+                    app.follow_dictionaries();
+                }
             }
-            Err(e) => self.fail(&format!("not changed, {message}"), e),
+            Err(e) => app.fail(&format!("not changed, {message}"), e),
+        };
+        // Only another system reads files. The others wait for one under way.
+        if self.loading.is_some() || matches!(setting, Setting::System(_)) {
+            let what = setting.to_string();
+            self.load(what, |session| Ok(session.set(setting)?), done);
+        } else {
+            let changed = self.session.set(setting);
+            done(self, changed.map_err(Into::into));
         }
     }
 
@@ -885,8 +990,9 @@ impl App {
 
     /// Switches to a profile of the configuration.
     pub(crate) fn switch_profile(&mut self, name: &str) {
-        let update = self.session.switch_profile(name);
-        self.reload(update, &format!("profile {name}"));
+        let what = format!("profile {name}");
+        let name = name.to_owned();
+        self.reload(&what, move |session| Ok(session.switch_profile(&name)?));
     }
 
     /// Shows the text field that names a new profile.
@@ -898,12 +1004,18 @@ impl App {
     /// Adds the profile named in the text field and switches to it. It has the default settings, or
     /// is a copy of the one in use.
     pub(crate) fn add_profile(&mut self, copy: bool) {
-        let update = self.session.add_profile(&self.new_profile, copy);
-        let what = format!("profile {}", self.new_profile.trim());
-        if update.is_ok() {
-            self.new_profile.clear();
-        }
-        self.reload(update, &what);
+        let name = self.new_profile.clone();
+        let what = format!("profile {}", name.trim());
+        self.load(
+            what.clone(),
+            move |session| Ok(session.add_profile(&name, copy)?),
+            move |app, update| {
+                if update.is_ok() {
+                    app.new_profile.clear();
+                }
+                app.reloaded(update, &what);
+            },
+        );
     }
 
     /// Gives a profile another name, and returns whether it could.
@@ -932,16 +1044,21 @@ impl App {
     pub(crate) fn remove_profile(&mut self) {
         self.removing_profile = false;
         let name = self.session.profile_name().to_owned();
-        match self.session.remove_profile(&name) {
-            Ok(update) => {
-                self.push(Entry::Message(format!("removed profile {name}")));
-                if let Some(update) = update {
-                    let what = format!("profile {}", self.session.profile_name());
-                    self.reload(Ok(update), &what);
+        let removed = name.clone();
+        self.load(
+            "another profile".to_owned(),
+            move |session| Ok(session.remove_profile(&removed)?),
+            move |app, update: anyhow::Result<_>| match update {
+                Ok(update) => {
+                    app.push(Entry::Message(format!("removed profile {name}")));
+                    if let Some(update) = update {
+                        let what = format!("profile {}", app.session.profile_name());
+                        app.reloaded(Ok(update), &what);
+                    }
                 }
-            }
-            Err(e) => self.fail(&format!("not removed, profile {name}"), e),
-        }
+                Err(e) => app.fail(&format!("not removed, profile {name}"), e),
+            },
+        );
     }
 
     /// Saves the strokes of the log to a file as they show, and shows the message on where.
@@ -1159,11 +1276,17 @@ impl App {
 
     /// Switches to the default profile of the configuration directory in the text field.
     pub(crate) fn switch_config_dir(&mut self) {
-        let update = self.session.switch_dir(&self.config_dir);
-        if update.is_ok() {
-            self.config_dir.clear();
-        }
-        self.reload(update, "configuration");
+        let dir = self.config_dir.clone();
+        self.load(
+            "configuration".to_owned(),
+            move |session| Ok(session.switch_dir(&dir)?),
+            |app, update| {
+                if update.is_ok() {
+                    app.config_dir.clear();
+                }
+                app.reloaded(update, "configuration");
+            },
+        );
     }
 
     /// Switches to the configuration directory that the user picks, if any.
@@ -1198,12 +1321,23 @@ impl App {
 
     /// Reads the dictionaries again.
     fn reload_dictionaries(&mut self) {
-        let update = self.session.reload_dictionaries();
-        self.reload(update, "dictionaries");
+        self.reload("dictionaries", |session| Ok(session.reload_dictionaries()?));
+    }
+
+    /// Reads files for the session in another thread, and then goes on with them.
+    fn reload(
+        &mut self,
+        what: &str,
+        read: impl FnOnce(&mut Session) -> anyhow::Result<Update> + Send + 'static,
+    ) {
+        let name = what.to_owned();
+        self.load(name.clone(), read, move |app, update| {
+            app.reloaded(update, &name);
+        });
     }
 
     /// Passes on an [`Update`] that was read from files and logs it, or why it was not read.
-    fn reload(&mut self, update: Result<Update, ConfigError>, what: &str) {
+    fn reloaded(&mut self, update: anyhow::Result<Update>, what: &str) {
         match update {
             Ok(update) => {
                 self.follow(&update);

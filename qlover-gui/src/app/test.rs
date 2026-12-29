@@ -70,6 +70,7 @@ impl Gui {
         let mut harness = Harness::builder()
             .with_os(os)
             .with_size(vec2(1000.0, 1100.0))
+            .with_max_steps(16)
             .build_ui_state(
                 |ui, app: &mut App| {
                     app.receive(&ui.ctx().clone());
@@ -99,6 +100,10 @@ impl Gui {
     fn run(&mut self) {
         loop {
             self.harness.run();
+            while self.app().loading().is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                self.harness.run();
+            }
             let mut answered = false;
             while let Ok(control) = self.controls.try_recv() {
                 if let Some(event) = self.worker.control(control) {
@@ -1050,6 +1055,64 @@ fn the_profile_in_use_is_renamed() {
         gui.app().session.config().profile_names(),
         ["work", "quiet"]
     );
+}
+
+/// Checks that what the user asks for while files are read happens after that, in order.
+#[proptest(cases = 24)]
+fn changes_wait_for_the_files_under_way(
+    #[strategy(prop::collection::vec((any::<bool>(), 1..500u64), 1..6))] changes: Vec<(bool, u64)>,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let default = Config::load_dir(dir.path()).unwrap();
+    let default = default.profile("quiet").unwrap().key_delay_ms;
+    let mut expected = [("default", default), ("quiet", default)];
+    for &(quiet, delay) in &changes {
+        let app = gui.harness.state_mut();
+        let used = &mut expected[usize::from(quiet)];
+        app.switch_profile(used.0);
+        prop_assert!(app.loading().is_some());
+        app.set(Setting::KeyDelayMs(delay));
+        used.1 = delay;
+    }
+    gui.run();
+    let last = usize::from(changes.last().unwrap().0);
+    prop_assert_eq!(gui.app().session.profile_name(), expected[last].0);
+    prop_assert_eq!(gui.app().unread_errors, 0);
+    let config = Config::load_dir(dir.path()).unwrap();
+    for (name, delay) in expected {
+        prop_assert_eq!(config.profile(name).unwrap().key_delay_ms, delay);
+    }
+}
+
+/// Checks that strokes show while files are read, which the window tells, and clicks do nothing.
+#[test]
+fn the_window_goes_on_while_files_are_read() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let (go, wait) = mpsc::channel::<()>();
+    let read = move |_: &mut Session| wait.recv().unwrap();
+    let app = gui.harness.state_mut();
+    app.load("slow files".to_owned(), read, |_, ()| ());
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    gui.harness.run();
+    assert!(gui.shows("loading slow files…"));
+    gui.harness.get_by_label("Dictionaries").click();
+    gui.harness.run();
+    assert_eq!(gui.app().log_tab, LogTab::Lookup);
+    let strokes = gui.app().strokes;
+    let stroke = gui.worker.engine.system.keyboard().parse_stroke("KAT");
+    let command = gui.worker.engine.report_stroke(stroke.unwrap());
+    for event in gui.worker.command(command) {
+        gui.events.send(event).unwrap();
+    }
+    gui.harness.run();
+    assert_eq!(gui.app().strokes, strokes + 1);
+    go.send(()).unwrap();
+    gui.run();
+    assert!(!gui.shows("loading"));
+    gui.click("Dictionaries");
+    assert_eq!(gui.app().log_tab, LogTab::Dictionaries);
 }
 
 /// Checks that a double or a right click renames a profile in its place, whichever is in use.
