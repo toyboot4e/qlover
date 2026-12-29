@@ -142,7 +142,7 @@ fn screens_match_their_golden_files() {
     press(&mut app, KeyCode::Esc);
 
     press(&mut app, KeyCode::Char('f'));
-    type_text(&mut app, "K");
+    type_text(&mut app, "c");
     assert_screen!("entries", &app, 100, 24);
     press(&mut app, KeyCode::Enter);
     assert_screen!("edit_entry", &app, 100, 24);
@@ -229,7 +229,7 @@ fn the_selected_line_stands_out(
     let mut app = app(dir.path());
     press(&mut app, KeyCode::Char(list));
     if list == 'f' {
-        type_text(&mut app, "K");
+        type_text(&mut app, "c");
     }
     for _ in 0..down {
         press(&mut app, KeyCode::Down);

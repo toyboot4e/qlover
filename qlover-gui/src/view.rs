@@ -807,12 +807,12 @@ fn draw_lookup_field(app: &mut App, ui: &mut Ui, of: EntryField) -> egui::Respon
     response
 }
 
-/// Draws the fields of an outline and a text to look up with what they find, down to a height of
+/// Draws the fields of a text and an outline to look up with what they find, down to a height of
 /// the window. Returns the field with the focus.
 fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
     let (outline, text) = ui.columns(2, |columns| {
-        let outline = draw_lookup_field(app, &mut columns[0], EntryField::Outline);
-        let text = draw_lookup_field(app, &mut columns[1], EntryField::Text);
+        let text = draw_lookup_field(app, &mut columns[0], EntryField::Text);
+        let outline = draw_lookup_field(app, &mut columns[1], EntryField::Outline);
         (outline, text)
     });
     if std::mem::take(&mut app.focus_lookup) {
@@ -821,7 +821,7 @@ fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
     }
     let (found, hint) = match app.lookup_field {
         _ if app.lookup.trim().is_empty() => {
-            (&[][..], "type an outline or a text to find the other")
+            (&[][..], "type a text or an outline to find the other")
         }
         EntryField::Outline => (&app.found[..], "no text"),
         EntryField::Text => (&app.found[..], "no outlines"),
@@ -1760,7 +1760,7 @@ fn focus_field(ui: &Ui, field: &egui::Response, text: &str) {
     state.store(ui.ctx(), field.id);
 }
 
-/// Draws the fields of an outline and a text, with what they map to. Returns whether enter was
+/// Draws the fields of a text and an outline, with what they map to. Returns whether enter was
 /// pressed in one, and which one has the focus.
 fn draw_entry_fields(
     app: &mut App,
@@ -1768,13 +1768,18 @@ fn draw_entry_fields(
     outline: &mut String,
     text: &mut String,
 ) -> (bool, Option<EntryField>) {
+    let text_field = field(ui, "Text", text);
+    ui.weak(&app.entry_info.1);
     let outline_field = field(ui, "Outline", outline);
     ui.weak(&app.entry_info.0);
     if std::mem::take(&mut app.focus_window) {
-        focus_field(ui, &outline_field, outline);
+        // The one filled in from the last stroke or word leaves the other to type.
+        if outline.is_empty() && !text.is_empty() {
+            focus_field(ui, &outline_field, outline);
+        } else {
+            focus_field(ui, &text_field, text);
+        }
     }
-    let text_field = field(ui, "Text", text);
-    ui.weak(&app.entry_info.1);
     if outline_field.changed() || text_field.changed() {
         app.describe_entry(outline, text);
     }
@@ -1824,21 +1829,25 @@ fn draw_edited_entry(
 /// Draws the fields of a filter, and returns whether it changed and the field with the focus.
 fn draw_filter(app: &mut App, ui: &mut Ui, filter: &mut EntryFilter) -> (bool, Option<EntryField>) {
     ui.columns(2, |columns| {
-        let outline = field(&mut columns[0], "Outline starts with", &mut filter.outline);
+        let text = field(&mut columns[0], "Text starts with", &mut filter.text);
         if std::mem::take(&mut app.focus_window) {
-            focus_field(&columns[0], &outline, &filter.outline);
+            focus_field(&columns[0], &text, &filter.text);
         }
-        let text = field(&mut columns[1], "Text starts with", &mut filter.text);
+        let outline = field(&mut columns[1], "Outline starts with", &mut filter.outline);
         let changed = outline.changed() || text.changed();
         (changed, focused(&outline, &text))
     })
 }
 
-/// Draws the outline and the text of an entry, which cuts what does not fit.
+/// Draws the text and the outline of an entry, which cuts what does not fit.
 fn draw_entry_texts(ui: &mut Ui, entry: &FoundEntry) {
+    let width = ui.available_width() * SUGGESTION_TEXT;
+    ui.scope(|ui| {
+        ui.set_max_width(width);
+        ui.add(egui::Label::new(&entry.text).truncate());
+    });
     let outline = RichText::new(entry.outline.to_string()).monospace();
-    ui.label(outline.color(palette(ui).accent));
-    ui.add(egui::Label::new(&entry.text).truncate());
+    ui.add(egui::Label::new(outline.color(palette(ui).accent)).truncate());
 }
 
 /// Returns the height of a list of entries, up to a limit, with which its window fits the screen.
@@ -1912,7 +1921,7 @@ fn draw_entries(
         }
         let (found, count) = &app.found_entries;
         ui.weak(if filter.is_blank() {
-            "type how an outline or a text starts".to_owned()
+            "type how a text or an outline starts".to_owned()
         } else if found.len() < *count {
             format!("first {} of {count} entries", found.len())
         } else if *count == 1 {

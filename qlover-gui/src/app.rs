@@ -347,7 +347,7 @@ impl App {
             failure: None,
             chords: VecDeque::new(),
             messages: VecDeque::new(),
-            log_tab: LogTab::Strokes,
+            log_tab: LogTab::Lookup,
             unread_errors: 0,
             strokes: 0,
             board: session.board(),

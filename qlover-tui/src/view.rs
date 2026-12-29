@@ -653,22 +653,22 @@ fn fit(text: &str, width: usize) -> String {
 fn entry_lines(app: &App, list: &EntryList) -> Vec<Item> {
     let line = |(i, entry): (usize, &FoundEntry)| {
         let line = Line::from(vec![
-            fit(&entry.outline.to_string(), 20).fg(ACCENT),
-            "  ".into(),
             fit(&entry.text, 26).into(),
+            "  ".into(),
+            fit(&entry.outline.to_string(), 20).fg(ACCENT),
             "  ".into(),
             app.dictionary_name(entry.dictionary).dim(),
         ]);
         (highlight(line, i == list.selected), Some(Target::Row(i)))
     };
     let mut lines = vec![
-        field_line(EntryField::Outline, &list.outline, list.field),
         field_line(EntryField::Text, &list.text, list.field),
+        field_line(EntryField::Outline, &list.outline, list.field),
         text_line(""),
     ];
     lines.extend(list.found.iter().enumerate().map(line));
     if list.filter().is_blank() {
-        lines.push(text_line("type how an outline or a text starts"));
+        lines.push(text_line("type how a text or an outline starts"));
     } else if list.count == 0 {
         lines.push(text_line("no entries"));
     } else if list.count > list.found.len() {
@@ -697,10 +697,10 @@ fn field_line(field: EntryField, input: &Input, focused: EntryField) -> Item {
 fn entry_fields(app: &App, outline: &Input, text: &Input, focused: EntryField) -> Vec<Item> {
     let (outline_info, text_info) = app.engine.describe_entry(&outline.text, &text.text);
     vec![
-        field_line(EntryField::Outline, outline, focused),
-        text_line(&format!("{:9}{outline_info}", "")),
         field_line(EntryField::Text, text, focused),
         text_line(&format!("{:9}{text_info}", "")),
+        field_line(EntryField::Outline, outline, focused),
+        text_line(&format!("{:9}{outline_info}", "")),
     ]
 }
 
@@ -764,8 +764,8 @@ fn window_content(app: &App, window: &Window) -> Content {
                 EntryField::Text => (text, "no outlines"),
             };
             let mut lines = vec![
-                field_line(EntryField::Outline, outline, *field),
                 field_line(EntryField::Text, text, *field),
+                field_line(EntryField::Outline, outline, *field),
                 text_line(""),
             ];
             let found = app.engine.look_up(*field, &typed.text);

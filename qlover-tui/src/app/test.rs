@@ -180,10 +180,10 @@ fn an_entry_starts_from_the_last_stroke_and_goes_to_the_dictionary_picked() {
         panic!("{:?}", app.window);
     };
     assert_eq!(*outline, Input::selected("PWAT".to_owned()));
+    type_text(&mut app, "ban");
+    press(&mut app, KeyCode::Tab);
     // Typing replaces what was filled in.
     type_text(&mut app, "PWAPB");
-    press(&mut app, KeyCode::Tab);
-    type_text(&mut app, "ban");
     press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.window, None);
@@ -227,10 +227,13 @@ fn an_entry_is_found_changed_removed_and_restored() {
     let before = entries(&app);
     press(&mut app, KeyCode::Char('f'));
     assert!(listed(&app).is_empty());
-    type_text(&mut app, "K");
-    assert_eq!(listed(&app), ["KWEUT", "KAT", "KAT/TKOG"]);
-    press(&mut app, KeyCode::Tab);
     type_text(&mut app, "CAT");
+    press(&mut app, KeyCode::Tab);
+    type_text(&mut app, "TK");
+    assert!(listed(&app).is_empty());
+    for _ in 0..2 {
+        press(&mut app, KeyCode::Backspace);
+    }
     assert_eq!(listed(&app), ["KAT", "KAT/TKOG"]);
 
     press(&mut app, KeyCode::Down);
@@ -264,7 +267,7 @@ fn an_entry_that_cannot_be_saved_stays_open() {
     let dir = directory();
     let mut app = app(dir.path());
     press(&mut app, KeyCode::Char('f'));
-    type_text(&mut app, "TKOG");
+    type_text(&mut app, "dog");
     press(&mut app, KeyCode::Enter);
     let edited = app.window.clone();
     press(&mut app, KeyCode::Tab);
@@ -297,7 +300,7 @@ fn any_keys_keep_the_entries_in_step(
     let dir = directory();
     let mut app = app(dir.path());
     press(&mut app, KeyCode::Char('f'));
-    type_text(&mut app, "K");
+    type_text(&mut app, "c");
     for key in keys {
         match key {
             0 => press(&mut app, KeyCode::Up),
@@ -500,6 +503,7 @@ fn erasing_a_selected_text_erases_all_of_it() {
     let mut app = app(dir.path());
     stroke(&mut app, "PWAT");
     press(&mut app, KeyCode::Char('a'));
+    press(&mut app, KeyCode::Tab);
     press(&mut app, KeyCode::Backspace);
     let Some(Window::AddTranslation { outline, .. }) = &app.window else {
         panic!("{:?}", app.window);
@@ -516,9 +520,9 @@ fn strokes_write_into_the_field_in_focus() {
         output::summary(&app.engine.stroke(stroke).1)
     };
     press(&mut app, KeyCode::Char('a'));
-    assert_eq!(typed(&mut app), "\"KAT\"");
-    press(&mut app, KeyCode::Tab);
     assert_eq!(typed(&mut app), "\"cat\"");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(typed(&mut app), "\"KAT\"");
     press(&mut app, KeyCode::Esc);
     assert_eq!(typed(&mut app), "\" cat\"");
 }
@@ -559,9 +563,9 @@ fn arrows_pick_the_dictionary_of_an_entry(
         press(&mut app, if down { KeyCode::Down } else { KeyCode::Up });
         position += if down { 1 } else { -1 };
     }
-    type_text(&mut app, "PWAT");
-    press(&mut app, KeyCode::Tab);
     type_text(&mut app, "bat");
+    press(&mut app, KeyCode::Tab);
+    type_text(&mut app, "PWAT");
     press(&mut app, KeyCode::Enter);
     let entry = Outline(vec!["PWAT".to_owned()]);
     let stack = app.engine.dictionaries().stack.iter();
@@ -1052,9 +1056,9 @@ fn a_click_acts_on_what_it_hits() {
 
     // The bottom lines work over an open window.
     click(&mut app, Target::Command('f'));
-    type_text(&mut app, "KAT");
-    click(&mut app, Target::Field(EntryField::Text));
-    type_text(&mut app, "cat d");
+    type_text(&mut app, "cat");
+    click(&mut app, Target::Field(EntryField::Outline));
+    type_text(&mut app, "KAT/T");
     assert_eq!(listed(&app), ["KAT/TKOG"]);
     click(&mut app, Target::Key(KeyCode::Esc));
     assert_eq!(app.window, None);

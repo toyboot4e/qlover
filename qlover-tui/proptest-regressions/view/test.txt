@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc b1fb1d34033122fbd0ef4a28b9730ff466814e1f3e383f265349e01ee8235c70 # shrinks to input = _TheSelectedLineStandsOutArgs { list: 'f', down: 0 }

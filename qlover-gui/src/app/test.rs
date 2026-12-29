@@ -261,6 +261,7 @@ fn typed(engine: &mut Engine, steno: &str) -> String {
 fn strokes_show_with_the_outlines_of_the_last_words() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Strokes");
     assert!(gui.shows("no Plover HID device found"));
     gui.stroke("KAT");
     gui.stroke("TKOG");
@@ -323,18 +324,17 @@ fn an_entry_starts_from_the_last_stroke_and_translates_once_added() {
     };
     assert_eq!(outline, "PWAT");
     assert!(gui.shows("PWAT is not mapped in any dictionary"));
-    // Typing replaces the outline filled in, which is selected.
-    gui.type_text("PWAPB");
-    // The engine writes strokes as outlines while the outline field has the focus.
-    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"KAT\"");
-    gui.press(Key::Tab);
+    // The outline is filled in, so that the text has the focus.
     assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"cat\"");
-    gui.type_text("ban");
+    gui.type_text("bat");
+    // The engine writes strokes as outlines while the outline field has the focus.
+    gui.press(Key::Tab);
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"KAT\"");
     gui.press(Key::Enter);
     assert_eq!(gui.app().window, None);
-    assert_eq!(typed(&mut gui.worker.engine, "PWAPB"), "\" ban\"");
+    assert_eq!(typed(&mut gui.worker.engine, "PWAT"), "\" bat\"");
     let user = fs::read_to_string(dir.path().join("user.json")).unwrap();
-    assert!(user.contains("PWAPB"), "{user}");
+    assert!(user.contains("PWAT"), "{user}");
 }
 
 #[test]
@@ -345,7 +345,7 @@ fn going_back_a_field_keeps_the_focus_of_the_engine() {
     gui.press(Key::Tab);
     gui.harness.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
     gui.run();
-    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"KAT\"");
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"cat\"");
 }
 
 #[test]
@@ -977,7 +977,7 @@ fn a_narrow_window_shows_the_setup_and_the_dictionaries() {
         "Profile",
         "Keyboard display",
         "main.json",
-        "0 strokes",
+        "Outline",
     ] {
         assert!(gui.shows(label), "{label}");
     }
@@ -1039,6 +1039,7 @@ fn the_settings_tell_the_version() {
 fn the_strokes_save_to_a_file() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    gui.click("Strokes");
     gui.stroke("KAT");
     gui.click("Save");
     let notes = fs::read_dir(dir.path().join("paper-tapes"))
@@ -1141,15 +1142,15 @@ fn an_entry_is_found_changed_removed_and_restored() {
     let [before, _] = main_entries(&gui);
     gui.click("Lookup");
     gui.click("Edit entries");
-    assert!(gui.shows("type how an outline or a text starts"));
-    gui.type_text("tkog");
+    assert!(gui.shows("type how a text or an outline starts"));
+    gui.type_text("dog");
     assert!(gui.shows("1 entry"));
-    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"KAT\"");
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"cat\"");
 
     gui.click("Edit");
     assert!(gui.shows("TKOG maps to dog"));
-    gui.press(Key::Tab);
-    gui.type_text("gy");
+    // The text is selected, so that typing replaces it.
+    gui.type_text("doggy");
     gui.press(Key::Enter);
     let doggy = ("TKOG".to_owned(), Output::String("doggy".to_owned()));
     let [engine, file] = main_entries(&gui);
@@ -1178,9 +1179,9 @@ fn an_entry_that_cannot_be_saved_stays_open() {
     let mut gui = Gui::new(dir.path());
     gui.click("Lookup");
     gui.click("Edit entries");
-    gui.type_text("TKOG");
+    gui.type_text("dog");
     gui.click("Edit");
-    // The outline is selected, so that typing replaces it.
+    gui.press(Key::Tab);
     gui.type_text("?");
     gui.press(Key::Enter);
     assert!(gui.app().entry_error.is_some());
@@ -1201,7 +1202,7 @@ fn moving_a_dictionary_keeps_the_entries_in_theirs() {
     let mut gui = Gui::new(dir.path());
     gui.click("Lookup");
     gui.click("Edit entries");
-    gui.type_text("TKOG");
+    gui.type_text("dog");
     assert_eq!(gui.app().found_entries.0[0].dictionary, 1);
     let action = DictionaryAction::Move(1, 0);
     gui.harness.state_mut().change_dictionaries(action);
@@ -1228,8 +1229,8 @@ fn a_dictionary_shows_its_own_entries_to_read() {
     gui.run();
     assert!(gui.shows("Entries of main.json") && gui.shows("6 entries"));
     assert!(gui.harness.query_by_label("Edit").is_none());
-    gui.type_text("tkog");
-    assert!(gui.shows("1 entry") && gui.shows("dog"));
+    gui.type_text("dog");
+    assert!(gui.shows("1 entry") && gui.shows("TKOG"));
     // It is listed wherever it moves, until it is removed.
     for action in [DictionaryAction::Move(1, 0), DictionaryAction::Move(0, 1)] {
         gui.harness.state_mut().change_dictionaries(action);
@@ -1271,8 +1272,7 @@ fn windows_of_entries_fit_the_screen(
     if edit {
         gui.harness.state_mut().open_entries();
         gui.run();
-        gui.type_text("s");
-        gui.type_text("k");
+        gui.type_text("w");
     } else {
         let view = DictionaryAction::View(0);
         gui.harness.state_mut().change_dictionaries(view);
@@ -1710,6 +1710,7 @@ fn controls_stay_where_they_are(
     let mut gui = Gui::on(os, dir.path());
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
+    gui.click("Strokes");
     let places = |gui: &Gui| {
         let labels = [
             "Enable steno",

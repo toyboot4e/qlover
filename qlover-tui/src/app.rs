@@ -678,7 +678,10 @@ impl App {
             KeyCode::Char('?' | 'h') => self.open(Window::Help),
             KeyCode::Char('l') => self.open_lookup(),
             KeyCode::Char('a') => self.open_add_translation(),
-            KeyCode::Char('f') => self.open(Window::Entries(EntryList::default())),
+            KeyCode::Char('f') => self.open(Window::Entries(EntryList {
+                field: EntryField::Text,
+                ..EntryList::default()
+            })),
             KeyCode::Char('d') => self.open(Window::Dictionaries { selected: 0 }),
             KeyCode::Char('e') => self.open(Window::Settings { selected: 0 }),
             KeyCode::Char('p') => self.open_profiles(),
@@ -795,10 +798,16 @@ impl App {
             Some((EntryField::Text, last)) => text = Input::selected(last),
             None => {}
         }
+        // The one filled in leaves the other to type.
+        let field = if outline.text.is_empty() && !text.text.is_empty() {
+            EntryField::Outline
+        } else {
+            EntryField::Text
+        };
         self.open(Window::AddTranslation {
             outline,
             text,
-            field: EntryField::Outline,
+            field,
             target: 0,
         });
     }
