@@ -977,6 +977,21 @@ fn a_long_text_in_a_field_scrolls_sideways() {
 }
 
 #[test]
+fn the_settings_tell_where_the_log_is() {
+    let dir = directory();
+    fs::create_dir(dir.path().join("logs")).unwrap();
+    let config = "[profiles.default]\nlog_file = \"logs/mine.log\"\n";
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
+    gui.open_settings();
+    let log = dir.path().join("logs/mine.log");
+    assert!(gui.shows(log.to_str().unwrap()));
+    gui.click("Open folder");
+    assert!(dir.path().join("logs/shown").exists());
+}
+
+#[test]
 fn the_profile_in_use_is_renamed() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());

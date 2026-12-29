@@ -1116,6 +1116,9 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             if section != setting.section() {
                 section = setting.section();
                 draw_section(ui, section);
+                if matches!(setting, Setting::LogStrokes(_)) {
+                    draw_log_path(app, ui);
+                }
             }
             ui.horizontal(|ui| {
                 ui.add_space(INDENT);
@@ -1401,6 +1404,24 @@ fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
         Setting::LogStrokes(on) => draw_switch(app, ui, setting, on, Setting::LogStrokes),
         Setting::LogTranslations(on) => draw_switch(app, ui, setting, on, Setting::LogTranslations),
     }
+}
+
+/// Draws where the log of strokes and translations is.
+fn draw_log_path(app: &mut App, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.add_space(INDENT);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let open = ui.button("Open folder");
+            if open.on_hover_text("show it in the file manager").clicked() {
+                app.show_log_dir();
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.weak("Both go to");
+                let path = app.session.log_path().display().to_string();
+                LongText::new(ui, "log file", path).show(ui);
+            });
+        });
+    });
 }
 
 /// Draws the values that a setting can take.

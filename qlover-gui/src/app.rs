@@ -1160,11 +1160,23 @@ impl App {
 
     /// Shows the configuration directory in the file manager.
     pub(crate) fn show_config_dir(&mut self) {
+        let path = self.session.config().path().to_owned();
+        self.show_folder_of(&path, "configuration");
+    }
+
+    /// Shows the directory of the log of strokes in the file manager.
+    pub(crate) fn show_log_dir(&mut self) {
+        let path = self.session.log_path();
+        self.show_folder_of(&path, "log");
+    }
+
+    /// Shows the directory of a file, which may not exist yet, in the file manager.
+    fn show_folder_of(&mut self, file: &Path, what: &str) {
         // A file given without a directory is in the current one, which has an empty path.
-        let shown = std::path::absolute(self.session.config().path())
+        let shown = std::path::absolute(file)
             .and_then(|path| (self.show_folder)(path.parent().unwrap_or(&path)));
         if let Err(e) = shown {
-            self.fail("configuration folder not opened", e);
+            self.fail(&format!("{what} folder not opened"), e);
         }
     }
 

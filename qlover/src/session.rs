@@ -291,6 +291,11 @@ impl Session {
         systems
     }
 
+    /// Returns the file that strokes and translations are logged to, if the profile logs any.
+    pub fn log_path(&self) -> PathBuf {
+        self.profile.log_options(self.config.dir()).path
+    }
+
     /// Returns the keys of the system in use as on the keyboard that the profile shows.
     pub fn board(&self) -> Board {
         Board::new(&self.layout, &self.keymap, self.profile.board)
