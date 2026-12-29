@@ -50,11 +50,11 @@ qlover plugin update # later
 
 It goes into the folder of plugins:
 
-| OS       | Folder of plugins                                |
-| -------- | ------------------------------------------------ |
-| Linux    | `~/.local/share/qlover/plugins`                  |
-| macOS    | `~/Library/Application Support/qlover/plugins`   |
-| Windows  | `%APPDATA%\qlover\plugins`                       |
+| OS      | Folder of plugins                              |
+| ------- | ---------------------------------------------- |
+| Linux   | `~/.local/share/qlover/plugins`                |
+| macOS   | `~/Library/Application Support/qlover/plugins` |
+| Windows | `%APPDATA%\qlover\plugins`                     |
 
 If `$XDG_DATA_HOME` is set to an absolute path on Linux or macOS, the folder is `$XDG_DATA_HOME/qlover/plugins`.
 The environment variable `QLOVER_PLUGINS` names another folder to look in first.
