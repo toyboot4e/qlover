@@ -127,7 +127,8 @@ function milliseconds(command: string[]): number {
 
 /** Returns the output of a command. */
 function run(command: string[]): string {
-  const result = Bun.spawnSync(command, { stdout: "pipe", stderr: "pipe" });
+  // Without `env`, Bun leaves out the variables set since the start.
+  const result = Bun.spawnSync(command, { env: process.env, stdout: "pipe", stderr: "pipe" });
   if (!result.success) {
     throw new Error(`${command.join(" ")} failed: ${result.stdout}${result.stderr}`);
   }
