@@ -143,7 +143,7 @@ Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to overr
 
 The TUI and the GUI show the last stroke on a steno keyboard, the outlines of your last words, and the strokes made, also as Plover's paper tape. Both can:
 
-- look up outlines, and add translations to any enabled dictionary file, starting from the last stroke or word
+- look up the outlines of a text and the text of an outline, and add translations to any enabled dictionary file, starting from the last stroke or word
 - find the entries of the dictionaries by the start of their outline or text, change and remove them, and undo that
 - enable, add, remove and reorder dictionaries, and save that to the profile
 - change the settings of the profile above and save them to it; the default dictionaries of a system give way to those of the next one

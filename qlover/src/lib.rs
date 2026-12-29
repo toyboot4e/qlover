@@ -415,6 +415,23 @@ impl Engine {
         (outline_info, text_info)
     }
 
+    /// Finds the outlines that write a text, or the text that an outline writes, depending on the
+    /// field that it was typed into.
+    pub fn look_up(&self, field: EntryField, typed: &str) -> Vec<Suggestion> {
+        let dicts = self.dictionaries();
+        if field == EntryField::Text {
+            return suggestions::find(dicts, typed);
+        }
+        let written = self.parse_outline(typed).and_then(|outline| {
+            let Output::String(text) = dicts.get(&outline)?.into_owned();
+            Some(Suggestion {
+                text,
+                outlines: vec![outline],
+            })
+        });
+        written.into_iter().collect()
+    }
+
     /// Reads an outline typed in an add-translation window, with strokes separated by `/` or
     /// spaces, in the notation of the system.
     ///

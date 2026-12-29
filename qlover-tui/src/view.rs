@@ -11,7 +11,7 @@ use qlover::{
     model::{
         board::{BoardKey, KEY},
         entries::FoundEntry,
-        suggestions::{self, Suggestion},
+        suggestions::Suggestion,
     },
     session::EntryError,
 };
@@ -60,7 +60,11 @@ const WINDOW_WIDTH: u16 = 76;
 
 /// Keys, their names for the bottom lines, or none to show them in the help only, and what they do.
 const KEYS: &[(char, &str, &str)] = &[
-    ('l', "Lookup", "look up the outlines of a text"),
+    (
+        'l',
+        "Lookup",
+        "look up the outlines of a text, or the text of an outline",
+    ),
     (
         'f',
         "Edit entries",
@@ -750,14 +754,26 @@ fn window_content(app: &App, window: &Window) -> Content {
             let title = concat!("Keys of qlover ", env!("CARGO_PKG_VERSION"));
             (title, lines, vec![("any key", "close", CLOSE.2)])
         }
-        Window::Lookup(input) => {
-            let mut lines = vec![(input_line("Text", input, true), None), text_line("")];
-            let found = suggestions::find(app.engine.dictionaries(), &input.text);
-            if found.is_empty() && !input.text.is_empty() {
-                lines.push(text_line("no outlines"));
+        Window::Lookup {
+            outline,
+            text,
+            field,
+        } => {
+            let (typed, nothing) = match field {
+                EntryField::Outline => (outline, "no text"),
+                EntryField::Text => (text, "no outlines"),
+            };
+            let mut lines = vec![
+                field_line(EntryField::Outline, outline, *field),
+                field_line(EntryField::Text, text, *field),
+                text_line(""),
+            ];
+            let found = app.engine.look_up(*field, &typed.text);
+            if found.is_empty() && !typed.text.is_empty() {
+                lines.push(text_line(nothing));
             }
             lines.extend(found.iter().map(|s| (suggestion_line(s), None)));
-            ("Lookup", lines, vec![CLOSE])
+            ("Lookup", lines, vec![FIELD, CLOSE])
         }
         Window::AddTranslation {
             outline,

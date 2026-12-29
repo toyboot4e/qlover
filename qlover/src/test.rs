@@ -727,6 +727,26 @@ fn new_entries_start_with_the_last_stroke_or_word() {
     assert_eq!(engine.last_entry(), dog);
 }
 
+/// Checks that a lookup finds an outline by its text just when it finds the text by its outline.
+#[proptest]
+fn lookups_by_outline_and_by_text_agree(
+    #[strategy(prop::sample::select(ENTRIES))] entry: (&'static str, &'static str),
+    field: bool,
+) {
+    let mut engine = engine();
+    // The focus filters the dictionaries for strokes, not for lookups.
+    engine.focus_entry(field.then_some(EntryField::Outline));
+    let by_outline = engine.look_up(EntryField::Outline, entry.0);
+    prop_assert_eq!(by_outline.len(), 1);
+    prop_assert_eq!(&by_outline[0].text, entry.1);
+    let by_text = engine.look_up(EntryField::Text, &by_outline[0].text);
+    let mut outlines = by_text.iter().flat_map(|s| &s.outlines);
+    prop_assert!(outlines.any(|o| *o == by_outline[0].outlines[0]));
+    for nothing in ["", "?", "STKPWHR/STKPWHR"] {
+        prop_assert_eq!(engine.look_up(EntryField::Outline, nothing), []);
+    }
+}
+
 #[test]
 fn a_field_in_focus_leaves_format_options_to_the_text() {
     let text = |s: &str| OutputCommand::Text(s.to_owned());

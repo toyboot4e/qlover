@@ -337,7 +337,7 @@ fn strokes_in_a_window_leave_the_text_and_its_suggestions_alone() {
     let suggestions = app.suggestions.clone();
     assert_eq!(suggestions[0].text, "cat");
     stroke(&mut app, "HRUP");
-    assert_eq!(app.window, Some(Window::Lookup(Input::default())));
+    assert!(matches!(app.window, Some(Window::Lookup { .. })));
     stroke(&mut app, "TKOG");
     assert_eq!(app.suggestions, suggestions);
     press(&mut app, KeyCode::Esc);
@@ -744,7 +744,7 @@ fn a_captured_keyboard_leaves_the_shifted_keys() {
     press(&mut app, KeyCode::Char('l'));
     app.key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL));
     assert!(!app.engine.output_enabled());
-    assert_eq!(app.window, Some(Window::Lookup(Input::default())));
+    assert!(matches!(app.window, Some(Window::Lookup { .. })));
 }
 
 #[test]
@@ -968,7 +968,7 @@ fn commands_sent_from_outside_open_windows() {
     while app.window.is_none() && start.elapsed() < Duration::from_secs(10) {
         app.run_remote_commands();
     }
-    assert_eq!(app.window, Some(Window::Lookup(Input::default())));
+    assert!(matches!(app.window, Some(Window::Lookup { .. })));
 }
 
 #[test]

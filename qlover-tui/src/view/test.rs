@@ -1,5 +1,6 @@
 use proptest::prelude::*;
 use qlover::{
+    EntryField,
     input::ConnectError,
     model::{
         board::{Board, BoardShape, DeviceKeymap},
@@ -135,6 +136,9 @@ fn screens_match_their_golden_files() {
     press(&mut app, KeyCode::Char('l'));
     type_text(&mut app, "dog");
     assert_screen!("lookup", &app, 100, 24);
+    app.activate(Target::Field(EntryField::Outline));
+    type_text(&mut app, "KAT/TKOG");
+    assert_screen!("lookup_outline", &app, 100, 24);
     press(&mut app, KeyCode::Esc);
 
     press(&mut app, KeyCode::Char('f'));

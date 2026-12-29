@@ -210,8 +210,15 @@ impl EntryList {
 pub(crate) enum Window {
     /// Lists the keys.
     Help,
-    /// Looks up the outlines of a text, as Plover's lookup window.
-    Lookup(Input),
+    /// Looks up the outlines of a text, as Plover's lookup window, or the text of an outline.
+    Lookup {
+        /// Outline to look up.
+        outline: Input,
+        /// Text to look up.
+        text: Input,
+        /// Field that strokes and keys type into, and that is looked up.
+        field: EntryField,
+    },
     /// Adds an entry to a dictionary, as Plover's add-translation window.
     AddTranslation {
         /// Outline of the entry.
@@ -614,7 +621,9 @@ impl App {
                 let field = match &self.window {
                     Some(Window::Entries(list)) => list.field,
                     Some(
-                        Window::AddTranslation { field, .. } | Window::EditEntry { field, .. },
+                        Window::Lookup { field, .. }
+                        | Window::AddTranslation { field, .. }
+                        | Window::EditEntry { field, .. },
                     ) => *field,
                     _ => return,
                 };
@@ -694,8 +703,9 @@ impl App {
     /// Opens a window, giving its field the focus of the engine if it has one.
     fn open(&mut self, window: Window) {
         let field = match &window {
-            Window::Lookup(_) => Some(EntryField::Text),
-            Window::AddTranslation { field, .. } | Window::EditEntry { field, .. } => Some(*field),
+            Window::Lookup { field, .. }
+            | Window::AddTranslation { field, .. }
+            | Window::EditEntry { field, .. } => Some(*field),
             Window::Entries(list) => Some(list.field),
             _ => None,
         };
@@ -768,7 +778,11 @@ impl App {
 
     /// Opens an empty lookup window.
     fn open_lookup(&mut self) {
-        self.open(Window::Lookup(Input::default()));
+        self.open(Window::Lookup {
+            outline: Input::default(),
+            text: Input::default(),
+            field: EntryField::Text,
+        });
     }
 
     /// Opens the add-translation window with the last stroke or word filled in.
@@ -973,8 +987,19 @@ impl App {
                 self.remove_profile(&name);
             }
             Window::RemoveProfile(_) => {}
-            Window::Lookup(_) if code == KeyCode::Enter => self.close(),
-            Window::Lookup(input) => input.key(code),
+            Window::Lookup {
+                outline,
+                text,
+                field,
+            } => match (code, *field) {
+                (KeyCode::Enter, _) => self.close(),
+                (KeyCode::Tab | KeyCode::BackTab, from) => {
+                    *field = other(from);
+                    self.engine.focus_entry(Some(other(from)));
+                }
+                (_, EntryField::Outline) => outline.key(code),
+                (_, EntryField::Text) => text.key(code),
+            },
             Window::AddDictionary(input) if matches!(code, KeyCode::Up | KeyCode::Down) => {
                 let unused = self.session.unused_builtins();
                 if !unused.is_empty() {

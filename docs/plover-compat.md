@@ -44,14 +44,15 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   `qlover headless` take them. As in Plover, `reload_config` loads a system again only when the profile names another
   one.
 - Lookup and adding translations: `{PLOVER:lookup}` and `{PLOVER:add_translation}` open windows in the TUI and the GUI,
-  except that lookup is always there in the GUI and takes the focus.
+  except that lookup is always there in the GUI and takes the focus. Unlike in Plover, lookup also has a field for an
+  outline, which finds its text.
   As in Plover, strokes write into the focused field with a fresh translation state, the outline field writes steno
   joined by `/` with only undo and command entries translating, lookup lists Plover's suggestions, and new entries
   go at once to the first enabled dictionary file, or to another one that the user picks. The file keeps its order and
   takes Plover's format. The fields start with the last stroke or word.
-- Dictionary editor: the TUI (`f`) and the GUI ("Edit entries", next to the lookup) list the entries of all dictionaries whose outline and text
-  start with what the user types, in steno order, change and remove those of JSON files, and undo changes. Unlike
-  Plover, the start of a text matches in any case, and each change is saved at once.
+- Dictionary editor: the TUI (`f`) and the GUI ("Edit entries", next to the lookup) list the entries of all
+  dictionaries whose outline and text start with what the user types, in steno order, change and remove those of JSON
+  files, and undo changes. Unlike Plover, the start of a text matches in any case, and each change is saved at once.
 - Suggestions: the TUI and the GUI list the outlines of the last words after each stroke, as Plover's suggestions window
   does. The words match Plover's on random dictionaries and strokes.
 - Dictionaries can be enabled, added, removed and moved in the TUI and the GUI, which save them to the profile.
