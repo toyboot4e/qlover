@@ -385,9 +385,8 @@ impl Session {
 
     /// Reads dictionaries for the [`Engine`] to use instead of its own.
     fn load_dictionaries(&self, dictionaries: &[DictionaryConfig]) -> Result<Update, ConfigError> {
-        let stack = dictionaries
-            .iter()
-            .map(|d| d.load(&self.layout, &self.files))
+        let stack = DictionaryConfig::load_all(dictionaries, &self.layout, &self.files)
+            .into_iter()
             .collect::<Result<_, _>>()?;
         Ok(Update::Dictionaries(Dictionaries { stack }))
     }

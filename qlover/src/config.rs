@@ -66,9 +66,11 @@ use std::{
     ffi::OsString,
     fmt, fs, io,
     num::NonZeroUsize,
+    panic,
     path::{Path, PathBuf},
     process,
     sync::Arc,
+    thread,
     time::Duration,
 };
 
@@ -1087,6 +1089,25 @@ impl DictionaryConfig {
         Ok(dict)
     }
 
+    /// Reads or generates dictionaries as [`load`](Self::load) does, all at the same time, as each
+    /// can take long. The results are in the order of the dictionaries.
+    pub(crate) fn load_all(
+        dictionaries: &[Self],
+        layout: &StenoKeyboardLayout,
+        files: &SystemFiles,
+    ) -> Vec<Result<StenoDictionary, ConfigError>> {
+        thread::scope(|scope| {
+            let threads = dictionaries
+                .iter()
+                .map(|d| scope.spawn(|| d.load(layout, files)))
+                .collect::<Vec<_>>();
+            threads
+                .into_iter()
+                .map(|t| t.join().unwrap_or_else(|e| panic::resume_unwind(e)))
+                .collect()
+        })
+    }
+
     /// Returns the TOML value that the dictionary is written as in a profile, with the source
     /// written as given.
     fn to_toml(&self, source: &str) -> toml_edit::Value {
@@ -1140,10 +1161,9 @@ impl Profile {
     ///
     /// Returns a [`ConfigError`] if a dictionary cannot be read or is not valid.
     pub fn load_dictionaries(&self, system: &DataSystem) -> Result<Dictionaries, ConfigError> {
-        let stack = self
-            .dictionary_sources(system)
-            .iter()
-            .map(|d| d.load(system.keyboard(), system.files()))
+        let sources = self.dictionary_sources(system);
+        let stack = DictionaryConfig::load_all(&sources, system.keyboard(), system.files())
+            .into_iter()
             .collect::<Result<_, _>>()?;
         Ok(Dictionaries { stack })
     }
@@ -2112,19 +2132,25 @@ impl Setup {
             problems.push(e);
             DataSystem::placeholder()
         });
-        let mut stack = Vec::new();
-        for d in read.dictionary_sources(&system) {
-            let empty = DictionaryConfig {
-                source: DictionarySource::Builtin(Builtin::Empty),
-                enabled: d.enabled,
-            };
+        let mut sources = read.dictionary_sources(&system);
+        let empty = DictionarySource::Builtin(Builtin::Empty);
+        if system_missing {
             // Without the system, every dictionary would fail for the same reason.
-            let d = if system_missing { &empty } else { &d };
-            let dict = d.load(system.keyboard(), system.files()).or_else(|e| {
+            for d in &mut sources {
+                d.source = empty.clone();
+            }
+        }
+        let loaded = DictionaryConfig::load_all(&sources, system.keyboard(), system.files());
+        let mut stack = Vec::new();
+        for (d, dict) in sources.iter().zip(loaded) {
+            stack.push(dict.or_else(|e| {
                 problems.push(e);
+                let empty = DictionaryConfig {
+                    source: empty.clone(),
+                    enabled: d.enabled,
+                };
                 empty.load(system.keyboard(), system.files())
-            })?;
-            stack.push(dict);
+            })?);
         }
         let setup = Self {
             config,
