@@ -1,0 +1,437 @@
+//! Steno systems defined by a `system.toml` file instead of code.
+//!
+//! ```toml
+//! format = 1
+//! name = "My Steno"
+//! version = "1.0.0"
+//!
+//! keys = "# S- T- K- P- W- H- R- A- O- * -E -U -F -R -P -B -L -G -T -S -D -Z"
+//! implicit_hyphen_keys = "A- O- * -E -U"
+//! undo_stroke = "*"
+//! suffix_keys = ["-Z", "-D", "-S", "-G"]
+//!
+//! [keymaps.plover_hid]
+//! "#" = ["#1", "#2", "#3", "#4", "#5", "#6", "#7", "#8", "#9", "#A", "#B", "#C"]
+//! "S-" = ["S1-", "S2-"]
+//! # ... one entry per key
+//!
+//! [dictionaries]
+//! default = ["words.json", "builtin:numbers"]
+//! ```
+//!
+//! `format` is the version of the file format, which qlover checks before reading the rest.
+//! `[affix_keys]` has the texts that wrap the translation of a stroke without these keys, as
+//! `prefixes = { "" = "", "+" = "{^}" }` and `suffixes = { "-s" = "{^}s" }`.
+//! Keymaps map each steno key to the device keys that press it; device keys left out press
+//! nothing. Default dictionaries are files relative to the folder of the file, `builtin:<name>`, or
+//! `<source>:<path>` for a file in a source of the [`plugin`](crate::config::plugin) of the system.
+
+#[cfg(test)]
+mod test;
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use serde::Deserialize;
+use thiserror::Error;
+
+use crate::{
+    input::plover_hid,
+    model::{
+        dictionary::Builtin,
+        keys::{self, LetterWithSide, StenoKeyboardLayout, StenoKeyboardLayoutError, Stroke},
+        orthography::{Orthography, OrthographyError},
+        systems::{AffixKeys, StenoSystem},
+    },
+};
+
+/// Version of the `system.toml` format that qlover reads.
+pub const FORMAT: u32 = 1;
+
+/// Error of reading a `system.toml` file.
+#[derive(Debug, Error)]
+pub enum SystemError {
+    /// The file is not valid TOML, or does not have the fields of a system.
+    #[error("invalid system file")]
+    Parse(#[from] toml::de::Error),
+    /// The file is in a format that qlover does not read.
+    #[error("system format {found} is not supported; qlover reads format {FORMAT}")]
+    Format {
+        /// Format that the file declares.
+        found: u32,
+    },
+    /// A key, or a stroke made of keys, does not parse.
+    #[error("invalid key or stroke {0:?}")]
+    Key(String),
+    /// The keys do not form a valid keyboard layout.
+    #[error("invalid keys")]
+    Layout(#[from] StenoKeyboardLayoutError),
+    /// The implicit hyphen keys are not keys of the system in a row.
+    #[error("implicit hyphen keys must be keys of the system in a row: {0:?}")]
+    ImplicitHyphenKeys(String),
+    /// A keymap names a steno key that the system does not have.
+    #[error("keymap names unknown key {0:?}")]
+    KeymapKey(String),
+    /// A keymap names a device key that the device does not have.
+    #[error("keymap names unknown device key {0:?}")]
+    DeviceKey(String),
+    /// A device key presses more than one steno key.
+    #[error("device key {0:?} is mapped twice")]
+    DeviceKeyTwice(String),
+    /// An orthography rule is invalid.
+    #[error("invalid orthography")]
+    Orthography(#[from] OrthographyError),
+    /// A default dictionary names a builtin dictionary that qlover does not have.
+    #[error("unknown builtin dictionary {0:?}")]
+    Dictionary(String),
+    /// A file that the system names is out of the folder of its plugin.
+    #[error("{0:?} is outside of the plugin")]
+    Outside(String),
+}
+
+/// Part of `system.toml` read before the rest, so that a file in a newer format reports its
+/// format instead of a parse error.
+#[derive(Deserialize)]
+struct Header {
+    /// Version of the file format.
+    format: u32,
+}
+
+/// Contents of `system.toml`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SystemFile {
+    /// Version of the file format, checked by [`Header`].
+    #[expect(dead_code, reason = "checked before the file is read")]
+    format: u32,
+    /// Name of the system.
+    name: String,
+    /// Version of the system.
+    version: String,
+    /// Keys in steno order, separated by spaces.
+    keys: String,
+    /// Keys whose side needs no hyphen in notation, separated by spaces.
+    #[serde(default)]
+    implicit_hyphen_keys: String,
+    /// Stroke that undoes the last translation when no dictionary maps it.
+    undo_stroke: Option<String>,
+    /// Keys that may be folded into a stroke as a suffix, tried in order.
+    #[serde(default)]
+    suffix_keys: Vec<String>,
+    /// Keys whose text wraps the translation of the rest of a stroke.
+    #[serde(default)]
+    affix_keys: AffixKeysSection,
+    /// Keymaps by device.
+    keymaps: Keymaps,
+    /// Orthography rules of the system.
+    #[serde(default)]
+    orthography: OrthographySection,
+    /// Dictionaries of the system.
+    #[serde(default)]
+    dictionaries: DictionariesSection,
+}
+
+/// [`AffixKeys`] of `system.toml`, by the notation of their chords.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AffixKeysSection {
+    /// Text before the translation, with that of a stroke without these keys as `""`.
+    #[serde(default)]
+    prefixes: BTreeMap<String, String>,
+    /// Text after the translation.
+    #[serde(default)]
+    suffixes: BTreeMap<String, String>,
+}
+
+/// Orthography of `system.toml`.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OrthographySection {
+    /// Patterns over `<word> ^ <suffix>` and their replacements, tried in order.
+    #[serde(default)]
+    rules: Vec<(String, String)>,
+    /// Suffixes also tried as another suffix, when a word list confirms the result.
+    #[serde(default)]
+    aliases: BTreeMap<String, String>,
+    /// File name of the word list that confirms the candidates of the rules.
+    word_list: Option<String>,
+}
+
+/// Keymaps of `system.toml`, by device.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Keymaps {
+    /// Device keys of each steno key on a Plover HID device.
+    plover_hid: Keymap,
+}
+
+/// Device keys that press each steno key, by the names of Plover HID keys.
+pub type Keymap = BTreeMap<String, Vec<String>>;
+
+/// Reads a [`Keymap`] into the steno key of each bit of a Plover HID report.
+///
+/// # Errors
+///
+/// Returns a [`SystemError`] if a key is unknown, or a device key is mapped twice.
+fn read_keymap(
+    keymap: &Keymap,
+    kbd: &StenoKeyboardLayout,
+) -> Result<[Option<LetterWithSide>; 64], SystemError> {
+    let mut hid = [None; 64];
+    for (key, device_keys) in keymap {
+        let steno = LetterWithSide::parse(key)
+            .filter(|k| kbd.keys.contains(k))
+            .ok_or_else(|| SystemError::KeymapKey(key.clone()))?;
+        for device_key in device_keys {
+            let bit = plover_hid::key_bit(device_key)
+                .ok_or_else(|| SystemError::DeviceKey(device_key.clone()))?;
+            if hid[bit].replace(steno).is_some() {
+                return Err(SystemError::DeviceKeyTwice(device_key.clone()));
+            }
+        }
+    }
+    Ok(hid)
+}
+
+/// Dictionaries of `system.toml`.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DictionariesSection {
+    /// Dictionaries that a profile uses when it lists none, the first taking precedence.
+    #[serde(default)]
+    default: Vec<String>,
+}
+
+/// Where the files that a system names are.
+#[derive(Debug, Clone, Default)]
+pub struct SystemFiles {
+    /// Folder of the system file, or an empty path if it was read from text.
+    pub(crate) dir: PathBuf,
+    /// Folders of the sources of the plugin of the system, by their names.
+    pub(crate) sources: BTreeMap<String, PathBuf>,
+}
+
+impl SystemFiles {
+    /// Returns the folder of the system file, or an empty path if it was read from text.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Splits `<source>:<path>` into the folder of the source and the path in it, or returns `None`
+    /// if the name does not start with a source.
+    pub(crate) fn in_source<'a>(&self, name: &'a str) -> Option<(&Path, &'a str)> {
+        let (source, path) = name.split_once(':')?;
+        Some((self.sources.get(source)?, path))
+    }
+
+    /// Returns the path of a file: that of `<source>:<path>`, or else a path relative to the folder
+    /// of the system file.
+    pub fn path(&self, name: &Path) -> PathBuf {
+        match name.to_str().and_then(|name| self.in_source(name)) {
+            Some((source, path)) => source.join(path),
+            None => self.dir.join(name),
+        }
+    }
+}
+
+/// Steno system read from a `system.toml` file.
+#[derive(Debug, Clone)]
+pub struct DataSystem {
+    /// Where the files that the system names are.
+    pub(crate) files: SystemFiles,
+    /// Name of the system.
+    name: String,
+    /// Version of the system.
+    version: String,
+    /// Keys of the system.
+    kbd: StenoKeyboardLayout,
+    /// Steno key of each bit of a Plover HID report.
+    hid: [Option<LetterWithSide>; 64],
+    /// Stroke that undoes the last translation when no dictionary maps it.
+    undo: Option<Stroke>,
+    /// Spelling of words with suffixes.
+    orthography: Arc<Orthography>,
+    /// File name of the word list of the orthography, as written in the file.
+    word_list: Option<String>,
+    /// Keys that may be folded into a stroke as a suffix, in order.
+    suffixes: Vec<Stroke>,
+    /// Keys whose text wraps the translation of the rest of a stroke.
+    affix_keys: AffixKeys,
+    /// Dictionaries that a profile uses when it lists none, as written in the file.
+    default_dictionaries: Vec<String>,
+}
+
+impl DataSystem {
+    /// Reads a [`DataSystem`] from the text of a `system.toml` file.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`SystemError`] if the file is in another format, does not parse, or describes an
+    /// invalid system.
+    pub fn from_toml(text: &str) -> Result<Self, SystemError> {
+        let header: Header = toml::from_str(text)?;
+        if header.format != FORMAT {
+            return Err(SystemError::Format {
+                found: header.format,
+            });
+        }
+        let file: SystemFile = toml::from_str(text)?;
+
+        let parse_keys = |s: &str| keys::parse_keys(s).ok_or_else(|| SystemError::Key(s.into()));
+        let keys = parse_keys(&file.keys)?;
+        let implicit = parse_keys(&file.implicit_hyphen_keys)?;
+        let range = match implicit.first() {
+            None => None,
+            Some(first) => {
+                let start = keys.iter().position(|k| k == first);
+                let start = start
+                    .filter(|&i| keys.get(i..i + implicit.len()) == Some(&implicit[..]))
+                    .ok_or(SystemError::ImplicitHyphenKeys(file.implicit_hyphen_keys))?;
+                Some(start..start + implicit.len())
+            }
+        };
+        let kbd = StenoKeyboardLayout::new(&keys, range)?;
+
+        let stroke = |s: &str| {
+            kbd.parse_stroke(s)
+                .ok_or_else(|| SystemError::Key(s.into()))
+        };
+        let undo = file.undo_stroke.as_deref().map(stroke).transpose()?;
+        let suffixes = file
+            .suffix_keys
+            .iter()
+            .map(|s| stroke(s))
+            .collect::<Result<_, _>>()?;
+
+        let affixes = |texts: BTreeMap<String, String>| {
+            let texts = texts.into_iter();
+            texts
+                .map(|(chord, text)| Ok((stroke(&chord)?, text)))
+                .collect::<Result<_, SystemError>>()
+        };
+        let affix_keys = AffixKeys {
+            prefixes: affixes(file.affix_keys.prefixes)?,
+            suffixes: affixes(file.affix_keys.suffixes)?,
+        };
+
+        let hid = read_keymap(&file.keymaps.plover_hid, &kbd)?;
+
+        if let Some(name) = file
+            .dictionaries
+            .default
+            .iter()
+            .filter_map(|d| d.strip_prefix("builtin:"))
+            .find(|name| Builtin::from_name(name).is_none())
+        {
+            return Err(SystemError::Dictionary(name.to_owned()));
+        }
+
+        let aliases = file.orthography.aliases.into_iter().collect();
+        let orthography = Orthography::new(&file.orthography.rules, aliases)?;
+
+        Ok(Self {
+            files: SystemFiles::default(),
+            name: file.name,
+            version: file.version,
+            kbd,
+            hid,
+            undo,
+            orthography: Arc::new(orthography),
+            word_list: file.orthography.word_list,
+            suffixes,
+            affix_keys,
+            default_dictionaries: file.dictionaries.default,
+        })
+    }
+
+    /// Changes which device keys press the steno keys of a [`Keymap`], leaving the other steno keys
+    /// as they are.
+    ///
+    /// A steno key gives up the device keys that it had, and takes its new ones from any other.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`SystemError`] if a key is unknown, or a device key is mapped twice, and changes
+    /// nothing.
+    pub fn remap(&mut self, keymap: &Keymap) -> Result<(), SystemError> {
+        let new = read_keymap(keymap, &self.kbd)?;
+        let remapped = keymap
+            .keys()
+            .filter_map(|key| LetterWithSide::parse(key))
+            .collect::<Vec<_>>();
+        for (old, new) in self.hid.iter_mut().zip(new) {
+            *old = new.or(old.filter(|key| !remapped.contains(key)));
+        }
+        Ok(())
+    }
+
+    /// Returns the file name of the word list of the orthography, as written in the file.
+    pub fn word_list(&self) -> Option<&str> {
+        self.word_list.as_deref()
+    }
+
+    /// Loads a word list into the orthography, as Plover's `american_english_words.txt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OrthographyError::WordList`] if the text is not a word list.
+    pub fn load_word_list(&mut self, text: &str) -> Result<(), OrthographyError> {
+        let orthography = self.orthography.as_ref().clone().with_words(text)?;
+        self.orthography = Arc::new(orthography);
+        Ok(())
+    }
+
+    /// Returns where the files that the system names are.
+    pub fn files(&self) -> &SystemFiles {
+        &self.files
+    }
+
+    /// Returns the version of the system, as written in its file.
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    /// Returns the dictionaries that a profile uses when it lists none, as written in the file:
+    /// `builtin:<name>`, or a file as [`SystemFiles::path`] finds it.
+    pub fn default_dictionaries(&self) -> &[String] {
+        &self.default_dictionaries
+    }
+}
+
+impl StenoSystem for DataSystem {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn keyboard(&self) -> &StenoKeyboardLayout {
+        &self.kbd
+    }
+
+    fn hid_to_keys(&self, bits: u64) -> Vec<LetterWithSide> {
+        self.hid
+            .iter()
+            .enumerate()
+            .filter(|(bit, _)| bits & (1 << bit) != 0)
+            .filter_map(|(_, &key)| key)
+            .collect()
+    }
+
+    fn undo_stroke(&self) -> Option<Stroke> {
+        self.undo
+    }
+
+    fn suffix_keys(&self) -> &[Stroke] {
+        &self.suffixes
+    }
+
+    fn affix_keys(&self) -> &AffixKeys {
+        &self.affix_keys
+    }
+
+    fn orthography(&self) -> &Arc<Orthography> {
+        &self.orthography
+    }
+}

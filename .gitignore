@@ -1,0 +1,13 @@
+debug
+target
+target-ra
+**/*.rs.bk
+*.pdb
+**/mutants.out*/
+/.claude/worktrees/
+.idea/
+/.direnv
+/result
+
+/plover
+__pycache__/

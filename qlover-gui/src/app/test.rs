@@ -1,0 +1,2042 @@
+use std::{fs, path::Path, sync::mpsc};
+
+use eframe::egui::{
+    Context, Key, Modifiers, MouseWheelSource, MouseWheelUnit, RawInput, Rect, Theme,
+    ThemePreference, TouchPhase, ViewportCommand, ViewportEvent, ViewportId, WindowLevel,
+    accesskit::Role, os::OperatingSystem, pos2, vec2,
+};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
+use proptest::prelude::*;
+use qlover::{
+    Engine, EngineCommand,
+    config::{
+        Config, Setting, Setup,
+        app::{AppSetting, AppSettings, Appearance},
+    },
+    input::{ConnectError, DeviceInfo, Machine},
+    model::{
+        board::BoardShape,
+        dictionary::{Outline, Output},
+        formatting::OutputCommand,
+        suggestions::Suggestion,
+        translation::Diff,
+    },
+    permission::Permission,
+    session::Session,
+};
+
+use test_strategy::proptest;
+
+use super::{App, DictionaryAction, Entry, LOG_CAPACITY, LogTab, TrayAction, Window};
+use crate::{
+    theme, view,
+    worker::{Control, Event, Worker},
+};
+
+/// GUI with an engine on the same thread, with no device and nothing to type with.
+struct Gui {
+    /// Runs the GUI without a screen.
+    harness: Harness<'static, App>,
+    /// Engine that the GUI controls.
+    worker: Worker,
+    /// Sends events to the GUI.
+    events: mpsc::Sender<Event>,
+    /// Receives what the GUI asks.
+    controls: mpsc::Receiver<Control>,
+}
+
+impl Gui {
+    /// Starts the GUI with the configuration of a directory.
+    fn new(dir: &Path) -> Self {
+        Self::on(OperatingSystem::default(), dir)
+    }
+
+    /// Starts the GUI as on a system, with the configuration of a directory.
+    fn on(os: OperatingSystem, dir: &Path) -> Self {
+        let setup = Setup::load(Config::load_dir(dir).unwrap(), None).unwrap();
+        let (session, start) = Session::new(setup);
+        let (events, rx) = mpsc::channel();
+        let (tx, controls) = mpsc::channel();
+        let worker = Worker {
+            engine: start.engine(),
+            output: None,
+        };
+        let mut harness = Harness::builder()
+            .with_os(os)
+            .with_size(vec2(1000.0, 1100.0))
+            .build_ui_state(
+                |ui, app: &mut App| {
+                    app.receive(&ui.ctx().clone());
+                    view::draw(app, ui);
+                },
+                App::new(session, rx, tx),
+            );
+        harness.state_mut().pick_files = |_| Vec::new();
+        harness.state_mut().pick_file = |_| None;
+        theme::apply(&harness.ctx);
+        // The application finds arrows in the fonts of the system, which tests do not depend on.
+        let tofu = eframe::epaint::text::MissingGlyphPolicy::Tofu;
+        harness.ctx.set_missing_glyph_policy(tofu);
+        let mut gui = Self {
+            harness,
+            worker,
+            events,
+            controls,
+        };
+        gui.run();
+        gui
+    }
+
+    /// Draws and passes messages until both sides are done.
+    fn run(&mut self) {
+        loop {
+            self.harness.run();
+            let mut answered = false;
+            while let Ok(control) = self.controls.try_recv() {
+                if let Some(event) = self.worker.control(control) {
+                    self.events.send(event).unwrap();
+                    answered = true;
+                }
+            }
+            if !answered {
+                return;
+            }
+        }
+    }
+
+    /// Strokes as the device would.
+    fn stroke(&mut self, steno: &str) {
+        let layout = self.worker.engine.system.keyboard();
+        let stroke = layout.parse_stroke(steno).unwrap();
+        let command = self.worker.engine.report_stroke(stroke);
+        for event in self.worker.command(command) {
+            self.events.send(event).unwrap();
+        }
+        self.run();
+    }
+
+    /// Clicks what has a label.
+    fn click(&mut self, label: &str) {
+        self.harness.get_by_label(label).click();
+        self.run();
+    }
+
+    /// Clicks the only enabled one of the buttons with a label.
+    fn click_enabled(&mut self, label: &str) {
+        let buttons = self.harness.get_all_by_label(label);
+        let mut enabled = buttons.filter(|b| !b.accesskit_node().is_disabled());
+        enabled.next().unwrap().click();
+        assert!(enabled.next().is_none());
+        drop(enabled);
+        self.run();
+    }
+
+    /// Clicks an item of an open menu, which `behind` is not one of.
+    fn click_item(&mut self, label: &str, behind: Option<Rect>) {
+        let items = self.harness.get_all_by_label(label);
+        let mut items = items.filter(|item| Some(item.rect()) != behind);
+        items.next().unwrap().click();
+        drop(items);
+        self.run();
+    }
+
+    /// Picks a value of a list that drops down.
+    fn pick(&mut self, list: &str, value: &str) {
+        self.harness
+            .get_by_role_and_label(Role::ComboBox, list)
+            .click();
+        self.run();
+        self.click(value);
+    }
+
+    /// Types into the field with the keyboard focus.
+    fn type_text(&mut self, text: &str) {
+        self.harness
+            .event(eframe::egui::Event::Text(text.to_owned()));
+        self.run();
+    }
+
+    /// Scrolls down what is on the left of the window.
+    fn scroll(&mut self, by: f32) {
+        self.harness.hover_at(pos2(100.0, 200.0));
+        self.harness.event(eframe::egui::Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, -by),
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Unknown,
+            modifiers: Modifiers::NONE,
+        });
+        // Scrolling is smooth, so it takes more frames than others.
+        self.harness.run_steps(16);
+        self.run();
+    }
+
+    /// Presses a key.
+    fn press(&mut self, key: Key) {
+        self.harness.key_press(key);
+        self.run();
+    }
+
+    /// Returns whether a label shows that contains a text.
+    fn shows(&self, text: &str) -> bool {
+        self.harness
+            .query_all_by_label_contains(text)
+            .next()
+            .is_some()
+    }
+
+    fn app(&self) -> &App {
+        self.harness.state()
+    }
+
+    /// Returns the names of the dictionaries, with whether each is enabled.
+    fn dictionaries(&self) -> Vec<(String, bool)> {
+        let session = &self.app().session;
+        let dictionaries = session.dictionaries().iter();
+        dictionaries
+            .map(|d| (session.config().source_name(&d.source), d.enabled))
+            .collect()
+    }
+}
+
+/// Copies the systems of the tests of qlover into a directory of a configuration.
+fn write_systems(dir: &Path) {
+    let systems = Path::new(env!("CARGO_MANIFEST_DIR")).join("../qlover/testdata/plugins/test");
+    let entries = fs::read_dir(systems).unwrap().map(Result::unwrap);
+    for system in entries.filter(|entry| entry.path().is_dir()) {
+        let to = dir.join("systems").join(system.file_name());
+        fs::create_dir_all(&to).unwrap();
+        for file in fs::read_dir(system.path()).unwrap().map(Result::unwrap) {
+            fs::copy(file.path(), to.join(file.file_name())).unwrap();
+        }
+    }
+}
+
+/// Creates a directory with a profile of two dictionaries.
+fn directory() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let config = "[profiles.default]\ndictionaries = [\"user.json\", \"main.json\"]\n\n[profiles.quiet]\ndictionaries = [\"user.json\"]\n";
+    let main = r##"{
+        "KAT": "cat", "TKOG": "dog", "KAT/TKOG": "cat dog",
+        "HRUP": "{PLOVER:lookup}", "TRA": "{PLOVER:add_translation}", "TPHOT": "{PLOVER:toggle}"
+    }"##;
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    fs::write(dir.path().join("user.json"), "{}").unwrap();
+    fs::write(dir.path().join("main.json"), main).unwrap();
+    write_systems(dir.path());
+    dir
+}
+
+/// Strokes that type nothing but edits, as text.
+fn typed(engine: &mut Engine, steno: &str) -> String {
+    let stroke = engine.system.keyboard().parse_stroke(steno).unwrap();
+    qlover::output::summary(&engine.stroke(stroke).1)
+}
+
+#[test]
+fn strokes_show_with_the_outlines_of_the_last_words() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    assert!(gui.shows("no Plover HID device found"));
+    gui.stroke("KAT");
+    gui.stroke("TKOG");
+    assert!(gui.shows("KAT/TKOG"));
+    assert!(gui.shows("2 strokes"));
+    assert!(gui.shows("\" dog\""));
+}
+
+#[test]
+fn dictionaries_change_by_their_buttons() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let named = |names: &[(&str, bool)]| {
+        let names = names.iter().map(|&(n, on)| (n.to_owned(), on));
+        names.collect::<Vec<_>>()
+    };
+    gui.harness
+        .get_by_role_and_label(Role::CheckBox, "user.json")
+        .click();
+    gui.run();
+    assert_eq!(
+        gui.dictionaries(),
+        named(&[("user.json", false), ("main.json", true)])
+    );
+    gui.harness.get_all_by_label("Down").next().unwrap().click();
+    gui.run();
+    assert_eq!(
+        gui.dictionaries(),
+        named(&[("main.json", true), ("user.json", false)])
+    );
+    gui.harness.get_all_by_label("×").nth(1).unwrap().click();
+    gui.run();
+    assert_eq!(gui.dictionaries(), named(&[("main.json", true)]));
+
+    gui.harness.state_mut().new_dictionary = "builtin:numbers".to_owned();
+    gui.click("Add");
+    let expected = named(&[("builtin:numbers", true), ("main.json", true)]);
+    assert_eq!(gui.dictionaries(), expected);
+    assert_eq!(gui.app().new_dictionary, "");
+    assert_eq!(gui.worker.engine.dictionaries().stack.len(), 2);
+    assert_eq!(Gui::new(dir.path()).dictionaries(), expected);
+
+    gui.harness.state_mut().new_dictionary = "none.json".to_owned();
+    gui.click("Add");
+    assert_eq!(gui.app().new_dictionary, "none.json");
+    assert!(matches!(
+        gui.app().messages.back(),
+        Some((_, Entry::Error(_)))
+    ));
+}
+
+#[test]
+fn an_entry_starts_from_the_last_stroke_and_translates_once_added() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.stroke("PWAT");
+    gui.stroke("TRA");
+    let Some(Window::AddTranslation { outline, .. }) = &gui.app().window else {
+        panic!("{:?}", gui.app().window);
+    };
+    assert_eq!(outline, "PWAT");
+    assert!(gui.shows("PWAT is not mapped in any dictionary"));
+    // Typing replaces the outline filled in, which is selected.
+    gui.type_text("PWAPB");
+    // The engine writes strokes as outlines while the outline field has the focus.
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"KAT\"");
+    gui.press(Key::Tab);
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"cat\"");
+    gui.type_text("ban");
+    gui.press(Key::Enter);
+    assert_eq!(gui.app().window, None);
+    assert_eq!(typed(&mut gui.worker.engine, "PWAPB"), "\" ban\"");
+    let user = fs::read_to_string(dir.path().join("user.json")).unwrap();
+    assert!(user.contains("PWAPB"), "{user}");
+}
+
+#[test]
+fn going_back_a_field_keeps_the_focus_of_the_engine() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Add translation");
+    gui.press(Key::Tab);
+    gui.harness.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+    gui.run();
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"KAT\"");
+}
+
+#[test]
+fn a_lookup_finds_outlines_and_gives_the_focus_back() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.stroke("KAT");
+    gui.stroke("HRUP");
+    assert!(matches!(gui.app().window, Some(Window::Lookup { .. })));
+    gui.type_text("dog");
+    assert!(gui.shows("TKOG"));
+    gui.press(Key::Escape);
+    assert_eq!(gui.app().window, None);
+    assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\" dog\"");
+}
+
+#[test]
+fn the_output_switch_follows_the_engine() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Enable steno");
+    assert!(!gui.worker.engine.output_enabled());
+    gui.events.send(Event::OutputEnabled(false)).unwrap();
+    gui.run();
+    gui.click("Enable steno");
+    assert!(gui.worker.engine.output_enabled());
+}
+
+/// Checks that strokes show the same whether steno is enabled or not.
+#[proptest(cases = 24)]
+fn strokes_show_while_steno_is_disabled(
+    #[strategy(prop::collection::vec(prop::sample::select(vec!["KAT", "TKOG", "*"]), 1..8))]
+    strokes: Vec<&'static str>,
+) {
+    let dir = directory();
+    let mut guis = [true, false].map(|enabled| {
+        let mut gui = Gui::new(dir.path());
+        gui.worker.engine.set_output(enabled);
+        gui.events.send(Event::OutputEnabled(enabled)).unwrap();
+        gui.run();
+        gui
+    });
+    for steno in strokes {
+        let [enabled, disabled] = guis.each_mut().map(|gui| {
+            gui.stroke(steno);
+            let app = gui.app();
+            (
+                app.strokes,
+                app.chords.clone(),
+                app.paper.clone(),
+                app.last_stroke.clone(),
+                app.suggestions.clone(),
+            )
+        });
+        prop_assert_eq!(enabled, disabled);
+    }
+    prop_assert!(!guis[1].app().chords.is_empty());
+}
+
+#[test]
+fn the_appearance_follows_the_system_until_one_is_picked() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    for system in [Theme::Light, Theme::Dark, Theme::Light] {
+        gui.harness.input_mut().system_theme = Some(system);
+        gui.run();
+        assert_eq!(gui.harness.ctx.theme(), system);
+    }
+    gui.click("Settings");
+    gui.click("dark");
+    assert_eq!(gui.harness.ctx.theme(), Theme::Dark);
+    gui.click("system");
+    assert_eq!(gui.harness.ctx.theme(), Theme::Light);
+}
+
+#[test]
+fn settings_change_by_their_controls_and_stay_changed() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    gui.click("after words");
+    gui.click("Capitalize the first word");
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"Cat \"");
+
+    gui.harness
+        .get_by_role_and_label(Role::SpinButton, "Strokes to undo")
+        .click();
+    gui.run();
+    gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    gui.type_text("42");
+    gui.press(Key::Enter);
+    assert!(
+        gui.app()
+            .session
+            .settings()
+            .contains(&Setting::UndoLevels(42.try_into().unwrap()))
+    );
+    let restarted = Gui::new(dir.path());
+    assert_eq!(
+        restarted.app().session.settings(),
+        gui.app().session.settings()
+    );
+}
+
+#[test]
+fn profiles_switch_and_can_become_the_default() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    gui.click("quiet");
+    assert_eq!(gui.dictionaries(), [("user.json".to_owned(), true)]);
+    assert_eq!(gui.worker.engine.dictionaries().stack.len(), 1);
+    assert_eq!(Gui::new(dir.path()).app().session.profile_name(), "default");
+    gui.click("Make default");
+    assert_eq!(Gui::new(dir.path()).app().session.profile_name(), "quiet");
+}
+
+#[test]
+fn suggestions_stay_until_the_text_has_others() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let suggested = |gui: &Gui| {
+        let suggestions = gui.app().suggestions.iter();
+        suggestions.map(|s| s.text.clone()).collect::<Vec<_>>()
+    };
+    gui.stroke("KAT");
+    assert_eq!(suggested(&gui), ["cat"]);
+    // Nothing is left to suggest for.
+    gui.stroke("*");
+    assert_eq!(suggested(&gui), ["cat"]);
+    gui.stroke("HRUP");
+    gui.stroke("TKOG");
+    assert_eq!(suggested(&gui), ["cat"]);
+    gui.press(Key::Escape);
+    gui.stroke("TKOG");
+    assert_eq!(suggested(&gui), ["dog"]);
+}
+
+#[test]
+fn dictionary_changes_reach_the_engine_and_the_log() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness
+        .state_mut()
+        .change_dictionaries(DictionaryAction::Remove(1));
+    gui.run();
+    assert_eq!(gui.worker.engine.dictionaries().stack.len(), 1);
+    let removed = Entry::Message("removed main.json".to_owned());
+    assert_eq!(gui.app().messages.back().map(|m| &m.1), Some(&removed));
+}
+
+#[test]
+fn edited_files_are_read_again_by_strokes() {
+    let dir = directory();
+    let user = r#"{
+        "TK-S": "{PLOVER:reload_dictionaries}", "KR-G": "{PLOVER:reload_config}"
+    }"#;
+    fs::write(dir.path().join("user.json"), user).unwrap();
+    let mut gui = Gui::new(dir.path());
+    let main = r#"{"KAT": "kitty"}"#;
+    fs::write(dir.path().join("main.json"), main).unwrap();
+    gui.stroke("TK-S");
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\" kitty\"");
+
+    let config = "[profiles.default]\ndictionaries = [\"user.json\"]\n";
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    gui.stroke("KR-G");
+    assert_eq!(gui.dictionaries(), [("user.json".to_owned(), true)]);
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\" KAT\"");
+}
+
+#[test]
+fn another_directory_replaces_the_profile_or_leaves_it() {
+    let (dir, other) = (directory(), directory());
+    let config = "[profiles.default]\ndictionaries = []\n";
+    fs::write(other.path().join("config.toml"), config).unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.stroke("KAT");
+    // The button is at the end of the settings.
+    gui.harness.set_size(vec2(1000.0, 1600.0));
+    gui.run();
+    gui.click("Settings");
+    assert!(gui.shows(&dir.path().display().to_string()));
+    for path in [other.path(), Path::new("/no/such/folder")] {
+        gui.harness.state_mut().config_dir = path.display().to_string();
+        gui.run();
+        gui.click("Load");
+        assert!(gui.shows(&other.path().display().to_string()));
+        assert_eq!(gui.app().session.config().dir(), other.path());
+        assert_eq!(gui.app().paper, "");
+        assert_eq!(gui.app().suggestions, []);
+        assert!(gui.worker.engine.dictionaries().stack.is_empty());
+    }
+    // It stays to be corrected.
+    assert_eq!(gui.app().config_dir, "/no/such/folder");
+    assert!(matches!(
+        gui.app().messages.back(),
+        Some((_, Entry::Error(_)))
+    ));
+}
+
+#[test]
+fn the_log_drops_its_oldest_lines() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let line = |i: usize| i.to_string();
+    for i in 0..LOG_CAPACITY + 3 {
+        let command = EngineCommand::NotTranslated(line(i));
+        gui.events.send(Event::Command(command)).unwrap();
+    }
+    gui.run();
+    let expected = (3..LOG_CAPACITY + 3).map(|i| Entry::NotTranslated(line(i)));
+    assert!(gui.app().chords.iter().cloned().eq(expected));
+}
+
+#[test]
+fn a_protocol_and_a_board_are_picked_without_the_settings() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let before = gui.app().board.clone();
+    gui.pick("Protocol", "Gemini PR");
+    assert!(gui.shows("no Gemini PR device found"));
+    assert_eq!(gui.worker.engine.machine().machine, Machine::GeminiPr);
+    gui.pick("Keyboard display", "Uni v4");
+    let uni = gui.app().board.clone();
+    assert_ne!(uni, before);
+    gui.click("Settings");
+    assert!(gui.shows("Serial port"));
+    gui.click("other");
+    assert_ne!(gui.app().board, uni);
+    assert_eq!(gui.worker.engine.system.name(), "Other Steno");
+    assert_eq!(
+        Gui::new(dir.path()).app().session.settings(),
+        gui.app().session.settings()
+    );
+}
+
+#[test]
+fn a_builtin_dictionary_is_added_from_a_menu() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Add builtin");
+    gui.click("builtin:numbers");
+    assert_eq!(gui.dictionaries()[0], ("builtin:numbers".to_owned(), true));
+    assert_eq!(gui.worker.engine.dictionaries().stack.len(), 3);
+}
+
+#[test]
+fn a_missing_permission_shows_once_until_it_is_granted() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().open_settings = |p| Err(std::io::Error::other(p.to_string()));
+    let missing = Permission::Accessibility;
+    let send = |gui: &mut Gui, event| {
+        gui.events.send(event).unwrap();
+        gui.run();
+    };
+    send(&mut gui, Event::OutputPermission(Some(missing.clone())));
+    let denied = ConnectError::Denied(missing.clone());
+    send(&mut gui, Event::NotConnected(denied));
+    assert_eq!(
+        gui.app().missing_permissions(),
+        std::slice::from_ref(&missing)
+    );
+    assert!(gui.shows("System Settings →"));
+    gui.click("Open System Settings");
+    let opened = Entry::Error(format!("settings not opened: {missing}"));
+    assert_eq!(gui.app().messages.back().map(|m| &m.1), Some(&opened));
+
+    send(&mut gui, Event::OutputPermission(None));
+    assert!(gui.shows("System Settings →"), "the device still lacks it");
+    let device = DeviceInfo::keyboard();
+    send(&mut gui, Event::Connected(device));
+    assert!(!gui.shows("System Settings →"));
+}
+
+#[test]
+fn a_hidden_permission_leaves_a_button_until_it_is_granted() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let send = |gui: &mut Gui, missing| {
+        gui.events.send(Event::OutputPermission(missing)).unwrap();
+        gui.run();
+    };
+    send(&mut gui, Some(Permission::Accessibility));
+    assert!(!gui.shows("Permission missing"));
+    gui.click("Hide");
+    assert!(!gui.shows("System Settings →"));
+    gui.click("Permission missing");
+    assert!(gui.shows("System Settings →"));
+    gui.click("Hide");
+    send(&mut gui, None);
+    assert!(!gui.shows("Permission missing"));
+    send(&mut gui, Some(Permission::Accessibility));
+    assert!(gui.shows("System Settings →"), "it lacks anew");
+}
+
+#[test]
+fn the_command_that_grants_a_permission_is_copied() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let missing = Permission::Uinput;
+    let command = missing.command().unwrap();
+    gui.events
+        .send(Event::OutputPermission(Some(missing)))
+        .unwrap();
+    gui.run();
+    assert!(gui.shows(&command));
+    assert!(!gui.shows("Open System Settings"));
+    gui.harness.get_by_label("Copy command").click();
+    gui.harness.step();
+    let copied = gui
+        .harness
+        .output()
+        .platform_output
+        .commands
+        .iter()
+        .any(|c| matches!(c, eframe::egui::OutputCommand::CopyText(text) if *text == command));
+    assert!(copied);
+}
+
+#[test]
+fn a_failure_to_connect_shows_with_its_reason() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let error = ConnectError::Failed("no permission".to_owned());
+    gui.events.send(Event::NotConnected(error)).unwrap();
+    gui.run();
+    assert!(gui.shows("cannot use the Plover HID device"));
+    gui.click("Messages (1)");
+    let (time, _) = gui.app().messages.back().unwrap();
+    assert!(gui.shows(&time.strftime("%H:%M:%S").to_string()));
+    assert!(gui.shows("no permission"));
+    let device = DeviceInfo {
+        machine: Machine::PloverHid,
+        name: "Uni v4".to_owned(),
+    };
+    gui.events.send(Event::Connected(device)).unwrap();
+    gui.run();
+    assert!(!gui.shows("cannot use"));
+    assert!(gui.shows("Uni v4 (Plover HID)"));
+}
+
+#[test]
+fn a_device_is_picked_among_those_plugged_in() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("no Plover HID device found");
+    assert!(gui.shows("looking for devices"));
+    gui.harness.state_mut().list_devices();
+    assert!(matches!(gui.controls.try_recv(), Ok(Control::Devices)));
+    gui.events.send(Event::Devices(Vec::new())).unwrap();
+    gui.run();
+    assert!(gui.shows("is plugged in"));
+    let device = |machine, name: &str| DeviceInfo {
+        machine,
+        name: name.to_owned(),
+    };
+    let devices = vec![
+        device(Machine::PloverHid, "Javelin"),
+        device(Machine::GeminiPr, "/dev/ttyACM0"),
+    ];
+    gui.events.send(Event::Devices(devices)).unwrap();
+    gui.run();
+    assert!(gui.shows("Javelin (Plover HID)"));
+    gui.click("/dev/ttyACM0 (Gemini PR)");
+    let machine = gui.worker.engine.machine();
+    assert_eq!(machine.machine, Machine::GeminiPr);
+    assert_eq!(machine.serial_port.as_deref(), Some("/dev/ttyACM0"));
+    assert!(!gui.shows("Javelin"));
+}
+
+#[test]
+fn a_shortcut_opens_and_closes_the_settings() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    for open in [true, false] {
+        gui.harness
+            .key_press_modifiers(Modifiers::COMMAND, Key::Comma);
+        gui.run();
+        assert_eq!(gui.app().show_settings, open);
+        assert_eq!(gui.shows("Settings of"), open);
+    }
+}
+
+#[test]
+fn a_profile_is_copied_then_removed_once_confirmed() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    gui.harness.state_mut().new_profile = "work".to_owned();
+    gui.click("Clone");
+    assert_eq!(gui.app().session.profile_name(), "work");
+    assert_eq!(gui.app().new_profile, "");
+    assert_eq!(gui.dictionaries().len(), 2);
+    let names = |gui: &Gui| {
+        let names = gui.app().session.config().profile_names();
+        names.into_iter().map(str::to_owned).collect::<Vec<_>>()
+    };
+    for cancel in [
+        |gui: &mut Gui| gui.click("Cancel"),
+        |gui: &mut Gui| gui.press(Key::Escape),
+    ] {
+        gui.click("Remove…");
+        assert!(gui.shows("Remove work?"));
+        cancel(&mut gui);
+        assert!(!gui.shows("Remove work?"));
+        assert_eq!(names(&gui), ["default", "quiet", "work"]);
+    }
+    gui.click("Remove…");
+    gui.click("Remove");
+    assert_eq!(gui.app().session.profile_name(), "default");
+    assert!(!gui.shows("Its dictionary files stay"));
+    assert_eq!(names(&Gui::new(dir.path())), ["default", "quiet"]);
+    gui.click("Settings");
+    gui.pick("Profile", "quiet");
+    assert_eq!(gui.worker.engine.dictionaries().stack.len(), 1);
+}
+
+#[test]
+fn the_messages_start_with_the_version() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().greet();
+    gui.click("Messages");
+    assert!(gui.shows(concat!("qlover ", env!("CARGO_PKG_VERSION"), " started")));
+}
+
+#[test]
+fn a_long_message_scrolls_sideways() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let message = "long ".repeat(100);
+    gui.events
+        .send(Event::OutputFailed(message.clone()))
+        .unwrap();
+    gui.run();
+    gui.click("Messages (1)");
+    let shown = gui.app().messages.back().unwrap().1.clone();
+    let Entry::Error(shown) = shown else {
+        panic!("{shown:?} is not an error");
+    };
+    let left = |gui: &Gui| gui.harness.get_by_label(&shown).rect().left();
+    let right = |gui: &Gui| gui.harness.get_by_label(&shown).rect().right();
+    let window = gui.harness.ctx.content_rect().right();
+    assert!(right(&gui) > window);
+    let (before, at) = (
+        left(&gui),
+        gui.harness.get_by_label(&shown).rect().left_center(),
+    );
+    gui.harness.hover_at(at + vec2(20.0, 0.0));
+    gui.harness.event(eframe::egui::Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(-9999.0, 0.0),
+        phase: TouchPhase::Move,
+        source: MouseWheelSource::Unknown,
+        modifiers: Modifiers::NONE,
+    });
+    gui.harness.run_steps(16);
+    gui.run();
+    assert!(left(&gui) < before);
+    assert!(right(&gui) <= window);
+}
+
+#[test]
+fn the_profile_in_use_is_renamed() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    for (typed, name) in [("quiet", "default"), (" work ", "work")] {
+        gui.harness.state_mut().new_profile = typed.to_owned();
+        gui.click("Rename");
+        assert_eq!(gui.app().session.profile_name(), name);
+    }
+    assert_eq!(gui.app().new_profile, "");
+    assert_eq!(gui.app().unread_errors, 1);
+    let gui = Gui::new(dir.path());
+    assert_eq!(gui.app().session.profile_name(), "work");
+    assert_eq!(
+        gui.app().session.config().profile_names(),
+        ["work", "quiet"]
+    );
+}
+
+#[test]
+fn profiles_are_moved_by_dragging_and_by_keys() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    let names = || {
+        let config = Config::load_dir(dir.path()).unwrap();
+        let names = config.profile_names().into_iter().map(str::to_owned);
+        names.collect::<Vec<_>>()
+    };
+    let place = |gui: &Gui, name: &str| {
+        let button = gui.harness.get_by_role_and_label(Role::Button, name);
+        button.rect().center()
+    };
+    let (from, to) = (place(&gui, "default"), place(&gui, "quiet"));
+    gui.harness.drag_at(from);
+    gui.run();
+    gui.harness.hover_at(to);
+    gui.run();
+    assert_eq!(names(), ["default", "quiet"]);
+    gui.harness.drop_at(to);
+    gui.run();
+    assert_eq!(names(), ["quiet", "default"]);
+    assert_eq!(gui.app().session.profile_name(), "default");
+
+    // The moved profile keeps the focus, so that the keys go on with it.
+    for (key, expected) in [
+        (Key::ArrowRight, ["quiet", "default"]),
+        (Key::ArrowLeft, ["default", "quiet"]),
+        (Key::ArrowLeft, ["default", "quiet"]),
+        (Key::ArrowRight, ["quiet", "default"]),
+    ] {
+        gui.harness.key_press_modifiers(Modifiers::ALT, key);
+        gui.run();
+        assert_eq!(names(), expected);
+    }
+}
+
+#[test]
+fn a_narrow_window_shows_the_setup_and_the_dictionaries() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(420.0, 320.0));
+    gui.run();
+    for label in [
+        "Protocol",
+        "Profile",
+        "Keyboard display",
+        "main.json",
+        "0 strokes",
+    ] {
+        assert!(gui.shows(label), "{label}");
+    }
+}
+
+/// Checks that the parts of the bar leave its first line one by one, from the last, as the window
+/// gets narrower.
+#[proptest(cases = 6)]
+fn the_bar_wraps_its_parts_one_by_one(
+    #[strategy(system())] os: OperatingSystem,
+    #[strategy(0.0..10.0f32)] offset: f32,
+) {
+    let dir = directory();
+    let mut gui = Gui::on(os, dir.path());
+    let mut last = 4;
+    for step in 0..=58 {
+        let width = 1000.0 + offset - 10.0 * step as f32;
+        gui.harness.set_size(vec2(width, 1100.0));
+        gui.run();
+        let list = |label| gui.harness.get_by_role_and_label(Role::ComboBox, label);
+        let parts = [
+            list("Profile").rect(),
+            list("Protocol").rect(),
+            gui.harness.get_by_label("Enable steno").rect(),
+            gui.harness
+                .get_by_label("no Plover HID device found")
+                .rect(),
+        ];
+        let settings = gui.harness.get_by_label("Settings").rect();
+        let is_first = |rect: &Rect| (rect.center().y - settings.center().y).abs() < 3.0;
+        let first = parts.iter().take_while(|rect| is_first(rect)).count();
+        prop_assert!(
+            (1..=last).contains(&first) && last - first <= 1,
+            "{}",
+            width
+        );
+        prop_assert!(!parts[first..].iter().any(is_first));
+        prop_assert!(settings.right() <= width);
+        prop_assert!(parts[..first].iter().all(|r| r.right() <= settings.left()));
+        for pair in parts.windows(2) {
+            let is_after = pair[0].right() <= pair[1].left();
+            prop_assert!(is_after || pair[0].bottom() <= pair[1].top());
+            prop_assert!(pair[1].right() <= width);
+        }
+        last = first;
+    }
+    prop_assert!(last < 4);
+}
+
+#[test]
+fn the_settings_tell_the_version() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(1000.0, 1600.0));
+    gui.click("Settings");
+    assert!(gui.shows(concat!("qlover ", env!("CARGO_PKG_VERSION"))));
+}
+
+#[test]
+fn the_strokes_save_to_a_file() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.stroke("KAT");
+    gui.click("Save");
+    let notes = fs::read_dir(dir.path().join("paper-tapes"))
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("steno-notes")
+        })
+        .unwrap();
+    assert_eq!(fs::read_to_string(notes.path()).unwrap(), "KAT\n");
+    assert!(gui.shows("saved the paper tape"));
+}
+
+#[test]
+fn a_stroke_changes_settings() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    for (options, undo) in [("'undo_levels':7", 7usize), ("'none':1", 7)] {
+        gui.worker.engine.add_entry(
+            0,
+            Outline(vec!["SET".to_owned()]),
+            Output::String(format!("{{PLOVER:set_config:{options}}}")),
+        );
+        gui.stroke("SET");
+        let undo = Setting::UndoLevels(undo.try_into().unwrap());
+        assert!(gui.harness.state().session.settings().contains(&undo));
+    }
+    gui.click("Messages (1)");
+    assert!(gui.shows("settings not changed"));
+}
+
+#[test]
+fn a_new_profile_starts_from_the_defaults() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.pick("Profile", "New profile…");
+    gui.type_text("fresh");
+    gui.press(Key::Enter);
+    assert_eq!(gui.app().session.profile_name(), "fresh");
+    let defaults = [
+        ("system:commands.json", true),
+        ("system:words.json", true),
+        ("builtin:numbers", true),
+    ];
+    assert_eq!(
+        gui.dictionaries(),
+        defaults.map(|(name, on)| (name.to_owned(), on))
+    );
+}
+
+#[test]
+fn picked_files_become_dictionaries() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    fs::write(dir.path().join("a.json"), "{}").unwrap();
+    fs::write(dir.path().join("b.json"), "{}").unwrap();
+    // The dialog starts in the configuration directory.
+    gui.harness.state_mut().pick_files = |dir| vec![dir.join("a.json"), dir.join("b.json")];
+    gui.click("Open…");
+    let names = gui.dictionaries().into_iter().map(|d| d.0);
+    let expected = ["b.json", "a.json", "user.json", "main.json"];
+    assert_eq!(names.collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn a_blank_path_adds_nothing() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().new_dictionary = " ".to_owned();
+    gui.run();
+    gui.click("Add");
+    let field = gui.harness.get_all_by_role(Role::TextInput).next().unwrap();
+    field.focus();
+    gui.run();
+    gui.press(Key::Enter);
+    assert!(gui.app().messages.is_empty());
+    assert_eq!(gui.dictionaries().len(), 2);
+}
+
+/// Returns the entries of the second dictionary, as the engine has them and as its file does.
+fn main_entries(gui: &Gui) -> [Vec<(String, Output)>; 2] {
+    let config = Config::load_dir(gui.app().session.config().dir()).unwrap();
+    let (_, start) = Session::new(Setup::load(config, None).unwrap());
+    [&gui.worker.engine, &start.engine()].map(|engine| {
+        let entries = engine.dictionaries().stack[1].iter();
+        let entries = entries.map(|(outline, text)| (outline.to_string(), text.clone()));
+        let mut entries = entries.collect::<Vec<_>>();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        entries
+    })
+}
+
+#[test]
+fn an_entry_is_found_changed_removed_and_restored() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let [before, _] = main_entries(&gui);
+    gui.click("Dictionary editor");
+    assert!(gui.shows("type how an outline or a text starts"));
+    gui.type_text("tkog");
+    assert!(gui.shows("1 entry"));
+    assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"KAT\"");
+
+    gui.click("Edit");
+    assert!(gui.shows("TKOG maps to dog"));
+    gui.press(Key::Tab);
+    gui.type_text("gy");
+    gui.press(Key::Enter);
+    let doggy = ("TKOG".to_owned(), Output::String("doggy".to_owned()));
+    let [engine, file] = main_entries(&gui);
+    assert_eq!(engine, file);
+    assert!(engine.contains(&doggy), "{engine:?}");
+
+    let row = gui.harness.get_by_label("Edit").rect().center().y;
+    for remove in gui.harness.get_all_by_label("×") {
+        if (remove.rect().center().y - row).abs() < 2.0 {
+            remove.click();
+        }
+    }
+    gui.run();
+    assert!(gui.shows("0 entries"));
+    let [engine, file] = main_entries(&gui);
+    assert_eq!(engine, file);
+    assert_eq!(engine.len(), before.len() - 1);
+    gui.click_enabled("Undo");
+    gui.click_enabled("Undo");
+    assert_eq!(main_entries(&gui), [before.clone(), before]);
+}
+
+#[test]
+fn an_entry_that_cannot_be_saved_stays_open() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionary editor");
+    gui.type_text("TKOG");
+    gui.click("Edit");
+    // The outline is selected, so that typing replaces it.
+    gui.type_text("?");
+    gui.press(Key::Enter);
+    assert!(gui.app().entry_error.is_some());
+    let edited = |gui: &Gui| {
+        let window = &gui.app().window;
+        matches!(window, Some(Window::Entries { edited, .. }) if edited.is_some())
+    };
+    assert!(edited(&gui));
+    gui.press(Key::Escape);
+    assert!(!edited(&gui) && gui.shows("1 entry"));
+    gui.press(Key::Escape);
+    assert_eq!(gui.app().window, None);
+}
+
+#[test]
+fn moving_a_dictionary_keeps_the_entries_in_theirs() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionary editor");
+    gui.type_text("TKOG");
+    assert_eq!(gui.app().found_entries.0[0].dictionary, 1);
+    let action = DictionaryAction::Move(1, 0);
+    gui.harness.state_mut().change_dictionaries(action);
+    gui.run();
+    assert_eq!(gui.app().found_entries.0[0].dictionary, 0);
+}
+
+/// Step of a user or the engine that concerns the log.
+#[derive(Debug, Clone, Copy)]
+enum LogStep {
+    /// The engine reports a chord.
+    Chord,
+    /// The engine reports a change.
+    Message,
+    /// The device disconnects.
+    Disconnection,
+    /// The engine reports an error.
+    Error,
+    /// The user opens a tab.
+    Open(LogTab),
+}
+
+/// Checks that the lines go to their tab in order, and that errors count until they show.
+#[proptest(cases = 24)]
+fn each_line_of_the_log_goes_to_its_tab(
+    #[strategy(prop::collection::vec(prop::sample::select(vec![
+        LogStep::Chord,
+        LogStep::Message,
+        LogStep::Disconnection,
+        LogStep::Error,
+        LogStep::Open(LogTab::Strokes),
+        LogStep::Open(LogTab::Messages),
+    ]), 0..12))]
+    steps: Vec<LogStep>,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let (mut chords, mut messages, mut unread) = (Vec::new(), Vec::new(), 0);
+    for (i, step) in steps.into_iter().enumerate() {
+        let event = match step {
+            LogStep::Chord => {
+                chords.push(Entry::NotTranslated(i.to_string()));
+                Event::Command(EngineCommand::NotTranslated(i.to_string()))
+            }
+            LogStep::Message => {
+                messages.push(Entry::Message("steno enabled".to_owned()));
+                Event::OutputEnabled(true)
+            }
+            LogStep::Disconnection => {
+                messages.push(Entry::Message("disconnected".to_owned()));
+                Event::Command(EngineCommand::Disconnected)
+            }
+            LogStep::Error => {
+                messages.push(Entry::Error(i.to_string()));
+                unread += 1;
+                Event::OutputFailed(i.to_string())
+            }
+            LogStep::Open(LogTab::Strokes) => {
+                gui.click("Strokes");
+                continue;
+            }
+            LogStep::Open(LogTab::Messages) => {
+                let count = format!("Messages ({unread})");
+                gui.click(if unread == 0 { "Messages" } else { &count });
+                unread = 0;
+                continue;
+            }
+        };
+        gui.events.send(event).unwrap();
+        gui.run();
+        if gui.app().log_tab == LogTab::Messages {
+            unread = 0;
+        }
+        prop_assert_eq!(gui.app().unread_errors, unread);
+        prop_assert!(gui.app().chords.iter().eq(&chords));
+        prop_assert!(gui.app().messages.iter().map(|m| &m.1).eq(&messages));
+    }
+}
+
+/// Runs a frame of an application, and returns what it asks of its window.
+fn frame(app: &mut App, ctx: &Context) -> Vec<ViewportCommand> {
+    frame_of(RawInput::default(), ctx, |ctx| app.receive(ctx))
+}
+
+/// Runs a frame in which the user closes the window, and returns what the application asks of it.
+fn closing_frame(app: &mut App, ctx: &Context) -> Vec<ViewportCommand> {
+    let mut input = RawInput::default();
+    let root = input.viewports.entry(ViewportId::ROOT).or_default();
+    root.events.push(ViewportEvent::Close);
+    frame_of(input, ctx, |ctx| app.receive(ctx))
+}
+
+/// Runs a frame, and returns what it asks of the window.
+fn frame_of(
+    input: RawInput,
+    ctx: &Context,
+    mut logic: impl FnMut(&Context),
+) -> Vec<ViewportCommand> {
+    let mut output = ctx.run_ui(input, |ui| logic(ui.ctx()));
+    // Nothing draws the fonts.
+    output.textures_delta.clear();
+    let root = output.viewport_output.remove(&ViewportId::ROOT);
+    root.unwrap().commands
+}
+
+/// Checks that the window starts as the settings are and follows them, but only starts minimized.
+#[proptest]
+fn the_window_follows_the_settings_of_the_application(
+    #[strategy(prop::sample::select(&Appearance::ALL))] appearance: Appearance,
+    on_top: bool,
+    minimized: bool,
+    at_start: bool,
+) {
+    let dir = directory();
+    let settings = [
+        AppSetting::Appearance(appearance),
+        AppSetting::AlwaysOnTop(on_top),
+        AppSetting::StartMinimized(minimized),
+    ];
+    let mut config = Config::load_dir(dir.path()).unwrap();
+    if at_start {
+        for setting in settings {
+            config.save_app_setting(setting).unwrap();
+        }
+    }
+    let (session, _) = Session::new(Setup::load(config, None).unwrap());
+    // The application keeps going without an engine.
+    let mut app = App::new(session, mpsc::channel().1, mpsc::channel().0);
+    let ctx = Context::default();
+    let level = |on_top| {
+        ViewportCommand::WindowLevel(if on_top {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        })
+    };
+    let first = frame(&mut app, &ctx);
+    prop_assert!(first.contains(&level(at_start && on_top)));
+    prop_assert_eq!(
+        first.contains(&ViewportCommand::Minimized(true)),
+        at_start && minimized
+    );
+    if !at_start {
+        settings.into_iter().for_each(|s| app.set_app(s));
+        let changed = frame(&mut app, &ctx);
+        let is_default = app.session.config().app() == AppSettings::default();
+        prop_assert_eq!(changed.contains(&level(on_top)), !is_default);
+        prop_assert!(!changed.contains(&ViewportCommand::Minimized(true)));
+    }
+    let theme = match appearance {
+        Appearance::System => ThemePreference::System,
+        Appearance::Light => ThemePreference::Light,
+        Appearance::Dark => ThemePreference::Dark,
+    };
+    prop_assert_eq!(ctx.options(|o| o.theme_preference), theme);
+    prop_assert_eq!(frame(&mut app, &ctx), []);
+    let saved = Config::load_dir(dir.path()).unwrap();
+    prop_assert_eq!(saved.app(), app.session.config().app());
+}
+
+/// Returns an application without an engine, whose settings are those given.
+fn app_with(dir: &Path, has_tray: bool, settings: &[AppSetting]) -> App {
+    let mut config = Config::load_dir(dir).unwrap();
+    for &setting in settings {
+        config.save_app_setting(setting).unwrap();
+    }
+    let (session, _) = Session::new(Setup::load(config, None).unwrap());
+    let mut app = App::new(session, mpsc::channel().1, mpsc::channel().0);
+    app.has_tray = has_tray;
+    app
+}
+
+/// Checks that closing hides the window only if a tray icon can show it again and the setting is
+/// on, that it then shows again, and that quitting always closes it.
+#[proptest]
+fn closing_the_window_hides_it_if_the_application_keeps_running(
+    has_tray: bool,
+    keep_running: bool,
+    closed_before: bool,
+) {
+    let dir = directory();
+    let mut app = app_with(
+        dir.path(),
+        has_tray,
+        &[AppSetting::KeepRunning(keep_running)],
+    );
+    let ctx = Context::default();
+    frame(&mut app, &ctx);
+    let hides = has_tray && keep_running;
+    if closed_before {
+        let commands = closing_frame(&mut app, &ctx);
+        prop_assert_eq!(commands.contains(&ViewportCommand::CancelClose), hides);
+        prop_assert_eq!(commands.contains(&ViewportCommand::Visible(false)), hides);
+        prop_assert_eq!(app.hidden, hides);
+        prop_assert_eq!(frame(&mut app, &ctx), []);
+
+        let shown = frame_of(RawInput::default(), &ctx, |ctx| {
+            app.tray_action(TrayAction::Show, ctx);
+        });
+        prop_assert_eq!(shown.contains(&ViewportCommand::Visible(true)), hides);
+        prop_assert_eq!(shown.last(), Some(&ViewportCommand::Focus));
+        prop_assert!(!app.hidden);
+    }
+    let quit = frame_of(RawInput::default(), &ctx, |ctx| {
+        app.tray_action(TrayAction::Quit, ctx);
+    });
+    prop_assert_eq!(quit, [ViewportCommand::Close]);
+    prop_assert_eq!(closing_frame(&mut app, &ctx), []);
+}
+
+#[proptest]
+fn the_window_starts_hidden_or_minimized_if_asked(has_tray: bool, keep_running: bool) {
+    let dir = directory();
+    let settings = [
+        AppSetting::KeepRunning(keep_running),
+        AppSetting::StartMinimized(true),
+    ];
+    let mut app = app_with(dir.path(), has_tray, &settings);
+    let commands = frame(&mut app, &Context::default());
+    let hides = has_tray && keep_running;
+    prop_assert_eq!(app.hidden, hides);
+    prop_assert_eq!(commands.contains(&ViewportCommand::Visible(false)), hides);
+    prop_assert_eq!(commands.contains(&ViewportCommand::Minimized(true)), !hides);
+}
+
+#[test]
+fn the_tray_suspends_and_resumes_typing() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    for enabled in [false, true] {
+        let ctx = gui.harness.ctx.clone();
+        let app = gui.harness.state_mut();
+        app.tray_action(TrayAction::ToggleOutput, &ctx);
+        assert!(matches!(gui.controls.try_recv(), Ok(Control::Output(on)) if on == enabled));
+        gui.events.send(Event::OutputEnabled(enabled)).unwrap();
+        gui.run();
+        assert_eq!(gui.app().output_enabled, enabled);
+    }
+}
+
+#[test]
+fn the_settings_offer_to_keep_running_only_with_a_tray() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    let label = "Keep running when the window closes";
+    assert!(gui.harness.query_by_label(label).is_none());
+    gui.harness.state_mut().has_tray = true;
+    gui.run();
+    gui.click(label);
+    assert!(!gui.app().session.config().app().keep_running);
+}
+
+#[test]
+fn the_settings_of_the_application_change_by_their_controls() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    for label in ["dark", "Keep above other windows", "Start minimized"] {
+        gui.click(label);
+    }
+    let expected = AppSettings {
+        appearance: Appearance::Dark,
+        always_on_top: true,
+        start_minimized: true,
+        ..AppSettings::default()
+    };
+    assert_eq!(gui.app().session.config().app(), expected);
+    assert_eq!(Gui::new(dir.path()).app().session.config().app(), expected);
+}
+
+/// Checks that the list tells which profile qlover starts with, whichever is in use.
+#[proptest(cases = 16)]
+fn the_default_profile_is_told_from_the_others(
+    #[strategy(prop::sample::select(vec!["default", "quiet"]))] default: &'static str,
+    #[strategy(prop::sample::select(vec!["default", "quiet"]))] current: &'static str,
+) {
+    let dir = directory();
+    let mut config = Config::load_dir(dir.path()).unwrap();
+    config.save_default_profile(default).unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    gui.harness.state_mut().switch_profile(current);
+    gui.run();
+    prop_assert_eq!(gui.shows("quiet (default)"), default == "quiet");
+    prop_assert!(!gui.shows("default (default)"));
+    prop_assert_eq!(gui.shows("This is the default"), default == current);
+}
+
+/// Checks that Command-W closes the window as its button does on macOS, and that Command-Q ends the
+/// application even if closing the window does not.
+#[proptest]
+fn command_w_closes_and_command_q_quits(has_tray: bool, keep_running: bool, quit: bool) {
+    let dir = directory();
+    let mut app = app_with(
+        dir.path(),
+        has_tray,
+        &[AppSetting::KeepRunning(keep_running)],
+    );
+    let ctx = Context::default();
+    ctx.set_os(OperatingSystem::Mac);
+    theme::apply(&ctx);
+    frame(&mut app, &ctx);
+    let input = RawInput {
+        events: vec![eframe::egui::Event::Key {
+            key: if quit { Key::Q } else { Key::W },
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND | Modifiers::MAC_CMD,
+        }],
+        ..RawInput::default()
+    };
+    ctx.set_missing_glyph_policy(eframe::epaint::text::MissingGlyphPolicy::Tofu);
+    let mut output = ctx.run_ui(input, |ui| view::draw(&mut app, ui));
+    output.textures_delta.clear();
+    let root = output.viewport_output.remove(&ViewportId::ROOT).unwrap();
+    prop_assert!(root.commands.contains(&ViewportCommand::Close));
+    closing_frame(&mut app, &ctx);
+    prop_assert_eq!(app.hidden, !quit && has_tray && keep_running);
+}
+
+/// System whose look the window has.
+fn system() -> impl Strategy<Value = OperatingSystem> {
+    prop::sample::select(vec![
+        OperatingSystem::Mac,
+        OperatingSystem::Windows,
+        OperatingSystem::Nix,
+    ])
+}
+
+/// Something that happens while the user does not touch the GUI.
+fn happening() -> impl Strategy<Value = Event> {
+    let device = |name| DeviceInfo {
+        machine: Machine::PloverHid,
+        name,
+    };
+    prop_oneof![
+        "[a-z][a-z ]{0,119}".prop_map(move |name| Event::Connected(device(name))),
+        "[a-z][a-z ]{0,119}".prop_map(|why| Event::NotConnected(ConnectError::Failed(why))),
+        Just(Event::NotConnected(ConnectError::NotFound(
+            Machine::PloverHid
+        ))),
+        Just(Event::Command(EngineCommand::Disconnected)),
+        "[a-z][a-z ]{0,119}".prop_map(Event::Failed),
+        "[a-z][a-z ]{0,119}".prop_map(Event::OutputFailed),
+        any::<bool>().prop_map(Event::OutputEnabled),
+        Just(Event::OutputPermission(Some(Permission::Accessibility))),
+        Just(Event::OutputPermission(None)),
+        prop::collection::vec("[a-z][a-z ]{0,119}", 0..20).prop_map(|texts| {
+            let suggestion = |text| Suggestion {
+                text,
+                outlines: Vec::new(),
+            };
+            Event::Suggestions(texts.into_iter().map(suggestion).collect())
+        }),
+        ("[A-Z]{1,20}", "[a-z][a-z ]{0,119}").prop_map(|(stroke, text)| {
+            Event::Command(EngineCommand::Translated {
+                stroke,
+                paper: String::new(),
+                diff: Diff::default(),
+                output: vec![OutputCommand::Text(text.clone())],
+                translation: vec![OutputCommand::Text(text)],
+            })
+        }),
+    ]
+}
+
+/// Checks that dragging the bar moves the window on macOS alone, where it is the title bar, and
+/// that its buttons still take clicks.
+#[proptest(cases = 6)]
+fn the_bar_acts_as_the_title_bar_on_macos(#[strategy(system())] os: OperatingSystem) {
+    let dir = directory();
+    let mut gui = Gui::on(os, dir.path());
+    let commands = |gui: &Gui| {
+        let output = gui.harness.output();
+        output.viewport_output[&ViewportId::ROOT].commands.clone()
+    };
+    let at = pos2(40.0, 20.0);
+    gui.harness.drag_at(at);
+    gui.harness.step();
+    gui.harness.hover_at(at + vec2(20.0, 0.0));
+    gui.harness.step();
+    let moves = commands(&gui).contains(&ViewportCommand::StartDrag);
+    prop_assert_eq!(moves, os == OperatingSystem::Mac);
+    gui.harness.drop_at(at + vec2(20.0, 0.0));
+    gui.run();
+    gui.click("Settings");
+    assert!(gui.app().show_settings);
+}
+
+/// Checks that nothing which the user aims at moves by itself, and that the status covers nothing.
+#[proptest(cases = 48)]
+fn controls_stay_where_they_are(
+    #[strategy(prop::collection::vec(happening(), 1..6))] events: Vec<Event>,
+    #[strategy(prop::sample::select(vec![420.0, 760.0, 1000.0, 1400.0]))] width: f32,
+    #[strategy(system())] os: OperatingSystem,
+) {
+    let dir = directory();
+    let mut gui = Gui::on(os, dir.path());
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    let places = |gui: &Gui| {
+        let labels = [
+            "Enable steno",
+            "Dictionary editor",
+            "Lookup",
+            "Add translation",
+            "Settings",
+            "Profile",
+            "Protocol",
+            "Keyboard display",
+            "Dictionaries",
+            "main.json",
+            "Strokes",
+            "paper tape",
+            "Save",
+        ];
+        labels.map(|label| {
+            let mut nodes = gui.harness.get_all_by_label(label);
+            (label, nodes.next().unwrap().rect())
+        })
+    };
+    let before = places(&gui);
+    for event in events {
+        gui.events.send(event).unwrap();
+        gui.run();
+        prop_assert_eq!(places(&gui), before);
+    }
+}
+
+/// Checks that the suggestions show between the keyboard and the dictionaries.
+#[proptest(cases = 24)]
+fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    let top = |label| {
+        let mut nodes = gui.harness.get_all_by_label(label);
+        nodes.next().unwrap().rect().top()
+    };
+    prop_assert!(top("Keyboard display") < top("Suggestions"));
+    prop_assert!(top("Suggestions") < top("main.json"));
+}
+
+#[test]
+fn a_profile_without_dictionary_files_tells_that_they_are_read_only() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let app = gui.harness.state_mut();
+    app.change_dictionaries(DictionaryAction::Remove(0));
+    app.change_dictionaries(DictionaryAction::Remove(0));
+    app.add_dictionary("system:words.json");
+    app.add_dictionary("builtin:numbers");
+    gui.click("Add translation");
+    assert_eq!(gui.dictionaries().len(), 2);
+    assert!(gui.shows("builtin dictionaries and those of the system are read-only"));
+}
+
+/// Checks that the buttons of the profiles do not cover each other.
+#[proptest(cases = 24)]
+fn the_buttons_of_the_profiles_stay_apart(#[strategy(420.0..1400.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    gui.click("Settings");
+    let rects = ["New", "Clone", "Rename", "Remove…"].map(|b| gui.harness.get_by_label(b).rect());
+    for pair in rects.windows(2) {
+        prop_assert!(pair[0].right() <= pair[1].left(), "{:?}", pair);
+    }
+}
+
+/// Checks that a list opens on its current item, from which the arrow keys go to the others.
+#[proptest(cases = 24)]
+fn a_list_opens_on_its_current_item(
+    #[strategy(0..BoardShape::ALL.len())] from: usize,
+    #[strategy(0..BoardShape::ALL.len())] to: usize,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let board = |i: usize| Setting::Board(BoardShape::ALL[i]);
+    gui.harness.state_mut().set(board(from));
+    // The second time, the list was open before.
+    for (from, to) in [(from, to), (to, from)] {
+        gui.harness
+            .get_by_role_and_label(Role::ComboBox, "Keyboard display")
+            .click();
+        gui.run();
+        let current = board(from).to_string();
+        let focused = gui
+            .harness
+            .get_all_by_label(&current)
+            .any(|item| item.is_focused());
+        prop_assert!(focused, "{} lacks the focus", current);
+        let key = if to > from {
+            Key::ArrowDown
+        } else {
+            Key::ArrowUp
+        };
+        for _ in 0..from.abs_diff(to) {
+            gui.press(key);
+        }
+        gui.press(Key::Enter);
+        prop_assert_eq!(gui.app().session.board_shape(), BoardShape::ALL[to]);
+    }
+}
+
+/// Checks that typing the name of an item moves the focus to it, and that only Enter picks it.
+#[proptest(cases = 24)]
+fn an_item_of_a_list_is_found_by_typing(
+    #[strategy(0..BoardShape::ALL.len())] from: usize,
+    #[strategy(0..BoardShape::ALL.len())] to: usize,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let app = gui.harness.state_mut();
+    app.set(Setting::Board(BoardShape::ALL[from]));
+    gui.harness
+        .get_by_role_and_label(Role::ComboBox, "Keyboard display")
+        .click();
+    gui.run();
+    for c in BoardShape::ALL[to].label().chars() {
+        if c == ' ' {
+            gui.harness.key_press(Key::Space);
+        }
+        let text = eframe::egui::Event::Text(c.to_string());
+        gui.harness.event(text);
+    }
+    gui.run();
+    prop_assert_eq!(gui.app().session.board_shape(), BoardShape::ALL[from]);
+    gui.press(Key::Enter);
+    prop_assert_eq!(gui.app().session.board_shape(), BoardShape::ALL[to]);
+}
+
+#[test]
+fn a_builtin_dictionary_is_found_by_typing() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Add builtin");
+    gui.type_text("n");
+    gui.press(Key::Enter);
+    assert_eq!(gui.dictionaries()[0], ("builtin:numbers".to_owned(), true));
+}
+
+/// GUI with five dictionaries, and their names.
+fn with_dictionaries(dir: &Path) -> (Gui, Vec<String>) {
+    let names = ["a", "b", "c", "user", "main"].map(|name| format!("{name}.json"));
+    for name in &names[..3] {
+        fs::write(dir.join(name), "{}").unwrap();
+    }
+    let mut gui = Gui::new(dir);
+    for name in names[..3].iter().rev() {
+        assert!(gui.harness.state_mut().add_dictionary(name));
+    }
+    gui.run();
+    (gui, names.to_vec())
+}
+
+/// Checks that every dictionary shows without scrolling the list, with much to click.
+#[test]
+fn the_dictionaries_have_tall_rows_that_all_show() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let names = (0..12).map(|i| format!("{i}.json")).collect::<Vec<_>>();
+    for name in &names {
+        fs::write(dir.path().join(name), "{}").unwrap();
+        assert!(gui.harness.state_mut().add_dictionary(name));
+    }
+    gui.run();
+    let mut rows = names
+        .iter()
+        .map(|name| row(&gui, name).rect())
+        .collect::<Vec<_>>();
+    rows.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    for pair in rows.windows(2) {
+        assert!(pair[0].height() >= 28.0);
+        assert!(pair[0].bottom() <= pair[1].top());
+    }
+    let last = rows.last().unwrap().bottom();
+    assert!(last <= gui.harness.get_by_label("Add builtin").rect().top());
+    for label in ["Dictionary editor", "Lookup", "Add translation"] {
+        assert!(gui.harness.get_by_label(label).rect().height() >= 24.0);
+    }
+}
+
+/// Checks that a place is held first and filled later, by a builtin dictionary or a file.
+#[proptest(cases = 24)]
+fn an_empty_dictionary_is_moved_then_changed(
+    #[strategy(0..5usize)] before: usize,
+    #[strategy(0..6usize)] to: usize,
+    enabled: bool,
+    file: bool,
+) {
+    let dir = directory();
+    let (mut gui, mut names) = with_dictionaries(dir.path());
+    fs::write(dir.path().join("z.json"), r#"{"STKPW": "zed"}"#).unwrap();
+    gui.harness.state_mut().pick_file = |dir| Some(dir.join("z.json"));
+    row(&gui, &names[before]).click();
+    gui.run();
+    gui.click("Insert empty");
+    names.insert(before, "builtin:empty".to_owned());
+    prop_assert_eq!(&order(&gui), &names);
+    prop_assert!(gui.app().has_empty_dictionary());
+
+    let app = gui.harness.state_mut();
+    app.change_dictionaries(DictionaryAction::Move(before, to));
+    app.change_dictionaries(DictionaryAction::Enable(to, enabled));
+    gui.run();
+    let button = gui.harness.get_by_label("Open…").rect();
+    let mut buttons = gui
+        .harness
+        .get_all_by_label("Change")
+        .map(|b| (b.rect().top(), b))
+        .collect::<Vec<_>>();
+    buttons.sort_by(|a, b| a.0.total_cmp(&b.0));
+    buttons[to].1.click();
+    drop(buttons);
+    gui.run();
+    let name = if file { "z.json" } else { "builtin:numbers" };
+    gui.click_item(if file { "Open…" } else { name }, Some(button));
+    names.remove(before);
+    names.insert(to, name.to_owned());
+    prop_assert_eq!(&order(&gui), &names);
+    prop_assert_eq!(gui.dictionaries()[to].1, enabled);
+    prop_assert_eq!(selected(&gui), Some(name.to_owned()));
+    let stack = &gui.worker.engine.dictionaries().stack;
+    prop_assert_eq!(stack.len(), names.len());
+    prop_assert_eq!(stack[to].enabled, enabled);
+    prop_assert!(!stack[to].is_empty());
+    prop_assert_eq!(&order(&Gui::new(dir.path())), &names);
+}
+
+/// Checks that the menu of a dictionary inserts another one next to it.
+#[proptest(cases = 24)]
+fn a_right_click_inserts_above_or_below(
+    #[strategy(0..5usize)] index: usize,
+    below: bool,
+    #[strategy(prop::sample::select(vec!["Open…", "Empty", "builtin:numbers"]))] item: &'static str,
+) {
+    let dir = directory();
+    let (mut gui, mut names) = with_dictionaries(dir.path());
+    fs::write(dir.path().join("z.json"), "{}").unwrap();
+    gui.harness.state_mut().pick_file = |dir| Some(dir.join("z.json"));
+    let button = gui.harness.get_by_label("Open…").rect();
+    row(&gui, &names[index]).click_secondary();
+    gui.run();
+    prop_assert_eq!(selected(&gui), Some(names[index].clone()));
+    let side = if below {
+        "Insert below"
+    } else {
+        "Insert above"
+    };
+    gui.harness.get_by_label_contains(side).click();
+    gui.run();
+    gui.click_item(item, Some(button));
+    let name = match item {
+        "Open…" => "z.json",
+        "Empty" => "builtin:empty",
+        name => name,
+    };
+    names.insert(index + usize::from(below), name.to_owned());
+    prop_assert_eq!(&order(&gui), &names);
+    prop_assert_eq!(selected(&gui), Some(name.to_owned()));
+    prop_assert_eq!(&order(&Gui::new(dir.path())), &names);
+}
+
+#[test]
+fn the_menu_of_a_dictionary_takes_the_keys() {
+    let dir = directory();
+    let (mut gui, mut names) = with_dictionaries(dir.path());
+    let open = |gui: &mut Gui, name: &str| {
+        row(gui, name).click_secondary();
+        gui.run();
+        assert!(gui.shows("Move down"));
+    };
+
+    open(&mut gui, "b.json");
+    for key in [Key::ArrowDown, Key::ArrowDown, Key::ArrowRight] {
+        gui.press(key);
+    }
+    gui.type_text("n");
+    gui.press(Key::Enter);
+    names.insert(2, "builtin:numbers".to_owned());
+    assert_eq!(order(&gui), names);
+    assert!(!gui.shows("Move down"));
+
+    open(&mut gui, "c.json");
+    // The last one, around the start.
+    gui.press(Key::ArrowDown);
+    gui.press(Key::ArrowUp);
+    assert_eq!(selected(&gui).unwrap(), "c.json");
+    gui.press(Key::Enter);
+    names.retain(|name| name != "c.json");
+    assert_eq!(order(&gui), names);
+    assert!(!gui.shows("Move down"));
+
+    open(&mut gui, "b.json");
+    gui.press(Key::ArrowDown);
+    gui.press(Key::Escape);
+    assert!(!gui.shows("Move down"));
+    assert_eq!(order(&gui), names);
+    gui.press(Key::ArrowUp);
+    assert_eq!(selected(&gui).unwrap(), "a.json");
+}
+
+#[test]
+fn a_right_click_offers_the_commands_of_a_dictionary() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let both = ["user.json", "main.json"].map(|name| (name.to_owned(), true));
+    let [user, main] = both;
+    let off = ("main.json".to_owned(), false);
+    for (label, expected) in [
+        ("Move up", vec![main.clone(), user.clone()]),
+        ("Move down", vec![user.clone(), main]),
+        ("Disable", vec![user.clone(), off]),
+        ("Remove", vec![user]),
+    ] {
+        row(&gui, "main.json").click_secondary();
+        gui.run();
+        gui.click(label);
+        assert_eq!(gui.dictionaries(), expected, "{label}");
+    }
+}
+
+/// Checks that undoing and redoing walk through the states of the dictionaries, also on disk.
+#[proptest(cases = 24)]
+fn changes_of_the_dictionaries_are_undone_and_redone(
+    #[strategy(prop::collection::vec((0..7u8, any::<usize>(), any::<usize>()), 1..10))] steps: Vec<
+        (u8, usize, usize),
+    >,
+) {
+    let dir = directory();
+    let (mut gui, _) = with_dictionaries(dir.path());
+    // The states, with those undone from `at` on.
+    let mut states = vec![gui.dictionaries()];
+    let mut at = 0;
+    for (kind, a, b) in steps {
+        let len = gui.dictionaries().len();
+        let action = match kind {
+            0 | 1 => {
+                let key = if kind == 0 {
+                    Modifiers::COMMAND
+                } else {
+                    Modifiers::COMMAND | Modifiers::SHIFT
+                };
+                gui.harness.key_press_modifiers(key, Key::Z);
+                gui.run();
+                if kind == 1 {
+                    at = (at + 1).min(states.len() - 1);
+                } else if at > 0 {
+                    at -= 1;
+                } else {
+                    // What was done to set up the test.
+                    states.insert(0, gui.dictionaries());
+                }
+                prop_assert_eq!(&gui.dictionaries(), &states[at]);
+                continue;
+            }
+            2 => DictionaryAction::Insert(a % (len + 1), "builtin:numbers".to_owned()),
+            _ if len == 0 => continue,
+            3 => DictionaryAction::Remove(a % len),
+            4 => DictionaryAction::Move(a % len, b % len),
+            5 => DictionaryAction::Enable(a % len, b % 2 == 0),
+            _ => DictionaryAction::Replace(a % len, "builtin:empty".to_owned()),
+        };
+        gui.harness.state_mut().change_dictionaries(action);
+        gui.run();
+        let now = gui.dictionaries();
+        if now != states[at] {
+            states.truncate(at + 1);
+            states.push(now);
+            at += 1;
+        }
+    }
+    let now = gui.dictionaries();
+    prop_assert_eq!(&Gui::new(dir.path()).dictionaries(), &now);
+    let stack = &gui.worker.engine.dictionaries().stack;
+    let enabled = stack.iter().map(|d| d.enabled);
+    prop_assert!(enabled.eq(now.iter().map(|d| d.1)));
+}
+
+#[test]
+fn undoing_leaves_text_fields_and_other_profiles_alone() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let action = DictionaryAction::Remove(0);
+    gui.harness.state_mut().change_dictionaries(action);
+    gui.run();
+    assert!(gui.app().can_edit_again(false));
+    gui.harness.state_mut().ask_new_profile();
+    gui.run();
+    gui.type_text("a");
+    gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    gui.run();
+    assert_eq!(gui.dictionaries().len(), 1);
+    gui.harness.state_mut().switch_profile("quiet");
+    gui.run();
+    assert!(!gui.app().can_edit_again(false));
+}
+
+#[test]
+fn a_dictionary_stays_if_its_replacement_cannot_be_read() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let before = gui.dictionaries();
+    for path in ["none.json", "main.json"] {
+        let action = DictionaryAction::Replace(0, path.to_owned());
+        gui.harness.state_mut().change_dictionaries(action);
+        gui.run();
+        assert_eq!(gui.dictionaries(), before);
+    }
+    assert_eq!(gui.app().unread_errors, 2);
+}
+
+/// Returns the row of a dictionary.
+fn row<'a>(gui: &'a Gui, name: &'a str) -> egui_kittest::Node<'a> {
+    gui.harness.get_by_role_and_label(Role::ListBoxOption, name)
+}
+
+/// Returns the names of the dictionaries in their order.
+fn order(gui: &Gui) -> Vec<String> {
+    gui.dictionaries().into_iter().map(|d| d.0).collect()
+}
+
+/// Checks that dragging a row moves its dictionary to where it is dropped, however far outside.
+#[proptest(cases = 24)]
+fn a_dictionary_is_dragged_to_its_place(
+    #[strategy(0..5usize)] from: usize,
+    #[strategy(-3..8i32)] to: i32,
+) {
+    let dir = directory();
+    let (mut gui, mut names) = with_dictionaries(dir.path());
+    let start = row(&gui, &names[from]).rect().center();
+    let pitch = row(&gui, &names[1]).rect().top() - row(&gui, &names[0]).rect().top();
+    let end = start + vec2(0.0, pitch * (to - from as i32) as f32);
+    let below = |gui: &Gui| gui.harness.get_by_label("Add builtin").rect();
+    let place = below(&gui);
+    gui.harness.drag_at(start);
+    gui.run();
+    gui.harness.hover_at(start.lerp(end, 0.5));
+    gui.run();
+    prop_assert_eq!(&order(&gui), &names);
+    prop_assert_eq!(below(&gui), place);
+    gui.harness.hover_at(end);
+    gui.run();
+    prop_assert_eq!(below(&gui), place);
+    gui.harness.drop_at(end);
+    gui.run();
+    let name = names.remove(from);
+    names.insert(to.clamp(0, 4) as usize, name.clone());
+    prop_assert_eq!(&order(&gui), &names);
+    prop_assert_eq!(&order(&Gui::new(dir.path())), &names);
+    let tops = names.iter().map(|name| row(&gui, name).rect().top());
+    prop_assert!(tops.collect::<Vec<_>>().is_sorted());
+    if to != from as i32 {
+        prop_assert_eq!(selected(&gui), Some(name));
+    }
+}
+
+/// Checks that the end of the dictionaries scrolls up to the middle of the window, if they do not
+/// fit in it.
+#[test]
+fn the_dictionaries_scroll_past_their_end() {
+    let dir = directory();
+    let (mut gui, _) = with_dictionaries(dir.path());
+    let bottom = |gui: &Gui| {
+        let last = gui.harness.get_by_label("Add builtin");
+        last.rect().bottom()
+    };
+    let before = bottom(&gui);
+    gui.scroll(5000.0);
+    assert_eq!(bottom(&gui), before);
+    gui.harness.set_size(vec2(1000.0, 400.0));
+    gui.run();
+    gui.scroll(5000.0);
+    assert!((150.0..250.0).contains(&bottom(&gui)), "{}", bottom(&gui));
+}
+
+/// Checks that nothing scrolls when the user grabs a dictionary, even one that shows in part.
+#[proptest(cases = 24)]
+fn grabbing_a_dictionary_does_not_scroll(
+    #[strategy(0..5usize)] index: usize,
+    #[strategy(0.0..400.0f32)] scrolled: f32,
+    #[strategy(prop::sample::select(vec![420.0, 1000.0]))] width: f32,
+    #[strategy(-6.0..6.0f32)] moved: f32,
+) {
+    let dir = directory();
+    let (mut gui, names) = with_dictionaries(dir.path());
+    let height = 400.0;
+    gui.harness.set_size(vec2(width, height));
+    gui.run();
+    gui.scroll(scrolled);
+    let start = row(&gui, &names[index]).rect().center();
+    // Dragging out of what shows does scroll.
+    prop_assume!((100.0..height - 30.0).contains(&start.y));
+    let below = |gui: &Gui| gui.harness.get_by_label("Add builtin").rect();
+    let place = below(&gui);
+    gui.harness.drag_at(start);
+    gui.run();
+    prop_assert_eq!(below(&gui), place);
+    gui.harness.hover_at(start + vec2(9.0, moved));
+    gui.run();
+    prop_assert_eq!(below(&gui), place);
+    gui.harness.drop_at(start + vec2(9.0, moved));
+    gui.run();
+    prop_assert_eq!(below(&gui), place);
+}
+
+/// Returns the name of the selected dictionary.
+fn selected(gui: &Gui) -> Option<String> {
+    let source = gui.app().selected_dictionary.as_ref()?;
+    Some(gui.app().session.config().source_name(source))
+}
+
+/// Checks the keys of the selected dictionary against a list with a cursor.
+#[proptest(cases = 24)]
+fn the_selected_dictionary_follows_the_keys(
+    #[strategy(0..5usize)] start: usize,
+    #[strategy(prop::collection::vec((any::<bool>(), any::<bool>()), 0..12))] keys: Vec<(
+        bool,
+        bool,
+    )>,
+) {
+    let dir = directory();
+    let (mut gui, mut names) = with_dictionaries(dir.path());
+    row(&gui, &names[start]).click();
+    gui.run();
+    let mut at = start;
+    for (down, moves) in keys {
+        let next = if down {
+            (at + 1).min(4)
+        } else {
+            at.saturating_sub(1)
+        };
+        let key = if down { Key::ArrowDown } else { Key::ArrowUp };
+        let modifiers = if moves {
+            Modifiers::ALT
+        } else {
+            Modifiers::NONE
+        };
+        gui.harness.key_press_modifiers(modifiers, key);
+        gui.run();
+        if moves {
+            names.swap(at, next);
+        }
+        at = next;
+        prop_assert_eq!(&order(&gui), &names);
+        prop_assert_eq!(selected(&gui), Some(names[at].clone()));
+    }
+    gui.press(Key::Space);
+    let enabled = gui.dictionaries().into_iter().map(|d| d.1);
+    prop_assert!(enabled.enumerate().all(|(i, on)| on == (i != at)));
+    gui.press(Key::Delete);
+    names.remove(at);
+    prop_assert_eq!(&order(&gui), &names);
+}

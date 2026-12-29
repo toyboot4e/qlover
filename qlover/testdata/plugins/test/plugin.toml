@@ -1,0 +1,6 @@
+format = 1
+
+[systems]
+affixes = "affixes/system.toml"
+english = "english/system.toml"
+other = "other/system.toml"

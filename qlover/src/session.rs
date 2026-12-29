@@ -1,0 +1,817 @@
+//! The profile that a frontend runs, and the changes that the user makes to it.
+//!
+//! A [`Session`] holds the configuration. Each change returns an [`Update`] for the [`Engine`],
+//! which may live on another thread.
+
+#[cfg(test)]
+mod test;
+
+use std::{
+    io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use crate::{
+    Engine,
+    config::{
+        self, Config, ConfigError, DictionaryConfig, DictionarySource, Profile, Setting, Setup,
+        SystemSource, app::AppSetting, expand_home,
+    },
+    input::{
+        Machine, MachineConfig,
+        chord::{ChordMode, Repeat},
+    },
+    model::{
+        board::{Board, BoardShape, DeviceKeymap},
+        dictionary::{
+            Builtin, Dictionaries, EntryChange, Outline, Output, StenoDictionary, unescape,
+        },
+        entries::FoundEntry,
+        formatting::FormatOptions,
+        keys::StenoKeyboardLayout,
+        systems::{
+            StenoSystem,
+            data::{DataSystem, SystemFiles},
+        },
+    },
+    stroke_log::{self, LogOptions},
+};
+
+/// Settings of a [`Profile`] that an [`Engine`] takes at any time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    /// Device to connect to.
+    pub machine: MachineConfig,
+    /// When chords are reported.
+    pub chord_mode: ChordMode,
+    /// Double-tap repeat, or `None` if off.
+    pub repeat: Option<Repeat>,
+    /// Output settings.
+    pub format: FormatOptions,
+    /// Number of strokes that undo can erase at least.
+    pub undo_levels: usize,
+    /// Time to wait after each key typed.
+    pub key_delay: Duration,
+    /// What to log and where.
+    pub log: LogOptions,
+}
+
+impl Settings {
+    /// Returns the settings of a [`Profile`] of a [`Config`].
+    fn of(profile: &Profile, config: &Config) -> Self {
+        Self {
+            machine: profile.machine_config(),
+            chord_mode: profile.chord_mode,
+            repeat: profile.repeat(),
+            format: profile.format_options(),
+            undo_levels: profile.undo_levels.get(),
+            key_delay: Duration::from_millis(profile.key_delay_ms),
+            log: profile.log_options(config.dir()),
+        }
+    }
+
+    /// Applies the settings to an [`Engine`].
+    fn apply(self, engine: &mut Engine) {
+        engine.set_machine(self.machine);
+        engine.set_chord_mode(self.chord_mode);
+        engine.set_repeat(self.repeat);
+        engine.set_format_options(self.format);
+        engine.set_undo_levels(self.undo_levels);
+        engine.key_delay = self.key_delay;
+        engine.log.set_options(self.log);
+    }
+}
+
+/// What an [`Engine`] starts from.
+#[derive(Debug)]
+pub struct Start {
+    /// System of the profile.
+    system: Box<DataSystem>,
+    /// Dictionaries of the profile.
+    dicts: Dictionaries,
+    /// Settings of the profile.
+    settings: Settings,
+}
+
+impl Start {
+    /// Creates the [`Engine`], with no device.
+    pub fn engine(self) -> Engine {
+        let mut engine = Engine::new(self.system, self.settings.chord_mode);
+        engine.dicts = self.dicts;
+        self.settings.apply(&mut engine);
+        engine
+    }
+}
+
+/// Change of an [`Engine`] that follows a change of its [`Session`].
+#[derive(Debug)]
+pub enum Update {
+    /// Another system or keymap with its dictionaries, which drops the translations.
+    System(Start),
+    /// Dictionaries and settings read again, which keeps the translations.
+    Reload(Dictionaries, Settings),
+    /// Dictionaries read again, which keeps the translations.
+    Dictionaries(Dictionaries),
+    /// Other settings.
+    Settings(Settings),
+    /// A dictionary to enable or disable, by its index.
+    EnableDictionary(usize, bool),
+    /// A new dictionary, with its index.
+    InsertDictionary(usize, StenoDictionary),
+    /// A dictionary to put in the place of another one, by its index, with whether it is enabled.
+    ReplaceDictionary(usize, StenoDictionary, bool),
+    /// A dictionary to remove, by its index.
+    RemoveDictionary(usize),
+    /// A dictionary to move from one index to another.
+    MoveDictionary(usize, usize),
+    /// Changes of the entries of a dictionary, by the index of the dictionary.
+    EditEntries(usize, Vec<EntryChange>),
+}
+
+impl Update {
+    /// Applies the update to an [`Engine`] that every earlier update of the [`Session`] was applied
+    /// to.
+    pub fn apply(self, engine: &mut Engine) {
+        match self {
+            Self::System(start) => {
+                engine.set_system(start.system, start.dicts);
+                start.settings.apply(engine);
+            }
+            Self::Reload(dicts, settings) => {
+                engine.set_dictionaries(dicts);
+                settings.apply(engine);
+            }
+            Self::Dictionaries(dicts) => engine.set_dictionaries(dicts),
+            Self::Settings(settings) => settings.apply(engine),
+            Self::EnableDictionary(index, enabled) => engine.set_dictionary_enabled(index, enabled),
+            Self::InsertDictionary(index, dict) => engine.insert_dictionary(index, dict),
+            Self::ReplaceDictionary(index, dict, enabled) => {
+                engine.remove_dictionary(index);
+                engine.insert_dictionary(index, dict);
+                engine.set_dictionary_enabled(index, enabled);
+            }
+            Self::RemoveDictionary(index) => engine.remove_dictionary(index),
+            Self::MoveDictionary(from, to) => engine.move_dictionary(from, to),
+            Self::EditEntries(index, changes) => engine.edit_entries(index, changes),
+        }
+    }
+}
+
+/// Change of a [`Session`], which holds even if saving it to the configuration file failed.
+#[must_use]
+#[derive(Debug)]
+pub struct Change {
+    /// Change for the [`Engine`].
+    pub update: Update,
+    /// Whether the configuration file took the change.
+    pub saved: Result<(), ConfigError>,
+}
+
+/// Configuration, profile and dictionaries that a frontend runs.
+#[derive(Debug)]
+pub struct Session {
+    /// Configuration that changes are saved to.
+    config: Config,
+    /// Name of the profile in use.
+    profile_name: String,
+    /// Profile in use, with the settings changed since it was read.
+    profile: Profile,
+    /// Dictionaries of the profile, in the order that the [`Engine`] has them.
+    dictionaries: Vec<DictionaryConfig>,
+    /// Keys of the system in use.
+    layout: StenoKeyboardLayout,
+    /// Where the files of the system in use are.
+    files: SystemFiles,
+    /// Systems to pick from.
+    systems: Vec<SystemSource>,
+    /// Dictionary files in the folder of the system, and its default ones from elsewhere.
+    system_files: Vec<DictionarySource>,
+    /// Keys of a device in the system in use.
+    keymap: DeviceKeymap,
+    /// Changes of entries that [`undo_entry`](Self::undo_entry) takes back, the last one last.
+    undo: Vec<EntryUndo>,
+}
+
+/// Changes that take back an edit of a dictionary file.
+#[derive(Debug, Clone)]
+struct EntryUndo {
+    /// Dictionary file.
+    path: PathBuf,
+    /// Changes to make.
+    changes: Vec<EntryChange>,
+}
+
+impl Session {
+    /// Creates a [`Session`] of a [`Setup`], and what its [`Engine`] starts from.
+    pub fn new(mut setup: Setup) -> (Self, Start) {
+        setup.profile.system = setup.config.full_name(&setup.profile.system);
+        let session = Self {
+            dictionaries: setup.profile.dictionary_sources(&setup.system),
+            layout: setup.system.keyboard().clone(),
+            files: setup.system.files().clone(),
+            systems: setup.config.systems(),
+            system_files: DictionarySource::of_system(&setup.system),
+            keymap: DeviceKeymap::of(&setup.system),
+            undo: Vec::new(),
+            config: setup.config,
+            profile_name: setup.profile_name,
+            profile: setup.profile,
+        };
+        let start = Start {
+            system: Box::new(setup.system),
+            dicts: setup.dicts,
+            settings: Settings::of(&session.profile, &session.config),
+        };
+        (session, start)
+    }
+
+    /// Returns the [`Config`] that changes are saved to.
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// Returns the name of the profile in use.
+    pub fn profile_name(&self) -> &str {
+        &self.profile_name
+    }
+
+    /// Returns the dictionaries, the first taking precedence.
+    pub fn dictionaries(&self) -> &[DictionaryConfig] {
+        &self.dictionaries
+    }
+
+    /// Returns the kind of device in use.
+    pub fn machine(&self) -> Machine {
+        self.profile.machine
+    }
+
+    /// Returns the keyboard that the profile shows.
+    pub fn board_shape(&self) -> BoardShape {
+        self.profile.board
+    }
+
+    /// Returns the [`ChordMode`] in use.
+    pub fn chord_mode(&self) -> ChordMode {
+        self.profile.chord_mode
+    }
+
+    /// Returns the settings in use that [`set`](Self::set) changes, in the order to list them.
+    pub fn settings(&self) -> Vec<Setting> {
+        self.profile.settings()
+    }
+
+    /// Returns the keys of the system in use.
+    pub fn layout(&self) -> &StenoKeyboardLayout {
+        &self.layout
+    }
+
+    /// Returns the systems to pick from, with the one in use.
+    pub fn systems(&self) -> Vec<SystemSource> {
+        let mut systems = self.systems.clone();
+        if !systems.contains(&self.profile.system) {
+            systems.push(self.profile.system.clone());
+        }
+        systems
+    }
+
+    /// Returns the keys of the system in use as on the keyboard that the profile shows.
+    pub fn board(&self) -> Board {
+        Board::new(&self.layout, &self.keymap, self.profile.board)
+    }
+
+    /// Returns the builtin dictionaries with entries, and those of the system, that the profile
+    /// does not have, as [`add_dictionary`](Self::add_dictionary) takes them.
+    pub fn unused_builtins(&self) -> Vec<String> {
+        Builtin::ALL
+            .into_iter()
+            .filter(|builtin| *builtin != Builtin::Empty)
+            .map(DictionarySource::Builtin)
+            .chain(self.system_files.iter().cloned())
+            .filter(|source| self.dictionaries.iter().all(|d| d.source != *source))
+            .map(|source| source.to_string())
+            .collect()
+    }
+
+    /// Returns the enabled dictionary files, which can take new entries, with their indices.
+    ///
+    /// Plover offers the first one unless the user picks another.
+    pub fn writable(&self) -> Vec<(usize, &Path)> {
+        let files = self.dictionaries.iter().enumerate();
+        files
+            .filter(|(_, d)| d.enabled)
+            .filter_map(|(i, d)| Some((i, d.source.writable()?)))
+            .collect()
+    }
+
+    /// Reads the configuration of a directory typed by the user and switches to its default
+    /// profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Setup::load_dir`] does, and changes nothing.
+    pub fn switch_dir(&mut self, dir: &str) -> Result<Update, ConfigError> {
+        let (session, start) = Self::new(Setup::load_dir(&expand_home(dir.trim()))?);
+        *self = session;
+        Ok(Update::System(start))
+    }
+
+    /// Reads the configuration file again, as `{PLOVER:reload_config}`.
+    ///
+    /// The translations survive, as in Plover, unless the profile has another system or keymap.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Setup::reload`] does, and changes nothing.
+    pub fn reload(&mut self) -> Result<Update, ConfigError> {
+        let profile = self.profile_name.clone();
+        self.switch_profile(&profile)
+    }
+
+    /// Reads the configuration file again and switches to one of its profiles, by name.
+    ///
+    /// The translations survive unless the profile has another system or keymap.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Setup::reload`] does, and changes nothing.
+    pub fn switch_profile(&mut self, profile: &str) -> Result<Update, ConfigError> {
+        Ok(self.replace(Setup::reload(&self.config, profile)?))
+    }
+
+    /// Runs another [`Setup`], keeping the translations unless it has another system or keymap.
+    fn replace(&mut self, setup: Setup) -> Update {
+        let (session, start) = Self::new(setup);
+        let same_system = session.profile.system == self.profile.system
+            && session.profile.keymap == self.profile.keymap;
+        *self = session;
+        if same_system {
+            Update::Reload(start.dicts, start.settings)
+        } else {
+            Update::System(start)
+        }
+    }
+
+    /// Reads the dictionaries again, as `{PLOVER:reload_dictionaries}`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if a dictionary cannot be read or is not valid, and changes
+    /// nothing.
+    pub fn reload_dictionaries(&mut self) -> Result<Update, ConfigError> {
+        self.load_dictionaries(&self.dictionaries)
+    }
+
+    /// Reads dictionaries for the [`Engine`] to use instead of its own.
+    fn load_dictionaries(&self, dictionaries: &[DictionaryConfig]) -> Result<Update, ConfigError> {
+        let stack = dictionaries
+            .iter()
+            .map(|d| d.load(&self.layout, &self.files))
+            .collect::<Result<_, _>>()?;
+        Ok(Update::Dictionaries(Dictionaries { stack }))
+    }
+
+    /// Puts dictionaries in the place of all those of the profile, as to undo changes of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if a dictionary cannot be read or is not valid, and changes
+    /// nothing.
+    pub fn set_dictionaries(
+        &mut self,
+        dictionaries: Vec<DictionaryConfig>,
+    ) -> Result<Change, ConfigError> {
+        let update = self.load_dictionaries(&dictionaries)?;
+        self.dictionaries = dictionaries;
+        Ok(self.save_dictionaries(update))
+    }
+
+    /// Adds a profile and switches to it.
+    ///
+    /// It has the default settings, or is a copy of the one in use.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::add_profile`] and
+    /// [`switch_profile`](Self::switch_profile) do.
+    pub fn add_profile(&mut self, name: &str, copy: bool) -> Result<Update, ConfigError> {
+        let from = copy.then_some(self.profile_name.as_str());
+        self.config.add_profile(name, from)?;
+        self.switch_profile(name.trim())
+    }
+
+    /// Removes a profile, leaving its dictionary files alone.
+    ///
+    /// Returns an [`Update`] if it was the one in use, which gives way to the default one.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::remove_profile`] and [`Setup::reload`] do, and
+    /// changes nothing.
+    pub fn remove_profile(&mut self, name: &str) -> Result<Option<Update>, ConfigError> {
+        let next = self.config.default_without(name).map(str::to_owned);
+        let Some(next) = next.filter(|_| name == self.profile_name) else {
+            self.config.remove_profile(name)?;
+            return Ok(None);
+        };
+        // Read first, so that a broken profile leaves the one in use alone.
+        let mut setup = Setup::reload(&self.config, &next)?;
+        setup.config.remove_profile(name)?;
+        Ok(Some(self.replace(setup)))
+    }
+
+    /// Renames a profile, which stays in use if it is.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::rename_profile`] does, and changes nothing.
+    pub fn rename_profile(&mut self, name: &str, new: &str) -> Result<(), ConfigError> {
+        self.config.rename_profile(name, new)?;
+        if self.profile_name == name {
+            new.trim().clone_into(&mut self.profile_name);
+        }
+        Ok(())
+    }
+
+    /// Moves a profile to an index of the list of profiles.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::move_profile`] does, and changes nothing.
+    pub fn move_profile(&mut self, name: &str, to: usize) -> Result<(), ConfigError> {
+        self.config.move_profile(name, to)
+    }
+
+    /// Changes a setting of the application and saves it, whichever profile is in use.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::save_app_setting`] does, with which the setting
+    /// still holds.
+    pub fn set_app(&mut self, setting: AppSetting) -> Result<(), ConfigError> {
+        self.config.save_app_setting(setting)
+    }
+
+    /// Makes the profile in use the one that qlover starts with.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::save_default_profile`] does.
+    pub fn save_default_profile(&mut self) -> Result<(), ConfigError> {
+        self.config.save_default_profile(&self.profile_name)
+    }
+
+    /// Writes the lines of a paper tape to a new file in `paper-tapes` next to the configuration
+    /// file, and returns a message for the user.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`io::Error`] as [`stroke_log::save_paper_tape`] does.
+    pub fn save_paper_tape<'a>(
+        &self,
+        lines: impl IntoIterator<Item = &'a str>,
+    ) -> io::Result<String> {
+        let dir = self.config.dir().join("paper-tapes");
+        let path = stroke_log::save_paper_tape(&dir, lines)?;
+        Ok(format!("saved the paper tape to {}", path.display()))
+    }
+
+    /// Changes a [`Setting`] of the profile.
+    ///
+    /// The dictionaries follow another system: the default ones of the system before it, if the
+    /// profile has any, give way to its own.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the system or a dictionary cannot be read or is not valid, and
+    /// changes nothing.
+    pub fn set(&mut self, setting: Setting) -> Result<Change, ConfigError> {
+        if let Setting::System(source) = &setting
+            && *source != self.profile.system
+        {
+            return self.set_system(source.clone());
+        }
+        setting.clone().apply(&mut self.profile);
+        Ok(Change {
+            update: Update::Settings(Settings::of(&self.profile, &self.config)),
+            saved: self.config.save_setting(&self.profile_name, setting),
+        })
+    }
+
+    /// Changes the system of the profile, as [`set`](Self::set) does.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`set`](Self::set) does.
+    fn set_system(&mut self, source: SystemSource) -> Result<Change, ConfigError> {
+        let defaults = |config: &Config, source: &SystemSource| {
+            let profile = Profile {
+                system: source.clone(),
+                keymap: self.profile.keymap.clone(),
+                ..Profile::default()
+            };
+            let system = config.load_system(&profile)?;
+            let dictionaries = profile.dictionary_sources(&system);
+            Ok::<_, ConfigError>((system, dictionaries))
+        };
+        // The files of the old system may be gone since they were read.
+        let old = defaults(&self.config, &self.profile.system).map_or_else(|_| Vec::new(), |d| d.1);
+        let (system, new) = defaults(&self.config, &source)?;
+        let mut dictionaries = self.dictionaries.clone();
+        let is_old = |d: &DictionaryConfig| {
+            matches!(d.source, DictionarySource::System(_))
+                || old.iter().any(|o| o.source == d.source)
+        };
+        if let Some(first) = dictionaries.iter().position(is_old) {
+            dictionaries.retain(|d| !is_old(d) && new.iter().all(|n| n.source != d.source));
+            let at = first.min(dictionaries.len());
+            dictionaries.splice(at..at, new.iter().cloned());
+        }
+        let profile = Profile {
+            system: source.clone(),
+            // A profile without a list keeps following its system.
+            dictionaries: (dictionaries != new).then_some(dictionaries),
+            ..self.profile.clone()
+        };
+        let dicts = profile.load_dictionaries(&system)?;
+        let mut saved = self
+            .config
+            .save_setting(&self.profile_name, Setting::System(source));
+        let listed = self
+            .config
+            .profile(&self.profile_name)
+            .is_ok_and(|p| p.dictionaries.is_some());
+        let setup = Setup {
+            config: self.config.clone(),
+            profile_name: self.profile_name.clone(),
+            profile,
+            system,
+            dicts,
+        };
+        let (session, start) = Self::new(setup);
+        *self = session;
+        if saved.is_ok() && (listed || self.profile.dictionaries.is_some()) {
+            saved = self
+                .config
+                .save_dictionaries(&self.profile_name, &self.dictionaries);
+        }
+        Ok(Change {
+            update: Update::System(start),
+            saved,
+        })
+    }
+
+    /// Writes the dictionaries to the configuration file, for a [`Change`].
+    fn save_dictionaries(&mut self, update: Update) -> Change {
+        Change {
+            update,
+            saved: self
+                .config
+                .save_dictionaries(&self.profile_name, &self.dictionaries),
+        }
+    }
+
+    /// Enables or disables a dictionary, by its index.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no dictionary at the index.
+    pub fn enable_dictionary(&mut self, index: usize, enabled: bool) -> Change {
+        self.dictionaries[index].enabled = enabled;
+        self.save_dictionaries(Update::EnableDictionary(index, enabled))
+    }
+
+    /// Adds a dictionary typed by the user before the others, so that it takes precedence.
+    ///
+    /// The text is `builtin:<name>`, `system:<path>`, or the path of a Plover JSON file, relative
+    /// to the directory of the configuration file.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the profile has the dictionary already, or if it cannot be read
+    /// or is not valid, and changes nothing.
+    pub fn add_dictionary(&mut self, text: &str) -> Result<Change, ConfigError> {
+        self.insert_dictionary(0, text)
+    }
+
+    /// Adds a dictionary typed by the user at an index, as
+    /// [`add_dictionary`](Self::add_dictionary) does before the others.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`add_dictionary`](Self::add_dictionary) does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the index is past the end.
+    pub fn insert_dictionary(&mut self, index: usize, text: &str) -> Result<Change, ConfigError> {
+        let (source, dict) = self.read_dictionary(text)?;
+        self.dictionaries.insert(index, source.into());
+        Ok(self.save_dictionaries(Update::InsertDictionary(index, dict)))
+    }
+
+    /// Puts a dictionary typed by the user, as for [`add_dictionary`](Self::add_dictionary), in the
+    /// place of another one, by its index.
+    ///
+    /// It is enabled if the other one was.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`add_dictionary`](Self::add_dictionary) does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no dictionary at the index.
+    pub fn replace_dictionary(&mut self, index: usize, text: &str) -> Result<Change, ConfigError> {
+        let (source, dict) = self.read_dictionary(text)?;
+        let dictionary = &mut self.dictionaries[index];
+        dictionary.source = source;
+        let enabled = dictionary.enabled;
+        Ok(self.save_dictionaries(Update::ReplaceDictionary(index, dict, enabled)))
+    }
+
+    /// Reads a dictionary typed by the user that the profile does not have yet.
+    fn read_dictionary(
+        &self,
+        text: &str,
+    ) -> Result<(DictionarySource, StenoDictionary), ConfigError> {
+        let source = match DictionarySource::try_from(text.trim().to_owned()) {
+            Ok(DictionarySource::File(_)) => DictionarySource::File(expand_home(text.trim())),
+            Ok(source) => source,
+            Err(e) => return Err(ConfigError::UnknownBuiltin(e)),
+        };
+        let source = self.config.resolve_source(source);
+        if self.dictionaries.iter().any(|d| d.source == source) {
+            return Err(ConfigError::DictionaryTwice(source));
+        }
+        let dict = source.load(&self.layout, &self.files)?;
+        Ok((source, dict))
+    }
+
+    /// Removes a dictionary from the profile, by its index, leaving its file alone.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no dictionary at the index.
+    pub fn remove_dictionary(&mut self, index: usize) -> Change {
+        self.dictionaries.remove(index);
+        self.save_dictionaries(Update::RemoveDictionary(index))
+    }
+
+    /// Moves a dictionary from one index to another.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no dictionary at either index.
+    pub fn move_dictionary(&mut self, from: usize, to: usize) -> Change {
+        let dictionary = self.dictionaries.remove(from);
+        self.dictionaries.insert(to, dictionary);
+        self.save_dictionaries(Update::MoveDictionary(from, to))
+    }
+
+    /// Adds an entry typed by the user to one of the [`writable`](Self::writable) dictionaries, by
+    /// its index, and returns a message for the user with the update.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`EntryError`] if the outline or the text is not valid, the dictionary does not
+    /// take entries, or its file cannot be written.
+    pub fn add_entry(
+        &mut self,
+        index: usize,
+        outline: &str,
+        text: &str,
+    ) -> Result<(String, Update), EntryError> {
+        let (parsed, output) = self.parse_entry(outline, text)?;
+        let writable = self.writable();
+        let &(_, path) = writable
+            .iter()
+            .find(|w| w.0 == index)
+            .ok_or(EntryError::NoDictionary)?;
+        let message = format!("added {parsed} → {} to {}", text.trim(), file_name(path));
+        let update = self.edit_entries(index, vec![(parsed, Some(output))])?;
+        Ok((message, update))
+    }
+
+    /// Reads the outline and the text of an entry typed by the user.
+    fn parse_entry(&self, outline: &str, text: &str) -> Result<(Outline, Output), EntryError> {
+        let parsed = Outline::parse(outline, &self.layout)
+            .ok_or_else(|| EntryError::Outline(outline.to_owned()))?;
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(EntryError::NoText);
+        }
+        Ok((parsed, Output::String(unescape(text))))
+    }
+
+    /// Changes the outline and the text of an entry to those typed by the user, and returns a
+    /// message for the user with the update.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`EntryError`] if the outline or the text is not valid, the dictionary is not a
+    /// Plover JSON file, or it cannot be written.
+    pub fn replace_entry(
+        &mut self,
+        entry: &FoundEntry,
+        outline: &str,
+        text: &str,
+    ) -> Result<(String, Update), EntryError> {
+        let (parsed, output) = self.parse_entry(outline, text)?;
+        let message = format!("changed {} to {parsed} → {}", entry.outline, text.trim());
+        let mut changes = Vec::new();
+        if parsed != entry.outline {
+            changes.push((entry.outline.clone(), None));
+        }
+        changes.push((parsed, Some(output)));
+        let update = self.edit_entries(entry.dictionary, changes)?;
+        Ok((message, update))
+    }
+
+    /// Removes an entry, and returns a message for the user with the update.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`EntryError`] if the dictionary is not a Plover JSON file or cannot be written.
+    pub fn remove_entry(&mut self, entry: &FoundEntry) -> Result<(String, Update), EntryError> {
+        let changes = vec![(entry.outline.clone(), None)];
+        let update = self.edit_entries(entry.dictionary, changes)?;
+        Ok((
+            format!("removed {} → {}", entry.outline, entry.text),
+            update,
+        ))
+    }
+
+    /// Returns whether there is a change of an entry to undo, since the profile was loaded.
+    pub fn can_undo_entry(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Takes back the last change of an entry, added ones included, and returns a message for the
+    /// user with the update.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`EntryError`] if there is no change to undo, the profile no longer has the
+    /// dictionary, or its file cannot be written.
+    pub fn undo_entry(&mut self) -> Result<(String, Update), EntryError> {
+        let EntryUndo { path, changes } = self.undo.last().cloned().ok_or(EntryError::NoUndo)?;
+        let mut dictionaries = self.dictionaries.iter();
+        let index = dictionaries.position(|d| d.source.writable() == Some(&path));
+        let index = index.ok_or(EntryError::NoDictionary)?;
+        let outlines = changes.iter().map(|c| c.0.to_string()).collect::<Vec<_>>();
+        let message = format!("undid the change of {}", outlines.join(" and "));
+        config::edit_entries(&path, &changes, &self.layout).map_err(Box::new)?;
+        self.undo.pop();
+        Ok((message, Update::EditEntries(index, changes)))
+    }
+
+    /// Changes entries of a dictionary file, by the index of the dictionary, so that they can be
+    /// undone.
+    fn edit_entries(
+        &mut self,
+        index: usize,
+        changes: Vec<EntryChange>,
+    ) -> Result<Update, EntryError> {
+        let dictionary = self.dictionaries.get(index);
+        let dictionary = dictionary.ok_or(EntryError::NoDictionary)?;
+        let path = dictionary.source.writable();
+        let path = path.ok_or_else(|| EntryError::ReadOnly(dictionary.source.to_string()))?;
+        let undo = config::edit_entries(path, &changes, &self.layout).map_err(Box::new)?;
+        let path = path.to_owned();
+        self.undo.push(EntryUndo {
+            path,
+            changes: undo,
+        });
+        Ok(Update::EditEntries(index, changes))
+    }
+}
+
+/// Returns the name of a file for display, or its whole path if it has none.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(|| path.display().to_string(), |n| n.display().to_string())
+}
+
+/// Error of changing an entry in a [`Session`].
+#[derive(Debug, thiserror::Error)]
+pub enum EntryError {
+    /// The outline has no stroke, or one that the system lacks.
+    #[error("invalid outline {0:?}")]
+    Outline(String),
+    /// The text is blank.
+    #[error("no text")]
+    NoText,
+    /// The dictionary is disabled, missing or not a file.
+    #[error("builtin dictionaries and those of the system are read-only: add or enable a file")]
+    NoDictionary,
+    /// The dictionary is built in or of a format that is only read.
+    #[error("{0} cannot be changed")]
+    ReadOnly(String),
+    /// No entry was changed since the profile was loaded.
+    #[error("nothing to undo")]
+    NoUndo,
+    /// The dictionary file cannot be read or written.
+    #[error(transparent)]
+    Write(#[from] Box<ConfigError>),
+}

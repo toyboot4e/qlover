@@ -1,0 +1,726 @@
+use std::{fs, path::Path, time::Duration};
+
+use proptest::prelude::*;
+use test_strategy::proptest;
+
+use super::{Change, EntryError, Session};
+use crate::{
+    Engine, EntryField,
+    config::{
+        Config, ConfigError, Setting, Setup, SpacePlacement, SystemSource,
+        app::{AppSetting, AppSettings},
+        test::app_setting,
+    },
+    input::{
+        ConnectError, Machine, MachineConfig,
+        chord::ChordMode,
+        plover_hid::{Bitmask, key_bit},
+    },
+    model::{
+        board::BoardShape,
+        dictionary::{Outline, Output},
+        entries::FoundEntry,
+        formatting::OutputCommand,
+        keys::LetterWithSide,
+        systems::{
+            StenoSystem,
+            test::{ENGLISH_TOML, other},
+        },
+    },
+};
+
+/// Creates a directory with a configuration file and dictionaries named `d<i>.json`, which map
+/// `KAT` to `d<i>` and `TKOG` to a command.
+fn directory(config: &str, dictionaries: usize) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    for i in 0..dictionaries {
+        write_dictionary(dir.path(), i, &format!("d{i}"));
+    }
+    dir
+}
+
+/// Writes the dictionary `d<i>.json` with a text for `KAT`.
+fn write_dictionary(dir: &Path, i: usize, text: &str) {
+    let json = format!("{{\"KAT\": \"{text}\", \"TKOG\": \"{{PLOVER:d{i}}}\"}}");
+    fs::write(dir.join(format!("d{i}.json")), json).unwrap();
+}
+
+/// Starts a [`Session`] and its [`Engine`] from the configuration of a directory.
+fn start(dir: &Path) -> (Session, Engine) {
+    let setup = Setup::load(Config::load_dir(dir).unwrap(), None).unwrap();
+    let (session, start) = Session::new(setup);
+    (session, start.engine())
+}
+
+/// Strokes `steno` and returns the edits to type.
+fn stroke(engine: &mut Engine, steno: &str) -> Vec<OutputCommand> {
+    let stroke = engine.system.keyboard().parse_stroke(steno).unwrap();
+    engine.stroke(stroke).1
+}
+
+/// Applies a [`Change`] that must have been saved.
+fn apply(change: Change, engine: &mut Engine) {
+    change.saved.unwrap();
+    change.update.apply(engine);
+}
+
+fn text(s: &str) -> Vec<OutputCommand> {
+    vec![OutputCommand::Text(s.to_owned())]
+}
+
+/// Change of the dictionaries, with indices to be taken modulo their number.
+#[derive(Debug, Clone)]
+enum Step {
+    Enable(usize, bool),
+    Insert(usize, usize),
+    Replace(usize, usize),
+    Remove(usize),
+    Move(usize, usize),
+    Focus(Option<EntryField>),
+}
+
+fn step() -> impl Strategy<Value = Step> {
+    prop_oneof![
+        (any::<usize>(), any::<bool>()).prop_map(|(i, on)| Step::Enable(i, on)),
+        (any::<usize>(), 0..5usize).prop_map(|(at, i)| Step::Insert(at, i)),
+        (any::<usize>(), 0..5usize).prop_map(|(at, i)| Step::Replace(at, i)),
+        any::<usize>().prop_map(Step::Remove),
+        (any::<usize>(), any::<usize>()).prop_map(|(a, b)| Step::Move(a, b)),
+        prop::sample::select(vec![
+            None,
+            Some(EntryField::Outline),
+            Some(EntryField::Text)
+        ])
+        .prop_map(Step::Focus),
+    ]
+}
+
+/// Checks that an engine changed step by step has the dictionaries of one started from the file.
+#[proptest]
+fn dictionary_changes_leave_the_engine_as_a_restart_does(
+    #[strategy(prop::collection::vec(step(), 0..12))] steps: Vec<Step>,
+) {
+    let config = "[profiles.default]\ndictionaries = [\"d0.json\", \"d1.json\", \"d2.json\"]\n";
+    let dir = directory(config, 5);
+    let (mut session, mut engine) = start(dir.path());
+    for step in steps {
+        let len = session.dictionaries().len();
+        match step {
+            Step::Insert(_, i) | Step::Replace(_, i) => {
+                let name = format!(" d{i}.json ");
+                let changed = match step {
+                    Step::Replace(at, _) if len > 0 => session.replace_dictionary(at % len, &name),
+                    Step::Insert(at, _) => session.insert_dictionary(at % (len + 1), &name),
+                    _ => session.add_dictionary(&name),
+                };
+                match changed {
+                    Ok(change) => apply(change, &mut engine),
+                    Err(ConfigError::DictionaryTwice(_)) => {}
+                    Err(e) => panic!("{e}"),
+                }
+            }
+            Step::Focus(field) => engine.focus_entry(field),
+            _ if len == 0 => {}
+            Step::Enable(i, on) => apply(session.enable_dictionary(i % len, on), &mut engine),
+            Step::Remove(i) => apply(session.remove_dictionary(i % len), &mut engine),
+            Step::Move(a, b) => apply(session.move_dictionary(a % len, b % len), &mut engine),
+        }
+        let (restarted, mut fresh) = start(dir.path());
+        prop_assert_eq!(restarted.dictionaries(), session.dictionaries());
+        prop_assert_eq!(restarted.writable(), session.writable());
+        for steno in ["KAT", "TKOG"] {
+            let outline = Outline(vec![steno.to_owned()]);
+            prop_assert_eq!(
+                engine.dictionaries().get(&outline),
+                fresh.dictionaries().get(&outline)
+            );
+        }
+        // Commands translate in every field, by the same precedence.
+        let commands = |engine: &mut Engine| {
+            let mut output = stroke(engine, "TKOG");
+            output.retain(|c| matches!(c, OutputCommand::Command(_)));
+            output
+        };
+        prop_assert_eq!(commands(&mut engine), commands(&mut fresh));
+    }
+}
+
+#[test]
+fn a_dictionary_that_cannot_be_added_changes_nothing() {
+    let dir = directory("[profiles.default]\ndictionaries = [\"d0.json\"]\n", 1);
+    fs::write(dir.path().join("bad.json"), "[]").unwrap();
+    let (mut session, _) = start(dir.path());
+    let before = session.dictionaries().to_vec();
+    assert!(matches!(
+        session.add_dictionary("none.json"),
+        Err(ConfigError::Read { .. })
+    ));
+    assert!(matches!(
+        session.add_dictionary("bad.json"),
+        Err(ConfigError::Dictionary { .. })
+    ));
+    assert!(matches!(
+        session.add_dictionary("builtin:nope"),
+        Err(ConfigError::UnknownBuiltin(_))
+    ));
+    assert_eq!(session.dictionaries(), before);
+}
+
+#[test]
+fn an_unsaved_change_still_holds() {
+    let dir = directory("[profiles.default]\ndictionaries = [\"d0.json\"]\n", 1);
+    let (mut session, mut engine) = start(dir.path());
+    fs::write(dir.path().join("config.toml"), "not toml").unwrap();
+    let Change { update, saved } = session.enable_dictionary(0, false);
+    assert!(saved.is_err());
+    update.apply(&mut engine);
+    assert!(!session.dictionaries()[0].enabled);
+    assert_eq!(stroke(&mut engine, "KAT"), text(" KAT"));
+}
+
+#[proptest]
+fn reloading_keeps_the_translations_unless_the_system_changed(
+    dictionaries_only: bool,
+    other_system: bool,
+) {
+    let dir = directory("[profiles.default]\ndictionaries = [\"d0.json\"]\n", 1);
+    let (mut session, mut engine) = start(dir.path());
+    stroke(&mut engine, "KAT");
+
+    write_dictionary(dir.path(), 0, "new");
+    let system = if other_system {
+        fs::create_dir(dir.path().join("mine")).unwrap();
+        fs::write(dir.path().join("mine/system.toml"), ENGLISH_TOML).unwrap();
+        "system = \"mine\"\n"
+    } else {
+        ""
+    };
+    let config = format!(
+        "[profiles.default]\n{system}chord_mode = \"all-keys-up\"\nspace_placement = \"after\"\ndictionaries = [\"d0.json\"]\n"
+    );
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    let update = if dictionaries_only {
+        session.reload_dictionaries()
+    } else {
+        session.reload()
+    };
+    update.unwrap().apply(&mut engine);
+
+    let mode = if dictionaries_only {
+        ChordMode::FirstUp
+    } else {
+        ChordMode::AllKeysUp
+    };
+    prop_assert_eq!(session.chord_mode(), mode);
+    prop_assert_eq!(engine.chord_mode(), mode);
+    let undone = stroke(&mut engine, "*");
+    let kept = dictionaries_only || !other_system;
+    prop_assert_eq!(undone.is_empty(), !kept, "{:?}", undone);
+    let expected = if dictionaries_only { " new" } else { "new " };
+    prop_assert_eq!(stroke(&mut engine, "KAT"), text(expected));
+}
+
+#[test]
+fn a_file_that_fails_to_load_changes_nothing() {
+    let dir = directory("[profiles.default]\ndictionaries = [\"d0.json\"]\n", 1);
+    let (mut session, _) = start(dir.path());
+    let before = session.dictionaries().to_vec();
+    fs::write(dir.path().join("config.toml"), "not toml").unwrap();
+    assert!(session.reload().is_err());
+    assert!(session.switch_dir("/no/such/directory").is_err());
+    fs::remove_file(dir.path().join("d0.json")).unwrap();
+    assert!(session.reload_dictionaries().is_err());
+    assert_eq!(session.dictionaries(), before);
+}
+
+#[test]
+fn switching_directories_starts_their_default_profile() {
+    let dir = directory("[profiles.default]\ndictionaries = [\"d0.json\"]\n", 1);
+    let (mut session, mut engine) = start(dir.path());
+    let other = directory(
+        "default_profile = \"b\"\n[profiles.b]\nchord_mode = \"all-keys-up\"\ndictionaries = [\"d1.json\"]\n",
+        2,
+    );
+    let update = session.switch_dir(&format!(" {} ", other.path().display()));
+    update.unwrap().apply(&mut engine);
+    assert_eq!(session.profile_name(), "b");
+    assert_eq!(session.config().dir(), other.path());
+    assert_eq!(engine.chord_mode(), ChordMode::AllKeysUp);
+    assert_eq!(stroke(&mut engine, "KAT"), text(" d1"));
+
+    let change = session.set(Setting::ChordMode(ChordMode::FirstUp)).unwrap();
+    apply(change, &mut engine);
+    assert_eq!(engine.chord_mode(), ChordMode::FirstUp);
+    let (restarted, _) = start(other.path());
+    assert_eq!(restarted.chord_mode(), ChordMode::FirstUp);
+}
+
+#[test]
+fn entries_go_to_the_first_enabled_file_and_translate_at_once() {
+    let dir = directory(
+        "[profiles.default]\ndictionaries = [\"builtin:numbers\", \"d0.json\", \"d1.json\"]\n",
+        2,
+    );
+    let (mut session, mut engine) = start(dir.path());
+    apply(session.enable_dictionary(1, false), &mut engine);
+    let (message, update) = session.add_entry(2, "PWAT/-S", " bats ").unwrap();
+    assert_eq!(message, "added PWAT/-S → bats to d1.json");
+    update.apply(&mut engine);
+    let outline = Outline(vec!["PWAT".to_owned(), "-S".to_owned()]);
+    let bats = Output::String("bats".to_owned());
+    assert_eq!(engine.dictionaries().get(&outline).as_deref(), Some(&bats));
+    assert_eq!(
+        start(dir.path()).1.dictionaries().get(&outline).as_deref(),
+        Some(&bats)
+    );
+
+    assert!(matches!(
+        session.add_entry(2, "XYZ", "a"),
+        Err(EntryError::Outline(_))
+    ));
+    assert!(matches!(
+        session.add_entry(2, "KAT", " "),
+        Err(EntryError::NoText)
+    ));
+    // Builtin, disabled and missing.
+    for index in [0, 1, 3] {
+        assert!(matches!(
+            session.add_entry(index, "KAT", "a"),
+            Err(EntryError::NoDictionary)
+        ));
+    }
+}
+
+#[test]
+fn settings_of_the_profile_reach_the_engine() {
+    let config =
+        "[profiles.default]\ndictionaries = [\"d0.json\"]\nkey_delay_ms = 7\nundo_levels = 2\n";
+    let dir = directory(config, 1);
+    let (mut session, mut engine) = start(dir.path());
+    assert_eq!(engine.key_delay, Duration::from_millis(7));
+    for _ in 0..4 {
+        stroke(&mut engine, "KAT");
+    }
+    let undone = (0..4).filter(|_| !stroke(&mut engine, "*").is_empty());
+    assert_eq!(undone.count(), 2);
+
+    let config = "[profiles.default]\nundo_levels = 0\n";
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    assert!(session.reload().is_err());
+}
+
+#[test]
+fn a_setting_applies_at_once_and_after_a_restart() {
+    let dir = directory("[profiles.default]\ndictionaries = [\"d0.json\"]\n", 1);
+    let (mut session, mut engine) = start(dir.path());
+    let after = Setting::SpacePlacement(SpacePlacement::After);
+    apply(session.set(after).unwrap(), &mut engine);
+    assert_eq!(stroke(&mut engine, "KAT"), text("d0 "));
+    let (restarted, mut engine) = start(dir.path());
+    assert_eq!(restarted.settings(), session.settings());
+    assert_eq!(stroke(&mut engine, "KAT"), text("d0 "));
+}
+
+#[test]
+fn another_profile_of_the_system_keeps_the_translations() {
+    let config = "[profiles.default]\ndictionaries = [\"d0.json\"]\n[profiles.b]\ndictionaries = [\"d1.json\"]\n";
+    let dir = directory(config, 2);
+    let (mut session, mut engine) = start(dir.path());
+    stroke(&mut engine, "KAT");
+    session.switch_profile("b").unwrap().apply(&mut engine);
+    assert_eq!(session.profile_name(), "b");
+    assert!(!stroke(&mut engine, "*").is_empty());
+    assert_eq!(stroke(&mut engine, "KAT"), text(" d1"));
+
+    assert!(session.switch_profile("none").is_err());
+    assert_eq!(session.profile_name(), "b");
+    assert_eq!(start(dir.path()).0.profile_name(), "default");
+    session.save_default_profile().unwrap();
+    assert_eq!(start(dir.path()).0.profile_name(), "b");
+}
+
+#[test]
+fn a_machine_and_a_board_reach_the_engine_and_the_frontend() {
+    let dir = directory("[profiles.default]\ndictionaries = []\n", 0);
+    let (mut session, mut engine) = start(dir.path());
+    let before = session.board();
+    let port = Some("/dev/ttyACM0".to_owned());
+    for setting in [
+        Setting::Machine(Machine::GeminiPr),
+        Setting::SerialPort(port.clone()),
+        Setting::Board(BoardShape::UniV4),
+    ] {
+        apply(session.set(setting).unwrap(), &mut engine);
+    }
+    let expected = MachineConfig {
+        machine: Machine::GeminiPr,
+        serial_port: port,
+    };
+    assert_eq!(engine.machine(), &expected);
+    assert_ne!(session.board(), before);
+    let (restarted, engine) = start(dir.path());
+    assert_eq!(engine.machine(), &expected);
+    assert_eq!(restarted.board(), session.board());
+}
+
+#[test]
+fn the_default_dictionaries_follow_the_system() {
+    let config = r#"[profiles.default]
+dictionaries = ["d0.json", { path = "system:words.json", enabled = false }, "builtin:numbers", "d1.json"]
+
+[profiles.files]
+dictionaries = ["d0.json"]
+
+[profiles.listed]
+dictionaries = ["system:commands.json", "system:words.json", "builtin:numbers"]
+
+[profiles.unlisted]
+"#;
+    let dir = directory(config, 2);
+    let (mut session, mut engine) = start(dir.path());
+    let to = |system: &str| Setting::System(SystemSource(system.into()));
+    let names = |session: &Session| {
+        let dictionaries = session.dictionaries().iter();
+        dictionaries
+            .map(|d| session.config().source_name(&d.source))
+            .collect::<Vec<_>>()
+    };
+    let defaults = [
+        "system:commands.json",
+        "system:words.json",
+        "builtin:numbers",
+    ];
+    let others = ["system:words.json", "system:repeat.modal"];
+
+    apply(session.set(to("other")).unwrap(), &mut engine);
+    let expected = [&["d0.json"], &others[..], &["d1.json"]].concat();
+    assert_eq!(names(&session), expected);
+    assert_eq!(engine.system.name(), other().name());
+    assert_eq!(engine.dictionaries().stack.len(), expected.len());
+    let (restarted, _) = start(dir.path());
+    assert_eq!(names(&restarted), expected);
+    assert_eq!(restarted.settings(), session.settings());
+
+    // Files alone stay as they are.
+    let _ = session.switch_profile("files").unwrap();
+    let change = session.set(to("other")).unwrap();
+    change.saved.unwrap();
+    assert_eq!(names(&session), ["d0.json"]);
+
+    // A list of nothing but the default dictionaries changes in the file too.
+    let _ = session.switch_profile("listed").unwrap();
+    assert_eq!(names(&session), defaults);
+    let change = session.set(to("other")).unwrap();
+    change.saved.unwrap();
+    let _ = session.reload().unwrap();
+    assert_eq!(names(&session), others);
+
+    // A profile without a list still has none in the file.
+    let _ = session.switch_profile("unlisted").unwrap();
+    for (system, defaults) in [("other", &others[..]), ("english", &defaults[..])] {
+        let change = session.set(to(system)).unwrap();
+        change.saved.unwrap();
+        assert_eq!(names(&session), defaults);
+        let profile = session.config().reload().unwrap().profile("unlisted");
+        assert_eq!(profile.unwrap().dictionaries, None);
+    }
+}
+
+#[test]
+fn the_system_in_use_has_its_full_name() {
+    let dir = directory("[profiles.default]\ndictionaries = [\"d0.json\"]\n", 1);
+    let (session, _) = start(dir.path());
+    let english = SystemSource("test/english".into());
+    assert!(
+        session
+            .settings()
+            .contains(&Setting::System(english.clone()))
+    );
+    let systems = session.systems();
+    assert_eq!(systems, session.config().systems());
+    assert!(systems.contains(&english));
+}
+
+#[test]
+fn a_system_that_cannot_be_read_changes_nothing() {
+    let dir = directory("[profiles.default]\ndictionaries = [\"d0.json\"]\n", 1);
+    let (mut session, _) = start(dir.path());
+    let before = session.settings();
+    let missing = SystemSource("none".into());
+    assert!(session.set(Setting::System(missing)).is_err());
+    assert_eq!(session.settings(), before);
+    assert_eq!(start(dir.path()).0.settings(), before);
+}
+
+#[test]
+fn unused_builtins_are_those_to_add() {
+    let dir = directory(
+        "[profiles.default]\ndictionaries = [\"system:words.json\"]\n",
+        0,
+    );
+    let (mut session, mut engine) = start(dir.path());
+    let unused = session.unused_builtins();
+    // The empty one is not to add but to hold a place.
+    assert_eq!(
+        unused,
+        [
+            "builtin:numbers",
+            "system:commands.json",
+            "system:extra.json"
+        ]
+    );
+    let change = session.add_dictionary("builtin:numbers").unwrap();
+    apply(change, &mut engine);
+    assert_eq!(session.unused_builtins().len(), unused.len() - 1);
+}
+
+#[test]
+fn messages_name_the_machine() {
+    let dir = directory("[profiles.default]\ndictionaries = []\n", 0);
+    let (mut session, _) = start(dir.path());
+    let mut names = Vec::new();
+    for machine in Machine::ALL {
+        let _ = session.set(Setting::Machine(machine)).unwrap();
+        assert_eq!(session.machine(), machine);
+        let missing = ConnectError::NotFound(machine).status(machine);
+        assert_eq!(missing, format!("no {} found", machine.device()));
+        let failed = ConnectError::Failed("no permission".to_owned());
+        assert_eq!(
+            failed.status(machine),
+            format!("cannot use the {}", machine.device())
+        );
+        names.push(machine.device());
+    }
+    assert_eq!(names, ["Plover HID device", "Gemini PR device", "keyboard"]);
+}
+
+#[test]
+fn a_renamed_profile_stays_in_use() {
+    let config = "[profiles.default]\ndictionaries = []\n[profiles.b]\ndictionaries = []\n";
+    let dir = directory(config, 0);
+    let (mut session, _) = start(dir.path());
+    session.rename_profile("b", "c").unwrap();
+    assert_eq!(session.profile_name(), "default");
+    session.rename_profile("default", " a ").unwrap();
+    session.move_profile("a", 1).unwrap();
+    assert!(session.rename_profile("a", "c").is_err());
+    assert_eq!(session.profile_name(), "a");
+    assert_eq!(session.config().profile_names(), ["c", "a"]);
+    assert!(session.reload().is_ok());
+    assert_eq!(start(dir.path()).0.profile_name(), "a");
+}
+
+#[test]
+fn profiles_are_added_and_removed_while_in_use() {
+    let config = "[profiles.default]\ndictionaries = [\"d0.json\"]\n[profiles.broken]\ndictionaries = [\"none.json\"]\n";
+    let dir = directory(config, 1);
+    let (mut session, mut engine) = start(dir.path());
+    stroke(&mut engine, "KAT");
+    session
+        .add_profile("work ", true)
+        .unwrap()
+        .apply(&mut engine);
+    assert_eq!(session.profile_name(), "work");
+    assert_eq!(session.dictionaries().len(), 1);
+    assert!(session.add_profile("work", true).is_err());
+    let _ = session.add_profile("fresh", false).unwrap();
+    assert!(
+        session
+            .dictionaries()
+            .iter()
+            .all(|d| d.source.writable().is_none())
+    );
+    session
+        .remove_profile("fresh")
+        .unwrap()
+        .unwrap()
+        .apply(&mut engine);
+    session.switch_profile("work").unwrap().apply(&mut engine);
+
+    // The default profile takes over, and undo still reaches the word typed before.
+    let update = session.remove_profile("work").unwrap().unwrap();
+    update.apply(&mut engine);
+    assert_eq!(session.profile_name(), "default");
+    assert_eq!(
+        engine.last_entry(),
+        Some((EntryField::Text, "d0".to_owned()))
+    );
+
+    // The only other profile does not load.
+    assert!(session.remove_profile("default").is_err());
+    assert_eq!(session.config().profile_names(), ["default", "broken"]);
+    assert!(session.remove_profile("broken").unwrap().is_none());
+    assert_eq!(session.config().profile_names(), ["default"]);
+    assert_eq!(start(dir.path()).0.config().profile_names(), ["default"]);
+}
+
+#[test]
+fn the_board_shown_is_that_of_the_profile() {
+    let dir = directory("", 0);
+    let (mut session, _) = start(dir.path());
+    assert_eq!(session.board_shape(), BoardShape::StenoMachine);
+    let change = session.set(Setting::Board(BoardShape::UniV4)).unwrap();
+    change.saved.unwrap();
+    assert_eq!(session.board_shape(), BoardShape::UniV4);
+}
+
+#[test]
+fn entries_change_and_undo_in_the_file_and_the_engine() {
+    let dir = directory(
+        "[profiles.default]\ndictionaries = [\"builtin:numbers\", \"d0.json\", \"d1.json\"]\n",
+        2,
+    );
+    let (mut session, mut engine) = start(dir.path());
+    let entry = |dictionary, outline: &str, text: &str| FoundEntry {
+        dictionary,
+        outline: Outline(vec![outline.to_owned()]),
+        text: text.to_owned(),
+    };
+    /// Returns the texts of outlines in `d1.json`, which must be the same in the engine.
+    fn texts(dir: &Path, engine: &Engine) -> [Option<String>; 2] {
+        let read = start(dir).1;
+        ["KAT", "PWAT"].map(|o| {
+            let outline = Outline(vec![o.to_owned()]);
+            let get = |e: &Engine| e.dictionaries().stack[2].get(&outline).cloned();
+            assert_eq!(get(engine), get(&read), "{o}");
+            get(engine).map(|Output::String(text)| text)
+        })
+    }
+    let some = |s: &str| Some(s.to_owned());
+    assert!(!session.can_undo_entry());
+    assert!(matches!(session.undo_entry(), Err(EntryError::NoUndo)));
+
+    // A disabled dictionary can change too.
+    apply(session.enable_dictionary(2, false), &mut engine);
+    let replaced = session.replace_entry(&entry(2, "KAT", "d1"), "PWAT", " a\\nb ");
+    replaced.unwrap().1.apply(&mut engine);
+    assert_eq!(texts(dir.path(), &engine), [None, some("a\nb")]);
+    let replaced = session.replace_entry(&entry(2, "PWAT", "a\\nb"), "PWAT", "bat");
+    replaced.unwrap().1.apply(&mut engine);
+    assert_eq!(texts(dir.path(), &engine), [None, some("bat")]);
+    let removed = session.remove_entry(&entry(2, "PWAT", "bat")).unwrap();
+    assert_eq!(removed.0, "removed PWAT → bat");
+    removed.1.apply(&mut engine);
+    assert_eq!(texts(dir.path(), &engine), [None, None]);
+
+    // Undo finds the dictionary where it moved.
+    apply(session.move_dictionary(2, 0), &mut engine);
+    session.undo_entry().unwrap().1.apply(&mut engine);
+    apply(session.move_dictionary(0, 2), &mut engine);
+    assert_eq!(texts(dir.path(), &engine), [None, some("bat")]);
+    for expected in [[None, some("a\nb")], [some("d1"), None]] {
+        assert!(session.can_undo_entry());
+        session.undo_entry().unwrap().1.apply(&mut engine);
+        assert_eq!(texts(dir.path(), &engine), expected);
+    }
+    assert!(!session.can_undo_entry());
+
+    assert!(matches!(
+        session.remove_entry(&entry(0, "#S", "1")),
+        Err(EntryError::ReadOnly(_))
+    ));
+    session
+        .add_entry(1, "PWAT", "bat")
+        .unwrap()
+        .1
+        .apply(&mut engine);
+    apply(session.remove_dictionary(1), &mut engine);
+    assert!(matches!(
+        session.undo_entry(),
+        Err(EntryError::NoDictionary)
+    ));
+}
+
+#[proptest]
+fn the_keymap_of_the_profile_reaches_the_engine_and_the_board(
+    #[strategy(prop::sample::select(vec!["S2-", "*1", "X1"]))] device_key: &'static str,
+    at_start: bool,
+    other_system: bool,
+) {
+    let config = "[profiles.default]\ndictionaries = [\"d0.json\"]\n";
+    let remapped = format!("{config}[profiles.default.keymap]\n\"-Z\" = [{device_key:?}]\n");
+    let dir = directory(if at_start { &remapped } else { config }, 1);
+    let (mut session, mut engine) = start(dir.path());
+    if !at_start {
+        stroke(&mut engine, "KAT");
+        fs::write(dir.path().join("config.toml"), &remapped).unwrap();
+        session.reload().unwrap().apply(&mut engine);
+        prop_assert!(stroke(&mut engine, "*").is_empty());
+    }
+    if other_system {
+        let other = Setting::System(SystemSource("other".into()));
+        apply(session.set(other).unwrap(), &mut engine);
+    }
+    let bit = |name| 1 << key_bit(name).unwrap();
+    let z = LetterWithSide::parse("-Z").unwrap();
+    prop_assert_eq!(engine.system.hid_to_keys(bit(device_key)), [z]);
+    prop_assert_eq!(engine.system.hid_to_keys(bit("-Z")), []);
+    let (restarted, _) = start(dir.path());
+    prop_assert_eq!(session.board(), restarted.board());
+}
+
+#[test]
+fn a_keymap_that_does_not_fit_the_system_changes_nothing() {
+    let config = "[profiles.default]\ndictionaries = [\"d0.json\"]\n";
+    let dir = directory(config, 1);
+    let (mut session, _) = start(dir.path());
+    let before = session.board();
+    let bad = format!("{config}[profiles.default.keymap]\n\"Q-\" = [\"T-\"]\n");
+    fs::write(dir.path().join("config.toml"), bad).unwrap();
+    assert!(matches!(session.reload(), Err(ConfigError::Keymap(_))));
+    assert_eq!(session.board(), before);
+}
+
+#[proptest(cases = 32)]
+fn chords_are_logged_next_to_the_configuration_as_the_profile_says(
+    strokes: bool,
+    translations: bool,
+    #[strategy("[a-z]{1,8}\\.txt")] name: String,
+) {
+    let config =
+        format!("[profiles.default]\ndictionaries = [\"d0.json\"]\nlog_file = \"{name}\"\n");
+    let dir = directory(&config, 1);
+    let (mut session, mut engine) = start(dir.path());
+    for setting in [
+        Setting::LogStrokes(strokes),
+        Setting::LogTranslations(translations),
+    ] {
+        apply(session.set(setting).unwrap(), &mut engine);
+    }
+    for bits in [1 << key_bit("K-").unwrap(), 0] {
+        engine.update_keys(Bitmask(bits), Duration::ZERO);
+    }
+    let lines = fs::read_to_string(dir.path().join(name)).unwrap_or_default();
+    prop_assert_eq!(lines.contains(" Stroke("), strokes);
+    prop_assert_eq!(lines.contains(" Translation("), translations);
+}
+
+#[proptest(cases = 32)]
+fn settings_of_the_application_hold_in_every_profile(
+    #[strategy(app_setting())] setting: AppSetting,
+) {
+    let dir = directory("[profiles.default]\ndictionaries = []\n", 0);
+    let (mut session, _) = start(dir.path());
+    let mut expected = AppSettings::default();
+    setting.apply(&mut expected);
+    session.set_app(setting).unwrap();
+    prop_assert_eq!(session.config().app(), expected);
+    let _ = session.add_profile("other", true).unwrap();
+    prop_assert_eq!(session.config().app(), expected);
+    prop_assert_eq!(start(dir.path()).0.config().app(), expected);
+}
+
+#[proptest(cases = 32)]
+fn a_paper_tape_is_saved_where_its_message_tells(
+    #[strategy(prop::collection::vec("[A-Z ]{1,9}", 1..5))] lines: Vec<String>,
+) {
+    let dir = directory("", 0);
+    let (session, _) = start(dir.path());
+    let message = session
+        .save_paper_tape(lines.iter().map(String::as_str))
+        .unwrap();
+    let path = message.strip_prefix("saved the paper tape to ").unwrap();
+    prop_assert!(Path::new(path).starts_with(dir.path().join("paper-tapes")));
+    prop_assert_eq!(fs::read_to_string(path).unwrap(), lines.join("\n") + "\n");
+}

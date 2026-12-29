@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 70d2d9d04b56bbbda97516c999f427f667d5f3e2ae072ffc066d9f2395666726 # shrinks to input = _MacrosAndPrefixStrokesMatchPloverArgs { entries: [("/S*/S*", "{so^}")], strokes: ["S*", "S*", "S*", "S*"] }

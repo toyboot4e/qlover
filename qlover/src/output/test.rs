@@ -1,0 +1,304 @@
+use std::convert::Infallible;
+
+use proptest::prelude::*;
+use test_strategy::proptest;
+
+use super::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Code {
+    Char(char),
+    Special(Key),
+    Mod(Modifiers),
+}
+
+/// [`KeyEvents`] backend that records its events and flushes.
+///
+/// It types lowercase ASCII as is, uppercase ASCII with shift and every special key, but no other
+/// character.
+#[derive(Default)]
+struct Recorder {
+    events: Vec<(Code, bool)>,
+    flushes: usize,
+}
+
+impl KeyEvents for Recorder {
+    type Code = Code;
+    type Error = Infallible;
+
+    fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(Code, bool)> {
+        match key {
+            Key::Char(c) if c.is_ascii_lowercase() => Some((Code::Char(c), false)),
+            Key::Char(c) if c.is_ascii_uppercase() => {
+                Some((Code::Char(c.to_ascii_lowercase()), true))
+            }
+            Key::Char(_) => None,
+            special => Some((Code::Special(special), false)),
+        }
+    }
+
+    fn modifier_code(&self, modifier: Modifiers) -> Option<Code> {
+        Some(Code::Mod(modifier))
+    }
+
+    fn key_event(&mut self, code: Code, press: bool) -> std::result::Result<(), Infallible> {
+        self.events.push((code, press));
+        Ok(())
+    }
+
+    fn flush(&mut self) -> std::result::Result<(), Infallible> {
+        self.flushes += 1;
+        Ok(())
+    }
+}
+
+fn record(strokes: &[(Key, Modifiers)]) -> Recorder {
+    let mut recorder = Recorder::default();
+    let Ok(()) = tap_keys(&mut recorder, strokes);
+    recorder
+}
+
+fn tap(code: Code) -> [(Code, bool); 2] {
+    [(code, true), (code, false)]
+}
+
+#[test]
+fn taps_plain_keys_without_modifiers() {
+    let r = record(&[
+        (Key::Char('a'), Modifiers::empty()),
+        (Key::Backspace, Modifiers::empty()),
+    ]);
+    assert_eq!(
+        r.events,
+        [tap(Code::Char('a')), tap(Code::Special(Key::Backspace))].concat()
+    );
+    assert_eq!(r.flushes, 1);
+}
+
+#[test]
+fn toggles_only_changed_modifiers() {
+    let r = record(&[
+        (Key::Char('a'), Modifiers::CTRL),
+        (Key::Char('b'), Modifiers::CTRL | Modifiers::ALT),
+        (Key::Char('c'), Modifiers::empty()),
+    ]);
+    let ctrl = Code::Mod(Modifiers::CTRL);
+    let alt = Code::Mod(Modifiers::ALT);
+    assert_eq!(
+        r.events,
+        [
+            &[(ctrl, true)][..],
+            &tap(Code::Char('a')),
+            &[(alt, true)],
+            &tap(Code::Char('b')),
+            &[(ctrl, false), (alt, false)],
+            &tap(Code::Char('c')),
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn holds_shift_for_shifted_characters() {
+    let shift = Code::Mod(Modifiers::SHIFT);
+    let r = record(&[(Key::Char('A'), Modifiers::empty())]);
+    assert_eq!(
+        r.events,
+        [
+            &[(shift, true)][..],
+            &tap(Code::Char('a')),
+            &[(shift, false)]
+        ]
+        .concat()
+    );
+}
+
+#[proptest]
+fn shift_adds_nothing_to_shifted_characters(
+    #[strategy(prop::char::range('A', 'Z'))] c: char,
+    #[strategy(any::<u8>().prop_map(Modifiers::from_bits_truncate))] mods: Modifiers,
+) {
+    let key = Key::Char(c);
+    prop_assert_eq!(
+        record(&[(key, mods | Modifiers::SHIFT)]).events,
+        record(&[(key, mods - Modifiers::SHIFT)]).events
+    );
+}
+
+#[test]
+fn skips_keys_the_backend_cannot_type() {
+    let r = record(&[
+        (Key::Char('é'), Modifiers::CTRL),
+        (Key::Char('a'), Modifiers::empty()),
+    ]);
+    assert_eq!(r.events, tap(Code::Char('a')));
+}
+
+fn stroke_strategy() -> impl Strategy<Value = (Key, Modifiers)> {
+    let key = prop_oneof![
+        any::<char>().prop_map(Key::Char),
+        Just(Key::Backspace),
+        Just(Key::Return),
+        Just(Key::Tab),
+        Just(Key::Escape),
+    ];
+    (key, any::<u8>().prop_map(Modifiers::from_bits_truncate))
+}
+
+/// Checks that every press is released by the end and no key is pressed twice in a row.
+#[proptest]
+fn releases_everything_it_presses(
+    #[strategy(prop::collection::vec(stroke_strategy(), 0..16))] strokes: Vec<(Key, Modifiers)>,
+) {
+    let r = record(&strokes);
+    let mut held = Vec::new();
+    for (code, press) in r.events {
+        if press {
+            prop_assert!(!held.contains(&code), "{code:?} pressed twice");
+            held.push(code);
+        } else {
+            prop_assert!(held.contains(&code), "{code:?} released unpressed");
+            held.retain(|&c| c != code);
+        }
+    }
+    prop_assert!(held.is_empty(), "left held: {held:?}");
+}
+
+#[test]
+fn keysyms_are_those_of_x11() {
+    let keysyms = Key::NAMED.map(|key| key.keysym().unwrap());
+    let distinct = keysyms.iter().collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(distinct.len(), Key::NAMED.len());
+    assert!(keysyms.iter().all(|k| (0xFF00..=0xFFFF).contains(k)));
+
+    assert_eq!(Key::Backspace.keysym(), Some(0xFF08));
+    assert_eq!(Key::F(1).keysym(), Some(0xFFBE));
+    assert_eq!(Key::F(12).keysym(), Some(0xFFC9));
+    assert_eq!(Key::F(0).keysym(), None);
+    assert_eq!(Key::F(13).keysym(), None);
+    assert_eq!(Key::Char('a').keysym(), None);
+}
+
+/// [`Output`] backend that records the keys of each call.
+#[derive(Default)]
+struct Sent(Vec<Vec<(Key, Modifiers)>>);
+
+impl Output for Sent {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<()> {
+        self.0.push(strokes.to_vec());
+        Ok(())
+    }
+}
+
+#[test]
+fn send_types_all_commands_at_once_but_those_it_cannot() {
+    let mut sent = Sent::default();
+    let commands = [
+        OutputCommand::Backspace(2),
+        OutputCommand::Text("a\n\r\tB".to_string()),
+        OutputCommand::KeyCombo("nokey".to_string()),
+        OutputCommand::Command("lookup".to_string()),
+        OutputCommand::KeyCombo("control(c)".to_string()),
+    ];
+    send(&mut sent, &commands, Duration::ZERO).unwrap();
+    let plain = [
+        Key::Backspace,
+        Key::Backspace,
+        Key::Char('a'),
+        Key::Return,
+        Key::Return,
+        Key::Tab,
+        Key::Char('B'),
+    ]
+    .map(|key| (key, Modifiers::empty()));
+    let expected = [&plain[..], &[(Key::Char('c'), Modifiers::CTRL)]].concat();
+    assert_eq!(sent.0, [expected]);
+}
+
+#[test]
+fn send_does_not_call_the_backend_without_keys() {
+    let mut sent = Sent::default();
+    send(&mut sent, &[], Duration::ZERO).unwrap();
+    send(
+        &mut sent,
+        &[OutputCommand::Command("lookup".to_string())],
+        Duration::ZERO,
+    )
+    .unwrap();
+    assert!(sent.0.is_empty());
+}
+
+#[test]
+fn summary_shows_each_command() {
+    let commands = [
+        OutputCommand::Backspace(3),
+        OutputCommand::Text("cats".to_string()),
+    ];
+    assert_eq!(summary(&commands), "⌫3 \"cats\"");
+}
+
+/// Strokes that the end-to-end tests of the backends type: text that needs shift, a special key and
+/// a shortcut.
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "linux")),
+    allow(dead_code, reason = "no backend to test end to end")
+)]
+pub(super) const E2E_STROKES: [(Key, Modifiers); 5] = [
+    (Key::Char('H'), Modifiers::empty()),
+    (Key::Char('i'), Modifiers::empty()),
+    (Key::Char('!'), Modifiers::empty()),
+    (Key::Return, Modifiers::empty()),
+    (Key::Char('c'), Modifiers::CTRL),
+];
+
+/// Calls a closure until it returns `true`, for at most two seconds.
+///
+/// Returns the last result of the closure.
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "linux")),
+    allow(dead_code, reason = "no backend to test end to end")
+)]
+pub(super) fn poll_until(mut poll: impl FnMut() -> bool) -> bool {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        if poll() {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// Backend that records each call.
+#[derive(Default)]
+struct Calls(Vec<Vec<(Key, Modifiers)>>);
+
+impl Output for Calls {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<()> {
+        self.0.push(strokes.to_vec());
+        Ok(())
+    }
+}
+
+#[proptest]
+fn a_delay_splits_the_same_keys_between_held_modifiers(
+    #[strategy("[a-c]{0,4}")] text: String,
+    #[strategy(0..3usize)] tabs: usize,
+) {
+    let commands = [
+        OutputCommand::Text(text),
+        OutputCommand::KeyCombo(format!("Alt_L({})", "Tab ".repeat(tabs))),
+        OutputCommand::Backspace(2),
+    ];
+    let (mut at_once, mut delayed) = (Calls::default(), Calls::default());
+    send(&mut at_once, &commands, Duration::ZERO).unwrap();
+    send(&mut delayed, &commands, Duration::from_nanos(1)).unwrap();
+    prop_assert_eq!(at_once.0.concat(), delayed.0.concat());
+    for group in &delayed.0 {
+        prop_assert!(group.len() == 1 || group[0].1 == Modifiers::ALT);
+    }
+    let with_alt = delayed.0.iter().filter(|g| g[0].1 == Modifiers::ALT);
+    prop_assert_eq!(with_alt.count(), usize::from(tabs > 0));
+}

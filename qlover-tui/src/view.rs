@@ -1,0 +1,1047 @@
+//! Drawing of the terminal frontend.
+
+#[cfg(test)]
+mod test;
+
+use jiff::civil::Time;
+use qlover::{
+    EntryField,
+    config::{DEFAULT_PROFILE, DictionaryConfig, Setting},
+    input::{DeviceInfo, Machine},
+    model::{
+        board::{BoardKey, KEY},
+        entries::FoundEntry,
+        suggestions::{self, Suggestion},
+    },
+    session::EntryError,
+};
+use ratatui::{
+    Frame,
+    crossterm::event::KeyCode,
+    layout::{Constraint, Flex, Layout, Rect},
+    style::{Color, Modifier, Style, Stylize},
+    text::{Line, Span},
+    widgets::{Block, BorderType, Clear, Padding, Paragraph},
+};
+
+use crate::app::{App, Entry, EntryList, Input, LogTab, Target, Window};
+
+/// Color of what is active. The terminal picks its shade, so that it suits the background.
+const ACCENT: Color = Color::Cyan;
+
+/// Color of texts on [`ACCENT`], which no theme changes, unlike the first 16.
+const ON_ACCENT: Color = Color::Indexed(16);
+
+/// Color of a key that is not pressed. As that of its letter, no theme changes it, so that the
+/// letter shows on light terminals too.
+const KEY_FACE: Color = Color::Indexed(240);
+
+/// Color of the letter of a key that is not pressed.
+const KEY_LETTER: Color = Color::Indexed(255);
+
+/// Units of the board in a row. One in a column is a unit, so that a plain key with the gap around
+/// it takes 4 columns and 2 rows.
+const ROW: u16 = KEY / 2;
+
+/// Narrowest screen with room for the board next to the log.
+const WIDE: u16 = 84;
+
+/// Narrowest log next to the board.
+const LOG_WIDTH: u16 = 36;
+
+/// Fewest rows for the suggestions and the log below the board.
+const LISTS_HEIGHT: u16 = 11;
+
+/// Most dictionaries listed next to the log.
+const LISTED: usize = 6;
+
+/// Widest window.
+const WINDOW_WIDTH: u16 = 76;
+
+/// Keys, their names for the bottom lines, or none to show them in the help only, and what they do.
+const KEYS: &[(char, &str, &str)] = &[
+    ('l', "Lookup", "look up the outlines of a text"),
+    (
+        'a',
+        "Add translation",
+        "add a translation, from the last stroke or word",
+    ),
+    (
+        'f',
+        "Dictionary editor",
+        "find, change and remove dictionary entries",
+    ),
+    (
+        'd',
+        "Dictionaries",
+        "enable, add, remove and move dictionaries",
+    ),
+    (
+        'p',
+        "Profiles",
+        "switch, add, rename, move and remove profiles",
+    ),
+    ('i', "Devices", "list the devices plugged in, to pick one"),
+    ('e', "Settings", "change the settings of the profile"),
+    ('s', "Suggestions", "show the outlines of the last words"),
+    ('o', "Enable steno", "enable or disable steno, also ctrl+o"),
+    ('v', "", "switch between the strokes and the messages"),
+    ('t', "", "show strokes as a paper tape"),
+    ('w', "", "save the strokes to a file"),
+    ('m', "", "switch the chord mode"),
+    ('g', "", "show or hide how to grant missing permissions"),
+    ('c', "", "load another configuration folder"),
+    ('?', "Keys", "show this help"),
+    ('q', "Quit", "quit"),
+];
+
+/// Text on the screen, with what a click on it does.
+type Item = (Line<'static>, Option<Target>);
+
+/// Screen being drawn, with what is on it to act on.
+struct Screen<'a, 'b> {
+    /// Frame to draw on.
+    frame: &'a mut Frame<'b>,
+    /// What to act on, with its place.
+    targets: Vec<(Rect, Target)>,
+    /// What stands out as selected.
+    focus: Option<Target>,
+}
+
+impl Screen<'_, '_> {
+    /// Draws an item in an area, which is what a click acts on.
+    fn item(&mut self, (line, target): Item, area: Rect) {
+        let area = area.intersection(self.frame.area());
+        if area.is_empty() {
+            return;
+        }
+        let selected = target.is_some() && target == self.focus;
+        self.frame.render_widget(highlight(line, selected), area);
+        self.targets.extend(target.map(|t| (area, t)));
+    }
+
+    /// Draws items in the places that [`flow`] gave them, as far as an area goes.
+    fn items(&mut self, items: Vec<(Rect, Item)>, area: Rect) {
+        for (place, item) in items {
+            let place = Rect {
+                x: area.x + place.x,
+                y: area.y + place.y,
+                ..place
+            };
+            self.item(item, place.intersection(area));
+        }
+    }
+}
+
+/// Places items in lines of a width, each going to the next line as a whole if it does not fit.
+///
+/// Returns them with their places and the number of lines.
+fn flow(items: Vec<Item>, width: u16) -> (Vec<(Rect, Item)>, u16) {
+    let (mut x, mut y) = (0, 0);
+    let place = |item: Item| {
+        let item_width = u16::try_from(item.0.width()).unwrap_or(u16::MAX).min(width);
+        if x > 0 && x + item_width > width {
+            (x, y) = (0, y + 1);
+        }
+        let place = Rect::new(x, y, item_width, 1);
+        x = place.right().saturating_add(ITEM_GAP);
+        (place, item)
+    };
+    let placed = items.into_iter().map(place).collect::<Vec<_>>();
+    (placed, y + 1)
+}
+
+/// Columns between items.
+const ITEM_GAP: u16 = 2;
+
+/// Draws the whole screen, and returns what is on it to act on.
+pub(crate) fn draw(app: &App, frame: &mut Frame) -> Vec<(Rect, Target)> {
+    let mut screen = Screen {
+        frame,
+        targets: Vec::new(),
+        focus: app.focus.filter(|_| app.window.is_none()),
+    };
+    draw_screen(app, &mut screen);
+    screen.targets
+}
+
+/// Draws the parts of the screen, from the top, and the open window over them.
+fn draw_screen(app: &App, screen: &mut Screen) {
+    let whole = screen.frame.area();
+    let permissions = permission_lines(app, whole.width.into());
+    let (header_items, header_height) = flow(header_items(app), whole.width);
+    let (footer_items, footer_height) = flow(footer_items(), whole.width);
+    let [header, banner, body, footer] = Layout::vertical([
+        Constraint::Length(header_height),
+        Constraint::Length(u16::try_from(permissions.len()).unwrap_or(u16::MAX)),
+        Constraint::Fill(1),
+        Constraint::Length(footer_height),
+    ])
+    .areas(whole);
+    screen.items(header_items, header);
+    for (line, row) in permissions.into_iter().zip(banner.rows()) {
+        screen.item(line, row);
+    }
+
+    let board_width = app.board.width + 3;
+    let board_height = app.board.height.div_ceil(ROW) + 3;
+    if body.width >= WIDE.max(board_width + LOG_WIDTH) && body.height > board_height {
+        let [side, log] =
+            Layout::horizontal([Constraint::Length(board_width), Constraint::Fill(1)]).areas(body);
+        let [board, dictionaries, suggestions] = Layout::vertical([
+            Constraint::Length(board_height),
+            Constraint::Length(dictionaries_height(app)),
+            Constraint::Fill(1),
+        ])
+        .areas(side);
+        draw_board(app, screen.frame, board);
+        draw_dictionaries(app, screen, dictionaries);
+        if app.show_suggestions {
+            draw_suggestions(app, screen.frame, suggestions);
+        }
+        draw_log(app, screen, log);
+        screen.items(footer_items, footer);
+        draw_open_window(app, screen, body);
+        return;
+    }
+    let mut rest = body;
+    if body.width >= board_width && body.height >= board_height + LISTS_HEIGHT {
+        let board;
+        [board, rest] =
+            Layout::vertical([Constraint::Length(board_height), Constraint::Fill(1)]).areas(body);
+        draw_board(app, screen.frame, board);
+    }
+    let height = dictionaries_height(app);
+    if rest.height >= height + LISTS_HEIGHT {
+        let dictionaries;
+        [dictionaries, rest] =
+            Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(rest);
+        draw_dictionaries(app, screen, dictionaries);
+    }
+    if app.show_suggestions && rest.height >= LISTS_HEIGHT {
+        let [suggestions, log] =
+            Layout::vertical([Constraint::Percentage(35), Constraint::Fill(1)]).areas(rest);
+        draw_suggestions(app, screen.frame, suggestions);
+        draw_log(app, screen, log);
+    } else {
+        draw_log(app, screen, rest);
+    }
+    screen.items(footer_items, footer);
+    draw_open_window(app, screen, body);
+}
+
+/// Returns the permissions that qlover lacks, with how to grant them, as lines cut to a width.
+fn permission_lines(app: &App, width: usize) -> Vec<Item> {
+    let mut lines = Vec::new();
+    for permission in app.shown_permissions() {
+        lines.extend(split(&permission.to_string(), width).map(Stylize::red));
+        lines.extend(split(permission.advice(), width));
+        if let Some(command) = permission.command() {
+            lines.extend(split(&command, width).map(Stylize::bold));
+        }
+    }
+    let mut lines = lines.into_iter().map(|l| (l, None)).collect::<Vec<_>>();
+    if !lines.is_empty() {
+        let hide = Line::from("press g to hide this").dim();
+        lines.push((hide, Some(Target::Command('g'))));
+    }
+    lines
+}
+
+/// Splits a text into lines of a number of characters.
+fn split(text: &str, width: usize) -> impl Iterator<Item = Line<'static>> {
+    let chars = text.chars().collect::<Vec<_>>();
+    let lines = chars.chunks(width.max(1)).map(String::from_iter);
+    lines.map(Line::from).collect::<Vec<_>>().into_iter()
+}
+
+/// Draws the open window, if any, in the middle of an area.
+fn draw_open_window(app: &App, screen: &mut Screen, area: Rect) {
+    if let Some(window) = &app.window {
+        draw_window(app, window, screen, area);
+    }
+}
+
+/// Returns a rounded box with a title.
+fn panel(title: &str) -> Block<'static> {
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(Color::DarkGray))
+        .title(Line::from(format!(" {title} ")).fg(ACCENT).bold())
+}
+
+/// Returns text on a colored background.
+fn badge(text: &str, color: Color) -> Span<'static> {
+    format!(" {text} ").fg(ON_ACCENT).bg(color).bold()
+}
+
+/// Returns a switch that is on or off.
+fn switch(on: bool, label: &str) -> Line<'static> {
+    let mark = if on { "[x]".green() } else { "[ ]".yellow() };
+    Line::from(vec![mark, format!(" {label}").into()])
+}
+
+/// Returns the profile, the protocol, whether steno is enabled and the connection.
+fn header_items(app: &App) -> Vec<Item> {
+    let connection = if app.connected {
+        format!("● {}", app.device()).green()
+    } else {
+        let (reason, failed) = app.connection();
+        let color = if failed { Color::Red } else { Color::Yellow };
+        format!("○ {reason}").fg(color)
+    };
+    let named = |label: &'static str, value: &str| {
+        Line::from(vec![label.dim(), " ".into(), value.to_owned().bold()])
+    };
+    let mut items = vec![
+        (badge("qlover", ACCENT).into(), None),
+        (
+            named("Profile", app.session.profile_name()),
+            Some(Target::Profile),
+        ),
+        (
+            named("Protocol", app.session.machine().label()),
+            Some(Target::Protocol),
+        ),
+        (
+            switch(app.engine.output_enabled(), "Enable steno"),
+            Some(Target::Steno),
+        ),
+    ];
+    if !app.missing_permissions().is_empty() && app.shown_permissions().is_empty() {
+        let missing = Line::from("Permission missing (g)").red();
+        items.push((missing, Some(Target::Command('g'))));
+    }
+    items.push((connection.into(), Some(Target::Status)));
+    items
+}
+
+/// Returns the keys with their names.
+fn footer_items() -> Vec<Item> {
+    let named = KEYS.iter().filter(|k| !k.1.is_empty());
+    let item = |&(key, name, _): &(char, &str, &'static str)| {
+        let key_name = Span::from(key.to_string()).fg(ACCENT).bold();
+        let line = Line::from(vec![key_name, format!(" {name}").dim()]);
+        (line, Some(Target::Command(key)))
+    };
+    named.map(item).collect()
+}
+
+/// Draws the keys of the system, with those of the last stroke lit, and its translation below.
+fn draw_board(app: &App, frame: &mut Frame, area: Rect) {
+    let block = panel(app.session.board_shape().label());
+    let [inner, last_stroke] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(block.inner(area));
+    frame.render_widget(block, area);
+    let line = match &app.last_stroke {
+        Some((stroke, translation)) => Line::from(vec![
+            stroke.clone().fg(ACCENT).bold(),
+            format!("  {translation}").into(),
+        ]),
+        None => Line::from("stroke something").dim(),
+    };
+    frame.render_widget(line.centered(), last_stroke);
+    let margin = inner.width.saturating_sub(app.board.width + 1) / 2;
+    let pressed = app.paper.chars().map(|c| c != ' ').collect::<Vec<_>>();
+    for &BoardKey {
+        index,
+        letter,
+        place,
+    } in &app.board.keys
+    {
+        let pressed = index.is_some_and(|i| pressed.get(i) == Some(&true));
+        let key = Rect {
+            x: inner.x + margin + 1 + place.x,
+            y: inner.y + place.y / ROW,
+            width: place.width - 1,
+            height: place.height / ROW,
+        }
+        .intersection(inner);
+        if key.is_empty() {
+            continue;
+        }
+        let (color, text) = if pressed {
+            (ACCENT, ON_ACCENT)
+        } else {
+            (KEY_FACE, KEY_LETTER)
+        };
+        // The last row is half a cell high, which leaves a gap of half a cell.
+        let face = Rect {
+            height: key.height - 1,
+            ..key
+        };
+        frame.render_widget(Block::new().bg(color), face);
+        let middle = Rect {
+            y: face.y + face.height / 2,
+            height: 1.min(face.height),
+            ..face
+        };
+        let label = Line::from(letter.to_string()).fg(text).bold().centered();
+        frame.render_widget(label, middle);
+        let edge = Rect {
+            y: face.bottom(),
+            height: 1,
+            ..key
+        };
+        frame.render_widget(Line::from("▀".repeat(edge.width.into())).fg(color), edge);
+    }
+}
+
+/// Returns a line with a suggested text and its outlines, the shortest one standing out.
+fn suggestion_line(suggestion: &Suggestion) -> Line<'static> {
+    let mut spans = vec![suggestion.text.trim_end().to_owned().bold(), "  ".into()];
+    for (i, outline) in suggestion.outlines.iter().enumerate() {
+        let outline = outline.to_string();
+        spans.push(if i == 0 {
+            outline.fg(ACCENT)
+        } else {
+            format!("  {outline}").dim()
+        });
+    }
+    if suggestion.outlines.is_empty() {
+        spans.push("no outlines".dim());
+    }
+    Line::from(spans)
+}
+
+/// Returns the rows that [`draw_dictionaries`] takes.
+fn dictionaries_height(app: &App) -> u16 {
+    let lines = app.session.dictionaries().len().clamp(1, LISTED + 1);
+    lines as u16 + 2
+}
+
+/// Draws the first dictionaries, with how many others there are.
+fn draw_dictionaries(app: &App, screen: &mut Screen, area: Rect) {
+    let block = panel("Dictionaries").padding(Padding::horizontal(1));
+    let inner = block.inner(area);
+    screen.frame.render_widget(block, area);
+    let mut lines = dictionary_lines(app);
+    let others = lines.len().saturating_sub(LISTED);
+    if others > 1 {
+        lines.truncate(LISTED);
+    }
+    let shown = lines.len();
+    for ((i, line), row) in lines.into_iter().enumerate().zip(inner.rows()) {
+        draw_dictionary(line, i, Target::Dictionary(i), screen, row);
+    }
+    let rest = inner.rows().nth(shown);
+    if let Some(row) = rest.filter(|_| others > 1 || shown == 0) {
+        let (text, target) = if shown == 0 {
+            ("no dictionaries".to_owned(), Target::Command('d'))
+        } else {
+            (format!("and {others} others"), Target::Dictionary(LISTED))
+        };
+        screen.item((Line::from(text).dim(), Some(target)), row);
+    }
+}
+
+/// Draws a line of [`dictionary_lines`], its mark being the switch of the dictionary.
+fn draw_dictionary(
+    mut line: Line<'static>,
+    index: usize,
+    target: Target,
+    screen: &mut Screen,
+    row: Rect,
+) {
+    let name = line.spans.split_off(1);
+    let [mark, rest] =
+        Layout::horizontal([Constraint::Length(MARK), Constraint::Fill(1)]).areas(row);
+    screen.item((line, Some(Target::ToggleDictionary(index))), mark);
+    screen.item((Line::from(name), Some(target)), rest);
+}
+
+/// Columns of the mark before a dictionary.
+const MARK: u16 = 2;
+
+/// Returns a line for each dictionary, with whether it is enabled and its number of entries.
+fn dictionary_lines(app: &App) -> Vec<Line<'static>> {
+    let line = |(i, d): (usize, &DictionaryConfig)| {
+        let stack = &app.engine.dictionaries().stack;
+        let entries = stack.get(i).map_or(0, |d| d.len());
+        let name = app.dictionary_name(i);
+        let (mark, name) = if d.enabled {
+            ("● ".green(), name.into())
+        } else {
+            ("○ ".dim(), name.dim())
+        };
+        Line::from(vec![mark, name, format!("  {entries} entries").dim()])
+    };
+    app.session
+        .dictionaries()
+        .iter()
+        .enumerate()
+        .map(line)
+        .collect()
+}
+
+/// Draws the outlines of the last words.
+fn draw_suggestions(app: &App, frame: &mut Frame, area: Rect) {
+    let block = panel("Suggestions").padding(Padding::horizontal(1));
+    let lines = if app.suggestions.is_empty() {
+        vec![Line::from("outlines of your last words show here").dim()]
+    } else {
+        app.suggestions.iter().map(suggestion_line).collect()
+    };
+    frame.render_widget(Paragraph::new(lines).block(block), area);
+}
+
+/// Draws the tabs of the log on its top border, and what the strokes have next to them.
+fn draw_log_tabs(app: &App, screen: &mut Screen, area: Rect) {
+    let tab = |tab, name: String, error: bool| {
+        let name = Line::from(name);
+        let line = if app.log_tab == tab {
+            name.fg(ACCENT).bold()
+        } else if error {
+            name.red()
+        } else {
+            name.dim()
+        };
+        (line, Some(Target::Log(tab)))
+    };
+    let messages = match app.unread_errors {
+        0 => " Messages ".to_owned(),
+        errors => format!(" Messages ({errors}) "),
+    };
+    let mut left = area.x + 1;
+    let mut right = area.right().saturating_sub(1);
+    for item in [
+        tab(LogTab::Strokes, " Strokes ".to_owned(), false),
+        tab(LogTab::Messages, messages, app.unread_errors > 0),
+    ] {
+        let width = (item.0.width() as u16).min(right.saturating_sub(left));
+        screen.item(item, Rect::new(left, area.y, width, 1));
+        left += width;
+    }
+    if app.log_tab == LogTab::Messages {
+        return;
+    }
+    let mut paper_tape = switch(app.paper_tape, "paper tape ");
+    paper_tape.spans.insert(0, " ".into());
+    // From the right, as long as there is space.
+    for item in [
+        (Line::from(" Save "), Some(Target::SaveStrokes)),
+        (paper_tape, Some(Target::PaperTape)),
+        (Line::from(format!(" {} strokes ", app.strokes)).dim(), None),
+    ] {
+        let width = item.0.width() as u16;
+        if left + width > right {
+            return;
+        }
+        right -= width;
+        screen.item(item, Rect::new(right, area.y, width, 1));
+    }
+}
+
+/// Draws the newest lines that fit of a tab of the log.
+fn draw_log(app: &App, screen: &mut Screen, area: Rect) {
+    let border = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(Color::DarkGray))
+        .padding(Padding::horizontal(1));
+    let mut inner = border.inner(area);
+    screen.frame.render_widget(border, area);
+    if area.width > 2 && area.height > 0 {
+        draw_log_tabs(app, screen, area);
+    }
+    let lines = if app.log_tab == LogTab::Messages {
+        let skip = app.messages.len().saturating_sub(inner.height.into());
+        let line = |(time, entry): &(_, Entry)| {
+            let mut line = log_line(entry, false, false);
+            line.spans.insert(0, message_time(*time).dim());
+            line
+        };
+        app.messages.iter().skip(skip).map(line).collect()
+    } else {
+        if app.paper_tape && inner.height > 0 {
+            let header = Rect { height: 1, ..inner };
+            let keys = app.session.layout().paper_tape_header();
+            let keys = Line::from(keys).dim().underlined();
+            screen.frame.render_widget(keys, header);
+            inner.y += 1;
+            inner.height -= 1;
+        }
+        let skip = app.chords.len().saturating_sub(inner.height.into());
+        let newest = app.chords.len().saturating_sub(1);
+        let lines = app.chords.iter().enumerate().skip(skip);
+        lines
+            .map(|(i, entry)| log_line(entry, app.paper_tape, i == newest))
+            .collect::<Vec<_>>()
+    };
+    screen.frame.render_widget(Paragraph::new(lines), inner);
+}
+
+/// Returns the time before a message.
+fn message_time(time: Time) -> String {
+    time.strftime("%H:%M:%S  ").to_string()
+}
+
+/// Renders a log entry, with strokes in steno notation or as the paper tape.
+fn log_line(entry: &Entry, paper_tape: bool, newest: bool) -> Line<'static> {
+    match entry {
+        Entry::Stroke {
+            stroke,
+            paper,
+            output,
+        } => {
+            let stroke = if paper_tape {
+                paper.clone()
+            } else {
+                format!("{stroke:<12}")
+            };
+            let mut style = Style::new().fg(ACCENT);
+            if newest {
+                style = style.add_modifier(Modifier::BOLD);
+            }
+            Line::from(vec![
+                Span::styled(stroke, style),
+                "  ".into(),
+                output.clone().into(),
+            ])
+        }
+        Entry::NotTranslated(message) => Line::from(message.clone()).dim(),
+        Entry::Message(message) => Line::from(vec!["• ".fg(ACCENT), message.clone().dim()]),
+        Entry::Error(message) => Line::from(format!("✗ {message}").red()),
+    }
+}
+
+/// Returns a line of a list, on the color of what is active if it is the selected one.
+///
+/// Its texts lose their own colors then, which the background may hide.
+fn highlight(line: Line<'static>, selected: bool) -> Line<'static> {
+    if !selected {
+        return line;
+    }
+    let style = Style::new().fg(ON_ACCENT).bg(ACCENT).not_dim();
+    let spans = line.spans.into_iter().map(|span| span.patch_style(style));
+    Line::from_iter(spans)
+}
+
+/// Returns a line with a text being typed, after its label.
+fn input_line(label: &str, input: &Input, focused: bool) -> Line<'static> {
+    let text = Span::from(input.text.clone()).bold();
+    let label = format!("{label:<9}");
+    Line::from(vec![
+        if focused {
+            label.fg(ACCENT)
+        } else {
+            label.dim()
+        },
+        if focused && input.selected {
+            text.fg(ON_ACCENT).bg(ACCENT)
+        } else {
+            text
+        },
+        if focused { "▏".fg(ACCENT) } else { "".into() },
+    ])
+}
+
+/// Returns a text cut to a number of characters, or filled up to it.
+fn fit(text: &str, width: usize) -> String {
+    if text.chars().count() > width {
+        let cut = text.chars().take(width - 1);
+        cut.chain(['…']).collect()
+    } else {
+        format!("{text:<width$}")
+    }
+}
+
+/// Returns the lines of a list of entries, with the filter above it.
+fn entry_lines(app: &App, list: &EntryList) -> Vec<Item> {
+    let line = |(i, entry): (usize, &FoundEntry)| {
+        let line = Line::from(vec![
+            fit(&entry.outline.to_string(), 20).fg(ACCENT),
+            "  ".into(),
+            fit(&entry.text, 26).into(),
+            "  ".into(),
+            app.dictionary_name(entry.dictionary).dim(),
+        ]);
+        (highlight(line, i == list.selected), Some(Target::Row(i)))
+    };
+    let mut lines = vec![
+        field_line(EntryField::Outline, &list.outline, list.field),
+        field_line(EntryField::Text, &list.text, list.field),
+        text_line(""),
+    ];
+    lines.extend(list.found.iter().enumerate().map(line));
+    if list.filter().is_blank() {
+        lines.push(text_line("type how an outline or a text starts"));
+    } else if list.count == 0 {
+        lines.push(text_line("no entries"));
+    } else if list.count > list.found.len() {
+        let others = list.count - list.found.len();
+        lines.push(text_line(&format!("and {others} others")));
+    }
+    lines
+}
+
+/// Returns a line that only informs.
+fn text_line(text: &str) -> Item {
+    (Line::from(text.to_owned()).dim(), None)
+}
+
+/// Returns the line of a field of an entry, given the field in focus.
+fn field_line(field: EntryField, input: &Input, focused: EntryField) -> Item {
+    let label = match field {
+        EntryField::Outline => "Outline",
+        EntryField::Text => "Text",
+    };
+    let line = input_line(label, input, field == focused);
+    (line, Some(Target::Field(field)))
+}
+
+/// Returns the fields of an entry, each with what is known of it below.
+fn entry_fields(app: &App, outline: &Input, text: &Input, focused: EntryField) -> Vec<Item> {
+    let (outline_info, text_info) = app.engine.describe_entry(&outline.text, &text.text);
+    vec![
+        field_line(EntryField::Outline, outline, focused),
+        text_line(&format!("{:9}{outline_info}", "")),
+        field_line(EntryField::Text, text, focused),
+        text_line(&format!("{:9}{text_info}", "")),
+    ]
+}
+
+/// Name of a key that a window takes, with what it does.
+type Hint = (&'static str, &'static str, Target);
+
+/// Content of a window.
+struct Content {
+    /// Title.
+    title: &'static str,
+    /// Lines, with what a click on each does.
+    lines: Vec<Item>,
+    /// Keys that it takes.
+    hints: Vec<Hint>,
+}
+
+/// Hint of the key that closes a window.
+const CLOSE: Hint = ("esc", "close", Target::Key(KeyCode::Esc));
+
+/// Hint of the key that goes back to the window before.
+const BACK: Hint = ("esc", "back", Target::Key(KeyCode::Esc));
+
+/// Hint of the key that goes to the other field.
+const FIELD: Hint = ("tab", "field", Target::Key(KeyCode::Tab));
+
+/// Returns the hint of the enter key.
+fn enter(what: &'static str) -> Hint {
+    ("enter", what, Target::Key(KeyCode::Enter))
+}
+
+/// Returns the hint of a letter.
+fn letter(key: &'static str, c: char, what: &'static str) -> Hint {
+    (key, what, Target::Key(KeyCode::Char(c)))
+}
+
+/// Returns the content of a window.
+fn window_content(app: &App, window: &Window) -> Content {
+    let (title, lines, hints): (_, _, Vec<Hint>) = match window {
+        Window::Help => {
+            let line = |&(key, _, what): &(char, &str, &'static str)| {
+                let key_name = format!("{key:<4}").fg(ACCENT).bold();
+                let line = Line::from(vec![key_name, what.into()]);
+                (line, Some(Target::Command(key)))
+            };
+            let mut lines = KEYS.iter().map(line).collect::<Vec<_>>();
+            lines.push(text_line("tab and the arrows select, enter acts"));
+            if app.session.machine() == Machine::Keyboard {
+                let hint = "Hold shift for these, as other letters are strokes until ctrl+o.";
+                lines.push((Line::from(hint).yellow(), None));
+            }
+            let title = concat!("Keys of qlover ", env!("CARGO_PKG_VERSION"));
+            (title, lines, vec![("any key", "close", CLOSE.2)])
+        }
+        Window::Lookup(input) => {
+            let mut lines = vec![(input_line("Text", input, true), None), text_line("")];
+            let found = suggestions::find(app.engine.dictionaries(), &input.text);
+            if found.is_empty() && !input.text.is_empty() {
+                lines.push(text_line("no outlines"));
+            }
+            lines.extend(found.iter().map(|s| (suggestion_line(s), None)));
+            ("Lookup", lines, vec![CLOSE])
+        }
+        Window::AddTranslation {
+            outline,
+            text,
+            field,
+            target,
+        } => {
+            let target = match app.session.writable().get(*target) {
+                Some(&(i, _)) => app.dictionary_name(i).into(),
+                None => EntryError::NoDictionary.to_string().red(),
+            };
+            let mut lines = entry_fields(app, outline, text, *field);
+            let next = Target::Key(KeyCode::Down);
+            let line = Line::from(vec![format!("{:<9}", "Add to").dim(), target]);
+            lines.push((line, Some(next)));
+            let hints = vec![
+                FIELD,
+                ("↑↓", "dictionary", Target::Key(KeyCode::Down)),
+                enter("add"),
+                ("esc", "cancel", CLOSE.2),
+            ];
+            ("Add translation", lines, hints)
+        }
+        Window::Entries(list) => {
+            let mut lines = entry_lines(app, list);
+            lines.extend(list.error.clone().map(|e| (Line::from(e).red(), None)));
+            let hints = vec![
+                FIELD,
+                enter("edit"),
+                ("^x", "remove", Target::Control('x')),
+                ("^z", "undo", Target::Control('z')),
+                CLOSE,
+            ];
+            ("Dictionary editor", lines, hints)
+        }
+        Window::EditEntry {
+            list,
+            outline,
+            text,
+            field,
+        } => {
+            let dictionary = app.dictionary_name(list.found[list.selected].dictionary);
+            let mut lines = entry_fields(app, outline, text, *field);
+            let line = vec![format!("{:<9}", "In").dim(), dictionary.into()];
+            lines.push((Line::from(line), None));
+            lines.extend(list.error.clone().map(|e| (Line::from(e).red(), None)));
+            ("Edit entry", lines, vec![FIELD, enter("save"), BACK])
+        }
+        Window::Dictionaries { selected } => {
+            let lines = dictionary_lines(app).into_iter().enumerate();
+            let line = |(i, line)| (highlight(line, i == *selected), Some(Target::Row(i)));
+            let mut lines = lines.map(line).collect::<Vec<_>>();
+            if lines.is_empty() {
+                lines.push(text_line("no dictionaries"));
+            }
+            let hints = vec![
+                letter("space", ' ', "on/off"),
+                letter("K", 'K', "move up"),
+                letter("J", 'J', "move down"),
+                letter("a", 'a', "add"),
+                letter("x", 'x', "remove"),
+                CLOSE,
+            ];
+            ("Dictionaries, the first wins", lines, hints)
+        }
+        Window::Settings { selected } => {
+            let line = |(i, setting): (usize, Setting)| {
+                let line = Line::from(vec![
+                    format!("{:<34}", setting.label()).into(),
+                    setting.to_string().fg(ACCENT),
+                ]);
+                (highlight(line, i == *selected), Some(Target::Row(i)))
+            };
+            let profile = app.session.profile_name().to_owned();
+            let profile = Line::from(vec![format!("{:<34}", "Profile").dim(), profile.bold()]);
+            let lines = [(profile, Some(Target::Profile)), text_line("")]
+                .into_iter()
+                .chain(app.session.settings().into_iter().enumerate().map(line));
+            let hints = vec![
+                ("↑", "up", Target::Key(KeyCode::Up)),
+                ("↓", "down", Target::Key(KeyCode::Down)),
+                ("←", "less", Target::Key(KeyCode::Left)),
+                ("→", "more", Target::Key(KeyCode::Right)),
+                enter("change"),
+                CLOSE,
+            ];
+            ("Settings", lines.collect(), hints)
+        }
+        Window::Choices {
+            choices,
+            selected,
+            from_settings,
+        } => {
+            let settings = app.session.settings();
+            let line = |(i, choice): (usize, &Setting)| {
+                let current = settings.contains(choice);
+                let mark = if current { "● ".green() } else { "  ".into() };
+                let line = Line::from(vec![mark, choice.to_string().into()]);
+                (highlight(line, i == *selected), Some(Target::Row(i)))
+            };
+            let lines = choices.iter().enumerate().map(line).collect();
+            let leave = if *from_settings { BACK } else { CLOSE };
+            (choices[0].label(), lines, vec![enter("use"), leave])
+        }
+        Window::Profiles { selected } => {
+            let config = app.session.config();
+            let default = config.profile_name(None);
+            let line = |(i, name): (usize, &str)| {
+                let current = name == app.session.profile_name();
+                let line = Line::from(vec![
+                    if current { "● ".green() } else { "  ".into() },
+                    name.to_owned().into(),
+                    // The note would only repeat this name.
+                    if name == default && name != DEFAULT_PROFILE {
+                        "  (default)".dim()
+                    } else {
+                        "".into()
+                    },
+                ]);
+                (highlight(line, i == *selected), Some(Target::Row(i)))
+            };
+            let lines = config.profile_names().into_iter().enumerate().map(line);
+            let hints = vec![
+                enter("switch"),
+                letter("s", 's', "make default"),
+                letter("n", 'n', "new"),
+                letter("c", 'c', "clone"),
+                letter("r", 'r', "rename"),
+                letter("K", 'K', "move up"),
+                letter("J", 'J', "move down"),
+                letter("x", 'x', "remove"),
+                CLOSE,
+            ];
+            ("Profiles", lines.collect(), hints)
+        }
+        Window::NewProfile { name, copy } => {
+            let start = if *copy {
+                format!("a clone of {}", app.session.profile_name())
+            } else {
+                "a profile with the default settings".to_owned()
+            };
+            let lines = vec![(input_line("Name", name, true), None), text_line(&start)];
+            ("New profile", lines, vec![enter("add"), BACK])
+        }
+        Window::RenameProfile { profile, name } => {
+            let lines = vec![
+                (input_line("Name", name, true), None),
+                text_line(&format!("another name for {profile}")),
+            ];
+            ("Rename profile", lines, vec![enter("rename"), BACK])
+        }
+        Window::RemoveProfile(name) => {
+            let lines = vec![
+                (
+                    Line::from(vec!["Remove ".into(), name.clone().bold(), "?".into()]),
+                    None,
+                ),
+                text_line("Its settings are lost. Its dictionary files stay."),
+            ];
+            ("Remove profile", lines, vec![enter("remove"), BACK])
+        }
+        Window::Devices { found, selected } => {
+            let line = |(i, device): (usize, &DeviceInfo)| {
+                let in_use = app.engine.device() == Some(device);
+                let mark = if in_use { "● ".green() } else { "  ".into() };
+                let line = Line::from(vec![mark, device.to_string().into()]);
+                (highlight(line, i == *selected), Some(Target::Row(i)))
+            };
+            let lines = match found.as_deref() {
+                None => vec![text_line("looking for devices")],
+                Some([]) => {
+                    let none = "no Plover HID device or USB serial port is plugged in";
+                    vec![text_line(none)]
+                }
+                Some(found) => found.iter().enumerate().map(line).collect(),
+            };
+            ("Devices", lines, vec![enter("use"), CLOSE])
+        }
+        Window::AddDictionary(input) => {
+            let mut lines = vec![
+                (input_line("File", input, true), None),
+                text_line("Plover JSON, relative to the configuration, or a builtin one:"),
+            ];
+            let unused = app.session.unused_builtins().into_iter().enumerate();
+            lines.extend(unused.map(|(i, name)| {
+                let line = Line::from(format!("  {name}"));
+                let line = highlight(line, name == input.text);
+                (line, Some(Target::Row(i)))
+            }));
+            let next = Target::Key(KeyCode::Down);
+            let hints = vec![("↑↓", "builtin", next), enter("add"), BACK];
+            ("Add dictionary", lines, hints)
+        }
+        Window::ConfigDir(input) => {
+            let lines = vec![
+                (input_line("Folder", input, true), None),
+                text_line("its config.toml loads with the default profile"),
+            ];
+            let hints = vec![enter("load"), ("esc", "cancel", CLOSE.2)];
+            ("Configuration folder", lines, hints)
+        }
+    };
+    Content {
+        title,
+        lines,
+        hints,
+    }
+}
+
+/// Draws a window in the middle of an area.
+fn draw_window(app: &App, window: &Window, screen: &mut Screen, area: Rect) {
+    let Content {
+        title,
+        lines,
+        hints,
+    } = window_content(app, window);
+    let [area] = Layout::horizontal([Constraint::Max(WINDOW_WIDTH)])
+        .flex(Flex::Center)
+        .areas(area);
+    let mut hints = hint_rows(hints, area.width.saturating_sub(2));
+    let height = lines.len() + 3 + hints.len();
+    let height = u16::try_from(height).unwrap_or(u16::MAX);
+    let [area] = Layout::vertical([Constraint::Max(height)])
+        .flex(Flex::Center)
+        .areas(area);
+    // A list gives up its margins before its rows.
+    let margin = u16::from(area.height >= height);
+    if margin == 0 {
+        hints = vec![hints.concat()];
+    }
+    let above = hints.len().saturating_sub(1) as u16;
+    let block = panel(title)
+        .border_style(Style::new().fg(ACCENT))
+        .padding(Padding::new(2, 2, margin, margin + above));
+    let inner = block.inner(area);
+    screen.frame.render_widget(Clear, area);
+    screen.frame.render_widget(block, area);
+    screen.targets.push((area, Target::Window));
+
+    let selected = app.selected().map(Target::Row);
+    let selected = lines
+        .iter()
+        .position(|l| l.1.is_some() && l.1 == selected)
+        .unwrap_or(0);
+    let skip = (selected + 1).saturating_sub(inner.height.into());
+    let lines = lines.into_iter().skip(skip);
+    let is_dictionaries = matches!(window, Window::Dictionaries { .. });
+    for ((line, target), row) in lines.zip(inner.rows()) {
+        match target {
+            Some(target @ Target::Row(i)) if is_dictionaries => {
+                draw_dictionary(line, i, target, screen, row);
+            }
+            _ => screen.item((line, target), row),
+        }
+    }
+
+    let end = area.right().saturating_sub(1);
+    let first = area.bottom().saturating_sub(1 + above);
+    for (y, hints) in (first..).zip(hints) {
+        let width = hints.iter().map(|h| h.0).sum::<u16>();
+        let mut x = end.saturating_sub(width).max(area.x + 1);
+        for (width, hint) in hints {
+            let width = width.min(end.saturating_sub(x));
+            screen.item(hint, Rect::new(x, y, width, 1).intersection(area));
+            x += width;
+        }
+    }
+}
+
+/// Splits the hints of a window, with the width of each, into rows of at most a width.
+fn hint_rows(hints: Vec<Hint>, max: u16) -> Vec<Vec<(u16, Item)>> {
+    let mut rows = vec![Vec::new()];
+    let mut used = 0;
+    for (key, what, target) in hints {
+        let line = Line::from(format!(" {key}: {what} ")).dim();
+        let width = line.width() as u16;
+        if used > 0 && used + width > max {
+            rows.push(Vec::new());
+            used = 0;
+        }
+        used += width;
+        if let Some(row) = rows.last_mut() {
+            row.push((width, (line, Some(target))));
+        }
+    }
+    rows
+}

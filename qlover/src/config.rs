@@ -1,0 +1,2376 @@
+//! User configuration, read from a TOML file with one profile per setup.
+//!
+//! The file is `config.toml` in the qlover directory, which [`Args`] can pick and which defaults to
+//! `<config dir>/qlover`, where the config directory is `$XDG_CONFIG_HOME` if set to an absolute
+//! path on Linux or macOS, or else `~/.config` on Linux, `~/Library/Application Support` on macOS
+//! and `%APPDATA%` on Windows:
+//!
+//! ```toml
+//! default_profile = "main"
+//!
+//! [profiles.main]
+//! system = "english"
+//! machine = "plover-hid"
+//! board = "steno-machine"
+//! chord_mode = "first-up"
+//! double_tap_repeat = false
+//! repeat_delay_ms = 200
+//! repeat_interval_ms = 30
+//! dictionaries = ["user.json", { path = "main.json", enabled = false }, "builtin:numbers"]
+//! space_placement = "before"
+//! start_capitalized = false
+//! start_attached = false
+//! log_strokes = false
+//! log_translations = false
+//! log_file = "strokes.log"
+//!
+//! [profiles.main.keymap]
+//! "*" = ["*1", "*2", "S2-"]
+//!
+//! [app]
+//! appearance = "system"
+//! always_on_top = false
+//! start_minimized = false
+//! keep_running = true
+//! ```
+//!
+//! `machine` is `plover-hid`, `gemini-pr` or `keyboard`, as in [`Machine`]. A Gemini PR device is
+//! the only USB serial port unless `serial_port` names one, such as `/dev/ttyACM0`. `board` is the
+//! keyboard that strokes show on, `steno-machine`, `uni-v4`, `polyglot`, `asterisk`,
+//! `mejiro-31` or `keyboard`.
+//!
+//! `system` names a system file as in [`data`](crate::model::systems::data): one of a
+//! [`plugin`], as `<plugin>/<system>` or `<system>` alone, or one of the user, as
+//! [`Config::load_system`] finds it. Dictionary paths are relative to the directory of the file,
+//! and earlier dictionaries take precedence. `system:<path>` names a dictionary in the folder of
+//! the system, which is only read, and `builtin:<name>` a [`Builtin`] one. A dictionary written as
+//! a table with `enabled = false` is read but does not translate, as a dictionary unchecked in
+//! Plover. Every field is optional: the system defaults to [`DEFAULT_SYSTEM`], and missing
+//! dictionaries are read as the default dictionaries of the system. The output settings are
+//! Plover's: spaces `before` or `after` words, and whether the first word is capitalized or
+//! attached to the text before it, all off by default. Double-tap repeat is Plover HID's: a chord
+//! stroked, then pressed again and held past the delay, repeats at each interval. Strokes and
+//! translations are logged to `log_file` as Plover does.
+//!
+//! `keymap` changes which device keys press the steno keys it lists, as in [`DataSystem::remap`].
+//!
+//! `app` holds the [`AppSettings`], which all profiles share and only the GUI follows.
+
+pub mod app;
+pub mod command;
+pub mod plugin;
+#[cfg(test)]
+pub(crate) mod test;
+
+use std::{
+    ffi::OsString,
+    fmt, fs, io,
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+    process,
+    sync::Arc,
+    time::Duration,
+};
+
+use indexmap::IndexMap;
+use serde::{
+    Deserialize, Deserializer,
+    de::{self, MapAccess, Visitor, value::MapAccessDeserializer},
+};
+use thiserror::Error;
+
+use crate::{
+    config::{
+        app::{AppSetting, AppSettings},
+        plugin::{Plugin, PluginCommand, PluginError},
+    },
+    input::{
+        DeviceInfo, Machine, MachineConfig,
+        chord::{ChordMode, Repeat},
+    },
+    model::{
+        board::BoardShape,
+        dictionary::{self, Builtin, Dictionaries, EntryChange, StenoDictionary},
+        formatting::FormatOptions,
+        keys::StenoKeyboardLayout,
+        orthography::OrthographyError,
+        systems::{
+            StenoSystem,
+            data::{DataSystem, Keymap, SystemError, SystemFiles},
+        },
+        translation::UNDO_LEVELS,
+    },
+    stroke_log::LogOptions,
+};
+
+/// Name of the file that defines a system in its folder.
+pub const SYSTEM_FILE: &str = "system.toml";
+
+/// System of a profile that names none.
+pub const DEFAULT_SYSTEM: &str = "english";
+
+/// Environment variable with a folder of plugins to look in before the others.
+pub const PLUGINS_VAR: &str = "QLOVER_PLUGINS";
+
+/// Name of the folders that hold a folder for each plugin.
+const PLUGINS_DIR: &str = "plugins";
+
+/// Name of the folder with the systems of the user, next to the configuration file.
+const SYSTEMS_DIR: &str = "systems";
+
+/// Name of the plugin with [`DEFAULT_SYSTEM`], the last part of its URL.
+const SYSTEMS_PLUGIN: &str = "qlover-systems";
+
+/// Name of the profile used when the file names no default profile.
+pub const DEFAULT_PROFILE: &str = "default";
+
+/// Name of the configuration file in its directory.
+pub const CONFIG_FILE: &str = "config.toml";
+
+/// Error of reading or writing the configuration.
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    /// The platform has no configuration directory, and no file was given.
+    #[error("no configuration directory on this platform")]
+    NoConfigDir,
+
+    /// Reading a file failed.
+    #[error("cannot read {}", path.display())]
+    Read {
+        /// File that was read.
+        path: PathBuf,
+        /// Error of the read.
+        #[source]
+        source: io::Error,
+    },
+
+    /// The configuration file is not valid.
+    #[error("invalid configuration in {}", path.display())]
+    Parse {
+        /// Configuration file.
+        path: PathBuf,
+        /// Error of the parser.
+        #[source]
+        source: toml::de::Error,
+    },
+
+    /// The configuration file is not valid TOML, found while editing it.
+    #[error("invalid configuration in {}", path.display())]
+    Edit {
+        /// Configuration file.
+        path: PathBuf,
+        /// Error of the parser.
+        #[source]
+        source: toml_edit::TomlError,
+    },
+
+    /// The profile is not in the configuration.
+    #[error("no profile named {name:?} in {}", path.display())]
+    UnknownProfile {
+        /// Name of the profile.
+        name: String,
+        /// Configuration file.
+        path: PathBuf,
+    },
+
+    /// A dictionary is not a valid Plover JSON dictionary.
+    #[error("invalid dictionary {}", path.display())]
+    Dictionary {
+        /// Dictionary file.
+        path: PathBuf,
+        /// Error of the parser.
+        #[source]
+        source: serde_json::Error,
+    },
+
+    /// A `system.toml` file does not define a valid system.
+    #[error("invalid system {}", path.display())]
+    System {
+        /// System file.
+        path: PathBuf,
+        /// Error of the system.
+        #[source]
+        source: SystemError,
+    },
+
+    /// A `plugin.toml` file does not define a valid plugin.
+    #[error("invalid plugin {}", path.display())]
+    Plugin {
+        /// Plugin file.
+        path: PathBuf,
+        /// Error of the plugin.
+        #[source]
+        source: PluginError,
+    },
+
+    /// A source of a plugin, which a system needs, is not in the folder of the plugin.
+    #[error(
+        "source {name} is missing: run `{} plugin fetch \"{}\"`",
+        program(),
+        plugin.display()
+    )]
+    MissingSource {
+        /// Name of the source.
+        name: String,
+        /// Folder of the plugin.
+        plugin: PathBuf,
+    },
+
+    /// Neither the user nor a plugin has the system of a profile.
+    #[error("no system {name}{}", install_hint(*install))]
+    UnknownSystem {
+        /// System that the profile names.
+        name: SystemSource,
+        /// Whether the plugin with the default system is missing.
+        install: bool,
+    },
+
+    /// Several plugins have a system that a profile names without the plugin.
+    #[error("several plugins have a system {name}: pick one of {}", among.join(", "))]
+    AmbiguousSystem {
+        /// System that the profile names.
+        name: SystemSource,
+        /// Full names of the systems.
+        among: Vec<String>,
+    },
+
+    /// The user has a system both as a file and as a folder.
+    #[error("system {name} is both {} and {}", file.display(), folder.display())]
+    SystemTwice {
+        /// System that the profile names.
+        name: SystemSource,
+        /// System file with the name of the system.
+        file: PathBuf,
+        /// System file in the folder with the name of the system.
+        folder: PathBuf,
+    },
+
+    /// The keymap of a profile does not fit its system.
+    #[error("invalid keymap of a profile")]
+    Keymap(#[source] SystemError),
+
+    /// A word list of an orthography is not valid.
+    #[error("invalid word list {}", path.display())]
+    WordList {
+        /// Word list file.
+        path: PathBuf,
+        /// Error of the word list.
+        #[source]
+        source: OrthographyError,
+    },
+
+    /// A key that holds profiles is not a table, found while editing the file.
+    #[error("{key} in {} is not a table", path.display())]
+    NotATable {
+        /// Configuration file.
+        path: PathBuf,
+        /// Dotted key of the value.
+        key: String,
+    },
+
+    /// A profile to add or rename has a blank name.
+    #[error("a profile needs a name")]
+    NoProfileName,
+
+    /// A profile to add or rename has the name of another.
+    #[error("there is a profile named {0:?} already")]
+    ProfileTwice(String),
+
+    /// The only profile cannot be removed.
+    #[error("{0:?} is the only profile")]
+    OnlyProfile(String),
+
+    /// A dictionary to add has a name that no [`Builtin`] has.
+    #[error("{0}")]
+    UnknownBuiltin(String),
+
+    /// A dictionary to add is in the profile already.
+    #[error("{0} is in the profile already")]
+    DictionaryTwice(DictionarySource),
+
+    /// Writing the configuration file or a dictionary failed.
+    #[error("cannot write {}", path.display())]
+    Write {
+        /// File written.
+        path: PathBuf,
+        /// Error of the write.
+        #[source]
+        source: io::Error,
+    },
+}
+
+/// Returns the system that a source names among those of plugins, or `None` if there is none.
+///
+/// # Errors
+///
+/// Returns [`ConfigError::AmbiguousSystem`] if there are several.
+fn only(
+    source: &SystemSource,
+    mut systems: Vec<FoundSystem>,
+) -> Result<Option<FoundSystem>, ConfigError> {
+    if systems.len() > 1 {
+        return Err(ConfigError::AmbiguousSystem {
+            name: source.clone(),
+            among: systems.iter().map(|s| s.name.to_string()).collect(),
+        });
+    }
+    Ok(systems.pop())
+}
+
+/// Returns the name of the running program, all of which take the same subcommands.
+fn program() -> String {
+    std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(Path::file_stem)
+        .map_or_else(|| "qlover".into(), |name| name.to_string_lossy().into())
+}
+
+/// Returns the end of [`ConfigError::UnknownSystem`]: how to get the plugin with the default
+/// system, if it is missing.
+fn install_hint(install: bool) -> String {
+    if !install {
+        return String::new();
+    }
+    let program = program();
+    format!(": run `{program} plugin install https://github.com/toyboot4e/{SYSTEMS_PLUGIN}`")
+}
+
+/// Contents of the configuration file.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConfigFile {
+    /// Profile used when none is given, [`DEFAULT_PROFILE`] if `None`.
+    default_profile: Option<String>,
+    /// Settings of the application.
+    #[serde(default)]
+    app: AppSettings,
+    /// Profiles by name, in the order of the file.
+    #[serde(default)]
+    profiles: IndexMap<String, Profile>,
+}
+
+/// Settings of one setup.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Profile {
+    /// Steno system.
+    pub system: SystemSource,
+    /// Device keys of the steno keys that differ from those of the system.
+    pub keymap: Keymap,
+    /// Kind of device that strokes come from.
+    pub machine: Machine,
+    /// Serial port of a Gemini PR device, or `None` for the only USB one.
+    pub serial_port: Option<String>,
+    /// Keyboard that strokes show on.
+    pub board: BoardShape,
+    /// When chords are reported.
+    pub chord_mode: ChordMode,
+    /// Whether a chord stroked and then held repeats.
+    pub double_tap_repeat: bool,
+    /// Milliseconds a chord is held before it repeats.
+    pub repeat_delay_ms: u64,
+    /// Milliseconds between repeats.
+    pub repeat_interval_ms: u64,
+    /// Dictionaries, the first taking precedence, or `None` for the defaults of the system.
+    pub dictionaries: Option<Vec<DictionaryConfig>>,
+    /// Whether spaces go before or after words.
+    pub space_placement: SpacePlacement,
+    /// Whether the first word is capitalized.
+    pub start_capitalized: bool,
+    /// Whether the first word attaches to the text before it.
+    pub start_attached: bool,
+    /// Number of strokes that undo can erase at least.
+    pub undo_levels: NonZeroUsize,
+    /// Milliseconds to wait after each key typed.
+    pub key_delay_ms: u64,
+    /// Whether strokes are logged to the file.
+    pub log_strokes: bool,
+    /// Whether translations are logged to the file.
+    pub log_translations: bool,
+    /// File that strokes and translations are logged to.
+    pub log_file: PathBuf,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            system: SystemSource::default(),
+            keymap: Keymap::new(),
+            machine: Machine::default(),
+            serial_port: None,
+            board: BoardShape::default(),
+            chord_mode: ChordMode::default(),
+            double_tap_repeat: false,
+            repeat_delay_ms: 200,
+            repeat_interval_ms: 30,
+            dictionaries: None,
+            space_placement: SpacePlacement::Before,
+            start_capitalized: false,
+            start_attached: false,
+            undo_levels: const { NonZeroUsize::new(UNDO_LEVELS).unwrap() },
+            key_delay_ms: 0,
+            log_strokes: false,
+            log_translations: false,
+            log_file: "strokes.log".into(),
+        }
+    }
+}
+
+/// Value of one of the settings of a [`Profile`] that a user interface changes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Setting {
+    /// Steno system.
+    System(SystemSource),
+    /// Kind of device that strokes come from.
+    Machine(Machine),
+    /// Serial port of a Gemini PR device, or `None` for the only USB one.
+    SerialPort(Option<String>),
+    /// Keyboard that strokes show on.
+    Board(BoardShape),
+    /// When chords are reported.
+    ChordMode(ChordMode),
+    /// Whether spaces go before or after words.
+    SpacePlacement(SpacePlacement),
+    /// Whether the first word is capitalized.
+    StartCapitalized(bool),
+    /// Whether the first word attaches to the text before it.
+    StartAttached(bool),
+    /// Whether a chord stroked and then held repeats.
+    DoubleTapRepeat(bool),
+    /// Milliseconds a chord is held before it repeats.
+    RepeatDelayMs(u64),
+    /// Milliseconds between repeats.
+    RepeatIntervalMs(u64),
+    /// Number of strokes that undo can erase at least.
+    UndoLevels(NonZeroUsize),
+    /// Milliseconds to wait after each key typed.
+    KeyDelayMs(u64),
+    /// Whether strokes are logged to the file.
+    LogStrokes(bool),
+    /// Whether translations are logged to the file.
+    LogTranslations(bool),
+}
+
+impl Setting {
+    /// Returns the key of the setting in the configuration file.
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::System(_) => "system",
+            Self::Machine(_) => "machine",
+            Self::SerialPort(_) => "serial_port",
+            Self::Board(_) => "board",
+            Self::ChordMode(_) => "chord_mode",
+            Self::SpacePlacement(_) => "space_placement",
+            Self::StartCapitalized(_) => "start_capitalized",
+            Self::StartAttached(_) => "start_attached",
+            Self::DoubleTapRepeat(_) => "double_tap_repeat",
+            Self::RepeatDelayMs(_) => "repeat_delay_ms",
+            Self::RepeatIntervalMs(_) => "repeat_interval_ms",
+            Self::UndoLevels(_) => "undo_levels",
+            Self::KeyDelayMs(_) => "key_delay_ms",
+            Self::LogStrokes(_) => "log_strokes",
+            Self::LogTranslations(_) => "log_translations",
+        }
+    }
+
+    /// Returns what a user interface calls the setting.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::System(_) => "System",
+            Self::Machine(_) => "Protocol",
+            Self::SerialPort(_) => "Serial port",
+            Self::Board(_) => "Keyboard display",
+            Self::ChordMode(_) => "Chord mode",
+            Self::SpacePlacement(_) => "Spaces go",
+            Self::StartCapitalized(_) => "Capitalize the first word",
+            Self::StartAttached(_) => "Attach the first word",
+            Self::DoubleTapRepeat(_) => "Repeat a chord tapped and held",
+            Self::RepeatDelayMs(_) => "Delay before repeating (ms)",
+            Self::RepeatIntervalMs(_) => "Time between repeats (ms)",
+            Self::UndoLevels(_) => "Strokes to undo",
+            Self::KeyDelayMs(_) => "Delay after each key (ms)",
+            Self::LogStrokes(_) => "Log strokes to a file",
+            Self::LogTranslations(_) => "Log translations to a file",
+        }
+    }
+
+    /// Returns the title of the settings that a user interface shows this one with.
+    pub fn section(&self) -> &'static str {
+        match self {
+            Self::Machine(_) | Self::SerialPort(_) | Self::Board(_) => "Device",
+            Self::System(_)
+            | Self::ChordMode(_)
+            | Self::DoubleTapRepeat(_)
+            | Self::RepeatDelayMs(_)
+            | Self::RepeatIntervalMs(_) => "Strokes",
+            Self::SpacePlacement(_)
+            | Self::StartCapitalized(_)
+            | Self::StartAttached(_)
+            | Self::UndoLevels(_)
+            | Self::KeyDelayMs(_) => "Output",
+            Self::LogStrokes(_) | Self::LogTranslations(_) => "Log files",
+        }
+    }
+
+    /// Returns the settings that pick a device, in the order to change them.
+    pub fn of_device(device: &DeviceInfo) -> Vec<Self> {
+        let port = (device.machine == Machine::GeminiPr)
+            .then(|| Self::SerialPort(Some(device.name.clone())));
+        port.into_iter()
+            .chain([Self::Machine(device.machine)])
+            .collect()
+    }
+
+    /// Changes the setting of a [`Profile`].
+    pub fn apply(self, profile: &mut Profile) {
+        match self {
+            Self::System(source) => profile.system = source,
+            Self::Machine(machine) => profile.machine = machine,
+            Self::SerialPort(port) => profile.serial_port = port,
+            Self::Board(shape) => profile.board = shape,
+            Self::ChordMode(mode) => profile.chord_mode = mode,
+            Self::SpacePlacement(placement) => profile.space_placement = placement,
+            Self::StartCapitalized(on) => profile.start_capitalized = on,
+            Self::StartAttached(on) => profile.start_attached = on,
+            Self::DoubleTapRepeat(on) => profile.double_tap_repeat = on,
+            Self::RepeatDelayMs(ms) => profile.repeat_delay_ms = ms,
+            Self::RepeatIntervalMs(ms) => profile.repeat_interval_ms = ms,
+            Self::UndoLevels(levels) => profile.undo_levels = levels,
+            Self::KeyDelayMs(ms) => profile.key_delay_ms = ms,
+            Self::LogStrokes(on) => profile.log_strokes = on,
+            Self::LogTranslations(on) => profile.log_translations = on,
+        }
+    }
+
+    /// Returns the value as the configuration file has it, or `None` for one that is left out.
+    fn to_toml(&self) -> Option<toml_edit::Value> {
+        // TOML has no larger numbers.
+        let number = |n: u64| i64::try_from(n).unwrap_or(i64::MAX).into();
+        Some(match *self {
+            Self::System(ref source) => source.to_string().into(),
+            Self::Machine(machine) => machine.name().into(),
+            Self::SerialPort(ref port) => port.as_deref()?.into(),
+            Self::Board(shape) => shape.name().into(),
+            Self::ChordMode(mode) => mode.name().into(),
+            Self::SpacePlacement(placement) => placement.name().into(),
+            Self::StartCapitalized(on)
+            | Self::StartAttached(on)
+            | Self::DoubleTapRepeat(on)
+            | Self::LogStrokes(on)
+            | Self::LogTranslations(on) => on.into(),
+            Self::RepeatDelayMs(n) | Self::RepeatIntervalMs(n) | Self::KeyDelayMs(n) => number(n),
+            Self::UndoLevels(n) => number(n.get() as u64),
+        })
+    }
+}
+
+impl fmt::Display for Setting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::System(source) => write!(f, "{source}"),
+            Self::Machine(machine) => f.write_str(machine.label()),
+            Self::SerialPort(port) => f.write_str(port.as_deref().unwrap_or("the only one")),
+            Self::Board(shape) => f.write_str(shape.label()),
+            Self::ChordMode(mode) => f.write_str(mode.name()),
+            Self::SpacePlacement(placement) => write!(f, "{} words", placement.name()),
+            Self::StartCapitalized(on)
+            | Self::StartAttached(on)
+            | Self::DoubleTapRepeat(on)
+            | Self::LogStrokes(on)
+            | Self::LogTranslations(on) => f.write_str(if *on { "on" } else { "off" }),
+            Self::RepeatDelayMs(n) | Self::RepeatIntervalMs(n) | Self::KeyDelayMs(n) => {
+                write!(f, "{n}")
+            }
+            Self::UndoLevels(n) => write!(f, "{n}"),
+        }
+    }
+}
+
+/// Sets a value of a TOML table, keeping the space and the comments around it.
+fn set_value(table: &mut dyn toml_edit::TableLike, key: &str, mut value: toml_edit::Value) {
+    match table.get_mut(key).and_then(toml_edit::Item::as_value_mut) {
+        Some(old) => {
+            *value.decor_mut() = old.decor().clone();
+            *old = value;
+        }
+        None => {
+            table.insert(key, toml_edit::Item::Value(value));
+        }
+    }
+}
+
+/// Sorts the tables of the profiles in a file by a list of their names, with others at the end.
+///
+/// The profiles take the places of each other, so that what is between them stays there.
+fn order_profiles(doc: &mut toml_edit::DocumentMut, names: &[&str]) {
+    let place = |key: &toml_edit::Key| {
+        let place = names.iter().position(|n| *n == key.get());
+        place.unwrap_or(names.len())
+    };
+    let profiles = match doc.get_mut("profiles") {
+        Some(toml_edit::Item::Table(profiles)) => profiles,
+        Some(toml_edit::Item::Value(toml_edit::Value::InlineTable(profiles))) => {
+            profiles.sort_values_by(|a, _, b, _| place(a).cmp(&place(b)));
+            return;
+        }
+        _ => return,
+    };
+    let order = |profiles: &toml_edit::Table| {
+        let names = profiles.iter().map(|(name, _)| name.to_owned());
+        names.collect::<Vec<_>>()
+    };
+    let before = order(profiles);
+    profiles.sort_values_by(|a, _, b, _| place(a).cmp(&place(b)));
+    if order(profiles) == before {
+        return;
+    }
+    let mut positions = Vec::new();
+    let mut headers = Vec::new();
+    for name in &before {
+        if let Some(table) = profiles.get(name).and_then(toml_edit::Item::as_table) {
+            let start = positions.len();
+            list_positions(table, &mut positions);
+            if !table.is_implicit() {
+                // A new table goes to the end.
+                let position = positions[start..].iter().min().copied();
+                headers.push((position.unwrap_or(isize::MAX), blank_lines(table).0));
+            }
+        }
+    }
+    positions.sort_unstable();
+    headers.sort_by_key(|(position, _)| *position);
+    let mut positions = positions.into_iter();
+    let mut headers = headers.into_iter();
+    for (_, item) in profiles.iter_mut() {
+        if let Some(table) = item.as_table_mut() {
+            set_positions(table, &mut positions);
+            if !table.is_implicit()
+                && let Some((_, blank)) = headers.next()
+            {
+                let prefix = blank + &blank_lines(table).1;
+                table.decor_mut().set_prefix(prefix);
+            }
+        }
+    }
+}
+
+/// Splits what is above the header of a TOML table into its first line breaks and the comments.
+fn blank_lines(table: &toml_edit::Table) -> (String, String) {
+    let prefix = table.decor().prefix();
+    let prefix = prefix.map_or("\n", |prefix| prefix.as_str().unwrap_or_default());
+    let comments = prefix.trim_start_matches(['\r', '\n']);
+    let blank = &prefix[..prefix.len() - comments.len()];
+    (blank.to_owned(), comments.to_owned())
+}
+
+/// Lists the places in the file of a TOML table and the tables in it.
+fn list_positions(table: &toml_edit::Table, positions: &mut Vec<isize>) {
+    positions.extend(table.position());
+    for (_, item) in table {
+        if let Some(table) = item.as_table() {
+            list_positions(table, positions);
+        }
+    }
+}
+
+/// Gives a TOML table and the tables in it the next places in the file, if they had any.
+fn set_positions(table: &mut toml_edit::Table, positions: &mut impl Iterator<Item = isize>) {
+    if table.position().is_some() {
+        table.set_position(positions.next());
+    }
+    for (_, item) in table.iter_mut() {
+        if let Some(table) = item.as_table_mut() {
+            set_positions(table, positions);
+        }
+    }
+}
+
+/// Drops the places in the file of a TOML table and the tables in it, so that they stay together.
+fn forget_positions(table: &mut toml_edit::Table) {
+    table.set_position(None);
+    for (_, item) in table.iter_mut() {
+        if let Some(table) = item.as_table_mut() {
+            forget_positions(table);
+        }
+    }
+}
+
+/// Where spaces go between words, as Plover's space placement.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpacePlacement {
+    /// Before each word, Plover's default.
+    #[default]
+    Before,
+    /// After each word.
+    After,
+}
+
+impl SpacePlacement {
+    /// Every [`SpacePlacement`], in the order that a user interface lists them.
+    pub const ALL: [Self; 2] = [Self::Before, Self::After];
+
+    /// Returns the name of the placement in the configuration file, such as `before`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Before => "before",
+            Self::After => "after",
+        }
+    }
+}
+
+impl Profile {
+    /// Returns the settings that a user interface changes, in the order that it lists them.
+    ///
+    /// The serial port is among them only for a machine that has one.
+    pub fn settings(&self) -> Vec<Setting> {
+        let serial_port = (self.machine == Machine::GeminiPr)
+            .then(|| Setting::SerialPort(self.serial_port.clone()));
+        [Setting::Machine(self.machine)]
+            .into_iter()
+            .chain(serial_port)
+            .chain([
+                Setting::Board(self.board),
+                Setting::System(self.system.clone()),
+                Setting::ChordMode(self.chord_mode),
+                Setting::DoubleTapRepeat(self.double_tap_repeat),
+                Setting::RepeatDelayMs(self.repeat_delay_ms),
+                Setting::RepeatIntervalMs(self.repeat_interval_ms),
+                Setting::SpacePlacement(self.space_placement),
+                Setting::StartCapitalized(self.start_capitalized),
+                Setting::StartAttached(self.start_attached),
+                Setting::UndoLevels(self.undo_levels),
+                Setting::KeyDelayMs(self.key_delay_ms),
+                Setting::LogStrokes(self.log_strokes),
+                Setting::LogTranslations(self.log_translations),
+            ])
+            .collect()
+    }
+
+    /// Returns the device to connect to.
+    pub fn machine_config(&self) -> MachineConfig {
+        MachineConfig {
+            machine: self.machine,
+            serial_port: self.serial_port.clone(),
+        }
+    }
+
+    /// Returns the double-tap [`Repeat`], or `None` if off.
+    pub fn repeat(&self) -> Option<Repeat> {
+        self.double_tap_repeat.then(|| Repeat {
+            delay: Duration::from_millis(self.repeat_delay_ms),
+            interval: Duration::from_millis(self.repeat_interval_ms),
+        })
+    }
+
+    /// Returns what to log, with the path of the file resolved against a directory.
+    pub fn log_options(&self, dir: &Path) -> LogOptions {
+        LogOptions {
+            path: dir.join(&self.log_file),
+            strokes: self.log_strokes,
+            translations: self.log_translations,
+        }
+    }
+
+    /// Returns the [`FormatOptions`] of the output settings.
+    pub fn format_options(&self) -> FormatOptions {
+        FormatOptions {
+            spaces_after: self.space_placement == SpacePlacement::After,
+            start_capitalized: self.start_capitalized,
+            start_attached: self.start_attached,
+        }
+    }
+}
+
+/// Steno system of a [`Profile`], as the profile names it.
+///
+/// [`Config::load_system`] tells how it is found.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+#[serde(transparent)]
+pub struct SystemSource(pub PathBuf);
+
+impl Default for SystemSource {
+    fn default() -> Self {
+        Self(DEFAULT_SYSTEM.into())
+    }
+}
+
+impl fmt::Display for SystemSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0.display())
+    }
+}
+
+/// System file that a [`SystemSource`] names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FoundSystem {
+    /// Full name of the system: with its plugin, if it is of one.
+    name: SystemSource,
+    /// System file.
+    path: PathBuf,
+    /// Plugin of the system, or `None` for a system of the user.
+    plugin: Option<Arc<Plugin>>,
+}
+
+impl FoundSystem {
+    /// Returns the systems of a [`Plugin`].
+    fn of_plugin(plugin: &Arc<Plugin>) -> impl Iterator<Item = Self> {
+        plugin.systems.iter().map(|(name, path)| Self {
+            name: SystemSource(format!("{}/{name}", plugin.name).into()),
+            path: plugin.dir.join(path),
+            plugin: Some(Arc::clone(plugin)),
+        })
+    }
+
+    /// Reads the system.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read or is not valid, or if it names a file
+    /// out of its plugin or in a missing source.
+    fn read(&self) -> Result<DataSystem, ConfigError> {
+        let text = fs::read_to_string(&self.path).map_err(|source| ConfigError::Read {
+            path: self.path.clone(),
+            source,
+        })?;
+        let invalid = |source| ConfigError::System {
+            path: self.path.clone(),
+            source,
+        };
+        let mut system = DataSystem::from_toml(&text).map_err(invalid)?;
+        system.files.dir = self.path.parent().unwrap_or(Path::new("")).to_owned();
+        let Some(plugin) = &self.plugin else {
+            return Ok(system);
+        };
+        system.files.sources = plugin.source_dirs();
+        let dir = system.files.dir.strip_prefix(&plugin.dir);
+        let dir = dir.unwrap_or(Path::new(""));
+        let dictionaries = system.default_dictionaries().iter().map(String::as_str);
+        for file in dictionaries
+            .filter(|name| !name.starts_with("builtin:"))
+            .chain(system.word_list())
+        {
+            let in_source = system.files.in_source(file);
+            let leaves = match in_source {
+                Some((_, path)) => plugin::leaves(Path::new(path)),
+                None => plugin::leaves(&dir.join(file)),
+            };
+            if leaves {
+                return Err(invalid(SystemError::Outside(file.to_owned())));
+            }
+            if let Some((source, _)) = in_source
+                && !source.is_dir()
+            {
+                let name = source.file_name().unwrap_or_default();
+                return Err(ConfigError::MissingSource {
+                    name: name.to_string_lossy().into_owned(),
+                    plugin: plugin.dir.clone(),
+                });
+            }
+        }
+        Ok(system)
+    }
+}
+
+/// Dictionary of a [`Profile`]: a file, one of the system, or a [`Builtin`] one.
+///
+/// # Serialization format
+///
+/// A source is serialized as `builtin:<name>`, `system:<path>` or the path of the file.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub enum DictionarySource {
+    /// File in Plover JSON format, a `.modal` one of the plugin `plover-modal-dictionary`, or a
+    /// `.banks` one, as [`StenoDictionary::from_banks_json`] reads it.
+    File(PathBuf),
+    /// File of the system, as [`SystemFiles::path`] finds it, which is only read.
+    System(PathBuf),
+    /// Dictionary built into qlover.
+    Builtin(Builtin),
+}
+
+impl TryFrom<String> for DictionarySource {
+    type Error = String;
+
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        if let Some(path) = s.strip_prefix("system:") {
+            return Ok(Self::System(path.into()));
+        }
+        match s.strip_prefix("builtin:") {
+            Some(name) => Builtin::from_name(name)
+                .map(Self::Builtin)
+                .ok_or_else(|| format!("unknown builtin dictionary: {name}")),
+            None => Ok(Self::File(PathBuf::from(s))),
+        }
+    }
+}
+
+impl fmt::Display for DictionarySource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::File(path) => write!(f, "{}", path.display()),
+            Self::System(path) => write!(f, "system:{}", path.display()),
+            Self::Builtin(builtin) => write!(f, "builtin:{}", builtin.name()),
+        }
+    }
+}
+
+/// Format of a dictionary file, by its extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DictionaryFormat {
+    /// Plover JSON, that of any other extension.
+    Json,
+    /// `.modal` file of the plugin `plover-modal-dictionary`.
+    Modal,
+    /// `.banks` file, as [`StenoDictionary::from_banks_json`] reads it.
+    Banks,
+}
+
+impl DictionaryFormat {
+    /// Returns the format of a file.
+    fn of(path: &Path) -> Self {
+        match path.extension().and_then(|e| e.to_str()) {
+            Some("modal") => Self::Modal,
+            Some("banks") => Self::Banks,
+            _ => Self::Json,
+        }
+    }
+}
+
+impl DictionarySource {
+    /// Returns the path of the file if it is in Plover JSON format, which new entries can go to.
+    pub fn writable(&self) -> Option<&Path> {
+        match self {
+            Self::File(path) if DictionaryFormat::of(path) == DictionaryFormat::Json => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Returns the dictionary files in the folder of a system, sorted by name, then its default
+    /// ones from elsewhere.
+    pub fn of_system(system: &DataSystem) -> Vec<Self> {
+        let is_dictionary = |path: &Path| {
+            let extension = path.extension().and_then(|e| e.to_str());
+            matches!(extension, Some("json" | "modal" | "banks"))
+        };
+        let mut names = fs::read_dir(system.files().dir())
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|entry| PathBuf::from(entry.file_name()))
+            .filter(|name| is_dictionary(name))
+            .collect::<Vec<_>>();
+        names.sort_unstable();
+        for name in system.default_dictionaries() {
+            let path = PathBuf::from(name);
+            if !name.starts_with("builtin:") && !names.contains(&path) {
+                names.push(path);
+            }
+        }
+        names.into_iter().map(Self::System).collect()
+    }
+
+    /// Returns the path of the file, given those of the system, or `None` if there is none.
+    fn path(&self, files: &SystemFiles) -> Option<PathBuf> {
+        match self {
+            Self::File(path) => Some(path.clone()),
+            Self::System(path) => Some(files.path(path)),
+            Self::Builtin(_) => None,
+        }
+    }
+
+    /// Reads or generates the dictionary, normalizing its outlines for a [`StenoKeyboardLayout`],
+    /// given the files of the system.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
+    pub fn load(
+        &self,
+        layout: &StenoKeyboardLayout,
+        files: &SystemFiles,
+    ) -> Result<StenoDictionary, ConfigError> {
+        let path = match self {
+            Self::File(path) => path.clone(),
+            Self::System(path) => files.path(path),
+            Self::Builtin(builtin) => return Ok(builtin.load(layout)),
+        };
+        let text = fs::read_to_string(&path).map_err(|source| ConfigError::Read {
+            path: path.clone(),
+            source,
+        })?;
+        let dict = match DictionaryFormat::of(&path) {
+            DictionaryFormat::Json => StenoDictionary::from_plover_json(&text, layout),
+            DictionaryFormat::Modal => StenoDictionary::from_modal_json(&text, layout),
+            DictionaryFormat::Banks => StenoDictionary::from_banks_json(&text, layout),
+        };
+        dict.map_err(|source| ConfigError::Dictionary { path, source })
+    }
+}
+
+/// Dictionary of a [`Profile`], with whether it translates, as in Plover's dictionary list.
+///
+/// # Serialization format
+///
+/// A dictionary is serialized as its [`DictionarySource`] when enabled, or else as the table
+/// `{ path = "<source>", enabled = false }`. `enabled` defaults to `true`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DictionaryConfig {
+    /// Where the dictionary comes from.
+    pub source: DictionarySource,
+    /// Whether the dictionary translates.
+    pub enabled: bool,
+}
+
+impl From<DictionarySource> for DictionaryConfig {
+    fn from(source: DictionarySource) -> Self {
+        Self {
+            source,
+            enabled: true,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for DictionaryConfig {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        /// Table form of a [`DictionaryConfig`].
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Table {
+            /// Where the dictionary comes from.
+            path: DictionarySource,
+            /// Whether the dictionary translates.
+            #[serde(default = "enabled")]
+            enabled: bool,
+        }
+
+        /// Default of [`Table::enabled`].
+        fn enabled() -> bool {
+            true
+        }
+
+        /// Reads a [`DictionaryConfig`] from a string or a table.
+        struct ConfigVisitor;
+
+        impl<'de> Visitor<'de> for ConfigVisitor {
+            type Value = DictionaryConfig;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a dictionary path or a table of `path` and `enabled`")
+            }
+
+            fn visit_str<E: de::Error>(self, s: &str) -> Result<Self::Value, E> {
+                DictionarySource::try_from(s.to_owned())
+                    .map(DictionaryConfig::from)
+                    .map_err(E::custom)
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                let table = Table::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(DictionaryConfig {
+                    source: table.path,
+                    enabled: table.enabled,
+                })
+            }
+        }
+
+        deserializer.deserialize_any(ConfigVisitor)
+    }
+}
+
+impl DictionaryConfig {
+    /// Reads or generates the dictionary as [`DictionarySource::load`] does, enabled or not.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
+    pub fn load(
+        &self,
+        layout: &StenoKeyboardLayout,
+        files: &SystemFiles,
+    ) -> Result<StenoDictionary, ConfigError> {
+        let mut dict = self.source.load(layout, files)?;
+        dict.enabled = self.enabled;
+        Ok(dict)
+    }
+
+    /// Returns the TOML value that the dictionary is written as in a profile, with the source
+    /// written as given.
+    fn to_toml(&self, source: &str) -> toml_edit::Value {
+        if self.enabled {
+            return source.into();
+        }
+        let mut table = toml_edit::InlineTable::new();
+        table.insert("path", source.into());
+        table.insert("enabled", false.into());
+        toml_edit::Value::InlineTable(table)
+    }
+}
+
+impl Profile {
+    /// Returns the dictionaries of the profile, or else the default dictionaries of its system,
+    /// enabled.
+    pub fn dictionary_sources(&self, system: &DataSystem) -> Vec<DictionaryConfig> {
+        if let Some(dictionaries) = &self.dictionaries {
+            return dictionaries.clone();
+        }
+        let defaults = system.default_dictionaries().iter();
+        defaults
+            .map(|d| match DictionarySource::try_from(d.clone()) {
+                Ok(DictionarySource::File(path)) => DictionarySource::System(path).into(),
+                Ok(source) => source.into(),
+                Err(e) => unreachable!("systems check their default dictionaries: {e}"),
+            })
+            .collect()
+    }
+
+    /// Returns the first enabled dictionary file of the profile, which takes new entries as
+    /// Plover's add-translation window picks one, with its index among the
+    /// [dictionaries](Self::dictionary_sources).
+    pub fn writable_dictionary(&self, system: &DataSystem) -> Option<(usize, PathBuf)> {
+        Self::writable_of(&self.dictionary_sources(system))
+    }
+
+    /// Returns the first enabled dictionary file of a list, with its index.
+    pub fn writable_of(dictionaries: &[DictionaryConfig]) -> Option<(usize, PathBuf)> {
+        dictionaries
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.enabled)
+            .find_map(|(i, d)| Some((i, d.source.writable()?.to_owned())))
+    }
+
+    /// Reads or generates the [dictionaries](Self::dictionary_sources) in order, disabled ones
+    /// included, normalizing their outlines for the system.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if a dictionary cannot be read or is not valid.
+    pub fn load_dictionaries(&self, system: &DataSystem) -> Result<Dictionaries, ConfigError> {
+        let stack = self
+            .dictionary_sources(system)
+            .iter()
+            .map(|d| d.load(system.keyboard(), system.files()))
+            .collect::<Result<_, _>>()?;
+        Ok(Dictionaries { stack })
+    }
+}
+
+/// Changes entries of a Plover JSON dictionary file, as
+/// [`edit_plover_json`](crate::model::dictionary::edit_plover_json) does, and returns the changes
+/// that undo these.
+///
+/// # Errors
+///
+/// Returns a [`ConfigError`] if the file cannot be read or written, or is not valid.
+pub fn edit_entries(
+    path: &Path,
+    changes: &[EntryChange],
+    layout: &StenoKeyboardLayout,
+) -> Result<Vec<EntryChange>, ConfigError> {
+    let json = fs::read_to_string(path).map_err(|source| ConfigError::Read {
+        path: path.to_owned(),
+        source,
+    })?;
+    let (text, undo) = dictionary::edit_plover_json(&json, changes, layout).map_err(|source| {
+        ConfigError::Dictionary {
+            path: path.to_owned(),
+            source,
+        }
+    })?;
+    fs::write(path, text).map_err(|source| ConfigError::Write {
+        path: path.to_owned(),
+        source,
+    })?;
+    Ok(undo)
+}
+
+/// Returns a path typed by the user, with a leading `~` component read as the home directory.
+///
+/// `~user` and a `~` without a home directory are read as they are.
+pub fn expand_home(path: &str) -> PathBuf {
+    let rest = match path.strip_prefix('~') {
+        Some("") => "",
+        Some(rest) if rest.starts_with(std::path::is_separator) => &rest[1..],
+        _ => return PathBuf::from(path),
+    };
+    match dirs::home_dir() {
+        Some(home) if rest.is_empty() => home,
+        Some(home) => home.join(rest),
+        None => PathBuf::from(path),
+    }
+}
+
+/// Returns the value of an XDG variable if it is an absolute path outside Windows, or else the
+/// directory of the platform.
+fn xdg_dir(value: Option<OsString>, platform: Option<PathBuf>) -> Option<PathBuf> {
+    // The XDG spec says to ignore relative paths; `dirs` honors the variables only on Linux.
+    value
+        .map(PathBuf::from)
+        .filter(|dir| !cfg!(windows) && dir.is_absolute())
+        .or(platform)
+}
+
+/// Configuration read from a file.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// File that the configuration was read from, which may not exist.
+    path: PathBuf,
+    /// Contents of the file.
+    file: ConfigFile,
+}
+
+impl Config {
+    /// Returns the qlover directory in the configuration directory of the user.
+    pub fn default_dir() -> Option<PathBuf> {
+        xdg_dir(std::env::var_os("XDG_CONFIG_HOME"), dirs::config_dir())
+            .map(|dir| dir.join("qlover"))
+    }
+
+    /// Returns the folder of plugins in the data directory of the user.
+    pub fn default_plugins_dir() -> Option<PathBuf> {
+        xdg_dir(std::env::var_os("XDG_DATA_HOME"), dirs::data_dir())
+            .map(|dir| dir.join("qlover").join(PLUGINS_DIR))
+    }
+
+    /// Returns the path of the configuration file in the configuration directory of the user.
+    pub fn default_path() -> Option<PathBuf> {
+        Self::default_dir().map(|dir| dir.join(CONFIG_FILE))
+    }
+
+    /// Reads the configuration from a file, or from [`Config::default_path`] if `None`.
+    ///
+    /// A missing file at the default path reads as an empty configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
+    pub fn load(path: Option<&Path>) -> Result<Self, ConfigError> {
+        match path {
+            Some(path) => Self::read(path.to_owned(), true),
+            None => Self::read(Self::default_path().ok_or(ConfigError::NoConfigDir)?, false),
+        }
+    }
+
+    /// Reads the [`CONFIG_FILE`] of a directory, which reads as an empty configuration if missing.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the directory is missing or is not one, or if the file cannot
+    /// be read or is not valid.
+    pub fn load_dir(dir: &Path) -> Result<Self, ConfigError> {
+        let read_error = |source| ConfigError::Read {
+            path: dir.to_owned(),
+            source,
+        };
+        let metadata = fs::metadata(dir).map_err(read_error)?;
+        if !metadata.is_dir() {
+            return Err(read_error(io::ErrorKind::NotADirectory.into()));
+        }
+        Self::read(dir.join(CONFIG_FILE), false)
+    }
+
+    /// Reads a configuration file, which reads as an empty configuration if missing and optional.
+    fn read(path: PathBuf, required: bool) -> Result<Self, ConfigError> {
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if !required && e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(source) => return Err(ConfigError::Read { path, source }),
+        };
+        let file = toml::from_str(&text).map_err(|source| ConfigError::Parse {
+            path: path.clone(),
+            source,
+        })?;
+        Ok(Self { path, file })
+    }
+
+    /// Reads the file of the configuration again, which reads as an empty configuration if it is
+    /// gone.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
+    pub fn reload(&self) -> Result<Self, ConfigError> {
+        Self::read(self.path.clone(), false)
+    }
+
+    /// Reads the dictionaries of a profile from their files again, as Plover's
+    /// `reload_dictionaries`, and returns them with their [`DictionaryConfig`]s.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the profile is unknown, or its system or a dictionary cannot be
+    /// read or is not valid.
+    pub fn load_dictionaries(
+        &self,
+        profile: &str,
+    ) -> Result<(Vec<DictionaryConfig>, Dictionaries), ConfigError> {
+        let profile = self.profile(profile)?;
+        let system = self.load_system(&profile)?;
+        let dicts = profile.load_dictionaries(&system)?;
+        Ok((profile.dictionary_sources(&system), dicts))
+    }
+
+    /// Returns the file that the configuration was read from.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Returns the directory of the file, which system and dictionary paths are relative to.
+    pub fn dir(&self) -> &Path {
+        self.path.parent().unwrap_or(Path::new(""))
+    }
+
+    /// Returns the name of the profile to use: the given one, or else the default one.
+    pub fn profile_name<'a>(&'a self, name: Option<&'a str>) -> &'a str {
+        name.or(self.file.default_profile.as_deref())
+            .unwrap_or(DEFAULT_PROFILE)
+    }
+
+    /// Returns a profile with its dictionary paths resolved against the directory of the file.
+    ///
+    /// [`DEFAULT_PROFILE`] reads as an empty profile when the file does not define it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::UnknownProfile`] if the file does not define the profile.
+    pub fn profile(&self, name: &str) -> Result<Profile, ConfigError> {
+        match self.file.profiles.get(name) {
+            Some(profile) => Ok(self.resolve(profile)),
+            None if name == DEFAULT_PROFILE => Ok(Profile::default()),
+            None => Err(ConfigError::UnknownProfile {
+                name: name.to_owned(),
+                path: self.path.clone(),
+            }),
+        }
+    }
+
+    /// Returns the folder that the user puts plugins into.
+    fn user_plugins_dir(&self) -> Option<PathBuf> {
+        if cfg!(test) {
+            return Some(self.dir().join(PLUGINS_DIR));
+        }
+        Self::default_plugins_dir()
+    }
+
+    /// Returns the folders that hold a folder for each plugin, the first taking precedence: that
+    /// of [`PLUGINS_VAR`], that of the user, and those installed with the program.
+    fn plugins_dirs(&self) -> Vec<PathBuf> {
+        let user = self.user_plugins_dir();
+        if cfg!(test) {
+            let installed = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/plugins");
+            return user.into_iter().chain([installed.into()]).collect();
+        }
+        let var = std::env::var_os(PLUGINS_VAR).map(PathBuf::from);
+        let mut dirs = var.into_iter().chain(user).collect::<Vec<_>>();
+        // A package may link to the program from another folder.
+        let program = std::env::current_exe().and_then(fs::canonicalize);
+        if let Some(dir) = program.ok().as_deref().and_then(Path::parent) {
+            dirs.push(dir.join(PLUGINS_DIR));
+            if let Some(prefix) = dir.parent() {
+                dirs.push(prefix.join("share/qlover").join(PLUGINS_DIR));
+                dirs.push(prefix.join("Resources").join(PLUGINS_DIR));
+            }
+        }
+        dirs
+    }
+
+    /// Returns the systems to pick from by their full names: those in `systems` next to the file,
+    /// and those of the plugins as `<plugin>/<system>`.
+    pub fn systems(&self) -> Vec<SystemSource> {
+        let (plugins, _) = plugin::read_plugins(&self.plugins_dirs());
+        let of_plugins = plugins.iter().flat_map(FoundSystem::of_plugin);
+        let mut names = self.user_systems();
+        names.extend(of_plugins.map(|system| system.name));
+        names
+    }
+
+    /// Returns the names of the systems in `systems` next to the file.
+    fn user_systems(&self) -> Vec<SystemSource> {
+        let mut names = fs::read_dir(self.dir().join(SYSTEMS_DIR))
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let path = entry.path();
+                if path.join(SYSTEM_FILE).is_file() {
+                    return Some(PathBuf::from(entry.file_name()));
+                }
+                // The folder may be a checkout of a plugin.
+                let is_system = path.extension().is_some_and(|e| e == "toml")
+                    && entry.file_name() != plugin::PLUGIN_FILE
+                    && path.is_file();
+                is_system.then(|| path.file_stem().map(PathBuf::from))?
+            })
+            .collect::<Vec<_>>();
+        names.sort_unstable();
+        names.dedup();
+        names.into_iter().map(SystemSource).collect()
+    }
+
+    /// Returns the system of the user that a source names, or `None` if there is none.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::SystemTwice`] if it is both a file and a folder in `systems`.
+    fn find_user_system(&self, source: &SystemSource) -> Result<Option<FoundSystem>, ConfigError> {
+        let relative = self.dir().join(&source.0);
+        let in_systems = self.dir().join(SYSTEMS_DIR).join(&source.0);
+        let mut file = in_systems.clone().into_os_string();
+        file.push(".toml");
+        let file = PathBuf::from(file);
+        let folder = in_systems.join(SYSTEM_FILE);
+
+        let mut relatives = [relative.join(SYSTEM_FILE), relative].into_iter();
+        let path = match relatives.find(|path| path.is_file()) {
+            Some(path) => path,
+            None => match (file.is_file(), folder.is_file()) {
+                (true, true) => {
+                    return Err(ConfigError::SystemTwice {
+                        name: source.clone(),
+                        file,
+                        folder,
+                    });
+                }
+                (true, false) => file,
+                (false, true) => folder,
+                (false, false) => return Ok(None),
+            },
+        };
+        Ok(Some(FoundSystem {
+            name: source.clone(),
+            path,
+            plugin: None,
+        }))
+    }
+
+    /// Finds the file of a system, as [`load_system`](Self::load_system) tells.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if there is none or no single one, or that of an invalid plugin,
+    /// which may have the system.
+    fn find_system(&self, source: &SystemSource) -> Result<FoundSystem, ConfigError> {
+        if let Some(system) = self.find_user_system(source)? {
+            return Ok(system);
+        }
+        let (plugins, errors) = plugin::read_plugins(&self.plugins_dirs());
+        let systems = plugins
+            .iter()
+            .flat_map(FoundSystem::of_plugin)
+            .collect::<Vec<_>>();
+        if let Some(system) = systems.iter().find(|s| s.name == *source) {
+            return Ok(system.clone());
+        }
+
+        let name = source.0.to_str();
+        let by_key = plugins
+            .iter()
+            .flat_map(|p| p.systems.keys())
+            .zip(&systems)
+            .filter(|(key, _)| Some(key.as_str()) == name)
+            .map(|(_, system)| system.clone())
+            .collect::<Vec<_>>();
+        if let Some(system) = only(source, by_key)? {
+            return Ok(system);
+        }
+
+        let has_name = |system: &FoundSystem| system.read().is_ok_and(|s| Some(s.name()) == name);
+        let mut of_user = self
+            .user_systems()
+            .into_iter()
+            .filter_map(|s| self.find_user_system(&s).ok().flatten());
+        if let Some(system) = of_user.find(has_name) {
+            return Ok(system);
+        }
+        if let Some(system) = only(source, systems.into_iter().filter(has_name).collect())? {
+            return Ok(system);
+        }
+
+        Err(errors.into_iter().next().unwrap_or_else(|| {
+            let has_default = plugins.iter().any(|p| p.name == SYSTEMS_PLUGIN);
+            ConfigError::UnknownSystem {
+                name: source.clone(),
+                install: !has_default,
+            }
+        }))
+    }
+
+    /// Returns the full name of a system, as [`systems`](Self::systems) lists it, or the source as
+    /// it is if there is no such system.
+    pub fn full_name(&self, source: &SystemSource) -> SystemSource {
+        self.find_system(source)
+            .map_or_else(|_| source.clone(), |system| system.name)
+    }
+
+    /// Reads the system of a profile with the word list of its orthography, if found.
+    ///
+    /// The profile names, in order:
+    ///
+    /// 1. a system file, or the folder of a [`SYSTEM_FILE`], relative to the directory of the
+    ///    configuration file
+    /// 2. `<name>.toml` or the folder `<name>` in `systems` there
+    /// 3. a system of a plugin, as `<plugin>/<system>`
+    /// 4. the only system of all plugins with that name
+    /// 5. a system by the name in its file, as Plover names systems, those of the user first
+    ///
+    /// The word list is looked up in the configuration directory, then in the folder of the
+    /// system, as Plover looks in its configuration directory before the system assets. A missing
+    /// word list leaves the orthography without one.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the system is not found, it or its word list cannot be read or
+    /// is not valid, or the keymap of the profile does not fit it.
+    pub fn load_system(&self, profile: &Profile) -> Result<DataSystem, ConfigError> {
+        let mut system = self.find_system(&profile.system)?.read()?;
+        system.remap(&profile.keymap).map_err(ConfigError::Keymap)?;
+        let Some(name) = system.word_list() else {
+            return Ok(system);
+        };
+        let paths = [self.dir().join(name), system.files().path(Path::new(name))];
+        let Some(path) = paths.into_iter().find(|p| p.is_file()) else {
+            return Ok(system);
+        };
+        let text = fs::read_to_string(&path).map_err(|source| ConfigError::Read {
+            path: path.clone(),
+            source,
+        })?;
+        system
+            .load_word_list(&text)
+            .map_err(|source| ConfigError::WordList { path, source })?;
+        Ok(system)
+    }
+
+    /// Returns a profile of the file with its dictionary paths resolved against the directory of
+    /// the file.
+    fn resolve(&self, profile: &Profile) -> Profile {
+        let mut profile = profile.clone();
+        for d in profile.dictionaries.iter_mut().flatten() {
+            d.source = self.resolve_source(d.source.clone());
+        }
+        profile
+    }
+
+    /// Returns the [`ConfigError`]s of the profile to run with, of every plugin, and of every
+    /// system and dictionary in the file.
+    ///
+    /// The profile is the given name, or else the default one, as in [`Config::profile_name`]. A
+    /// system or dictionary shared by profiles is reported once.
+    pub fn check(&self, profile: Option<&str>) -> Vec<ConfigError> {
+        let mut problems = Vec::new();
+        if let Err(e) = self.profile(self.profile_name(profile)) {
+            problems.push(e);
+        }
+        problems.extend(plugin::read_plugins(&self.plugins_dirs()).1);
+        let mut checked_systems = Vec::new();
+        let mut checked = Vec::new();
+        for profile in self.file.profiles.values() {
+            let profile = self.resolve(profile);
+            let seen = checked_systems.contains(&profile.system);
+            let system = match self.load_system(&profile) {
+                Ok(system) => system,
+                Err(e @ ConfigError::Keymap(_)) => {
+                    problems.push(e);
+                    continue;
+                }
+                Err(e) => {
+                    if !seen {
+                        // An invalid plugin is reported already.
+                        if problems.iter().all(|p| p.to_string() != e.to_string()) {
+                            problems.push(e);
+                        }
+                        checked_systems.push(profile.system);
+                    }
+                    continue;
+                }
+            };
+            if !seen {
+                checked_systems.push(profile.system.clone());
+            }
+            for source in profile
+                .dictionary_sources(&system)
+                .into_iter()
+                .map(|d| d.source)
+            {
+                let path = source.path(system.files());
+                if path.is_none() || checked.contains(&path) {
+                    continue;
+                }
+                if let Err(e) = source.load(system.keyboard(), system.files()) {
+                    problems.push(e);
+                }
+                checked.push(path);
+            }
+        }
+        problems
+    }
+
+    /// Writes a [`Setting`] of a profile to the file, keeping the rest of it as written.
+    ///
+    /// Creates the file and the profile if they do not exist.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
+    pub fn save_setting(&mut self, profile: &str, setting: Setting) -> Result<(), ConfigError> {
+        self.edit_profile(profile, |table| match setting.to_toml() {
+            Some(value) => set_value(table, setting.key(), value),
+            None => {
+                table.remove(setting.key());
+            }
+        })?;
+        setting.apply(self.profile_mut(profile));
+        Ok(())
+    }
+
+    /// Returns the settings of the application.
+    pub fn app(&self) -> AppSettings {
+        self.file.app
+    }
+
+    /// Writes an [`AppSetting`] to the file, keeping the rest of it as written.
+    ///
+    /// Creates the file if it does not exist. The setting holds even if it cannot be written.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
+    pub fn save_app_setting(&mut self, setting: AppSetting) -> Result<(), ConfigError> {
+        setting.apply(&mut self.file.app);
+        self.edit(|doc| {
+            let table = doc
+                .entry("app")
+                .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
+                .as_table_like_mut()
+                .ok_or_else(|| self.not_a_table("app"))?;
+            set_value(table, setting.key(), setting.to_toml());
+            Ok(())
+        })
+    }
+
+    /// Writes which profile is used when none is given to the file, keeping the rest of it as
+    /// written.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file does not define the profile, or cannot be read, parsed
+    /// or written.
+    pub fn save_default_profile(&mut self, profile: &str) -> Result<(), ConfigError> {
+        self.profile(profile)?;
+        self.edit(|doc| {
+            set_value(doc.as_table_mut(), "default_profile", profile.into());
+            Ok(())
+        })?;
+        self.file.default_profile = Some(profile.to_owned());
+        Ok(())
+    }
+
+    /// Adds a profile to the file with the settings of another one, or else the default settings,
+    /// keeping the rest of the file as written.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the name is blank or taken, the file does not define the other
+    /// profile, or it cannot be read, parsed or written.
+    pub fn add_profile(&mut self, name: &str, from: Option<&str>) -> Result<(), ConfigError> {
+        let name = self.new_profile_name(name)?;
+        let taken = || ConfigError::ProfileTwice(name.to_owned());
+        if let Some(from) = from {
+            self.profile(from)?;
+        }
+        self.edit(|doc| {
+            let profiles = self.profiles_table(doc)?;
+            if profiles.contains_key(name) {
+                return Err(taken());
+            }
+            let copy = match from.and_then(|from| profiles.get(from)) {
+                Some(toml_edit::Item::Table(table)) => {
+                    let mut table = table.clone();
+                    // A new table goes to the end of the file, without the comments above the old.
+                    forget_positions(&mut table);
+                    *table.decor_mut() = toml_edit::Decor::default();
+                    toml_edit::Item::Table(table)
+                }
+                Some(item) => item.clone(),
+                None => toml_edit::Item::Table(toml_edit::Table::new()),
+            };
+            profiles.insert(name, copy);
+            Ok(())
+        })?;
+        let copy = from
+            .and_then(|from| self.file.profiles.get(from))
+            .cloned()
+            .unwrap_or_default();
+        self.file.profiles.insert(name.to_owned(), copy);
+        Ok(())
+    }
+
+    /// Returns the profile that qlover starts with once a profile is removed, or `None` if there is
+    /// no other.
+    pub fn default_without(&self, name: &str) -> Option<&str> {
+        let default = self.profile_name(None);
+        if default != name {
+            return Some(default);
+        }
+        self.profile_names().into_iter().find(|n| *n != name)
+    }
+
+    /// Removes a profile from the file, keeping the rest of it as written.
+    ///
+    /// If it was the default one, [`default_without`](Self::default_without) tells which takes its
+    /// place.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if there is no such profile or no other one, or if the file cannot
+    /// be read, parsed or written.
+    pub fn remove_profile(&mut self, name: &str) -> Result<(), ConfigError> {
+        self.profile(name)?;
+        let default = self
+            .default_without(name)
+            .ok_or_else(|| ConfigError::OnlyProfile(name.to_owned()))?
+            .to_owned();
+        let moved = default != self.profile_name(None);
+        self.edit(|doc| {
+            self.profiles_table(doc)?.remove(name);
+            if moved {
+                set_value(doc.as_table_mut(), "default_profile", (&default).into());
+            }
+            Ok(())
+        })?;
+        self.file.profiles.shift_remove(name);
+        if moved {
+            self.file.default_profile = Some(default);
+        }
+        Ok(())
+    }
+
+    /// Renames a profile in the file, keeping its place and the rest of the file as written.
+    ///
+    /// qlover still starts with it if it did before.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if there is no such profile, the new name is blank or taken, or
+    /// the file cannot be read, parsed or written.
+    pub fn rename_profile(&mut self, name: &str, new: &str) -> Result<(), ConfigError> {
+        let profile = self.profile(name)?;
+        if new.trim() == name {
+            return Ok(());
+        }
+        let new = self.new_profile_name(new)?;
+        let is_default = self.profile_name(None) == name;
+        let order = self.profile_names().into_iter();
+        let order = order
+            .map(|n| if n == name { new } else { n })
+            .collect::<Vec<_>>();
+        self.edit(|doc| {
+            let profiles = self.profiles_table(doc)?;
+            if profiles.contains_key(new) {
+                return Err(ConfigError::ProfileTwice(new.to_owned()));
+            }
+            let mut key = toml_edit::Key::new(new);
+            if let Some(old) = profiles.key(name) {
+                *key.leaf_decor_mut() = old.leaf_decor().clone();
+                *key.dotted_decor_mut() = old.dotted_decor().clone();
+            }
+            let item = profiles
+                .remove(name)
+                .unwrap_or_else(|| toml_edit::Item::Table(toml_edit::Table::new()));
+            profiles.entry_format(&key).or_insert(item);
+            order_profiles(doc, &order);
+            if is_default {
+                set_value(doc.as_table_mut(), "default_profile", new.into());
+            }
+            Ok(())
+        })?;
+        let order = order.into_iter().map(str::to_owned).collect::<Vec<_>>();
+        let profile = self.file.profiles.shift_remove(name).unwrap_or(profile);
+        self.file.profiles.insert(new.to_owned(), profile);
+        if is_default {
+            self.file.default_profile = Some(new.to_owned());
+        }
+        self.sort_profiles(&order);
+        Ok(())
+    }
+
+    /// Moves a profile to an index of [`profile_names`](Self::profile_names), or to the end if it is
+    /// past it, keeping the settings and comments of each profile with it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if there is no such profile, or if the file cannot be read, parsed
+    /// or written.
+    pub fn move_profile(&mut self, name: &str, to: usize) -> Result<(), ConfigError> {
+        self.profile(name)?;
+        let names = self.profile_names().into_iter();
+        let mut order = names.filter(|n| *n != name).collect::<Vec<_>>();
+        order.insert(to.min(order.len()), name);
+        self.edit(|doc| {
+            let profiles = self.profiles_table(doc)?;
+            // A place in the file needs a table, which the default profile can lack.
+            for name in &order {
+                profiles
+                    .entry(name)
+                    .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
+            }
+            order_profiles(doc, &order);
+            Ok(())
+        })?;
+        let order = order.into_iter().map(str::to_owned).collect::<Vec<_>>();
+        for name in &order {
+            self.file.profiles.entry(name.clone()).or_default();
+        }
+        self.sort_profiles(&order);
+        Ok(())
+    }
+
+    /// Returns the names of the profiles, in the order of the file.
+    ///
+    /// The one used when none is given is the first if the file does not define it.
+    pub fn profile_names(&self) -> Vec<&str> {
+        let default = self.profile_name(None);
+        let missing = !self.file.profiles.contains_key(default);
+        let names = self.file.profiles.keys().map(String::as_str);
+        missing
+            .then_some(default)
+            .into_iter()
+            .chain(names)
+            .collect()
+    }
+
+    /// Returns the name typed for a profile without the spaces around it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the name is blank or taken.
+    fn new_profile_name<'a>(&self, name: &'a str) -> Result<&'a str, ConfigError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(ConfigError::NoProfileName);
+        }
+        if self.profile_names().contains(&name) {
+            return Err(ConfigError::ProfileTwice(name.to_owned()));
+        }
+        Ok(name)
+    }
+
+    /// Returns a profile to change, adding it in its place of
+    /// [`profile_names`](Self::profile_names) if the file did not define it.
+    fn profile_mut(&mut self, name: &str) -> &mut Profile {
+        if !self.file.profiles.contains_key(name) {
+            let names = self.profile_names();
+            let end = self.file.profiles.len();
+            let index = names.iter().position(|n| *n == name).unwrap_or(end);
+            let profile = Profile::default();
+            self.file
+                .profiles
+                .shift_insert(index, name.to_owned(), profile);
+        }
+        self.file.profiles.entry(name.to_owned()).or_default()
+    }
+
+    /// Sorts the profiles read from the file by a list of their names.
+    fn sort_profiles(&mut self, order: &[String]) {
+        let place = |name: &String| order.iter().position(|n| n == name);
+        self.file
+            .profiles
+            .sort_by(|a, _, b, _| place(a).cmp(&place(b)));
+    }
+
+    /// Writes the dictionaries of a profile to the file, in order and with whether each is enabled,
+    /// keeping the rest of the file as written.
+    ///
+    /// Dictionaries that the profile lists already keep their paths as written. Others are written
+    /// relative to the directory of the file if they are in it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
+    pub fn save_dictionaries(
+        &mut self,
+        profile: &str,
+        dictionaries: &[DictionaryConfig],
+    ) -> Result<(), ConfigError> {
+        self.edit_profile(profile, |table| {
+            let array = table
+                .get_mut("dictionaries")
+                .and_then(toml_edit::Item::as_array_mut);
+            let Some(array) = array else {
+                let array = dictionaries
+                    .iter()
+                    .map(|d| d.to_toml(&self.source_name(&d.source)))
+                    .collect::<toml_edit::Array>();
+                table.insert("dictionaries", toml_edit::value(array));
+                return;
+            };
+            let old = array
+                .iter()
+                .filter_map(|value| {
+                    let written = value
+                        .as_str()
+                        .or_else(|| value.as_inline_table()?.get("path")?.as_str())?;
+                    let source = DictionarySource::try_from(written.to_owned()).ok()?;
+                    let source = self.resolve_source(source);
+                    Some((source, written.to_owned(), value.decor().clone()))
+                })
+                .collect::<Vec<_>>();
+            let same_order = old.len() == array.len()
+                && old.len() == dictionaries.len()
+                && old.iter().zip(dictionaries).all(|(o, d)| o.0 == d.source);
+            // Comments and line breaks between entries belong to the entries.
+            let multiline = array.to_string().contains('\n');
+            array.clear();
+            for (i, d) in dictionaries.iter().enumerate() {
+                let old = old.iter().find(|o| o.0 == d.source);
+                let written = old.map_or_else(|| self.source_name(&d.source), |o| o.1.clone());
+                let mut value = d.to_toml(&written);
+                *value.decor_mut() = match old {
+                    Some(old) if same_order || multiline => old.2.clone(),
+                    None if multiline => toml_edit::Decor::new("\n  ", ""),
+                    _ => toml_edit::Decor::new(if i == 0 { "" } else { " " }, ""),
+                };
+                array.push_formatted(value);
+            }
+        })?;
+        self.profile_mut(profile).dictionaries = Some(dictionaries.to_vec());
+        Ok(())
+    }
+
+    /// Resolves the path of a [`DictionarySource`] against the directory of the file.
+    pub fn resolve_source(&self, source: DictionarySource) -> DictionarySource {
+        match source {
+            DictionarySource::File(path) => DictionarySource::File(self.dir().join(path)),
+            source => source,
+        }
+    }
+
+    /// Returns a [`DictionarySource`] as the file names it, relative to its directory if in it.
+    pub fn source_name(&self, source: &DictionarySource) -> String {
+        match source {
+            DictionarySource::File(path) => path
+                .strip_prefix(self.dir())
+                .unwrap_or(path)
+                .display()
+                .to_string(),
+            source => source.to_string(),
+        }
+    }
+
+    /// Returns the table of the profiles of the file, creating it if there is none.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::NotATable`] if it is not a table.
+    fn profiles_table<'a>(
+        &self,
+        doc: &'a mut toml_edit::DocumentMut,
+    ) -> Result<&'a mut dyn toml_edit::TableLike, ConfigError> {
+        doc.entry("profiles")
+            .or_insert_with(|| {
+                let mut profiles = toml_edit::Table::new();
+                profiles.set_implicit(true);
+                toml_edit::Item::Table(profiles)
+            })
+            .as_table_like_mut()
+            .ok_or_else(|| self.not_a_table("profiles"))
+    }
+
+    /// Returns the error of a dotted key that is not a table.
+    fn not_a_table(&self, key: &str) -> ConfigError {
+        ConfigError::NotATable {
+            path: self.path.clone(),
+            key: key.to_owned(),
+        }
+    }
+
+    /// Edits the table of a profile in the file, keeping the rest of it as written, and writes
+    /// the file.
+    ///
+    /// Creates the file and the profile if they do not exist.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
+    fn edit_profile(
+        &self,
+        profile: &str,
+        edit: impl FnOnce(&mut dyn toml_edit::TableLike),
+    ) -> Result<(), ConfigError> {
+        self.edit(|doc| {
+            let profiles = self.profiles_table(doc)?;
+            if !profiles.contains_key(profile) {
+                let table = toml_edit::Table::new();
+                profiles.insert(profile, toml_edit::Item::Table(table));
+                order_profiles(doc, &self.profile_names());
+            }
+            let table = self
+                .profiles_table(doc)?
+                .entry(profile)
+                .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
+                .as_table_like_mut()
+                .ok_or_else(|| self.not_a_table(&format!("profiles.{profile}")))?;
+            edit(table);
+            Ok(())
+        })
+    }
+
+    /// Edits the file, creating it if it does not exist.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, parsed or written, or that of the
+    /// edit, which then writes nothing.
+    fn edit(
+        &self,
+        edit: impl FnOnce(&mut toml_edit::DocumentMut) -> Result<(), ConfigError>,
+    ) -> Result<(), ConfigError> {
+        let text = match fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(source) => {
+                return Err(ConfigError::Read {
+                    path: self.path.clone(),
+                    source,
+                });
+            }
+        };
+        let mut doc =
+            text.parse::<toml_edit::DocumentMut>()
+                .map_err(|source| ConfigError::Edit {
+                    path: self.path.clone(),
+                    source,
+                })?;
+        edit(&mut doc)?;
+
+        let write = |path: &Path| -> io::Result<()> {
+            if let Some(dir) = path.parent() {
+                fs::create_dir_all(dir)?;
+            }
+            fs::write(path, doc.to_string())
+        };
+        write(&self.path).map_err(|source| ConfigError::Write {
+            path: self.path.clone(),
+            source,
+        })
+    }
+}
+
+/// [`Config`] with a profile picked, and the system and dictionaries of the profile read.
+#[derive(Debug)]
+pub struct Setup {
+    /// Configuration that the profile comes from.
+    pub config: Config,
+    /// Name of the profile.
+    pub profile_name: String,
+    /// Profile, with its paths resolved.
+    pub profile: Profile,
+    /// System of the profile.
+    pub system: DataSystem,
+    /// Dictionaries of the profile, normalized for its system.
+    pub dicts: Dictionaries,
+}
+
+impl Setup {
+    /// Picks a profile of a [`Config`] by name, or else its default one, and reads its system
+    /// and dictionaries.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the profile is unknown, or its system or a dictionary cannot be
+    /// read or is not valid.
+    pub fn load(config: Config, profile: Option<&str>) -> Result<Self, ConfigError> {
+        let profile_name = config.profile_name(profile).to_owned();
+        let profile = config.profile(&profile_name)?;
+        let system = config.load_system(&profile)?;
+        let dicts = profile.load_dictionaries(&system)?;
+        Ok(Self {
+            config,
+            profile_name,
+            profile,
+            system,
+            dicts,
+        })
+    }
+
+    /// Reads the file of a [`Config`] again and the profile of the name, as Plover's
+    /// `reload_config`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::reload`] and [`Setup::load`] do.
+    pub fn reload(config: &Config, profile: &str) -> Result<Self, ConfigError> {
+        Self::load(config.reload()?, Some(profile))
+    }
+
+    /// Reads the configuration of a directory as [`Config::load_dir`] does, and its default
+    /// profile as [`Setup::load`] does.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::load_dir`] and [`Setup::load`] do.
+    pub fn load_dir(dir: &Path) -> Result<Self, ConfigError> {
+        Self::load(Config::load_dir(dir)?, None)
+    }
+}
+
+/// Outcome of checking the configuration that [`Args`] pick, as `doctor` prints it.
+#[derive(Debug)]
+pub struct Report {
+    /// Configuration file, if the platform has a configuration directory or one was given.
+    pub path: Option<PathBuf>,
+    /// Whether the file exists.
+    ///
+    /// A missing file at the default path reads as an empty one.
+    pub exists: bool,
+    /// Problems found, from [`Config::load`] or else [`Config::check`].
+    pub problems: Vec<ConfigError>,
+}
+
+impl Report {
+    /// Loads and checks the configuration that [`Args`] pick.
+    pub fn new(args: &Args) -> Self {
+        let (path, problems) = match args.load_config() {
+            Ok(config) => {
+                let problems = config.check(args.profile.as_deref());
+                (Some(config.path), problems)
+            }
+            Err(e) => (args.config_path(), vec![e]),
+        };
+        let exists = path.as_deref().is_some_and(Path::exists);
+        Self {
+            path,
+            exists,
+            problems,
+        }
+    }
+
+    /// Returns whether no problem was found.
+    pub fn is_ok(&self) -> bool {
+        self.problems.is_empty()
+    }
+
+    /// Prints the report and exits, with status 1 if a problem was found.
+    pub fn print_and_exit(&self) -> ! {
+        print!("{self}");
+        process::exit(if self.is_ok() { 0 } else { 1 });
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.path {
+            Some(path) if self.exists => writeln!(f, "config: {}", path.display())?,
+            Some(path) => writeln!(f, "config: {} (not found, using defaults)", path.display())?,
+            None => writeln!(f, "config: none")?,
+        }
+        for problem in &self.problems {
+            writeln!(f, "error: {problem}")?;
+            let mut source = std::error::Error::source(problem);
+            while let Some(e) = source {
+                writeln!(f, "  caused by: {e}")?;
+                source = e.source();
+            }
+        }
+        match self.problems.len() {
+            0 => writeln!(f, "no problems found"),
+            1 => writeln!(f, "1 problem found"),
+            n => writeln!(f, "{n} problems found"),
+        }
+    }
+}
+
+/// Subcommand of the binaries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// Checks the configuration and prints a [`Report`] instead of running.
+    Doctor,
+    /// Sends a command to the qlover that runs with the configuration.
+    SendCommand(String),
+    /// Installs or updates plugins.
+    Plugin(PluginCommand),
+    /// Prints [`Args::VERSION`].
+    Version,
+}
+
+/// Where [`Args`] read the configuration from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigLocation {
+    /// Configuration file, which must exist.
+    File(PathBuf),
+    /// Directory of a [`CONFIG_FILE`], as in [`Config::load_dir`].
+    Dir(PathBuf),
+}
+
+/// Command-line options that pick the configuration, shared by the binaries.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Args {
+    /// Subcommand, if any.
+    pub command: Option<Command>,
+    /// Configuration, instead of [`Config::default_path`].
+    pub config: Option<ConfigLocation>,
+    /// Profile to use, instead of the default one of the configuration.
+    pub profile: Option<String>,
+}
+
+impl Args {
+    /// Name of qlover with its version, the same for all the binaries.
+    pub const VERSION: &str = concat!("qlover ", env!("CARGO_PKG_VERSION"));
+
+    /// Help text of the options.
+    pub const USAGE: &str = "\
+Commands:
+  doctor              Check the configuration and its dictionaries, then exit
+  send-command <CMD>  Have the running qlover do {PLOVER:<CMD>}, such as lookup
+  plugin install <URL>    Clone a plugin and fetch its sources, with git
+  plugin update [<NAME>]  Pull the installed plugins, or one, and fetch their sources
+  plugin fetch <FOLDER>   Fetch the sources of a plugin in any folder
+
+Options:
+  --config <FILE>     Configuration file, instead of <config dir>/qlover/config.toml
+  --config-dir <DIR>  Directory of config.toml, instead of <config dir>/qlover
+  --profile <NAME>    Profile to use, instead of the default one
+  -h, --help          Print this help
+  -V, --version       Print the version";
+
+    /// Reads the configuration that the options pick.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::load`] and [`Config::load_dir`] do.
+    pub fn load_config(&self) -> Result<Config, ConfigError> {
+        match &self.config {
+            None => Config::load(None),
+            Some(ConfigLocation::File(path)) => Config::load(Some(path)),
+            Some(ConfigLocation::Dir(dir)) => Config::load_dir(dir),
+        }
+    }
+
+    /// Returns the configuration file that the options pick, if the platform has a configuration
+    /// directory or one was given.
+    pub fn config_path(&self) -> Option<PathBuf> {
+        match &self.config {
+            None => Config::default_path(),
+            Some(ConfigLocation::File(path)) => Some(path.clone()),
+            Some(ConfigLocation::Dir(dir)) => Some(dir.join(CONFIG_FILE)),
+        }
+    }
+
+    /// Parses command-line arguments, without the program name.
+    ///
+    /// Returns `None` if the arguments ask for help.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`lexopt::Error`] for an unknown or incomplete option, or for more than one of
+    /// `--config` and `--config-dir`.
+    pub fn parse(
+        args: impl IntoIterator<Item = impl Into<OsString>>,
+    ) -> Result<Option<Self>, lexopt::Error> {
+        use lexopt::prelude::*;
+
+        let mut parsed = Self::default();
+        let mut parser = lexopt::Parser::from_args(args);
+        while let Some(arg) = parser.next()? {
+            match arg {
+                Long(flag @ ("config" | "config-dir")) => {
+                    if parsed.config.is_some() {
+                        return Err("only one of --config and --config-dir may be given".into());
+                    }
+                    let is_file = flag == "config";
+                    let path = PathBuf::from(parser.value()?);
+                    parsed.config = Some(if is_file {
+                        ConfigLocation::File(path)
+                    } else {
+                        ConfigLocation::Dir(path)
+                    });
+                }
+                Long("profile") => parsed.profile = Some(parser.value()?.string()?),
+                Short('h') | Long("help") => return Ok(None),
+                Short('V') | Long("version") => {
+                    parsed.command = Some(Command::Version);
+                    return Ok(Some(parsed));
+                }
+                Value(value) if parsed.command.is_none() && value == "doctor" => {
+                    parsed.command = Some(Command::Doctor);
+                }
+                Value(value) if parsed.command.is_none() && value == "send-command" => {
+                    let command = parser.value()?.string()?;
+                    parsed.command = Some(Command::SendCommand(command));
+                }
+                Value(value) if parsed.command.is_none() && value == "plugin" => {
+                    let command = match parser.value()?.string()?.as_str() {
+                        "install" => PluginCommand::Install(parser.value()?.string()?),
+                        "update" => PluginCommand::Update(None),
+                        "fetch" => PluginCommand::Fetch(parser.value()?.into()),
+                        other => return Err(format!("unknown plugin command {other:?}").into()),
+                    };
+                    parsed.command = Some(Command::Plugin(command));
+                }
+                Value(value)
+                    if parsed.command == Some(Command::Plugin(PluginCommand::Update(None))) =>
+                {
+                    let command = PluginCommand::Update(Some(value.string()?));
+                    parsed.command = Some(Command::Plugin(command));
+                }
+                _ => return Err(arg.unexpected()),
+            }
+        }
+        Ok(Some(parsed))
+    }
+
+    /// Runs the subcommand and exits, if there is one.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn run_command(&self) {
+        match &self.command {
+            None => {}
+            Some(Command::Doctor) => Report::new(self).print_and_exit(),
+            Some(Command::Version) => {
+                println!("{}", Self::VERSION);
+                process::exit(0);
+            }
+            Some(Command::Plugin(command)) => {
+                if let Err(e) = command.run() {
+                    eprintln!("error: {e}");
+                    let mut source = std::error::Error::source(&e);
+                    while let Some(e) = source {
+                        eprintln!("  caused by: {e}");
+                        source = e.source();
+                    }
+                    process::exit(1);
+                }
+                process::exit(0);
+            }
+            Some(Command::SendCommand(command)) => {
+                let path = self.config_path().unwrap_or_default();
+                let dir = path.parent().unwrap_or(Path::new(""));
+                if let Err(e) = crate::remote::send(dir, command) {
+                    eprintln!("error: no running qlover found for {}: {e}", dir.display());
+                    process::exit(1);
+                }
+                process::exit(0);
+            }
+        }
+    }
+
+    /// Parses the arguments of the process, printing the help and exiting if they ask for it or
+    /// are invalid.
+    pub fn from_env_or_exit() -> Self {
+        match Self::parse(std::env::args_os().skip(1)) {
+            Ok(Some(args)) => args,
+            Ok(None) => {
+                println!("{}", Self::USAGE);
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("error: {e}\n\n{}", Self::USAGE);
+                std::process::exit(2);
+            }
+        }
+    }
+}

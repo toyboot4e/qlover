@@ -1,0 +1,91 @@
+---
+
+title: Configuration
+description: Profiles, dictionaries and chord modes in config.toml.
+order: 2
+---
+
+qlover reads `<config dir>/qlover/config.toml`, where the config directory is `$XDG_CONFIG_HOME` if it is set to an absolute path on Linux or macOS, or else:
+
+| Platform | Config directory                |
+| -------- | ------------------------------- |
+| Linux    | `~/.config`                     |
+| macOS    | `~/Library/Application Support` |
+| Windows  | `%APPDATA%`                     |
+
+## Example
+
+Every field is optional:
+
+```toml
+default_profile = "main"
+
+[profiles.main]
+system = "english" # or "lapwing", "pinchord"
+machine = "plover-hid" # or "gemini-pr", "keyboard"
+board = "steno-machine" # or "uni-v4", "mejiro-31", "keyboard"
+chord_mode = "first-up" # or "all-keys-up"
+dictionaries = ["user.json", "system:main.json", "builtin:numbers"] # first wins
+```
+
+## Dictionaries
+
+Dictionary files are Plover JSON, relative to the configuration file. Earlier dictionaries win over
+later ones.
+
+`system:main.json` is the file `main.json` in the folder of the system, and `builtin:numbers` translates `#`
+strokes to digits, as in `#SH` for `14`. Without `dictionaries`, the default dictionaries of the system
+are used.
+
+## Systems
+
+qlover comes without systems. They come in plugins, such as
+[qlover-systems](https://github.com/toyboot4e/qlover-systems), which has English Stenotype, Lapwing and
+Pinchord. Install it with `qlover`, `qlover-tui` or `qlover-gui`, which need `git` for it:
+
+```sh
+qlover plugin install https://github.com/toyboot4e/qlover-systems
+qlover plugin update # later
+```
+
+It goes into the folder of plugins:
+
+| OS       | Folder of plugins                                |
+| -------- | ------------------------------------------------ |
+| Linux    | `~/.local/share/qlover/plugins`                  |
+| macOS    | `~/Library/Application Support/qlover/plugins`   |
+| Windows  | `%APPDATA%\qlover\plugins`                       |
+
+If `$XDG_DATA_HOME` is set to an absolute path on Linux or macOS, the folder is `$XDG_DATA_HOME/qlover/plugins`.
+The environment variable `QLOVER_PLUGINS` names another folder to look in first.
+
+`system` is the name of a system, such as `"english"`, with the plugin if several have it, as in
+`"qlover-systems/english"`. A system of your own is `my-steno.toml` or `my-steno/system.toml` in `systems` next
+to the configuration file.
+
+## Machines
+
+`plover-hid`, the default, reads a device that speaks the Plover HID protocol. `gemini-pr` reads one on a
+serial port: the only USB one, or that of `serial_port`, such as `"/dev/ttyACM0"`. `keyboard` turns the
+keyboard of your computer into a steno machine, with Plover's default keymap. Its letters, digits and
+punctuation are then strokes in every application until you turn off steno. Keys held with a modifier work as
+usual.
+
+`board` picks the keyboard that the frontends show strokes on.
+
+## Chord modes
+
+`first-up`, the default, sends a stroke as soon as any key is released. `all-keys-up` waits until every key
+is released. The terminal frontend (`m`) and the GUI save the chord mode you switch to into the
+profile.
+
+## Command line
+
+| Option             | Overrides              |
+| ------------------ | ---------------------- |
+| `--config <FILE>`  | The configuration file |
+| `--profile <NAME>` | The default profile    |
+
+## Checking the configuration
+
+`qlover doctor` reads the configuration, loads every dictionary of every profile and prints the problems it finds, exiting with status 1 if there are any. It takes `--config` and `--profile` too, and `qlover-tui doctor` and `qlover-gui doctor` do the same.

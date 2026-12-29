@@ -1,0 +1,37 @@
+# https://github.com/casey/just
+
+alias d := dev
+alias b := build
+alias t := test
+alias c := check
+alias f := fix
+
+# Lists the recipes.
+[private]
+default:
+    @just --list
+
+# Installs the dependencies as locked.
+[private]
+install:
+    @bun install --frozen-lockfile
+
+# Serves the website and rebuilds it on change.
+dev: install
+    bun run dev
+
+# Builds the website into `dist/`.
+build: install
+    bun run build
+
+# Runs the tests.
+test *args: install
+    bun test {{ args }}
+
+# Lints and typechecks.
+check: install
+    bun run check
+
+# Generates the types of the CSS, formats and applies the lint fixes.
+fix: install
+    bun run fix

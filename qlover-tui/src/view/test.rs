@@ -1,0 +1,249 @@
+use proptest::prelude::*;
+use qlover::{
+    input::ConnectError,
+    model::{
+        board::{Board, BoardShape, DeviceKeymap},
+        systems::{StenoSystem, data::DataSystem},
+    },
+    permission::Permission,
+};
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    crossterm::event::KeyCode,
+    style::{Color, Modifier},
+};
+use test_strategy::proptest;
+
+use super::draw;
+use crate::app::{
+    App, Entry, Target, Window,
+    test::{app, devices, directory, press, stroke, type_text},
+};
+
+/// Draws the screen.
+fn screen(app: &App, width: u16, height: u16) -> Terminal<TestBackend> {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| drop(draw(app, frame))).unwrap();
+    terminal
+}
+
+/// Returns the keys of the default system of the tests on a keyboard.
+fn with_board(shape: BoardShape) -> Board {
+    let toml = include_str!("../../../qlover/testdata/plugins/test/english/system.toml");
+    let system = DataSystem::from_toml(toml).unwrap();
+    Board::new(system.keyboard(), &DeviceKeymap::of(&system), shape)
+}
+
+/// Compares the screen with its golden file, `snapshots/<name>.snap`.
+///
+/// Run the tests with `INSTA_UPDATE=always` to write the files anew, and look at the difference.
+macro_rules! assert_screen {
+    ($name:literal, $app:expr, $width:expr, $height:expr) => {
+        insta::with_settings!({ prepend_module_to_snapshot => false, omit_expression => true }, {
+            insta::assert_snapshot!($name, screen($app, $width, $height).backend());
+        });
+    };
+}
+
+#[test]
+fn a_missing_permission_shows_in_full() {
+    let dir = directory();
+    let mut app = app(dir.path());
+    let permission = Permission::Hidraw {
+        vendor: 0xfeed,
+        product: 0x1,
+    };
+    app.connection_changed(Err(ConnectError::Denied(permission)));
+    assert_screen!("permission", &app, 100, 24);
+    press(&mut app, KeyCode::Char('g'));
+    assert_screen!("permission_hidden", &app, 100, 24);
+    press(&mut app, KeyCode::Char('g'));
+    assert_screen!("permission", &app, 100, 24);
+}
+
+#[test]
+fn screens_match_their_golden_files() {
+    let dir = directory();
+    let mut app = app(dir.path());
+    assert_screen!("empty", &app, 110, 26);
+    for steno in ["KAT", "TKOG", "PWAT", "KAT", "TKOG"] {
+        stroke(&mut app, steno);
+    }
+    assert_screen!("strokes", &app, 110, 26);
+    assert_screen!("narrow", &app, 60, 20);
+    assert_screen!("tall", &app, 60, 34);
+    for (name, board) in [
+        ("uni_v4", BoardShape::UniV4),
+        ("polyglot", BoardShape::Polyglot),
+        ("asterisk", BoardShape::Asterisk),
+        ("mejiro_31", BoardShape::Mejiro31),
+        ("keyboard", BoardShape::Keyboard),
+    ] {
+        app.board = with_board(board);
+        insta::with_settings!({ prepend_module_to_snapshot => false, omit_expression => true }, {
+            insta::assert_snapshot!(format!("board_{name}"), screen(&app, 110, 26).backend());
+        });
+    }
+    app.board = with_board(BoardShape::StenoMachine);
+    press(&mut app, KeyCode::Char('t'));
+    assert_screen!("paper_tape", &app, 60, 20);
+    press(&mut app, KeyCode::Char('t'));
+    app.push(Entry::Message("steno enabled".to_owned()));
+    app.push(Entry::Error("not typing".to_owned()));
+    assert_screen!("unread_error", &app, 110, 26);
+    press(&mut app, KeyCode::Char('v'));
+    app.greet();
+    for (time, _) in &mut app.messages {
+        *time = jiff::civil::time(12, 34, 56, 0);
+    }
+    assert_screen!("messages", &app, 110, 26);
+    press(&mut app, KeyCode::Char('v'));
+
+    press(&mut app, KeyCode::Char('?'));
+    assert_screen!("help", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+
+    press(&mut app, KeyCode::Char('p'));
+    assert_screen!("profiles", &app, 100, 24);
+    press(&mut app, KeyCode::Char('n'));
+    assert_screen!("new_profile", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('r'));
+    assert_screen!("rename_profile", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('x'));
+    assert_screen!("remove_profile", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+
+    press(&mut app, KeyCode::Char('e'));
+    assert_screen!("settings", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+
+    app.activate(Target::Protocol);
+    assert_screen!("protocol", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+
+    app.window = Some(Window::Devices {
+        found: Some(devices()),
+        selected: 1,
+    });
+    assert_screen!("devices", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+
+    press(&mut app, KeyCode::Char('l'));
+    type_text(&mut app, "dog");
+    assert_screen!("lookup", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+
+    press(&mut app, KeyCode::Char('f'));
+    type_text(&mut app, "K");
+    assert_screen!("entries", &app, 100, 24);
+    press(&mut app, KeyCode::Enter);
+    assert_screen!("edit_entry", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+
+    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char(' '));
+    assert_screen!("dictionaries", &app, 100, 24);
+    press(&mut app, KeyCode::Char('a'));
+    assert_screen!("add_dictionary", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+
+    press(&mut app, KeyCode::Char('a'));
+    type_text(&mut app, "KAT");
+    assert_screen!("add_translation", &app, 100, 24);
+}
+
+/// Checks the colors, which the golden files leave out.
+#[test]
+fn the_keys_of_the_last_stroke_are_lit() {
+    let dir = directory();
+    let mut app = app(dir.path());
+    stroke(&mut app, "KAT");
+    stroke(&mut app, "TKOG");
+    let terminal = screen(&app, 110, 26);
+    let mut lit = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .filter(|cell| cell.bg == Color::Cyan)
+        .flat_map(|cell| cell.symbol().chars())
+        .filter(char::is_ascii_uppercase)
+        .collect::<Vec<_>>();
+    lit.sort_unstable();
+    assert_eq!(lit, ['G', 'K', 'O', 'T']);
+}
+
+/// Checks that the letters of the keys have colors that no theme of the terminal changes.
+#[test]
+fn the_keys_do_not_depend_on_the_theme() {
+    let dir = directory();
+    let app = app(dir.path());
+    let terminal = screen(&app, 110, 26);
+    let cells = terminal.backend().buffer().content().iter();
+    let keys = cells.filter(|cell| cell.bg == Color::Indexed(240));
+    let letters = keys.filter(|cell| cell.symbol() != " ").collect::<Vec<_>>();
+    assert!(letters.len() > 20);
+    assert!(letters.iter().all(|cell| cell.fg == Color::Indexed(255)));
+}
+
+/// Checks that no size of the terminal breaks the drawing.
+#[proptest]
+fn any_size_draws(
+    #[strategy(1..140u16)] width: u16,
+    #[strategy(1..50u16)] height: u16,
+    #[strategy(prop::option::of(prop::sample::select("?lafdcepi".chars().collect::<Vec<_>>())))]
+    window: Option<char>,
+    paper_tape: bool,
+    show_suggestions: bool,
+    #[strategy(prop::sample::select(&BoardShape::ALL))] shape: BoardShape,
+) {
+    let dir = directory();
+    let mut app = app(dir.path());
+    stroke(&mut app, "KAT");
+    app.board = with_board(shape);
+    app.paper_tape = paper_tape;
+    app.show_suggestions = show_suggestions;
+    if let Some(key) = window {
+        press(&mut app, KeyCode::Char(key));
+    }
+    screen(&app, width, height);
+}
+
+/// Checks that one line of a list stands out, in colors that do not depend on the terminal's own.
+#[proptest(cases = 48)]
+fn the_selected_line_stands_out(
+    #[strategy(prop::sample::select("epdf".chars().collect::<Vec<_>>()))] list: char,
+    #[strategy(0..20usize)] down: usize,
+) {
+    let dir = directory();
+    let mut app = app(dir.path());
+    press(&mut app, KeyCode::Char(list));
+    if list == 'f' {
+        type_text(&mut app, "K");
+    }
+    for _ in 0..down {
+        press(&mut app, KeyCode::Down);
+    }
+    let terminal = screen(&app, 100, 40);
+    let buffer = terminal.backend().buffer();
+    // The header has the name of qlover on the same color.
+    let rows = buffer
+        .content()
+        .chunks(100)
+        .skip(1)
+        .filter(|row| row.iter().any(|c| c.bg == Color::Cyan));
+    prop_assert_eq!(rows.count(), 1);
+    for cell in buffer.content() {
+        prop_assert!(!cell.modifier.contains(Modifier::REVERSED));
+        if cell.bg == Color::Cyan {
+            prop_assert_eq!(cell.fg, Color::Indexed(16));
+            prop_assert!(!cell.modifier.contains(Modifier::DIM));
+        }
+    }
+}

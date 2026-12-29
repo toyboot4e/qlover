@@ -1,0 +1,51 @@
+[package]
+name = "qlover-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["dynamic"]
+# Links the large dependencies dynamically in debug builds, for faster rebuilds.
+dynamic = ["dep:qlover-gui-dylib"]
+
+[dependencies]
+anyhow = "1.0.105"
+eframe = "0.38.1"
+env_logger = "0.11.13"
+jiff = "1.1.1"
+log = "0.4.35"
+qlover = { version = "0.1.0", path = "../qlover" }
+rfd = "0.18.0"
+
+[dev-dependencies]
+egui_kittest = "0.38.1"
+proptest = "1.12.0"
+tempfile = "3.27.0"
+test-strategy = "0.4.5"
+
+# A DLL can export only 65535 symbols.
+[target.'cfg(not(windows))'.dependencies]
+qlover-gui-dylib = { version = "0.1.0", path = "dylib", optional = true }
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+tray-icon = { version = "0.29.0", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSResponder",
+    "NSRunningApplication",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSObject",
+    "NSProcessInfo",
+    "NSString",
+] }
+winit = { version = "0.30.13", default-features = false }

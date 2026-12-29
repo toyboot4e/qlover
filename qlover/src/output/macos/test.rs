@@ -1,0 +1,58 @@
+use super::*;
+
+#[test]
+fn ansi_keycode_finds_both_levels() {
+    assert_eq!(ansi_keycode('c'), Some((KeyCode::ANSI_C, false)));
+    assert_eq!(ansi_keycode('C'), Some((KeyCode::ANSI_C, true)));
+    assert_eq!(ansi_keycode('/'), Some((KeyCode::ANSI_SLASH, false)));
+    assert_eq!(ansi_keycode('?'), Some((KeyCode::ANSI_SLASH, true)));
+    assert_eq!(ansi_keycode('é'), None);
+}
+
+#[test]
+fn event_flags_maps_each_modifier() {
+    assert_eq!(
+        event_flags(Modifiers::empty()),
+        CGEventFlags::CGEventFlagNull
+    );
+    assert_eq!(
+        event_flags(Modifiers::SUPER | Modifiers::SHIFT),
+        CGEventFlags::CGEventFlagCommand | CGEventFlags::CGEventFlagShift
+    );
+}
+
+#[test]
+fn every_named_key_has_a_keycode_of_its_own() {
+    let keycodes = Key::NAMED
+        .iter()
+        .map(|&key| named_keycode(key).unwrap())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(keycodes.len(), Key::NAMED.len());
+    assert_eq!(named_keycode(Key::Delete), Some(KeyCode::FORWARD_DELETE));
+    assert_eq!(named_keycode(Key::F(12)), Some(KeyCode::F12));
+    assert_eq!(named_keycode(Key::F(0)), None);
+    assert_eq!(named_keycode(Key::F(13)), None);
+    assert_eq!(named_keycode(Key::Char('a')), None);
+}
+
+#[test]
+fn space_types_without_shift() {
+    assert_eq!(ansi_keycode(' '), Some((KeyCode::SPACE, false)));
+}
+
+#[test]
+fn ansi_char_is_the_unshifted_character_of_a_key() {
+    for keycode in 0..=CGKeyCode::MAX {
+        if let Some(c) = ansi_char(keycode) {
+            assert_eq!(ansi_keycode(c), Some((keycode, false)));
+        }
+    }
+}
+
+#[test]
+fn every_steno_key_of_the_keyboard_has_a_keycode() {
+    for (c, _) in crate::input::keyboard::KEYS {
+        let (keycode, _) = ansi_keycode(c).unwrap();
+        assert_eq!(ansi_char(keycode), Some(c));
+    }
+}

@@ -1,0 +1,1899 @@
+//! Drawing of the GUI.
+
+use eframe::egui::{
+    self, Align, Align2, Color32, FontId, Frame, Key, KeyboardShortcut, Layout, Margin, Modifiers,
+    RichText, ScrollArea, Sense, TextEdit, Ui,
+    containers::menu::MenuButton,
+    pos2,
+    text::{CCursorRange, LayoutJob, TextFormat},
+    vec2,
+};
+use qlover::{
+    EngineRequest, EntryField,
+    config::{
+        Args, DEFAULT_PROFILE, Setting, SpacePlacement,
+        app::{AppSetting, Appearance},
+    },
+    input::{Machine, chord::ChordMode, gemini_pr},
+    model::{
+        board::{BoardShape, KEY},
+        entries::EntryFilter,
+        suggestions::Suggestion,
+    },
+    session::EntryError,
+};
+
+use crate::{
+    app::{App, DictionaryAction, EMPTY, EditedEntry, Entry, LogTab, Window},
+    theme::Palette,
+    type_ahead::TypeAhead,
+};
+
+/// Height of a row, on which labels center. The buttons next to them exceed the default one.
+const ROW: f32 = 28.0;
+
+/// Widest a key of the board gets.
+const MAX_KEY: f32 = 46.0;
+
+/// Narrowest window with the board next to the strokes.
+const WIDE: f32 = 720.0;
+
+/// Space that the connection has at least in a bar on one line, which cuts longer ones.
+const STATUS_WIDTH: f32 = 130.0;
+
+/// Width of the buttons that macOS draws over the bar to close, minimize and zoom the window.
+const WINDOW_BUTTONS: f32 = 68.0;
+
+/// Space before the settings of a section, which tells its heading from them.
+const INDENT: f32 = 14.0;
+
+/// Seconds that a key takes to light up or go dark.
+const KEY_FADE: f32 = 0.12;
+
+/// Seconds that a dictionary takes to slide to its new place.
+const ROW_SLIDE: f32 = 0.18;
+
+/// Width of a list that drops down, whatever is selected.
+pub(crate) const LIST_WIDTH: f32 = 128.0;
+
+/// Height of the last stroke under the board, whether there is one or not.
+const STROKE_HEIGHT: f32 = 24.0;
+
+/// Height of the suggestions, however many there are, so that the cards below stay in place.
+const SUGGESTIONS_HEIGHT: f32 = 40.0;
+
+/// Shortcut that undoes a change of the dictionaries.
+const UNDO_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
+
+/// Shortcut that does an undone change of the dictionaries again.
+const REDO_SHORTCUT: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Z);
+
+/// Height of the row of a dictionary, for buttons of full size.
+const DICTIONARY_ROW: f32 = 32.0;
+
+/// Space between the rows of the dictionaries.
+const ROW_GAP: f32 = 2.0;
+
+/// Shortest that the log gets before the window scrolls.
+const MIN_LOG: f32 = 120.0;
+
+/// Shortcut of the settings, as applications for macOS have it.
+const SETTINGS_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
+
+/// Shortcut that quits on macOS, even if closing the window does not.
+const QUIT_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Q);
+
+/// Shortcut that closes the window on macOS, as its button does.
+const CLOSE_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::W);
+
+/// Returns the colors of the theme in use.
+fn palette(ui: &Ui) -> Palette {
+    Palette::of(ui.visuals())
+}
+
+/// Space between the edge of a card and its contents.
+const CARD_MARGIN: f32 = 14.0;
+
+/// Returns the title of a card as it shows.
+fn card_title(ui: &Ui, title: &str) -> RichText {
+    RichText::new(title).size(17.0).color(palette(ui).accent)
+}
+
+/// Draws a card with a title.
+fn card<R>(ui: &mut Ui, title: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    let colors = palette(ui);
+    Frame::new()
+        .fill(colors.card)
+        .stroke((1.0, colors.border))
+        .corner_radius(12)
+        .inner_margin(Margin::same(CARD_MARGIN as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if !title.is_empty() {
+                ui.label(card_title(ui, title));
+            }
+            contents(ui)
+        })
+        .inner
+}
+
+/// Returns an area of a height as wide as a card, which its contents do not widen.
+///
+/// A long text would otherwise, if only by a rounding error.
+fn fixed_area(ui: &mut Ui, height: f32) -> Ui {
+    let size = vec2(ui.available_width(), height);
+    let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+    ui.new_child(egui::UiBuilder::new().max_rect(area))
+}
+
+/// Returns the name of a profile, with a note if qlover starts with it.
+fn profile_label(app: &App, name: &str) -> String {
+    let is_default = app.session.config().profile_name(None) == name;
+    // The note would only repeat this name.
+    if is_default && name != DEFAULT_PROFILE {
+        format!("{name} (default)")
+    } else {
+        name.to_owned()
+    }
+}
+
+/// Draws one of the buttons to choose among, which looks like a button even if it is not selected.
+fn choice<'a>(ui: &mut Ui, selected: bool, text: impl egui::IntoAtoms<'a>) -> egui::Response {
+    ui.add(egui::Button::selectable(selected, text).frame_when_inactive(true))
+}
+
+/// Returns whether the list that a [`Ui`] is for was just opened. It is to be asked once a pass.
+fn just_opened(ui: &Ui) -> bool {
+    // This pass only measures the list, and shows nothing.
+    if ui.is_sizing_pass() {
+        return false;
+    }
+    let id = ui.scope_id().with("shown");
+    let now = ui.ctx().cumulative_pass_nr();
+    let last = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, 0), now));
+    last + 1 < now
+}
+
+/// Returns whether the keyboard focus came to an item from another one of its list.
+///
+/// [`egui::Response::gained_focus`] misses a focus that moved after the item was drawn.
+fn focus_came(ui: &Ui, list: egui::Id, item: &egui::Response) -> bool {
+    let id = list.with("focus");
+    item.has_focus()
+        && ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, egui::Id::NULL), item.id))
+            != item.id
+}
+
+/// Items of a list that drops down, which the user finds by typing.
+struct Items {
+    /// Whether the list was just opened.
+    opened: bool,
+    /// Names of the items drawn so far.
+    names: Vec<String>,
+    /// Widgets of the items drawn so far.
+    ids: Vec<egui::Id>,
+}
+
+impl Items {
+    /// Draws an item, which gets the keyboard focus if it is the current one of a list just
+    /// opened. Returns whether it was picked.
+    fn draw(&mut self, ui: &mut Ui, current: bool, name: impl Into<String>) -> bool {
+        let name = name.into();
+        let item = ui.selectable_label(current, &name);
+        self.names.push(name);
+        self.ids.push(item.id);
+        if self.opened && current {
+            item.request_focus();
+            item.scroll_to_me(None);
+        }
+        if focus_came(ui, ui.scope_id(), &item) {
+            item.scroll_to_me(None);
+        }
+        if item.clicked() {
+            // Only a click of the mouse closes the list by itself.
+            ui.close();
+        }
+        item.clicked()
+    }
+}
+
+/// Draws the items of a list that drops down, and moves the keyboard focus to what the user types.
+fn draw_items(ui: &mut Ui, draw: impl FnOnce(&mut Ui, &mut Items)) {
+    let mut items = Items {
+        opened: just_opened(ui),
+        names: Vec::new(),
+        ids: Vec::new(),
+    };
+    if ui.is_sizing_pass() {
+        draw(ui, &mut items);
+        return;
+    }
+    let id = ui.scope_id().with("type-ahead");
+    let mut search = if items.opened {
+        TypeAhead::default()
+    } else {
+        ui.data(|d| d.get_temp::<TypeAhead>(id)).unwrap_or_default()
+    };
+    let now = ui.input(|i| i.time);
+    if search.is_active(now) {
+        // It is a part of the name, and would pick the item with the focus.
+        ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space));
+    }
+    draw(ui, &mut items);
+    let texts = ui.input(|i| {
+        let texts = i.events.iter().filter_map(|e| match e {
+            egui::Event::Text(text) => Some(text.clone()),
+            _ => None,
+        });
+        texts.collect::<Vec<_>>()
+    });
+    let focus = ui.memory(|m| m.focused());
+    let mut current = items.ids.iter().position(|&id| Some(id) == focus);
+    for text in texts {
+        if let Some(found) = search.find(&items.names, current, &text, now) {
+            ui.memory_mut(|m| m.request_focus(items.ids[found]));
+            current = Some(found);
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(id, search));
+}
+
+/// Returns whether the window looks as on macOS.
+///
+/// It asks egui instead of the compiler, so that tests and debug builds show it as on another
+/// system.
+fn is_macos(ctx: &egui::Context) -> bool {
+    ctx.os() == egui::os::OperatingSystem::Mac
+}
+
+/// Draws the whole window.
+pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
+    add_dropped_files(app, ui.ctx());
+    if is_macos(ui.ctx()) && ui.input_mut(|i| i.consume_shortcut(&QUIT_SHORTCUT)) {
+        app.request(EngineRequest::Quit, ui.ctx());
+    }
+    if is_macos(ui.ctx()) && ui.input_mut(|i| i.consume_shortcut(&CLOSE_SHORTCUT)) {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+    if ui.input_mut(|i| i.consume_shortcut(&SETTINGS_SHORTCUT)) {
+        app.show_settings = !app.show_settings;
+    }
+    take_undo_keys(app, &ui.ctx().clone());
+    draw_window(app, &ui.ctx().clone());
+    draw_profile_removal(app, &ui.ctx().clone());
+    draw_permissions(app, &ui.ctx().clone());
+    egui::Panel::top("bar")
+        .frame(Frame::new().fill(palette(ui).background))
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            let sense = egui::UiBuilder::new().sense(Sense::click_and_drag());
+            let bar = ui.scope_builder(sense, |ui| {
+                // On macOS, the row centers on the buttons of the window, which are near its top.
+                let top = if is_macos(ui.ctx()) { 4 } else { 10 };
+                let margin = Margin {
+                    top,
+                    ..Margin::symmetric(14, 10)
+                };
+                Frame::new()
+                    .inner_margin(margin)
+                    .show(ui, |ui| draw_bar(app, ui));
+            });
+            if is_macos(ui.ctx()) {
+                act_as_title_bar(ui.ctx(), &bar.response);
+            }
+        });
+    let body = Frame::new()
+        .fill(palette(ui).background)
+        .inner_margin(Margin {
+            left: 14,
+            right: 14,
+            top: 0,
+            bottom: 14,
+        });
+    egui::CentralPanel::default().frame(body).show(ui, |ui| {
+        let height = ui.available_height();
+        if ui.available_width() < WIDE {
+            ScrollArea::vertical().show(ui, |ui| {
+                if app.show_settings {
+                    draw_settings(app, ui);
+                    return;
+                }
+                let bottom = ui.cursor().top() + height;
+                draw_board(app, ui);
+                draw_suggestions(app, ui);
+                draw_dictionaries(app, ui);
+                draw_log(app, ui, bottom);
+            });
+            return;
+        }
+        ui.columns(2, |columns| {
+            let left = &mut columns[0];
+            ScrollArea::vertical().id_salt("left").show(left, |ui| {
+                draw_board(app, ui);
+                draw_suggestions(app, ui);
+                draw_dictionaries(app, ui);
+                if ui.min_rect().height() > height {
+                    ui.add_space(height / 2.0);
+                }
+            });
+            let right = &mut columns[1];
+            let bottom = right.cursor().top() + height;
+            if app.show_settings {
+                ScrollArea::vertical()
+                    .id_salt("settings")
+                    .show(right, |ui| draw_settings(app, ui));
+            } else {
+                draw_log(app, right, bottom);
+            }
+        });
+    });
+}
+
+/// Adds the files dropped on the window to the dictionaries.
+fn add_dropped_files(app: &mut App, ctx: &egui::Context) {
+    let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+    for file in dropped {
+        app.add_dictionary(&file.path().display().to_string());
+    }
+}
+
+/// Moves the window as the user drags the bar, and zooms it on a double click.
+fn act_as_title_bar(ctx: &egui::Context, bar: &egui::Response) {
+    if bar.drag_started_by(egui::PointerButton::Primary) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
+    if bar.double_clicked() {
+        let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+    }
+}
+
+/// Returns the space that the buttons of the window take at the left of the bar.
+fn window_buttons(ctx: &egui::Context) -> f32 {
+    let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+    if is_macos(ctx) && !fullscreen {
+        WINDOW_BUTTONS
+    } else {
+        0.0
+    }
+}
+
+/// Part of the bar, which goes to the next line as a whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BarPart {
+    /// List of the profiles.
+    Profile,
+    /// List of the protocols.
+    Protocol,
+    /// Switch of the output.
+    Output,
+    /// Connection, which fills the rest of its line.
+    Status,
+}
+
+impl BarPart {
+    /// Every part, in order.
+    const ALL: [Self; 4] = [Self::Profile, Self::Protocol, Self::Output, Self::Status];
+}
+
+/// Splits the parts of the bar into lines, given the width of each, that of a line, how much of the
+/// first line is taken, and the gap between parts.
+fn bar_lines(widths: [f32; 4], line: f32, taken: f32, gap: f32) -> Vec<Vec<BarPart>> {
+    let mut lines = vec![Vec::new()];
+    let mut used = taken;
+    for (part, width) in BarPart::ALL.into_iter().zip(widths) {
+        if used + width > line {
+            lines.push(Vec::new());
+            used = 0.0;
+        }
+        used += width + gap;
+        lines.last_mut().expect("there is a line").push(part);
+    }
+    lines
+}
+
+/// Draws what the user most often changes, and the connection. The parts that do not fit go to the
+/// next line one by one, from the last, while the button of the settings stays on the first.
+fn draw_bar(app: &mut App, ui: &mut Ui) {
+    ui.spacing_mut().interact_size.y = ROW;
+    let id = ui.scope_id().with("widths");
+    // As the last pass drew them: the parts, then the button of the settings.
+    let last = ui.data(|d| d.get_temp::<[f32; 5]>(id)).unwrap_or_default();
+    let [profile, protocol, output, _, settings] = last;
+    let mut widths = last;
+    let gap = ui.spacing().item_spacing.x;
+    let buttons = window_buttons(ui.ctx());
+    let start = if buttons > 0.0 { buttons + gap } else { 0.0 };
+    let lines = bar_lines(
+        [profile, protocol, output, STATUS_WIDTH],
+        ui.available_width(),
+        start + settings + gap,
+        gap,
+    );
+    for (i, parts) in lines.into_iter().enumerate() {
+        ui.horizontal(|ui| {
+            if i == 0 && buttons > 0.0 {
+                ui.add_space(buttons);
+            }
+            for &part in parts.iter().filter(|&&part| part != BarPart::Status) {
+                let drawn = ui.horizontal(|ui| match part {
+                    BarPart::Profile => draw_profile_list(app, ui),
+                    BarPart::Protocol => {
+                        draw_setting(app, ui, Setting::Machine(app.session.machine()));
+                    }
+                    BarPart::Output => draw_output_switch(app, ui),
+                    BarPart::Status => {}
+                });
+                widths[part as usize] = drawn.response.rect.width();
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if i == 0 {
+                    widths[4] = draw_settings_button(app, ui).rect.width();
+                }
+                if parts.contains(&BarPart::Status) {
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        draw_status(app, ui);
+                    });
+                }
+            });
+        });
+    }
+    if widths.iter().zip(last).any(|(a, b)| (a - b).abs() >= 1.0) {
+        ui.data_mut(|d| d.insert_temp(id, widths));
+        ui.ctx()
+            .request_discard("the bar was laid out for other widths");
+    }
+}
+
+/// Draws the button that shows the settings.
+fn draw_settings_button(app: &mut App, ui: &mut Ui) -> egui::Response {
+    let shortcut = ui.ctx().format_shortcut(&SETTINGS_SHORTCUT);
+    let button = choice(ui, app.show_settings, "Settings").on_hover_text(shortcut);
+    if button.clicked() {
+        app.show_settings = !app.show_settings;
+    }
+    button
+}
+
+/// Draws the switch of the output.
+fn draw_output_switch(app: &mut App, ui: &mut Ui) {
+    let mut output = app.output_enabled;
+    // As the menu of the tray icon calls it.
+    let label = RichText::new("Enable steno");
+    let label = if output {
+        label
+    } else {
+        label.color(palette(ui).waiting)
+    };
+    let switch = ui
+        .checkbox(&mut output, label)
+        .on_hover_text("on: your strokes type text; off: they only show in this window");
+    if switch.changed() {
+        app.set_output(output);
+    }
+}
+
+/// Draws what is missing or connected, which opens the list of the devices.
+///
+/// It fills the space that the rest of its row leaves, as its width changes at any time and nothing
+/// else is to move.
+fn draw_status(app: &mut App, ui: &mut Ui) {
+    let colors = palette(ui);
+    let button = |text: &str, color: Color32| {
+        egui::Button::new(RichText::new(text).color(color))
+            .fill(color.gamma_multiply(0.15))
+            .truncate()
+    };
+    if !app.missing_permissions().is_empty() && app.shown_permissions().is_empty() {
+        let missing = ui.add(button("Permission missing", colors.bad));
+        if missing.on_hover_text("show how to grant it").clicked() {
+            app.toggle_permissions();
+        }
+    }
+    let (text, color) = if let Some(failure) = &app.failure {
+        (failure.clone(), colors.bad)
+    } else if let Some(device) = &app.device {
+        (device.to_string(), colors.good)
+    } else {
+        let color = match &app.waiting {
+            Some(e) if e.is_failure() => colors.bad,
+            _ => colors.waiting,
+        };
+        (app.connection(), color)
+    };
+    // The list stays open whatever shows before it.
+    ui.push_id("devices", |ui| {
+        let menu = MenuButton::from_button(button(&text, color));
+        let (response, _) = menu.ui(ui, |ui| draw_devices(app, ui));
+        if response.on_hover_text("pick a device").clicked() {
+            app.list_devices();
+        }
+    });
+}
+
+/// Draws the permissions that qlover lacks, with how to grant them, over the bottom of the window.
+fn draw_permissions(app: &mut App, ctx: &egui::Context) {
+    if app.shown_permissions().is_empty() {
+        return;
+    }
+    let width = ctx.content_rect().width() - 28.0;
+    egui::Area::new(egui::Id::unique("permissions"))
+        .order(egui::Order::Foreground)
+        .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -14.0))
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            Frame::new()
+                .fill(palette(ui).card)
+                .corner_radius(10)
+                .show(ui, |ui| draw_permission_list(app, ui));
+        });
+}
+
+/// Draws a card for each permission that qlover lacks.
+fn draw_permission_list(app: &mut App, ui: &mut Ui) {
+    let colors = palette(ui);
+    for permission in app.shown_permissions() {
+        Frame::new()
+            .fill(colors.bad.gamma_multiply(0.15))
+            .corner_radius(10)
+            .inner_margin(Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(permission.to_string()).color(colors.bad));
+                ui.label(permission.advice());
+                if let Some(command) = permission.command() {
+                    ui.label(RichText::new(&command).monospace());
+                    if ui.button("Copy command").clicked() {
+                        ui.ctx().copy_text(command);
+                    }
+                }
+                ui.horizontal(|ui| {
+                    if permission.has_settings() && ui.button("Open System Settings").clicked() {
+                        app.grant(&permission);
+                    }
+                    if ui.button("Hide").clicked() {
+                        app.toggle_permissions();
+                    }
+                });
+            });
+    }
+}
+
+/// Draws the list of the profiles.
+fn draw_profile_list(app: &mut App, ui: &mut Ui) {
+    let current = app.session.profile_name();
+    let mut picked = current.to_owned();
+    let mut new = false;
+    let label = ui.label("Profile");
+    egui::ComboBox::from_id_salt("profile")
+        .selected_text(profile_label(app, current))
+        .truncate()
+        .show_ui(ui, |ui| {
+            draw_items(ui, |ui, items| {
+                for name in app.session.config().profile_names() {
+                    if items.draw(ui, name == current, profile_label(app, name)) {
+                        picked = name.to_owned();
+                    }
+                }
+                ui.separator();
+                new = items.draw(ui, false, "New profile…");
+            });
+        })
+        .response
+        .labelled_by(label.id);
+    if picked != current {
+        app.switch_profile(&picked);
+    }
+    if new {
+        app.ask_new_profile();
+    }
+}
+
+/// Returns whether a setting shows without opening the settings.
+fn is_in_setup(setting: &Setting) -> bool {
+    matches!(setting, Setting::Machine(_) | Setting::Board(_))
+}
+
+/// Draws the devices plugged in, to pick one.
+fn draw_devices(app: &mut App, ui: &mut Ui) {
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    let Some(devices) = &app.devices else {
+        ui.weak("looking for devices");
+        return;
+    };
+    if devices.is_empty() {
+        ui.weak("no Plover HID device or USB serial port is plugged in");
+    }
+    let mut picked = None;
+    draw_items(ui, |ui, items| {
+        for device in devices {
+            let in_use = app.device.as_ref() == Some(device);
+            if items.draw(ui, in_use, device.to_string()) {
+                picked = Some(device.clone());
+            }
+        }
+    });
+    if let Some(device) = picked {
+        app.use_device(&device);
+    }
+}
+
+/// Draws the keys of the system, with those of the last stroke lit, and what the stroke typed.
+fn draw_board(app: &mut App, ui: &mut Ui) {
+    let colors = palette(ui);
+    card(ui, "", |ui| {
+        ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = ROW;
+            let board = Setting::Board(app.session.board_shape());
+            ui.horizontal(|ui| draw_setting(app, ui, board));
+        });
+        let keys = |n: u16| f32::from(n) / f32::from(KEY);
+        let (columns, rows) = (keys(app.board.width), keys(app.board.height));
+        let unit = (ui.available_width() / columns.max(1.0)).min(MAX_KEY);
+        let size = vec2(ui.available_width(), unit * rows);
+        let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+        let left = area.center().x - unit * columns / 2.0;
+        let pressed = app.paper.chars().map(|c| c != ' ').collect::<Vec<_>>();
+        for (i, key) in app.board.keys.iter().enumerate() {
+            let pressed = key.index.and_then(|i| pressed.get(i).copied());
+            let place = key.place;
+            let lit = ui.ctx().animate_bool_with_time(
+                ui.scope_id().with(("key", i)),
+                pressed.unwrap_or(false),
+                KEY_FADE,
+            );
+            let area_of_key = egui::Rect::from_min_size(
+                pos2(
+                    left + unit * keys(place.x),
+                    area.top() + unit * keys(place.y),
+                ),
+                unit * vec2(keys(place.width), keys(place.height)),
+            )
+            .shrink(unit * 0.06);
+            let edge = unit * 0.07;
+            let radius = unit * 0.16;
+            let painter = ui.painter();
+            let shadow = colors
+                .key_edge
+                .lerp_to_gamma(colors.accent.gamma_multiply(0.5), lit);
+            painter.rect_filled(area_of_key, radius, shadow);
+            // A pressed key sinks onto its edge.
+            let face = egui::Rect::from_min_size(
+                area_of_key.min + vec2(0.0, edge * lit),
+                area_of_key.size() - vec2(0.0, edge),
+            );
+            let fill = colors.key.lerp_to_gamma(colors.accent, lit);
+            painter.rect_filled(face, radius, fill);
+            painter.text(
+                face.center(),
+                Align2::CENTER_CENTER,
+                key.letter,
+                FontId::proportional(unit * 0.38),
+                colors.weak.lerp_to_gamma(colors.on_accent, lit),
+            );
+        }
+        let center = Layout::centered_and_justified(egui::Direction::TopDown);
+        fixed_area(ui, STROKE_HEIGHT).with_layout(center, |ui| draw_last_stroke(app, ui));
+    });
+}
+
+/// Draws the last stroke with its translation in the center, cut off where the space ends.
+fn draw_last_stroke(app: &App, ui: &mut Ui) {
+    let Some((stroke, translation)) = &app.last_stroke else {
+        ui.weak("stroke something");
+        return;
+    };
+    let mut text = LayoutJob::default();
+    let format = |font, color| TextFormat {
+        font_id: font,
+        color,
+        valign: Align::Center,
+        ..TextFormat::default()
+    };
+    let stroke_format = format(FontId::monospace(18.0), palette(ui).accent);
+    text.append(stroke, 0.0, stroke_format);
+    let color = ui.visuals().text_color();
+    let translation_format = format(FontId::proportional(18.0), color);
+    text.append(&format!("  {translation}"), 0.0, translation_format);
+    ui.add(egui::Label::new(text).truncate());
+}
+
+/// Draws suggested texts with their outlines, the shortest one standing out.
+fn draw_outlines(ui: &mut Ui, suggestions: &[Suggestion]) {
+    let colors = palette(ui);
+    for s in suggestions {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(s.text.trim_end()).strong());
+            for (i, outline) in s.outlines.iter().enumerate() {
+                let color = if i == 0 { colors.accent } else { colors.weak };
+                ui.label(RichText::new(outline.to_string()).monospace().color(color));
+            }
+            if s.outlines.is_empty() {
+                ui.weak("no outlines");
+            }
+        });
+    }
+}
+
+/// Draws the outlines of the last words.
+fn draw_suggestions(app: &App, ui: &mut Ui) {
+    card(ui, "Suggestions", |ui| {
+        let mut child = fixed_area(ui, SUGGESTIONS_HEIGHT);
+        ScrollArea::vertical()
+            .id_salt("suggestions")
+            .auto_shrink(false)
+            .show(&mut child, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                if app.suggestions.is_empty() {
+                    ui.weak("outlines of your last words show here");
+                }
+                draw_outlines(ui, &app.suggestions);
+            });
+    });
+}
+
+/// Draws the tabs of the log.
+fn draw_log_tabs(app: &mut App, ui: &mut Ui) {
+    let bad = palette(ui).bad;
+    let mut tab = |app: &mut App, tab, text: RichText| {
+        let button = choice(ui, app.log_tab == tab, text);
+        if button.clicked() {
+            app.log_tab = tab;
+        }
+    };
+    tab(app, LogTab::Strokes, "Strokes".into());
+    let errors = app.unread_errors;
+    let messages = if errors == 0 {
+        RichText::new("Messages")
+    } else {
+        RichText::new(format!("Messages ({errors})")).color(bad)
+    };
+    tab(app, LogTab::Messages, messages);
+}
+
+/// Draws a tab of the log, the newest line last, down to a height of the window.
+fn draw_log(app: &mut App, ui: &mut Ui, bottom: f32) {
+    let colors = palette(ui);
+    if app.log_tab == LogTab::Messages {
+        app.unread_errors = 0;
+    }
+    card(ui, "", |ui| {
+        ui.horizontal(|ui| {
+            draw_log_tabs(app, ui);
+            if app.log_tab == LogTab::Messages {
+                return;
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let save = ui.add_enabled(app.strokes > 0, egui::Button::new("Save").small());
+                if save.on_hover_text("save the strokes to a file").clicked() {
+                    app.save_paper_tape();
+                }
+                ui.checkbox(&mut app.paper_tape, "paper tape");
+                let count = format!("{} strokes", app.strokes);
+                let count = RichText::new(count).size(12.0).color(colors.weak);
+                // In a narrow window, it gives way to the tabs.
+                ui.add(egui::Label::new(count).truncate());
+            });
+        });
+        if app.log_tab == LogTab::Strokes && app.paper_tape {
+            let keys = app.session.layout().paper_tape_header();
+            ui.label(RichText::new(keys).monospace().color(colors.weak));
+        }
+        let height = (bottom - ui.cursor().top() - CARD_MARGIN).max(MIN_LOG);
+        let mut child = fixed_area(ui, height);
+        // Messages keep to one line each, however long.
+        ScrollArea::new([app.log_tab == LogTab::Messages, true])
+            .id_salt(app.log_tab)
+            .auto_shrink(false)
+            .stick_to_bottom(true)
+            .show(&mut child, |ui| {
+                ui.spacing_mut().item_spacing.y = 3.0;
+                match app.log_tab {
+                    LogTab::Strokes => {
+                        for entry in &app.chords {
+                            draw_entry(ui, entry, app.paper_tape);
+                        }
+                    }
+                    LogTab::Messages => {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                        for (time, entry) in &app.messages {
+                            ui.horizontal_top(|ui| {
+                                let time = time.strftime("%H:%M:%S").to_string();
+                                ui.label(RichText::new(time).monospace().color(colors.weak));
+                                draw_entry(ui, entry, app.paper_tape);
+                            });
+                        }
+                    }
+                }
+            });
+    });
+}
+
+/// Draws a log entry, with strokes in steno notation or as the paper tape.
+fn draw_entry(ui: &mut Ui, entry: &Entry, paper_tape: bool) {
+    let colors = palette(ui);
+    match entry {
+        Entry::Stroke {
+            stroke,
+            paper,
+            output,
+        } => {
+            let stroke = if paper_tape {
+                paper.clone()
+            } else {
+                format!("{stroke:<10}")
+            };
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(stroke).monospace().color(colors.accent));
+                ui.label(output);
+            });
+        }
+        Entry::NotTranslated(message) | Entry::Message(message) => {
+            ui.weak(message);
+        }
+        Entry::Error(message) => {
+            ui.colored_label(colors.bad, message);
+        }
+    }
+}
+
+/// Draws the heading of a section of a card, which stands out from the settings under it.
+fn draw_section(ui: &mut Ui, title: &str) {
+    ui.add_space(14.0);
+    ui.label(RichText::new(title).size(15.0).color(palette(ui).accent));
+    ui.separator();
+}
+
+/// Draws the profiles, the settings of the one in use, and those of the application.
+fn draw_settings(app: &mut App, ui: &mut Ui) {
+    card(ui, "Profile", |ui| draw_profiles(app, ui));
+    card(ui, "", |ui| {
+        draw_settings_title(app, ui);
+        ui.spacing_mut().interact_size.y = ROW;
+        let mut section = "";
+        for setting in app.session.settings() {
+            if is_in_setup(&setting) {
+                continue;
+            }
+            if section != setting.section() {
+                section = setting.section();
+                draw_section(ui, section);
+            }
+            ui.horizontal(|ui| {
+                ui.add_space(INDENT);
+                draw_setting(app, ui, setting);
+            });
+        }
+    });
+    card(ui, "Application", |ui| {
+        let settings = app.session.config().app();
+        ui.horizontal(|ui| {
+            ui.label(AppSetting::Appearance(settings.appearance).label());
+            for appearance in Appearance::ALL {
+                let selected = settings.appearance == appearance;
+                if choice(ui, selected, appearance.name()).clicked() && !selected {
+                    app.set_app(AppSetting::Appearance(appearance));
+                }
+            }
+        });
+        let keep_running = (
+            AppSetting::KeepRunning as fn(bool) -> _,
+            settings.keep_running,
+        );
+        for (setting, mut on) in [
+            (
+                AppSetting::AlwaysOnTop as fn(bool) -> _,
+                settings.always_on_top,
+            ),
+            (AppSetting::StartMinimized, settings.start_minimized),
+        ]
+        .into_iter()
+        .chain(app.has_tray.then_some(keep_running))
+        {
+            let label = setting(on).label();
+            if ui.checkbox(&mut on, label).changed() {
+                app.set_app(setting(on));
+            }
+        }
+        draw_section(ui, "Configuration folder");
+        let dir = app.session.config().dir().display().to_string();
+        ui.horizontal_wrapped(|ui| {
+            ui.label("In use:");
+            ui.label(RichText::new(dir).strong());
+        });
+        ui.horizontal(|ui| {
+            let named = !app.config_dir.trim().is_empty();
+            let load = ui.add_enabled(named, egui::Button::new("Load"));
+            let field = ui.add(
+                TextEdit::singleline(&mut app.config_dir)
+                    .hint_text("path of another folder to use instead")
+                    .desired_width(ui.available_width()),
+            );
+            if load.clicked() || (named && entered(ui, &field)) {
+                app.switch_config_dir();
+            }
+        });
+        ui.add_space(6.0);
+        ui.weak(Args::VERSION);
+    });
+}
+
+/// Draws the title of the settings, with the profile looking as it does selected among the others.
+fn draw_settings_title(app: &App, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.label(card_title(ui, "Settings of"));
+        let selection = ui.visuals().selection;
+        Frame::new()
+            .fill(selection.bg_fill)
+            .corner_radius(8)
+            .inner_margin(Margin::symmetric(8, 3))
+            .show(ui, |ui| {
+                let name = RichText::new(profile_label(app, app.session.profile_name()));
+                ui.label(name.color(selection.stroke.color));
+            });
+    });
+}
+
+/// Asks whether to remove the profile in use, over the rest of the window.
+fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
+    if !app.removing_profile {
+        return;
+    }
+    let modal = egui::Modal::new(egui::Id::unique("remove profile")).show(ctx, |ui| {
+        ui.set_width(300.0);
+        ui.heading(format!("Remove {}?", app.session.profile_name()));
+        ui.label("Its settings are lost. Its dictionary files stay.");
+        ui.add_space(8.0);
+        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            let remove = RichText::new("Remove").color(palette(ui).bad);
+            let remove = ui.button(remove).clicked();
+            (remove, ui.button("Cancel").clicked())
+        })
+        .inner
+    });
+    let (remove, cancel) = modal.inner;
+    if remove {
+        app.remove_profile();
+    } else if cancel || modal.should_close() {
+        app.removing_profile = false;
+    }
+}
+
+/// Position of the profile that the user drags to another place.
+struct DraggedProfile(usize);
+
+/// Draws the choice of the profile, and the controls to make it the default, add, rename and remove
+/// one.
+fn draw_profiles(app: &mut App, ui: &mut Ui) {
+    ui.spacing_mut().interact_size.y = ROW;
+    let config = app.session.config();
+    let current = app.session.profile_name();
+    let mut switch = None;
+    let mut moved = None;
+    let mut save = false;
+    let names = config.profile_names();
+    let mut ids = Vec::new();
+    ui.horizontal_wrapped(|ui| {
+        for (i, name) in names.iter().enumerate() {
+            let button = egui::Button::selectable(*name == current, profile_label(app, name))
+                .frame_when_inactive(true)
+                .sense(Sense::click_and_drag());
+            let button = ui.add(button);
+            let button = button.on_hover_text("drag it, or press Alt and an arrow key, to move it");
+            ids.push(button.id);
+            if button.clicked() && *name != current {
+                switch = Some((*name).to_owned());
+            }
+            button.dnd_set_drag_payload(DraggedProfile(i));
+            if button.dnd_hover_payload::<DraggedProfile>().is_some() {
+                let stroke = (2.0, palette(ui).accent);
+                let rect = button.rect;
+                ui.painter()
+                    .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Outside);
+            }
+            if let Some(dragged) = button.dnd_release_payload::<DraggedProfile>() {
+                moved = Some((dragged.0, i));
+            }
+            if button.has_focus() {
+                let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::ALT, key));
+                if pressed(Key::ArrowLeft) {
+                    moved = i.checked_sub(1).map(|to| (i, to));
+                } else if pressed(Key::ArrowRight) && i + 1 < names.len() {
+                    moved = Some((i, i + 1));
+                }
+            }
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if config.profile_name(None) == current {
+                ui.weak("This is the default");
+            } else {
+                let button = ui.button("Make default");
+                save = button
+                    .on_hover_text("start qlover with this profile")
+                    .clicked();
+            }
+        });
+    });
+    let moved = moved.filter(|(from, to)| from != to && *from < names.len());
+    let moved = moved.map(|(from, to)| (names[from].to_owned(), to));
+    if save {
+        app.save_default_profile();
+    }
+    if let Some((name, to)) = moved {
+        app.move_profile(&name, to);
+        ui.memory_mut(|m| m.request_focus(ids[to]));
+    }
+    let only = app.session.config().profile_names().len() == 1;
+    let name = app.session.profile_name().to_owned();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        // The rest is for the buttons.
+        let width = (ui.available_width() - 285.0).clamp(50.0, 150.0);
+        let field = ui.add(
+            TextEdit::singleline(&mut app.new_profile)
+                .hint_text("new profile name")
+                .frame(Frame::NONE)
+                .desired_width(width),
+        );
+        let colors = palette(ui);
+        let color = if field.has_focus() {
+            colors.accent
+        } else {
+            colors.weak
+        };
+        let line = field.rect.bottom() + 2.0;
+        ui.painter().hline(field.rect.x_range(), line, (1.0, color));
+        if std::mem::take(&mut app.focus_new_profile) {
+            field.request_focus();
+        }
+        let named = !app.new_profile.trim().is_empty();
+        let new = ui.add_enabled(named, egui::Button::new("New"));
+        let new = new.on_hover_text("add a profile with the default settings");
+        let copy = ui.add_enabled(named, egui::Button::new("Clone"));
+        let copy = copy.on_hover_text(format!("add a clone of {name}"));
+        if new.clicked() || (named && entered(ui, &field)) {
+            app.add_profile(false);
+        } else if copy.clicked() {
+            app.add_profile(true);
+        }
+        let rename = ui.add_enabled(named, egui::Button::new("Rename"));
+        let rename = rename.on_hover_text(format!("give {name} this name"));
+        if rename.clicked() {
+            app.rename_profile();
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let remove = ui.add_enabled(!only, egui::Button::new("Remove…"));
+            let remove = remove.on_hover_text(format!("remove {name}"));
+            if remove.clicked() {
+                app.removing_profile = true;
+            }
+        });
+    });
+    if let Some(name) = switch {
+        app.switch_profile(&name);
+    }
+}
+
+/// Draws a setting with the control to change it.
+fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
+    match setting {
+        Setting::System(_) => {
+            let systems = app.session.systems().into_iter();
+            let choices = systems.map(Setting::System).collect::<Vec<_>>();
+            draw_choices(app, ui, setting, &choices);
+        }
+        Setting::Machine(_) => draw_list(app, ui, &setting, setting.label().into(), || {
+            Machine::ALL.map(Setting::Machine).to_vec()
+        }),
+        Setting::SerialPort(ref port) => {
+            draw_list(app, ui, &setting, setting.label().into(), || {
+                let ports = gemini_pr::port_choices(port.as_deref());
+                ports.into_iter().map(Setting::SerialPort).collect()
+            })
+        }
+        // It heads the card of the board.
+        Setting::Board(_) => {
+            let title = card_title(ui, setting.label());
+            draw_list(app, ui, &setting, title, || {
+                BoardShape::ALL.map(Setting::Board).to_vec()
+            });
+        }
+        Setting::ChordMode(_) => {
+            draw_choices(app, ui, setting, &ChordMode::ALL.map(Setting::ChordMode));
+        }
+        Setting::SpacePlacement(_) => {
+            let choices = SpacePlacement::ALL.map(Setting::SpacePlacement);
+            draw_choices(app, ui, setting, &choices);
+        }
+        Setting::StartCapitalized(on) => {
+            draw_switch(app, ui, setting, on, Setting::StartCapitalized)
+        }
+        Setting::StartAttached(on) => draw_switch(app, ui, setting, on, Setting::StartAttached),
+        Setting::DoubleTapRepeat(on) => draw_switch(app, ui, setting, on, Setting::DoubleTapRepeat),
+        Setting::RepeatDelayMs(n) => draw_number(app, ui, setting, n, Setting::RepeatDelayMs),
+        Setting::RepeatIntervalMs(n) => draw_number(app, ui, setting, n, Setting::RepeatIntervalMs),
+        Setting::KeyDelayMs(n) => draw_number(app, ui, setting, n, Setting::KeyDelayMs),
+        Setting::UndoLevels(n) => draw_number(app, ui, setting, n, Setting::UndoLevels),
+        Setting::LogStrokes(on) => draw_switch(app, ui, setting, on, Setting::LogStrokes),
+        Setting::LogTranslations(on) => draw_switch(app, ui, setting, on, Setting::LogTranslations),
+    }
+}
+
+/// Draws the values that a setting can take.
+fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting]) {
+    ui.label(setting.label());
+    for value in choices {
+        let selected = *value == setting;
+        if choice(ui, selected, value.to_string()).clicked() && !selected {
+            app.set(value.clone());
+        }
+    }
+}
+
+/// Draws a list that drops down with the values that a setting can take, for those with many.
+///
+/// The values are read only while it is open.
+fn draw_list(
+    app: &mut App,
+    ui: &mut Ui,
+    setting: &Setting,
+    label: RichText,
+    choices: impl FnOnce() -> Vec<Setting>,
+) {
+    let label = ui.label(label);
+    let mut picked = setting.clone();
+    egui::ComboBox::from_id_salt(setting.key())
+        .selected_text(setting.to_string())
+        .truncate()
+        .show_ui(ui, |ui| {
+            draw_items(ui, |ui, items| {
+                for choice in choices() {
+                    if items.draw(ui, choice == *setting, choice.to_string()) {
+                        picked = choice;
+                    }
+                }
+            });
+        })
+        .response
+        .labelled_by(label.id);
+    if picked != *setting {
+        app.set(picked);
+    }
+}
+
+/// Draws the checkbox of a setting.
+fn draw_switch(
+    app: &mut App,
+    ui: &mut Ui,
+    setting: Setting,
+    mut on: bool,
+    make: impl Fn(bool) -> Setting,
+) {
+    if ui.checkbox(&mut on, setting.label()).changed() {
+        app.set(make(on));
+    }
+}
+
+/// Draws the number of a setting, which is saved once the user is done dragging or typing it.
+fn draw_number<N: egui::emath::Numeric>(
+    app: &mut App,
+    ui: &mut Ui,
+    setting: Setting,
+    saved: N,
+    make: impl Fn(N) -> Setting,
+) {
+    let id = ui.scope_id().with(setting.key());
+    let mut n = ui
+        .data(|d| d.get_temp::<f64>(id))
+        .map_or(saved, N::from_f64);
+    let label = ui.label(setting.label());
+    let field = ui
+        .add(egui::DragValue::new(&mut n).range(N::MIN..=N::from_f64(100_000.0)))
+        .labelled_by(label.id);
+    if field.dragged() || field.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, n.to_f64()));
+        return;
+    }
+    ui.data_mut(|d| d.remove_temp::<f64>(id));
+    if n != saved {
+        app.set(make(n));
+    }
+}
+
+/// Returns whether enter was pressed in a text field.
+fn entered(ui: &Ui, field: &egui::Response) -> bool {
+    field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+}
+
+/// Draws the title of the dictionaries, and the buttons that open the windows on their entries.
+fn draw_dictionary_tools(app: &mut App, ui: &mut Ui) {
+    ui.label(card_title(ui, "Dictionaries"))
+        .on_hover_text("the first one with an outline wins");
+    let editor = ui.button("Dictionary editor");
+    let editor = editor.on_hover_text("find, change and remove the entries of the dictionaries");
+    if editor.clicked() {
+        app.open_entries();
+    }
+    let lookup = ui.button("Lookup");
+    if lookup
+        .on_hover_text("find the outlines of a text")
+        .clicked()
+    {
+        app.open_lookup();
+    }
+    if ui.button("Add translation").clicked() {
+        app.ask_add_translation();
+    }
+}
+
+/// Draws the dictionaries, and the controls to add one.
+fn draw_dictionaries(app: &mut App, ui: &mut Ui) {
+    card(ui, "", |ui| {
+        ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = ROW;
+            ui.horizontal_wrapped(|ui| draw_dictionary_tools(app, ui));
+        });
+        draw_dictionary_list(app, ui);
+        draw_new_dictionary(app, ui);
+    });
+}
+
+/// Row that the user drags in a list.
+#[derive(Debug, Clone, Copy, Default)]
+struct Drag {
+    /// Distance from the top of the row to where the pointer holds it.
+    grip: f32,
+    /// Position of the row in the list, in rows.
+    position: f32,
+}
+
+/// Returns the position of a row while the user drags one over another.
+fn position_during_drag(row: usize, from: usize, to: usize) -> usize {
+    if from < row && row <= to {
+        row - 1
+    } else if to <= row && row < from {
+        row + 1
+    } else {
+        row
+    }
+}
+
+/// Draws the dictionaries, which the user drags to change their order.
+fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
+    let names = app.session.dictionaries().iter();
+    let names = names
+        .map(|d| app.session.config().source_name(&d.source))
+        .collect::<Vec<_>>();
+    if names.is_empty() {
+        ui.weak("no dictionaries");
+        return;
+    }
+    let list = ui.scope_id();
+    let ids = names
+        .iter()
+        .map(|name| list.with(("row", name)))
+        .collect::<Vec<_>>();
+    let height = DICTIONARY_ROW + ROW_GAP;
+    let last = names.len() - 1;
+    let size = vec2(ui.available_width(), height * names.len() as f32);
+    let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+
+    let mut action = None;
+    let ctx = ui.ctx().clone();
+    let held = |id: Option<egui::Id>| ids.iter().position(|row| Some(*row) == id);
+    let mut dragged = None;
+    if let Some(from) = held(ctx.dragged_id())
+        && let (Some(pointer), Some(origin)) =
+            ctx.input(|i| (i.pointer.interact_pos(), i.pointer.press_origin()))
+    {
+        let grip = ctx.data(|d| d.get_temp::<Drag>(list)).map_or_else(
+            || origin.y - area.top() - height * from as f32,
+            |drag| drag.grip,
+        );
+        let position = ((pointer.y - grip - area.top()) / height).clamp(0.0, last as f32);
+        ctx.data_mut(|d| d.insert_temp(list, Drag { grip, position }));
+        dragged = Some((from, position));
+    } else if let Some(drag) = ctx.data_mut(|d| d.remove_temp::<Drag>(list))
+        && let Some(from) = held(ctx.drag_stopped_id())
+    {
+        dragged = Some((from, drag.position));
+        let to = drag.position.round() as usize;
+        action = (from != to).then_some(DictionaryAction::Move(from, to));
+    }
+
+    // The dragged row is drawn last, over the others.
+    let from = dragged.map(|(from, _)| from);
+    let rows = (0..names.len()).filter(|i| Some(*i) != from).chain(from);
+    for i in rows {
+        let position = match dragged {
+            Some((from, position)) if from == i => {
+                ctx.animate_value_with_time(ids[i].with("slide"), position, 0.0)
+            }
+            _ => {
+                let to = dragged.map_or(i, |(from, position)| {
+                    position_during_drag(i, from, position.round() as usize)
+                });
+                ctx.animate_value_with_time(ids[i].with("slide"), to as f32, ROW_SLIDE)
+            }
+        };
+        let top = area.top() + height * position;
+        let row =
+            egui::Rect::from_min_size(pos2(area.left(), top), vec2(area.width(), DICTIONARY_ROW));
+        // Scrolling moves the rows under the pointer, so it waits until the user drags one out.
+        if from == Some(i)
+            && let Some(pointer) = ctx.pointer_interact_pos()
+            && !ui.clip_rect().y_range().contains(pointer.y)
+        {
+            ui.scroll_to_rect(row, None);
+        }
+        let builder = egui::UiBuilder::new().max_rect(row).id_salt(&names[i]);
+        // A scope would have what is below the list follow the row drawn last.
+        let mut child = ui.new_child(builder);
+        let asked = draw_dictionary(app, &mut child, i, &names[i], (list, &ids), from == Some(i));
+        action = action.or(asked);
+    }
+    if let Some(action) = action {
+        app.change_dictionaries(action);
+    }
+}
+
+/// Draws the row of a dictionary, which has an [`Id`](egui::Id) among those of the list.
+///
+/// Returns the change that the user asks for by its buttons or by the keys, if any.
+fn draw_dictionary(
+    app: &mut App,
+    ui: &mut Ui,
+    index: usize,
+    name: &str,
+    (list, ids): (egui::Id, &[egui::Id]),
+    dragged: bool,
+) -> Option<DictionaryAction> {
+    let colors = palette(ui);
+    let last = ids.len() - 1;
+    let dictionary = &app.session.dictionaries()[index];
+    let (source, mut enabled) = (dictionary.source.clone(), dictionary.enabled);
+    let area = ui.max_rect();
+    let row = ui.interact(area, ids[index], Sense::click_and_drag());
+    let grabbed = row.clicked() || row.drag_started() || row.secondary_clicked();
+    if grabbed {
+        row.request_focus();
+    }
+    let came = focus_came(ui, list, &row);
+    if came || grabbed {
+        app.selected_dictionary = Some(source.clone());
+    }
+    if came && !grabbed {
+        row.scroll_to_me(None);
+    }
+    let selected = app.selected_dictionary.as_ref() == Some(&source);
+    row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, name));
+
+    let mut action = None;
+    let has_menu = row.context_menu_opened();
+    let had_menu = ui.data_mut(|d| {
+        let id = row.id.with("menu");
+        std::mem::replace(d.get_temp_mut_or(id, false), has_menu)
+    });
+    if had_menu && !has_menu && !ui.input(|i| i.pointer.any_click()) {
+        // The keys closed the menu, and go on with the row.
+        row.request_focus();
+    }
+    // The open menu takes the keys.
+    if row.has_focus() && !has_menu {
+        let arrows = egui::EventFilter {
+            vertical_arrows: true,
+            ..Default::default()
+        };
+        ui.memory_mut(|m| m.set_focus_lock_filter(row.id, arrows));
+        // The row that gets the focus next is not to see the same key.
+        let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
+        let above = index.checked_sub(1);
+        let below = (index < last).then_some(index + 1);
+        for (key, next) in [(Key::ArrowUp, above), (Key::ArrowDown, below)] {
+            if pressed(Modifiers::ALT, key) {
+                action = next.map(|next| DictionaryAction::Move(index, next));
+            } else if pressed(Modifiers::NONE, key)
+                && let Some(next) = next
+            {
+                ui.memory_mut(|m| m.request_focus(ids[next]));
+                ui.ctx().request_repaint();
+            }
+        }
+        if pressed(Modifiers::NONE, Key::Space) {
+            action = Some(DictionaryAction::Enable(index, !enabled));
+        } else if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace)
+        {
+            action = Some(DictionaryAction::Remove(index));
+        }
+    }
+
+    if dragged {
+        ui.painter().rect_filled(area, 6.0, colors.key);
+    }
+    if selected {
+        let fill = ui.visuals().selection.bg_fill;
+        ui.painter().rect_filled(area, 6.0, fill);
+    } else if row.hovered() {
+        ui.painter().rect_filled(area, 6.0, colors.key);
+    }
+    let cursor = if dragged {
+        egui::CursorIcon::Grabbing
+    } else {
+        egui::CursorIcon::Grab
+    };
+    let row = row.on_hover_and_drag_cursor(cursor);
+    row.context_menu(|ui| {
+        let picked = draw_dictionary_menu(app, ui, index);
+        if picked.is_some() {
+            // A key only closes the innermost menu by itself, if any.
+            egui::Popup::close_all(ui.ctx());
+        }
+        action = action.take().or(picked);
+    });
+
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.add_space(4.0);
+        let remove = ui.button("×");
+        if remove.on_hover_text("remove, keeping the file").clicked() {
+            action = Some(DictionaryAction::Remove(index));
+        }
+        let down = ui.add_enabled(index < last, egui::Button::new("Down"));
+        if down.on_hover_text("move down").clicked() {
+            action = Some(DictionaryAction::Move(index, index + 1));
+        }
+        let up = ui.add_enabled(index > 0, egui::Button::new("Up"));
+        if up.on_hover_text("move up").clicked() {
+            action = Some(DictionaryAction::Move(index, index - 1));
+        }
+        action = action.take().or(draw_replacements(app, ui, index));
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.add_space(4.0);
+            let check = ui.checkbox(&mut enabled, "");
+            if check.changed() {
+                action = Some(DictionaryAction::Enable(index, enabled));
+            }
+            // It leaves the clicks to the row.
+            let text = if source == EMPTY {
+                RichText::new("empty").color(colors.weak)
+            } else {
+                name.into()
+            };
+            let label = ui.add(egui::Label::new(text).selectable(false).truncate());
+            check.labelled_by(label.id);
+        });
+    });
+    action
+}
+
+/// Draws the dictionaries that can take a place in the list, and returns the one that the user
+/// picks, or `Some(None)` for a file to ask for.
+fn draw_candidates(app: &App, ui: &mut Ui, with_empty: bool) -> Option<Option<String>> {
+    let mut picked = None;
+    draw_items(ui, |ui, items| {
+        if items.draw(ui, false, "Open…") {
+            picked = Some(None);
+        }
+        if with_empty && !app.has_empty_dictionary() && items.draw(ui, false, "Empty") {
+            picked = Some(Some(EMPTY.to_string()));
+        }
+        ui.separator();
+        for name in app.session.unused_builtins() {
+            if items.draw(ui, false, &name) {
+                picked = Some(Some(name));
+            }
+        }
+    });
+    picked
+}
+
+/// Draws the button to put another dictionary in the place of one, and returns what the user asks
+/// for.
+fn draw_replacements(app: &App, ui: &mut Ui, index: usize) -> Option<DictionaryAction> {
+    let menu = MenuButton::from_button(egui::Button::new("Change"));
+    let (button, picked) = menu.ui(ui, |ui| draw_candidates(app, ui, false));
+    button.on_hover_text("put another dictionary in its place");
+    Some(replacement(index, picked?.inner?))
+}
+
+/// Returns the action that puts a dictionary, or a file to ask for, in the place of another one.
+fn replacement(index: usize, picked: Option<String>) -> DictionaryAction {
+    match picked {
+        Some(name) => DictionaryAction::Replace(index, name),
+        None => DictionaryAction::ReplaceWithFile(index),
+    }
+}
+
+/// Draws the menu of a dictionary that a right click opens, and returns what the user asks for.
+fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<DictionaryAction> {
+    let last = app.session.dictionaries().len() - 1;
+    let enabled = app.session.dictionaries()[index].enabled;
+    let mut action = None;
+    for (label, at) in [("Insert above", index), ("Insert below", index + 1)] {
+        let menu = ui.menu_button(label, |ui| draw_candidates(app, ui, true));
+        if let Some(picked) = menu.inner.flatten() {
+            action = Some(match picked {
+                Some(name) => DictionaryAction::Insert(at, name),
+                None => DictionaryAction::InsertFile(at),
+            });
+        }
+    }
+    let menu = ui.menu_button("Change to", |ui| draw_candidates(app, ui, false));
+    if let Some(picked) = menu.inner.flatten() {
+        action = Some(replacement(index, picked));
+    }
+    ui.separator();
+    let mut command = |ui: &mut Ui, possible, label, asked| {
+        if ui.add_enabled(possible, egui::Button::new(label)).clicked() {
+            action = Some(asked);
+        }
+    };
+    let toggle = if enabled { "Disable" } else { "Enable" };
+    command(ui, true, toggle, DictionaryAction::Enable(index, !enabled));
+    let above = DictionaryAction::Move(index, index.saturating_sub(1));
+    command(ui, index > 0, "Move up", above);
+    let below = DictionaryAction::Move(index, index + 1);
+    command(ui, index < last, "Move down", below);
+    ui.separator();
+    command(ui, true, "Remove", DictionaryAction::Remove(index));
+    action
+}
+
+/// Draws the buttons that add a dictionary or undo a change of them, and the field to add one.
+fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        ui.menu_button("Add builtin", |ui| {
+            let unused = app.session.unused_builtins();
+            if unused.is_empty() {
+                ui.weak("the profile has all of them");
+            }
+            draw_items(ui, |ui, items| {
+                for name in unused {
+                    if items.draw(ui, false, &name) {
+                        app.add_dictionary(&name);
+                    }
+                }
+            });
+        });
+        let open = ui.button("Open…");
+        if open.on_hover_text("pick dictionary files").clicked() {
+            app.open_dictionaries();
+        }
+        let possible = !app.has_empty_dictionary();
+        let insert = ui.add_enabled(possible, egui::Button::new("Insert empty"));
+        if insert
+            .on_hover_text("hold a place before the selected dictionary, for one to pick later")
+            .on_disabled_hover_text("change the empty dictionary first")
+            .clicked()
+        {
+            app.insert_empty_dictionary();
+        }
+        for (label, shortcut, redo) in [
+            ("Undo", UNDO_SHORTCUT, false),
+            ("Redo", REDO_SHORTCUT, true),
+        ] {
+            let button = ui.add_enabled(app.can_edit_again(redo), egui::Button::new(label));
+            let shortcut = ui.ctx().format_shortcut(&shortcut);
+            if button.on_hover_text(shortcut).clicked() {
+                app.edit_again(redo);
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        let named = !app.new_dictionary.trim().is_empty();
+        let add = ui.add_enabled(named, egui::Button::new("Add"));
+        let field = ui.add(
+            TextEdit::singleline(&mut app.new_dictionary)
+                .hint_text("path, or drop files here")
+                .desired_width(ui.available_width()),
+        );
+        if add.clicked() || (named && entered(ui, &field)) {
+            let path = app.new_dictionary.clone();
+            if app.add_dictionary(&path) {
+                app.new_dictionary.clear();
+            }
+        }
+    });
+}
+
+/// Undoes or redoes changes of the dictionaries by the keys, unless they are for a text field or
+/// an open window.
+fn take_undo_keys(app: &mut App, ctx: &egui::Context) {
+    let focus = ctx.memory(|m| m.focused());
+    let types = focus.is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some());
+    if types || app.window.is_some() {
+        return;
+    }
+    // The shortcut to undo also matches with shift.
+    if ctx.input_mut(|i| i.consume_shortcut(&REDO_SHORTCUT)) {
+        app.edit_again(true);
+    } else if ctx.input_mut(|i| i.consume_shortcut(&UNDO_SHORTCUT)) {
+        app.edit_again(false);
+    }
+}
+
+/// Draws a text field of a window with its label.
+fn field(ui: &mut Ui, label: &str, text: &mut String) -> egui::Response {
+    let label = ui.label(RichText::new(label).size(12.0).color(palette(ui).weak));
+    ui.add(
+        TextEdit::singleline(text)
+            .font(FontId::proportional(18.0))
+            .margin(Margin::symmetric(10, 8))
+            .desired_width(f32::INFINITY),
+    )
+    .labelled_by(label.id)
+}
+
+/// Gives a text field the keyboard focus with its text selected, so that typing replaces it.
+fn focus_field(ui: &Ui, field: &egui::Response, text: &str) {
+    field.request_focus();
+    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
+    state
+        .cursor
+        .set_char_range(Some(CCursorRange::select_all_str(text)));
+    state.store(ui.ctx(), field.id);
+}
+
+/// Draws the fields of an outline and a text, with what they map to. Returns whether enter was
+/// pressed in one, and which one has the focus.
+fn draw_entry_fields(
+    app: &mut App,
+    ui: &mut Ui,
+    outline: &mut String,
+    text: &mut String,
+) -> (bool, Option<EntryField>) {
+    let outline_field = field(ui, "Outline", outline);
+    ui.weak(&app.entry_info.0);
+    if std::mem::take(&mut app.focus_window) {
+        focus_field(ui, &outline_field, outline);
+    }
+    let text_field = field(ui, "Text", text);
+    ui.weak(&app.entry_info.1);
+    if outline_field.changed() || text_field.changed() {
+        app.describe_entry(outline, text);
+    }
+    let enter = entered(ui, &outline_field) || entered(ui, &text_field);
+    (enter, focused(&outline_field, &text_field))
+}
+
+/// Returns which of the fields of an outline and a text has the keyboard focus.
+fn focused(outline: &egui::Response, text: &egui::Response) -> Option<EntryField> {
+    if outline.has_focus() {
+        Some(EntryField::Outline)
+    } else {
+        text.has_focus().then_some(EntryField::Text)
+    }
+}
+
+/// Goes back from the entry being changed to the list of them.
+fn list_again(app: &mut App, filter: &EntryFilter, edited: &mut Option<EditedEntry>) {
+    *edited = None;
+    app.entry_error = None;
+    app.focus_window = true;
+    app.find_entries(filter);
+}
+
+/// Draws the entry being changed, if any, and returns the field with the focus.
+fn draw_edited_entry(
+    app: &mut App,
+    ui: &mut Ui,
+    filter: &EntryFilter,
+    edited: &mut Option<EditedEntry>,
+) -> Option<EntryField> {
+    let entry = edited.as_mut()?;
+    let (enter, focus) = draw_entry_fields(app, ui, &mut entry.outline, &mut entry.text);
+    let source = &app.session.dictionaries()[entry.entry.dictionary].source;
+    ui.weak(format!("in {}", app.session.config().source_name(source)));
+    let done = ui.horizontal(|ui| {
+        let save = ui.button("Save").clicked() || enter;
+        let back = ui.button("Back").clicked();
+        (save && app.replace_entry(entry)) || back
+    });
+    if done.inner {
+        list_again(app, filter, edited);
+    }
+    focus
+}
+
+/// Draws the entries of the dictionaries that a filter finds, and returns the field with the focus.
+fn draw_entries(
+    app: &mut App,
+    ui: &mut Ui,
+    filter: &mut EntryFilter,
+    edited: &mut Option<EditedEntry>,
+) -> Option<EntryField> {
+    let focus = ui.columns(2, |columns| {
+        let outline = field(&mut columns[0], "Outline starts with", &mut filter.outline);
+        if std::mem::take(&mut app.focus_window) {
+            focus_field(&columns[0], &outline, &filter.outline);
+        }
+        let text = field(&mut columns[1], "Text starts with", &mut filter.text);
+        if outline.changed() || text.changed() {
+            app.find_entries(filter);
+        }
+        focused(&outline, &text)
+    });
+    ScrollArea::vertical()
+        .max_height(280.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| draw_found_entries(app, ui, filter, edited));
+    ui.horizontal(|ui| {
+        let undo = ui.add_enabled(app.session.can_undo_entry(), egui::Button::new("Undo"));
+        if undo.on_hover_text("take back the last change").clicked() {
+            app.undo_entry();
+            app.find_entries(filter);
+        }
+        let (found, count) = &app.found_entries;
+        ui.weak(if filter.is_blank() {
+            "type how an outline or a text starts".to_owned()
+        } else if found.len() < *count {
+            format!("first {} of {count} entries", found.len())
+        } else if *count == 1 {
+            "1 entry".to_owned()
+        } else {
+            format!("{count} entries")
+        });
+    });
+    focus
+}
+
+/// Draws a row for each entry found, with the buttons to change and remove it.
+fn draw_found_entries(
+    app: &mut App,
+    ui: &mut Ui,
+    filter: &EntryFilter,
+    edited: &mut Option<EditedEntry>,
+) {
+    let colors = palette(ui);
+    let mut remove = None;
+    for entry in &app.found_entries.0 {
+        let Some(dictionary) = app.session.dictionaries().get(entry.dictionary) else {
+            continue;
+        };
+        let writable = dictionary.source.writable().is_some();
+        let outline = entry.outline.to_string();
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let button = |text| egui::Button::new(text).small();
+                let removes = ui.add_enabled(writable, button("×"));
+                if removes.on_hover_text("remove from the file").clicked() {
+                    remove = Some(entry.clone());
+                }
+                if ui.add_enabled(writable, button("Edit")).clicked() {
+                    *edited = Some(EditedEntry {
+                        entry: entry.clone(),
+                        outline: outline.clone(),
+                        text: entry.text.clone(),
+                    });
+                }
+                ui.weak(app.session.config().source_name(&dictionary.source));
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new(outline).monospace().color(colors.accent));
+                    ui.add(egui::Label::new(&entry.text).truncate());
+                });
+            });
+        });
+    }
+    if let Some(EditedEntry { outline, text, .. }) = edited {
+        app.focus_window = true;
+        app.entry_error = None;
+        app.describe_entry(outline, text);
+    } else if let Some(entry) = remove {
+        app.remove_entry(&entry);
+        app.find_entries(filter);
+    }
+}
+
+/// Draws the open window, as Plover's lookup, add-translation and dictionary tools.
+fn draw_window(app: &mut App, ctx: &egui::Context) {
+    let Some(mut window) = app.window.take() else {
+        app.set_focus(None);
+        return;
+    };
+    let title = match window {
+        Window::Lookup { .. } => "Lookup",
+        Window::AddTranslation { .. } => "Add translation",
+        Window::Entries { .. } => "Dictionary editor",
+    };
+    let mut open = true;
+    let mut close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    // Escape goes back to the list first.
+    if close
+        && let Window::Entries { filter, edited } = &mut window
+        && edited.is_some()
+    {
+        close = false;
+        list_again(app, filter, edited);
+    }
+    let width = match window {
+        Window::Entries { .. } => 560.0,
+        _ => 400.0,
+    };
+    let mut focus = None;
+    egui::Window::new(title)
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(width)
+        .pivot(Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
+        .show(ctx, |ui| match &mut window {
+            Window::Lookup { text } => {
+                let input = field(ui, "Text", text);
+                if std::mem::take(&mut app.focus_window) {
+                    focus_field(ui, &input, text);
+                }
+                if input.changed() {
+                    app.look_up(text);
+                }
+                focus = input.has_focus().then_some(EntryField::Text);
+                if app.found.is_empty() && !text.is_empty() {
+                    ui.weak("no outlines");
+                }
+                ScrollArea::vertical()
+                    .max_height(280.0)
+                    .show(ui, |ui| draw_outlines(ui, &app.found));
+            }
+            Window::AddTranslation {
+                outline,
+                text,
+                target,
+            } => {
+                let enter;
+                (enter, focus) = draw_entry_fields(app, ui, outline, text);
+                draw_target(app, ui, target);
+                ui.horizontal(|ui| {
+                    let add = ui.add_enabled(target.is_some(), egui::Button::new("Add"));
+                    if add.clicked() || enter {
+                        app.save_entry(*target, outline, text);
+                        close = true;
+                    }
+                    close |= ui.button("Cancel").clicked();
+                });
+            }
+            Window::Entries { filter, edited } => {
+                focus = match edited {
+                    Some(_) => draw_edited_entry(app, ui, filter, edited),
+                    None => draw_entries(app, ui, filter, edited),
+                };
+                if let Some(error) = &app.entry_error {
+                    ui.colored_label(palette(ui).bad, error);
+                }
+            }
+        });
+    if open && !close {
+        app.window = Some(window);
+        // Strokes made in another application belong to its text.
+        app.set_focus(focus.filter(|_| ctx.input(|i| i.focused)));
+    } else {
+        app.set_focus(None);
+    }
+}
+
+/// Draws the choice of the dictionary that takes a new entry.
+fn draw_target(app: &App, ui: &mut Ui, target: &mut Option<usize>) {
+    let name = |index: usize| {
+        let source = &app.session.dictionaries()[index].source;
+        app.session.config().source_name(source)
+    };
+    let Some(selected) = target else {
+        ui.colored_label(palette(ui).bad, EntryError::NoDictionary.to_string());
+        return;
+    };
+    ui.horizontal(|ui| {
+        let label = ui.weak("Add to");
+        egui::ComboBox::from_id_salt("target")
+            .selected_text(name(*selected))
+            .show_ui(ui, |ui| {
+                draw_items(ui, |ui, items| {
+                    for (index, _) in app.session.writable() {
+                        if items.draw(ui, index == *selected, name(index)) {
+                            *selected = index;
+                        }
+                    }
+                });
+            })
+            .response
+            .labelled_by(label.id);
+    });
+}

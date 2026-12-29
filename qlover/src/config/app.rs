@@ -1,0 +1,121 @@
+//! Settings of the application, which all profiles share.
+
+use std::fmt;
+
+use serde::Deserialize;
+
+/// Colors of the GUI.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    /// Light or dark as the system is.
+    #[default]
+    System,
+    /// Dark text on light backgrounds.
+    Light,
+    /// Light text on dark backgrounds.
+    Dark,
+}
+
+impl Appearance {
+    /// Every [`Appearance`], in the order that a user interface lists them.
+    pub const ALL: [Self; 3] = [Self::System, Self::Light, Self::Dark];
+
+    /// Returns the name of the appearance in the configuration file, such as `system`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+}
+
+/// Settings of the application, in the table `app` of the configuration file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AppSettings {
+    /// Colors.
+    pub appearance: Appearance,
+    /// Whether the window stays above others.
+    pub always_on_top: bool,
+    /// Whether the window starts minimized.
+    pub start_minimized: bool,
+    /// Whether closing the window leaves qlover running in the menu bar or the system tray.
+    pub keep_running: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            appearance: Appearance::default(),
+            always_on_top: false,
+            start_minimized: false,
+            keep_running: true,
+        }
+    }
+}
+
+/// Value of one of the [`AppSettings`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppSetting {
+    /// Colors.
+    Appearance(Appearance),
+    /// Whether the window stays above others.
+    AlwaysOnTop(bool),
+    /// Whether the window starts minimized.
+    StartMinimized(bool),
+    /// Whether closing the window leaves qlover running in the menu bar or the system tray.
+    KeepRunning(bool),
+}
+
+impl AppSetting {
+    /// Returns the key of the setting in the configuration file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Appearance(_) => "appearance",
+            Self::AlwaysOnTop(_) => "always_on_top",
+            Self::StartMinimized(_) => "start_minimized",
+            Self::KeepRunning(_) => "keep_running",
+        }
+    }
+
+    /// Returns what a user interface calls the setting.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Appearance(_) => "Appearance",
+            Self::AlwaysOnTop(_) => "Keep above other windows",
+            Self::StartMinimized(_) => "Start minimized",
+            Self::KeepRunning(_) => "Keep running when the window closes",
+        }
+    }
+
+    /// Changes the setting of the [`AppSettings`].
+    pub fn apply(self, app: &mut AppSettings) {
+        match self {
+            Self::Appearance(appearance) => app.appearance = appearance,
+            Self::AlwaysOnTop(on) => app.always_on_top = on,
+            Self::StartMinimized(on) => app.start_minimized = on,
+            Self::KeepRunning(on) => app.keep_running = on,
+        }
+    }
+
+    /// Returns the value as the configuration file has it.
+    pub(super) fn to_toml(self) -> toml_edit::Value {
+        match self {
+            Self::Appearance(appearance) => appearance.name().into(),
+            Self::AlwaysOnTop(on) | Self::StartMinimized(on) | Self::KeepRunning(on) => on.into(),
+        }
+    }
+}
+
+impl fmt::Display for AppSetting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Appearance(appearance) => f.write_str(appearance.name()),
+            Self::AlwaysOnTop(on) | Self::StartMinimized(on) | Self::KeepRunning(on) => {
+                f.write_str(if *on { "on" } else { "off" })
+            }
+        }
+    }
+}

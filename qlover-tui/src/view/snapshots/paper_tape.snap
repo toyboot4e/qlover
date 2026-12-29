@@ -1,0 +1,23 @@
+---
+source: qlover-tui/src/view/test.rs
+---
+" qlover   Profile default  Protocol Plover HID              "
+"[x] Enable steno  ○ no Plover HID device found              "
+"╭ Dictionaries ────────────────────────────────────────────╮"
+"│ ● user.json  0 entries                                   │"
+"│ ● main.json  7 entries                                   │"
+"╰──────────────────────────────────────────────────────────╯"
+"╭ Suggestions ─────────────────────────────────────────────╮"
+"│ cat dog  KAT/TKOG                                        │"
+"│ dog  TKOG                                                │"
+"╰──────────────────────────────────────────────────────────╯"
+"╭ Strokes  Messages ────── 5 strokes  [x] paper tape  Save ╮"
+"│ #STKPWHRAO*EUFRPBLGTSDZ                                  │"
+"│   TK     O        G      " dog"                          │"
+"│     PW  A          T     " PWAT"                         │"
+"│    K    A          T     " cat"                          │"
+"│   TK     O        G      " dog"                          │"
+"╰──────────────────────────────────────────────────────────╯"
+"l Lookup  a Add translation  f Dictionary editor            "
+"d Dictionaries  p Profiles  i Devices  e Settings           "
+"s Suggestions  o Enable steno  ? Keys  q Quit               "

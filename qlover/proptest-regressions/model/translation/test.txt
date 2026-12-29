@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc e286cafba3544c8c9e7c58c8fe64fafeba764c1abe42aa5df940ad08efbe2523 # shrinks to input = _UndoLevelsKeepTheContextOfFormattingArgs { entries: [], strokes: ["KAT", "KAT"], levels: 1 }

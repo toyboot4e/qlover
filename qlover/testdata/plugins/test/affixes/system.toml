@@ -1,0 +1,35 @@
+# System of the tests with keys of its own, keys that add affixes, and a dictionary that spells by banks of keys.
+format = 1
+name = "Affix Steno"
+version = "3.1"
+
+keys = "~- +- K- T- N- S- &- A E Y I -M -L -N -T -* -g -z"
+implicit_hyphen_keys = "A E Y I"
+undo_stroke = "-ML"
+
+[affix_keys]
+prefixes = { "" = "{}", "~" = "{}{-|}", "+" = "{^}", "~+" = "{^}{-|}" }
+suffixes = { "-g" = "{^ing}", "-z" = "{^s}", "-gz" = "{^ings}" }
+
+[keymaps.plover_hid]
+"~-" = ["S1-"]
+"+-" = ["S2-"]
+"K-" = ["T-", "K-"]
+"T-" = ["P-"]
+"N-" = ["W-"]
+"S-" = ["H-", "R-"]
+"&-" = ["*1", "*2"]
+"A" = ["A-"]
+"E" = ["O-"]
+"Y" = ["-E"]
+"I" = ["-U"]
+"-M" = ["-F"]
+"-L" = ["-R"]
+"-N" = ["-P"]
+"-T" = ["-B"]
+"-*" = ["*3"]
+"-g" = ["-D"]
+"-z" = ["X1"]
+
+[dictionaries]
+default = ["words.json", "syllables.banks"]

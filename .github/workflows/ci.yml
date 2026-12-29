@@ -1,0 +1,191 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+      - run: cargo fmt --check
+      - run: npx --yes --package @ast-grep/cli@0.51.3 ast-grep scan
+      - run: npx --yes --package @ast-grep/cli@0.51.3 ast-grep test --skip-snapshot-tests
+      - run: cargo doc --no-deps --document-private-items
+        env:
+          RUSTDOCFLAGS: -D warnings
+      # The binary reads HID devices with hidapi, which does not build for wasm.
+      - run: cargo clippy -p qlover --lib --target wasm32-unknown-unknown -- -D warnings
+
+  nix:
+    name: nix (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32.1.1
+      - run: nix flake check --keep-going --print-build-logs
+
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: website/package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run test
+      - run: bun run build
+
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+          - macos-15
+          - macos-15-intel
+          - windows-2025
+          - windows-11-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      # The uinput test opens `/dev/uinput` and the event device it creates.
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: taiki-e/install-action@v2.91.1
+        with:
+          tool: cargo-nextest
+      - name: Set up X11 and uinput
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev xvfb
+          sudo modprobe uinput
+          echo "XVFB_RUN=xvfb-run --auto-servernum" >> "$GITHUB_ENV"
+      - name: Set up plover_stroke for the differential tests
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/plover"
+          "$RUNNER_TEMP/plover/bin/pip" install plover_stroke==1.1.0
+          echo "PLOVER_STROKE_PYTHON=$RUNNER_TEMP/plover/bin/python" >> "$GITHUB_ENV"
+      - name: Check out the Plover sources for the differential tests
+        if: runner.os == 'Linux'
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: openstenoproject/plover
+          ref: d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3
+          path: plover-src
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: echo "PLOVER_SRC=$GITHUB_WORKSPACE/plover-src" >> "$GITHUB_ENV"
+      - run: cargo clippy --all-targets -- -D warnings
+      # The ignored tests are the end-to-end tests of the output backends.
+      - run: $XVFB_RUN cargo nextest run --run-ignored all --no-fail-fast
+        shell: bash
+      - run: cargo test --doc
+
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: website/package.json
+          no-cache: true
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev
+      - run: bun .github/metrics.ts measure > metrics.json
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: metrics
+          path: metrics.json
+          retention-days: 7
+
+  # Apart from `measure`, so that no build script runs with permission to write.
+  metrics:
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: website/package.json
+          no-cache: true
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: metrics
+          path: measured
+      - name: Check out the history
+        run: |
+          gh auth setup-git
+          if git ls-remote --exit-code origin refs/heads/metrics; then
+            git fetch --depth=1 origin metrics
+            git worktree add --detach history FETCH_HEAD
+          else
+            git worktree add --orphan -b metrics history
+          fi
+      - name: Compare with the last commit on main
+        run: bun .github/metrics.ts report history "$GITHUB_SHA" measured/metrics.json >> "$GITHUB_STEP_SUMMARY"
+      # A commit over the limits is recorded too, so that only that commit fails.
+      - name: Record the metrics
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        working-directory: history
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add history.jsonl README.md
+          git commit --message "chore: record metrics of $GITHUB_SHA"
+          git push origin HEAD:refs/heads/metrics

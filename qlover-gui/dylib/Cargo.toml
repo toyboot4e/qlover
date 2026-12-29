@@ -1,0 +1,16 @@
+[package]
+name = "qlover-gui-dylib"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["dylib"]
+
+[dependencies]
+eframe = "0.38.1"
+rfd = "0.18.0"
+
+[lints]
+workspace = true

@@ -1,0 +1,113 @@
+# Plover compatibility
+
+What qlover keeps from Plover's English system (`plover/system/english_stenotype.py`, `plover_stroke`,
+`plover/translation.py` and `plover/formatting.py`), and what it drops.
+
+## Kept
+
+- The 23 keys `#STKPWHRAO*EUFRPBLGTSDZ` in steno order, with `A- O- * -E -U` as the implicit hyphen keys.
+- Stroke notation: parsing and canonical rendering match `plover_stroke` for strokes without digits, as in `RR`
+  parsed as `R-R`.
+- Plover JSON dictionaries: outlines are normalized on load, reading Plover's digits, so `12K` is stored as `#STK`.
+  Every outline of Plover's `main.json` parses to the same keys as in Plover.
+- Disabled dictionaries: `{ path = "main.json", enabled = false }` in a profile keeps a dictionary loaded but out of
+  lookups, suggestions and the longest outline, as an unchecked dictionary in Plover. The TUI (`d`) and the GUI switch
+  dictionaries on and off and save it to the profile.
+- Deleted entries: `{plover:deleted}`, in any case, makes its outline translate to nothing and hides the entries of
+  later dictionaries, in lookups and suggestions alike, as in Plover.
+- Translation: the longest outline over recent strokes wins and replaces earlier translations, as in Plover.
+- Suffix keys `-Z -D -S -G` are folded off a stroke that has no translation of its own, joining the outputs with
+  a space.
+- Macros: `=repeat_last_stroke`, `=retro_toggle_asterisk`, `=retro_delete_space` and `=retro_insert_space`,
+  also under their `retrospective_` names and the older `{*}`, `{*!}`, `{*?}` and `{*+}`. An unknown `=name` translates to nothing; Plover raises an error.
+- Prefix strokes: outlines starting with `/`, as in `/S`, match only when the previous translation finished its word.
+- Macros and prefix strokes match Plover's translator and formatter on random dictionaries and strokes.
+- Undo: `*` takes back the last translation unless a dictionary maps it, and so does an `=undo` entry. It goes on
+  past translations that wrote nothing, as in Plover.
+- Undo history of 100 strokes, Plover's default, or `undo_levels`. `key_delay_ms` waits after each key, as Plover's time
+  between key presses does.
+- Formatting: dictionary text with attach `{^}`, glue `{&}`, carry capitalization `{~|}`, punctuation `{.}` `{,}`,
+  cases `{-|}` `{>}` `{<}` and their retro forms, `{$}`, `{MODE:…}`, `{*(…)}`, `{#…}`, `{PLOVER:…}`, the generic
+  `{:name:arg}` form and escaped braces. The edits it makes match Plover's formatter on random dictionaries and strokes.
+- Conditionals: `{=pattern/then/else}` writes `then` when the text after it matches the pattern from its start, else
+  `else`, and changes its choice when the next text arrives or is undone, as in Plover. Patterns use the syntax of the
+  `regex` crate, which lacks lookarounds and backreferences; such a pattern never matches, where Plover would accept it.
+  A backslash that escapes neither `/` nor `\` is plain text, so `\w` works in a pattern, where Plover splits the
+  argument at it.
+- Typing into the focused application, with key combinations `{#…}` in Plover's key names. `{PLOVER:resume}`,
+  `{PLOVER:suspend}` and `{PLOVER:toggle}` switch typing on and off, as do the TUI and the GUI; the switch is not saved.
+  `{PLOVER:quit}` quits, even while typing is off. Other engine commands are skipped.
+- Reloading: `{PLOVER:reload_dictionaries}` reads the dictionaries of the profile again, keeping the translations
+  that undo can erase. `{PLOVER:reload_config}` reads the configuration file again and applies the profile, and keeps
+  the translations unless the profile switched systems; a file that fails to load leaves everything as it was.
+  `{PLOVER:reconnect_machine}` reloads the dictionaries and reconnects to the device. The CLI, the TUI and the GUI all
+  take them. As in Plover, `reload_config` loads a system again only when the profile names another one.
+- Lookup and adding translations: `{PLOVER:lookup}` and `{PLOVER:add_translation}` open windows in the TUI and the GUI.
+  As in Plover, strokes write into the focused field with a fresh translation state, the outline field writes steno
+  joined by `/` with only undo and command entries translating, lookup lists Plover's suggestions, and new entries
+  go at once to the first enabled dictionary file, or to another one that the user picks. The file keeps its order and
+  takes Plover's format. The fields start with the last stroke or word.
+- Dictionary editor: the TUI (`f`) and the GUI ("Dictionary editor") list the entries of all dictionaries whose outline and text
+  start with what the user types, in steno order, change and remove those of JSON files, and undo changes. Unlike
+  Plover, the start of a text matches in any case, and each change is saved at once.
+- Suggestions: the TUI and the GUI list the outlines of the last words after each stroke, as Plover's suggestions window
+  does. The words match Plover's on random dictionaries and strokes.
+- Dictionaries can be enabled, added, removed and moved in the TUI and the GUI, which save them to the profile.
+- Profiles, which Plover lacks, can be switched, added, copied, renamed, moved and removed in the TUI (`p`) and the
+  GUI, which also list the devices plugged in.
+- `{PLOVER:suggestions}` shows the suggestions, `{PLOVER:configure}` opens the settings of the profile, and `{PLOVER:focus}` brings the
+  GUI to the front.
+- `{PLOVER:set_config:…}` changes settings of the profile, all of them or none if one is not valid. It takes the names
+  of the configuration file, and Plover's `space_placement`, `time_between_key_presses`, `enable_stroke_logging`,
+  `enable_translation_logging`, `machine_type` and `system_name` with their values. Other options of Plover are errors.
+- `qlover send-command <command>` runs an engine command in the running qlover, as `plover_send_command` does. Plover
+  runs once per user; qlover listens once per configuration directory.
+- Orthography: suffixes such as `{^ing}` join the previous word by the rules of the system, as in `cat` to
+  `catting`. The English rules live in its `system.toml`. With Plover's `american_english_words.txt` in the
+  configuration directory, candidates and the `able`/`ible` aliases are checked against it as in Plover; without it,
+  the first rule that matches wins. Both match Plover's `add_suffix` with the same rules.
+- Paper tape: the TUI (`t`) and the GUI show strokes as Plover's paper tape, each key in its column under the keys
+  of the system, or in steno notation as Plover's raw style. Plover sizes the columns by the display width of the
+  keys; qlover gives each key one column.
+- Saving the paper tape: the TUI (`w`) and the GUI write the strokes shown to `paper-tapes/steno-notes-<time>.txt` next to the
+  configuration file, where Plover asks for a file.
+- Stroke log: `log_strokes` and `log_translations` in a profile append to `log_file`, `strokes.log` by default, in
+  Plover's format and with its limits of 10 MB a file and nine full files. Strokes with the number key are written without digits.
+- Double-tap repeat: `double_tap_repeat`, `repeat_delay_ms` and `repeat_interval_ms` in a profile, as Plover HID's
+  machine options. A chord stroked, then pressed again and held past the delay, repeats at each interval, and chords
+  and repeats match Plover's machine loop on random key reports in both chord modes. One difference: in all-keys-up
+  mode Plover strokes a repeated chord once more when it is released, against its own comment; qlover does not.
+- Output settings: `space_placement = "before"` or `"after"`, `start_capitalized` and `start_attached` in a profile,
+  as Plover's output settings.
+- Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as
+  Plover writes an untranslated number stroke. A profile lists it among its dictionaries, or leaves it out.
+- Machines: Plover HID, Gemini PR and the keyboard. The chart of Gemini PR and the keymaps of Gemini PR and the keyboard
+  match Plover's; all three go through the Plover HID keymap of the system. The keyboard is captured only as long as
+  typing is on, and keys held with a modifier pass. `chord_mode = "arpeggiate"` strokes the keys pressed one after
+  another once the space bar follows.
+- Keymap: the table `keymap` of a profile changes which device keys press a steno key. There is one for all machines, by
+  the names of Plover HID keys, while Plover has one per machine.
+- Application: `start_minimized` in the table `app`, for the GUI, and a tray icon on macOS and Windows.
+- Plugins that Lapwing needs: `=repeat_last_translation:<n>` of `plover-last-translation`, `{:stitch:…}` and
+  `{:stitch_last_word:…}` of `plover-stitching`, and `.modal` dictionaries of `plover-modal-dictionary`.
+- Plover's `main.json` and `commands.json` are in the English system of [qlover-systems](https://github.com/toyboot4e/qlover-systems).
+
+## Dropped
+
+| Feature | Plover | Reason |
+|---------|--------|--------|
+| Other machines | Passport, ProCAT, Stentura, TX Bolt, Treal | Devices made today speak Gemini PR or Plover HID. |
+| Digit rendering | `#S` rendered as `1` | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries. |
+| Feral number key | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
+| RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software | qlover reads Plover JSON dictionaries only. |
+| Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Undo does nothing when there is nothing to take back. |
+
+## Not yet
+
+Plover features that qlover lacks but does not drop:
+
+- Dictionaries: Plover's word list is not built in.
+- Settings: the keyboard layout of the output. Only uinput depends on it, and reads it from `XKB_DEFAULT_LAYOUT`.
+- Application: a tray icon on Linux, and translated messages.
+- Plugins: Python dictionaries, metas, macros, commands, extensions and the plugin manager, which wait for the choice of
+  a scripting runtime.

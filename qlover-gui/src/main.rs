@@ -1,0 +1,154 @@
+//! The GUI frontend of qlover.
+
+mod app;
+#[cfg(target_os = "macos")]
+mod macos;
+mod theme;
+#[cfg_attr(not(any(target_os = "macos", windows)), path = "tray/none.rs")]
+mod tray;
+mod type_ahead;
+mod view;
+mod worker;
+
+use std::{env, io, path::Path};
+
+use eframe::egui::{self, os::OperatingSystem};
+use qlover::{
+    config::{Args, Setup},
+    remote::{self, Remote},
+    session::Session,
+};
+#[cfg(all(feature = "dynamic", debug_assertions, not(windows)))]
+use qlover_gui_dylib as _;
+
+use crate::{app::App, tray::Tray};
+
+/// Name of the listener that a second GUI of the same configuration directory finds.
+const LISTENER: &str = "qlover-gui";
+
+/// Environment variable that makes the window of debug builds look as on another system.
+const FAKE_OS: &str = "QLOVER_FAKE_OS";
+
+/// The [`App`] with its tray icon.
+struct Frontend {
+    /// State of the GUI.
+    app: App,
+    /// Tray icon, if the platform has one.
+    tray: Option<Tray>,
+    /// Whether the Dock was last told that the window is hidden.
+    #[cfg(target_os = "macos")]
+    hidden: bool,
+}
+
+impl eframe::App for Frontend {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        for action in self.tray.iter().flat_map(Tray::actions) {
+            self.app.tray_action(action, ctx);
+        }
+        self.app.receive(ctx);
+        if let Some(tray) = &mut self.tray {
+            tray.show_output(self.app.output_enabled);
+        }
+        #[cfg(target_os = "macos")]
+        if self.hidden != self.app.hidden {
+            self.hidden = self.app.hidden;
+            macos::show_in_dock(!self.hidden);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        view::draw(&mut self.app, ui);
+    }
+}
+
+/// Listens for another GUI that starts with the same configuration directory.
+///
+/// Returns `None` if one runs already, whose window then shows instead.
+fn listen_or_show(dir: &Path) -> io::Result<Option<Remote>> {
+    match Remote::listen_as(dir, LISTENER) {
+        Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
+            remote::send_to(dir, LISTENER, "focus")?;
+            Ok(None)
+        }
+        result => result.map(Some),
+    }
+}
+
+/// Returns the system that the window is to look as on, which is the actual one in release builds.
+fn look() -> anyhow::Result<OperatingSystem> {
+    match env::var(FAKE_OS).as_deref() {
+        Ok(name) if cfg!(debug_assertions) => Ok(match name {
+            "macos" => OperatingSystem::Mac,
+            "windows" => OperatingSystem::Windows,
+            "linux" => OperatingSystem::Nix,
+            _ => anyhow::bail!("{FAKE_OS} is {name:?}, not macos, windows or linux"),
+        }),
+        _ => Ok(OperatingSystem::default()),
+    }
+}
+
+fn main() -> anyhow::Result<()> {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    let args = Args::from_env_or_exit();
+    args.run_command();
+    let os = look()?;
+    let config = args.load_config()?;
+    let other_guis = match listen_or_show(config.dir()) {
+        Ok(None) => {
+            log::info!("qlover runs already, and shows its window");
+            return Ok(());
+        }
+        Ok(remote) => remote,
+        Err(e) => {
+            log::warn!("another qlover may start next to this one: {e}");
+            None
+        }
+    };
+    #[cfg(target_os = "macos")]
+    let starts_hidden = config.app().start_minimized && config.app().keep_running;
+    let setup = Setup::load(config, args.profile.as_deref())?;
+
+    #[cfg(target_os = "macos")]
+    macos::stay_awake();
+    let viewport = egui::ViewportBuilder::default()
+        .with_inner_size([1000.0, 640.0])
+        .with_min_inner_size([420.0, 320.0]);
+    // The bar of the window takes the place of the title bar.
+    let viewport = if os == OperatingSystem::Mac {
+        viewport
+            .with_fullsize_content_view(true)
+            .with_titlebar_shown(false)
+            .with_title_shown(false)
+    } else {
+        viewport
+    };
+    let options = eframe::NativeOptions {
+        viewport,
+        #[cfg(target_os = "macos")]
+        event_loop_builder: starts_hidden.then(macos::start_in_menu_bar),
+        ..eframe::NativeOptions::default()
+    };
+    eframe::run_native(
+        "qlover",
+        options,
+        Box::new(move |cc| {
+            cc.egui_ctx.set_os(os);
+            theme::apply(&cc.egui_ctx);
+            let (session, start) = Session::new(setup);
+            let commands = Remote::listen_or_log(session.config().dir());
+            let remotes = commands.into_iter().chain(other_guis).collect();
+            let (events, controls) = worker::spawn(cc.egui_ctx.clone(), start, remotes);
+            let tray = Tray::new(&cc.egui_ctx);
+            let mut app = App::new(session, events, controls);
+            app.has_tray = tray.is_some();
+            app.greet();
+            Ok(Box::new(Frontend {
+                app,
+                tray,
+                #[cfg(target_os = "macos")]
+                hidden: false,
+            }))
+        }),
+    )?;
+    Ok(())
+}

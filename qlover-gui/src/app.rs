@@ -1,0 +1,1096 @@
+//! State of the GUI, and how events and the user change it.
+
+#[cfg(test)]
+mod test;
+
+use std::{
+    collections::VecDeque,
+    io,
+    path::{Path, PathBuf},
+    sync::mpsc,
+};
+
+use eframe::egui;
+use jiff::{ZonedDateTime, civil::Time};
+use qlover::{
+    EngineCommand, EngineRequest, EntryField,
+    config::{
+        Args, ConfigError, DictionaryConfig, DictionarySource, Setting,
+        app::{AppSetting, AppSettings, Appearance},
+    },
+    input::{ConnectError, DeviceInfo},
+    model::{
+        board::Board,
+        dictionary::Builtin,
+        entries::{EntryFilter, FoundEntry},
+        suggestions::Suggestion,
+    },
+    output,
+    permission::Permission,
+    session::{Change, EntryError, Session, Update},
+};
+
+use crate::worker::{Control, Event};
+
+/// Number of log lines kept.
+const LOG_CAPACITY: usize = 1000;
+
+/// Tab of the log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum LogTab {
+    /// Chords, as strokes or not.
+    Strokes,
+    /// What changed and what failed.
+    Messages,
+}
+
+/// Line of the log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Entry {
+    /// Stroke with the edits it made.
+    Stroke {
+        /// Stroke in steno notation.
+        stroke: String,
+        /// Stroke as a line of Plover's paper tape.
+        paper: String,
+        /// Summary of the edits.
+        output: String,
+    },
+    /// Chord that is not a stroke.
+    NotTranslated(String),
+    /// Something changed.
+    Message(String),
+    /// Something failed.
+    Error(String),
+}
+
+/// Window that strokes and keys type into, as Plover's tools.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Window {
+    /// Looks up the outlines of a text.
+    Lookup {
+        /// Text to look up.
+        text: String,
+    },
+    /// Adds an entry to a dictionary.
+    AddTranslation {
+        /// Outline of the entry.
+        outline: String,
+        /// Text of the entry.
+        text: String,
+        /// Index of the dictionary, or `None` if none takes entries.
+        target: Option<usize>,
+    },
+    /// Finds entries to change them, as Plover's dictionary editor.
+    Entries {
+        /// Which entries to list.
+        filter: EntryFilter,
+        /// Entry being changed, which shows instead of the list.
+        edited: Option<EditedEntry>,
+    },
+}
+
+/// Entry that the user changes, with what its fields have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EditedEntry {
+    /// Entry as the dictionary has it.
+    pub entry: FoundEntry,
+    /// New outline.
+    pub outline: String,
+    /// New text.
+    pub text: String,
+}
+
+/// Dictionary that holds the place of one to pick later.
+pub(crate) const EMPTY: DictionarySource = DictionarySource::Builtin(Builtin::Empty);
+
+/// Change of the dictionaries that the user asks for in their list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DictionaryAction {
+    /// Enable or disable a dictionary.
+    Enable(usize, bool),
+    /// Remove a dictionary.
+    Remove(usize),
+    /// Move a dictionary from one index to another.
+    Move(usize, usize),
+    /// Add a dictionary, by its path or name, at an index.
+    Insert(usize, String),
+    /// Add a file that the user picks at an index.
+    InsertFile(usize),
+    /// Put a dictionary, by its path or name, in the place of another one.
+    Replace(usize, String),
+    /// Put a file that the user picks in the place of a dictionary.
+    ReplaceWithFile(usize),
+}
+
+/// Change of the dictionaries that can be undone and done again.
+#[derive(Debug, Clone)]
+struct DictionaryEdit {
+    /// What the log called it.
+    message: String,
+    /// Dictionaries before it.
+    before: Vec<DictionaryConfig>,
+    /// Dictionaries after it.
+    after: Vec<DictionaryConfig>,
+}
+
+/// What the user picks in the menu of the tray icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    not(any(target_os = "macos", windows)),
+    allow(dead_code, reason = "only a tray icon has the menu")
+)]
+pub(crate) enum TrayAction {
+    /// Show the window.
+    Show,
+    /// Resume or suspend typing.
+    ToggleOutput,
+    /// Connect to the device again.
+    Reconnect,
+    /// End the application.
+    Quit,
+}
+
+/// State of the GUI.
+pub(crate) struct App {
+    /// Receives the events of the engine thread.
+    events: mpsc::Receiver<Event>,
+    /// Sends changes to the engine thread.
+    controls: mpsc::Sender<Control>,
+    /// Configuration, profile and dictionaries in use.
+    pub session: Session,
+    /// Whether the engine types translations.
+    pub output_enabled: bool,
+    /// Configuration directory to switch to in its text field.
+    pub config_dir: String,
+    /// Dictionary to add in its text field.
+    pub new_dictionary: String,
+    /// Dictionary selected in the list, which stays selected as it moves.
+    pub selected_dictionary: Option<DictionarySource>,
+    /// Changes of the dictionaries to undo, the last one last.
+    undone_next: Vec<DictionaryEdit>,
+    /// Undone changes of the dictionaries to do again, the last undone one last.
+    redone_next: Vec<DictionaryEdit>,
+    /// Asks the user for dictionary files, starting from a directory. Tests replace the dialog.
+    pub pick_files: fn(&Path) -> Vec<PathBuf>,
+    /// Asks the user for one dictionary file, as `pick_files` does for any number.
+    pub pick_file: fn(&Path) -> Option<PathBuf>,
+    /// Name of a profile to add in its text field.
+    pub new_profile: String,
+    /// Whether that text field still has to take the keyboard focus.
+    pub focus_new_profile: bool,
+    /// Whether the user is asked to confirm removing the profile in use.
+    pub removing_profile: bool,
+    /// Connected device, if any.
+    pub device: Option<DeviceInfo>,
+    /// Devices plugged in, or `None` until the engine thread lists them.
+    pub devices: Option<Vec<DeviceInfo>>,
+    /// Why no device is connected, once connecting failed.
+    pub waiting: Option<ConnectError>,
+    /// Permission that typing lacks, if any.
+    pub output_permission: Option<Permission>,
+    /// Missing permissions whose advice the user hid.
+    hidden_permissions: Vec<Permission>,
+    /// Opens the settings that grant a permission. Tests replace it.
+    pub open_settings: fn(&Permission) -> io::Result<()>,
+    /// Why the engine thread stopped, if it did.
+    pub failure: Option<String>,
+    /// Chords, oldest first.
+    pub chords: VecDeque<Entry>,
+    /// Messages and errors with the time of each, oldest first.
+    pub messages: VecDeque<(Time, Entry)>,
+    /// Tab of the log that shows.
+    pub log_tab: LogTab,
+    /// Number of errors since the messages last showed.
+    pub unread_errors: usize,
+    /// Number of strokes made.
+    pub strokes: usize,
+    /// Keys of the system as drawn.
+    pub board: Board,
+    /// Last stroke as a line of Plover's paper tape, which tells the keys pressed.
+    pub paper: String,
+    /// Last stroke in steno notation with what it translates to, even if it typed nothing.
+    pub last_stroke: Option<(String, String)>,
+    /// Outlines of the last words.
+    pub suggestions: Vec<Suggestion>,
+    /// Whether strokes show as Plover's paper tape instead of steno notation.
+    pub paper_tape: bool,
+    /// Whether the settings show.
+    pub show_settings: bool,
+    /// Settings of the application that the window follows, or `None` before it first shows.
+    shown: Option<AppSettings>,
+    /// Whether a tray icon can show the window again.
+    pub has_tray: bool,
+    /// Whether the window is hidden.
+    pub hidden: bool,
+    /// Whether the window closes because the application ends.
+    quitting: bool,
+    /// Open window, if any.
+    pub window: Option<Window>,
+    /// Whether the open window still has to take the keyboard focus.
+    pub focus_window: bool,
+    /// Field that the engine was last told to have the focus.
+    focus: Option<EntryField>,
+    /// Outlines of the text of the lookup window.
+    pub found: Vec<Suggestion>,
+    /// Entries that the entries window lists, and how many there are with those it leaves out.
+    pub found_entries: (Vec<FoundEntry>, usize),
+    /// Why the last change in the entries window failed.
+    pub entry_error: Option<String>,
+    /// What the outline and the text of the add-translation window map to.
+    pub entry_info: (String, String),
+}
+
+/// Returns the dialog of the system for dictionary files.
+fn dictionary_dialog(title: &str, dir: &Path) -> rfd::FileDialog {
+    rfd::FileDialog::new()
+        .set_title(title)
+        .add_filter("Dictionaries", &["json", "modal"])
+        .set_directory(dir)
+}
+
+/// Asks the user for dictionary files to add.
+fn pick_files(dir: &Path) -> Vec<PathBuf> {
+    let dialog = dictionary_dialog("Add dictionaries", dir);
+    dialog.pick_files().unwrap_or_default()
+}
+
+/// Asks the user for one dictionary file, for a place among the others.
+fn pick_file(dir: &Path) -> Option<PathBuf> {
+    dictionary_dialog("Pick a dictionary", dir).pick_file()
+}
+
+/// Opens the settings that grant a permission, with qlover listed in them.
+fn open_settings(permission: &Permission) -> io::Result<()> {
+    permission.prompt();
+    permission.open_settings()
+}
+
+impl App {
+    /// Creates an [`App`] of an engine thread.
+    pub(crate) fn new(
+        session: Session,
+        events: mpsc::Receiver<Event>,
+        controls: mpsc::Sender<Control>,
+    ) -> Self {
+        Self {
+            events,
+            controls,
+            output_enabled: true,
+            config_dir: String::new(),
+            new_dictionary: String::new(),
+            selected_dictionary: None,
+            undone_next: Vec::new(),
+            redone_next: Vec::new(),
+            pick_files,
+            pick_file,
+            new_profile: String::new(),
+            focus_new_profile: false,
+            removing_profile: false,
+            device: None,
+            devices: None,
+            waiting: None,
+            output_permission: None,
+            hidden_permissions: Vec::new(),
+            open_settings,
+            failure: None,
+            chords: VecDeque::new(),
+            messages: VecDeque::new(),
+            log_tab: LogTab::Strokes,
+            unread_errors: 0,
+            strokes: 0,
+            board: session.board(),
+            paper: String::new(),
+            last_stroke: None,
+            suggestions: Vec::new(),
+            paper_tape: false,
+            show_settings: false,
+            shown: None,
+            has_tray: false,
+            hidden: false,
+            quitting: false,
+            window: None,
+            focus_window: false,
+            focus: None,
+            found: Vec::new(),
+            found_entries: (Vec::new(), 0),
+            entry_error: None,
+            entry_info: (String::new(), String::new()),
+            session,
+        }
+    }
+
+    /// Tells which version of qlover started, in the messages.
+    pub(crate) fn greet(&mut self) {
+        self.push(Entry::Message(format!("{} started", Args::VERSION)));
+    }
+
+    /// Returns a few words on why no device is connected.
+    pub(crate) fn connection(&self) -> String {
+        let machine = self.session.machine();
+        self.waiting
+            .clone()
+            .unwrap_or(ConnectError::NotFound(machine))
+            .status(machine)
+    }
+
+    /// Returns the permissions that typing and the device lack.
+    pub(crate) fn missing_permissions(&self) -> Vec<Permission> {
+        let device = self.waiting.as_ref().and_then(ConnectError::permission);
+        let mut missing = Vec::from_iter(self.output_permission.clone());
+        missing.extend(device.filter(|&p| !missing.contains(p)).cloned());
+        missing
+    }
+
+    /// Returns the missing permissions whose advice shows, which are those the user did not hide.
+    pub(crate) fn shown_permissions(&self) -> Vec<Permission> {
+        let mut shown = self.missing_permissions();
+        shown.retain(|p| !self.hidden_permissions.contains(p));
+        shown
+    }
+
+    /// Hides the advice on the missing permissions, or shows it again if all of it is hidden.
+    pub(crate) fn toggle_permissions(&mut self) {
+        self.hidden_permissions = if self.shown_permissions().is_empty() {
+            Vec::new()
+        } else {
+            self.missing_permissions()
+        };
+    }
+
+    /// Forgets that the user hid permissions granted since, so that they show if they lack again.
+    fn forget_granted(&mut self) {
+        let missing = self.missing_permissions();
+        self.hidden_permissions.retain(|p| missing.contains(p));
+    }
+
+    /// Opens the settings that grant a permission.
+    pub(crate) fn grant(&mut self, permission: &Permission) {
+        if let Err(e) = (self.open_settings)(permission) {
+            self.push(Entry::Error(format!("settings not opened: {e}")));
+        }
+    }
+
+    /// Asks something of the engine thread.
+    fn send(&self, control: Control) {
+        // Fails only once the engine thread stopped, which `failure` tells the user.
+        let _ = self.controls.send(control);
+    }
+
+    /// Makes the window follow the settings of the application, if they changed.
+    fn follow_app(&mut self, ctx: &egui::Context) {
+        let app = self.session.config().app();
+        if self.shown == Some(app) {
+            return;
+        }
+        ctx.set_theme(match app.appearance {
+            Appearance::System => egui::ThemePreference::System,
+            Appearance::Light => egui::ThemePreference::Light,
+            Appearance::Dark => egui::ThemePreference::Dark,
+        });
+        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(if app.always_on_top {
+            egui::WindowLevel::AlwaysOnTop
+        } else {
+            egui::WindowLevel::Normal
+        }));
+        if self.shown.is_none() && app.start_minimized {
+            if self.keeps_running() {
+                self.hide(ctx);
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            }
+        }
+        self.shown = Some(app);
+    }
+
+    /// Returns whether the application goes on once the window closes.
+    fn keeps_running(&self) -> bool {
+        self.has_tray && self.session.config().app().keep_running
+    }
+
+    /// Hides the window, which leaves the tray icon.
+    fn hide(&mut self, ctx: &egui::Context) {
+        self.hidden = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+    }
+
+    /// Shows the window above others and focuses it.
+    fn show(&mut self, ctx: &egui::Context) {
+        if self.hidden {
+            self.hidden = false;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        }
+        // A minimized window does not take the focus.
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
+    /// Does what the user picked in the menu of the tray icon.
+    pub(crate) fn tray_action(&mut self, action: TrayAction, ctx: &egui::Context) {
+        match action {
+            TrayAction::Show => self.request(EngineRequest::Focus, ctx),
+            TrayAction::ToggleOutput => self.set_output(!self.output_enabled),
+            TrayAction::Reconnect => self.request(EngineRequest::ReconnectMachine, ctx),
+            TrayAction::Quit => self.request(EngineRequest::Quit, ctx),
+        }
+    }
+
+    /// Takes in the events of the engine thread, and follows the settings of the application.
+    pub(crate) fn receive(&mut self, ctx: &egui::Context) {
+        self.follow_app(ctx);
+        while let Ok(event) = self.events.try_recv() {
+            self.event(event, ctx);
+        }
+        let closing = ctx.input(|i| i.viewport().close_requested());
+        if closing && !self.quitting && self.keeps_running() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.hide(ctx);
+        }
+    }
+
+    /// Takes in an event of the engine thread.
+    fn event(&mut self, event: Event, ctx: &egui::Context) {
+        match event {
+            Event::Connected(device) => {
+                self.waiting = None;
+                self.forget_granted();
+                self.push(Entry::Message(format!("connected to {device}")));
+                self.device = Some(device);
+            }
+            Event::Devices(devices) => self.devices = Some(devices),
+            Event::NotConnected(e) => {
+                if e.is_failure() {
+                    self.push(Entry::Error(e.to_string()));
+                }
+                self.waiting = Some(e);
+                self.forget_granted();
+            }
+            Event::Command(EngineCommand::Translated {
+                stroke,
+                paper,
+                output,
+                translation,
+                ..
+            }) => {
+                self.paper.clone_from(&paper);
+                let translation = output::summary(&translation);
+                self.last_stroke = Some((stroke.clone(), translation.clone()));
+                self.strokes += 1;
+                self.push(Entry::Stroke {
+                    stroke,
+                    paper,
+                    output: translation,
+                });
+                // `{PLOVER:quit}` works while typing is suspended too.
+                for request in output.iter().filter_map(EngineRequest::of) {
+                    self.request(request, ctx);
+                }
+            }
+            Event::Request(request) => self.request(request, ctx),
+            Event::Command(EngineCommand::NotTranslated(message)) => {
+                self.push(Entry::NotTranslated(message));
+            }
+            Event::Command(EngineCommand::Disconnected) => {
+                self.device = None;
+                self.push(Entry::Message("disconnected".to_owned()));
+            }
+            // The words of a field in a window are not those of the text.
+            Event::Suggestions(found) if self.focus.is_none() && !found.is_empty() => {
+                self.suggestions = found;
+            }
+            Event::Suggestions(_) => {}
+            Event::Found(found) => self.found = found,
+            Event::FoundEntries(found, count) => self.found_entries = (found, count),
+            Event::LastEntry(last) => self.open_add_translation(last),
+            Event::EntryInfo(outline_info, text_info) => {
+                self.entry_info = (outline_info, text_info);
+            }
+            Event::OutputFailed(reason) => self.push(Entry::Error(reason)),
+            Event::OutputPermission(missing) => {
+                self.push(match &missing {
+                    Some(permission) => Entry::Error(format!("not typing: {permission}")),
+                    None => Entry::Message("typing is allowed now".to_owned()),
+                });
+                self.output_permission = missing;
+                self.forget_granted();
+            }
+            Event::OutputEnabled(enabled) => {
+                self.output_enabled = enabled;
+                let state = if enabled { "enabled" } else { "disabled" };
+                self.push(Entry::Message(format!("steno {state}")));
+            }
+            Event::Failed(reason) => {
+                log::error!("{reason}");
+                self.failure = Some(reason);
+            }
+        }
+    }
+
+    /// Does what a `{PLOVER:…}` command asks of the frontend.
+    pub(crate) fn request(&mut self, request: EngineRequest, ctx: &egui::Context) {
+        match request {
+            EngineRequest::Quit => {
+                self.quitting = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            EngineRequest::Lookup => {
+                self.show(ctx);
+                self.open_lookup();
+            }
+            EngineRequest::AddTranslation => {
+                self.show(ctx);
+                self.ask_add_translation();
+            }
+            EngineRequest::Configure => {
+                self.show(ctx);
+                self.show_settings = true;
+            }
+            // The suggestions always show.
+            EngineRequest::Suggestions | EngineRequest::Focus => self.show(ctx),
+            EngineRequest::ReloadDictionaries => self.reload_dictionaries(),
+            EngineRequest::ReloadConfig => {
+                let update = self.session.reload();
+                self.reload(update, "configuration");
+            }
+            EngineRequest::SetConfig(options) => match Setting::from_command(&options) {
+                Ok(settings) => settings.into_iter().for_each(|s| self.set(s)),
+                Err(e) => self.fail("settings not changed", e),
+            },
+            EngineRequest::ReconnectMachine => {
+                self.reload_dictionaries();
+                self.send(Control::Reconnect);
+            }
+        }
+    }
+
+    /// Opens a window, whose first field takes the focus.
+    fn open(&mut self, window: Window) {
+        self.window = Some(window);
+        self.focus_window = true;
+        self.found.clear();
+        self.found_entries = (Vec::new(), 0);
+        self.entry_error = None;
+        self.entry_info = (String::new(), String::new());
+    }
+
+    /// Opens an empty lookup window.
+    pub(crate) fn open_lookup(&mut self) {
+        self.open(Window::Lookup {
+            text: String::new(),
+        });
+    }
+
+    /// Opens the entries window, which lists none until the user types.
+    pub(crate) fn open_entries(&mut self) {
+        self.open(Window::Entries {
+            filter: EntryFilter::default(),
+            edited: None,
+        });
+    }
+
+    /// Finds the entries of a filter for the entries window.
+    pub(crate) fn find_entries(&self, filter: &EntryFilter) {
+        self.send(Control::FindEntries(filter.clone()));
+    }
+
+    /// Saves an entry as the user changed it, and returns whether it could be.
+    pub(crate) fn replace_entry(&mut self, edited: &EditedEntry) -> bool {
+        let EditedEntry {
+            entry,
+            outline,
+            text,
+        } = edited;
+        let result = self.session.replace_entry(entry, outline, text);
+        self.entry_changed(result, "not changed")
+    }
+
+    /// Removes an entry from its dictionary file.
+    pub(crate) fn remove_entry(&mut self, entry: &FoundEntry) {
+        let result = self.session.remove_entry(entry);
+        self.entry_changed(result, "not removed");
+    }
+
+    /// Takes back the last change of an entry.
+    pub(crate) fn undo_entry(&mut self) {
+        let result = self.session.undo_entry();
+        self.entry_changed(result, "not undone");
+    }
+
+    /// Passes on a change of an entry and logs it, or shows why it failed. Returns whether it
+    /// succeeded.
+    fn entry_changed(
+        &mut self,
+        result: Result<(String, Update), EntryError>,
+        failure: &str,
+    ) -> bool {
+        match result {
+            Ok((message, update)) => {
+                self.entry_error = None;
+                self.send(Control::Update(update));
+                self.push(Entry::Message(message));
+                true
+            }
+            Err(e) => {
+                let message = format!("{failure}: {:#}", anyhow::Error::from(e));
+                self.entry_error = Some(message.clone());
+                self.push(Entry::Error(message));
+                false
+            }
+        }
+    }
+
+    /// Makes the open window follow the dictionaries, as an index may name another one now.
+    fn follow_dictionaries(&mut self) {
+        match &mut self.window {
+            Some(Window::AddTranslation { target, .. }) => {
+                *target = self.session.writable().first().map(|w| w.0);
+            }
+            Some(Window::Entries { filter, edited }) => {
+                *edited = None;
+                let filter = filter.clone();
+                self.found_entries = (Vec::new(), 0);
+                self.find_entries(&filter);
+            }
+            Some(Window::Lookup { .. }) | None => {}
+        }
+    }
+
+    /// Opens the add-translation window once the engine tells what to fill in.
+    pub(crate) fn ask_add_translation(&mut self) {
+        self.set_focus(None);
+        self.send(Control::LastEntry);
+    }
+
+    /// Opens the add-translation window with the last stroke or word filled in.
+    fn open_add_translation(&mut self, last: Option<(EntryField, String)>) {
+        let (outline, text) = match last {
+            Some((EntryField::Outline, outline)) => (outline, String::new()),
+            Some((EntryField::Text, text)) => (String::new(), text),
+            None => (String::new(), String::new()),
+        };
+        let target = self.session.writable().first().map(|w| w.0);
+        self.describe_entry(&outline, &text);
+        self.open(Window::AddTranslation {
+            outline,
+            text,
+            target,
+        });
+    }
+
+    /// Tells the engine which field has the focus, if it changed.
+    pub(crate) fn set_focus(&mut self, field: Option<EntryField>) {
+        if self.focus != field {
+            self.focus = field;
+            self.send(Control::Focus(field));
+        }
+    }
+
+    /// Looks up the text of the lookup window.
+    pub(crate) fn look_up(&self, text: &str) {
+        self.send(Control::Lookup(text.to_owned()));
+    }
+
+    /// Looks up what the outline and the text of the add-translation window map to.
+    pub(crate) fn describe_entry(&self, outline: &str, text: &str) {
+        self.send(Control::DescribeEntry(outline.to_owned(), text.to_owned()));
+    }
+
+    /// Adds an entry to a dictionary file, by the index of the dictionary, and to the engine.
+    pub(crate) fn save_entry(&mut self, target: Option<usize>, outline: &str, text: &str) {
+        // Without any, an index past the end tells so.
+        let added = self
+            .session
+            .add_entry(target.unwrap_or(usize::MAX), outline, text);
+        match added {
+            Ok((message, update)) => {
+                self.send(Control::Update(update));
+                self.push(Entry::Message(message));
+            }
+            Err(e) => self.fail("not added", e),
+        }
+    }
+
+    /// Resumes or suspends typing.
+    pub(crate) fn set_output(&mut self, enabled: bool) {
+        self.send(Control::Output(enabled));
+    }
+
+    /// Applies a [`Change`] to the engine and logs it, with why it was not saved if it was not.
+    fn apply(&mut self, change: Change, message: &str) {
+        self.send(Control::Update(change.update));
+        match change.saved {
+            Ok(()) => self.push(Entry::Message(message.to_owned())),
+            Err(e) => self.fail(&format!("{message}, but not saved"), e),
+        }
+    }
+
+    /// Changes a setting and saves it to the profile.
+    pub(crate) fn set(&mut self, setting: Setting) {
+        let message = format!("{}: {setting}", setting.label());
+        match self.session.set(setting) {
+            Ok(change) => {
+                self.follow(&change.update);
+                self.apply(change, &message);
+            }
+            Err(e) => self.fail(&format!("not changed, {message}"), e),
+        }
+    }
+
+    /// Changes a setting of the application and saves it.
+    pub(crate) fn set_app(&mut self, setting: AppSetting) {
+        let message = format!("{}: {setting}", setting.label());
+        match self.session.set_app(setting) {
+            Ok(()) => self.push(Entry::Message(message)),
+            Err(e) => self.fail(&format!("{message}, but not saved"), e),
+        }
+    }
+
+    /// Shows what an [`Update`] of the session changed.
+    fn follow(&mut self, update: &Update) {
+        if matches!(update, Update::System(_)) {
+            self.window = None;
+            self.set_focus(None);
+            self.paper.clear();
+            self.suggestions.clear();
+            self.undone_next.clear();
+            self.redone_next.clear();
+        }
+        self.board = self.session.board();
+    }
+
+    /// Switches to a profile of the configuration.
+    pub(crate) fn switch_profile(&mut self, name: &str) {
+        let update = self.session.switch_profile(name);
+        self.reload(update, &format!("profile {name}"));
+    }
+
+    /// Shows the text field that names a new profile.
+    pub(crate) fn ask_new_profile(&mut self) {
+        self.show_settings = true;
+        self.focus_new_profile = true;
+    }
+
+    /// Adds the profile named in the text field and switches to it. It has the default settings, or
+    /// is a copy of the one in use.
+    pub(crate) fn add_profile(&mut self, copy: bool) {
+        let update = self.session.add_profile(&self.new_profile, copy);
+        let what = format!("profile {}", self.new_profile.trim());
+        if update.is_ok() {
+            self.new_profile.clear();
+        }
+        self.reload(update, &what);
+    }
+
+    /// Gives the profile in use the name in the text field.
+    pub(crate) fn rename_profile(&mut self) {
+        let name = self.session.profile_name().to_owned();
+        match self.session.rename_profile(&name, &self.new_profile) {
+            Ok(()) => {
+                self.new_profile.clear();
+                let new = self.session.profile_name();
+                self.push(Entry::Message(format!("renamed profile {name} to {new}")));
+            }
+            Err(e) => self.fail(&format!("not renamed, profile {name}"), e),
+        }
+    }
+
+    /// Moves a profile in the list.
+    pub(crate) fn move_profile(&mut self, name: &str, to: usize) {
+        if let Err(e) = self.session.move_profile(name, to) {
+            self.fail(&format!("not moved, profile {name}"), e);
+        }
+    }
+
+    /// Removes the profile in use, which gives way to the default one.
+    pub(crate) fn remove_profile(&mut self) {
+        self.removing_profile = false;
+        let name = self.session.profile_name().to_owned();
+        match self.session.remove_profile(&name) {
+            Ok(update) => {
+                self.push(Entry::Message(format!("removed profile {name}")));
+                if let Some(update) = update {
+                    let what = format!("profile {}", self.session.profile_name());
+                    self.reload(Ok(update), &what);
+                }
+            }
+            Err(e) => self.fail(&format!("not removed, profile {name}"), e),
+        }
+    }
+
+    /// Saves the strokes of the log to a file as they show, and shows the message on where.
+    pub(crate) fn save_paper_tape(&mut self) {
+        let lines = self.chords.iter().filter_map(|entry| match entry {
+            Entry::Stroke { stroke, paper, .. } => {
+                Some(if self.paper_tape { paper } else { stroke }.as_str())
+            }
+            _ => None,
+        });
+        match self.session.save_paper_tape(lines) {
+            Ok(message) => self.push(Entry::Message(message)),
+            Err(e) => self.fail("paper tape not saved", e),
+        }
+        self.log_tab = LogTab::Messages;
+    }
+
+    /// Asks for the devices plugged in.
+    pub(crate) fn list_devices(&mut self) {
+        self.devices = None;
+        self.send(Control::Devices);
+    }
+
+    /// Makes the profile use a device.
+    pub(crate) fn use_device(&mut self, device: &DeviceInfo) {
+        for setting in Setting::of_device(device) {
+            if !self.session.settings().contains(&setting) {
+                self.set(setting);
+            }
+        }
+    }
+
+    /// Makes the profile in use the one that qlover starts with.
+    pub(crate) fn save_default_profile(&mut self) {
+        match self.session.save_default_profile() {
+            Ok(()) => {
+                let name = self.session.profile_name();
+                self.push(Entry::Message(format!("default profile: {name}")));
+            }
+            Err(e) => self.fail("default profile not saved", e),
+        }
+    }
+
+    /// Changes the dictionaries and saves them to the profile.
+    pub(crate) fn change_dictionaries(&mut self, action: DictionaryAction) {
+        let index = match action {
+            DictionaryAction::Enable(i, _)
+            | DictionaryAction::Remove(i)
+            | DictionaryAction::Move(i, _) => i,
+            DictionaryAction::Insert(i, path) => return self.insert_dictionary(i, &path),
+            DictionaryAction::Replace(i, path) => return self.replace_dictionary(i, &path),
+            DictionaryAction::InsertFile(i) => {
+                if let Some(path) = self.ask_file() {
+                    self.insert_dictionary(i, &path);
+                }
+                return;
+            }
+            DictionaryAction::ReplaceWithFile(i) => {
+                if let Some(path) = self.ask_file() {
+                    self.replace_dictionary(i, &path);
+                }
+                return;
+            }
+        };
+        let before = self.session.dictionaries().to_vec();
+        let name = self.session.config().source_name(&before[index].source);
+        let (change, what) = match action {
+            DictionaryAction::Enable(i, true) => {
+                (self.session.enable_dictionary(i, true), "enabled")
+            }
+            DictionaryAction::Enable(i, false) => {
+                (self.session.enable_dictionary(i, false), "disabled")
+            }
+            DictionaryAction::Remove(i) => (self.session.remove_dictionary(i), "removed"),
+            DictionaryAction::Move(from, to) => (self.session.move_dictionary(from, to), "moved"),
+            DictionaryAction::Insert(..)
+            | DictionaryAction::InsertFile(_)
+            | DictionaryAction::Replace(..)
+            | DictionaryAction::ReplaceWithFile(_) => return,
+        };
+        self.apply_edit(change, format!("{what} {name}"), before);
+    }
+
+    /// Returns the path of a dictionary file that the user picks, if any.
+    fn ask_file(&self) -> Option<String> {
+        let file = (self.pick_file)(self.session.config().dir())?;
+        Some(file.display().to_string())
+    }
+
+    /// Adds a dictionary, by its path or name, at an index, and selects it.
+    fn insert_dictionary(&mut self, index: usize, path: &str) {
+        let before = self.session.dictionaries().to_vec();
+        match self.session.insert_dictionary(index, path) {
+            Ok(change) => {
+                self.apply_edit(change, format!("added {path}"), before);
+                self.select_dictionary(index);
+            }
+            Err(e) => self.fail(&format!("not added {path}"), e),
+        }
+    }
+
+    /// Puts a dictionary, by its path or name, in the place of another one, and selects it.
+    fn replace_dictionary(&mut self, index: usize, path: &str) {
+        let name = |app: &Self| {
+            let source = &app.session.dictionaries()[index].source;
+            app.session.config().source_name(source)
+        };
+        let old_name = name(self);
+        let before = self.session.dictionaries().to_vec();
+        match self.session.replace_dictionary(index, path) {
+            Ok(change) => {
+                let message = format!("changed {old_name} to {}", name(self));
+                self.apply_edit(change, message, before);
+                self.select_dictionary(index);
+            }
+            Err(e) => self.fail(&format!("not changed {old_name} to {path}"), e),
+        }
+    }
+
+    /// Selects a dictionary that was just put in its place.
+    fn select_dictionary(&mut self, index: usize) {
+        self.selected_dictionary = Some(self.session.dictionaries()[index].source.clone());
+    }
+
+    /// Applies a change of the dictionaries, which were others before, and remembers it to undo.
+    fn apply_edit(&mut self, change: Change, message: String, before: Vec<DictionaryConfig>) {
+        self.apply(change, &message);
+        self.follow_dictionaries();
+        let after = self.session.dictionaries().to_vec();
+        if before != after {
+            self.redone_next.clear();
+            self.undone_next.push(DictionaryEdit {
+                message,
+                before,
+                after,
+            });
+        }
+    }
+
+    /// Returns whether a change of the dictionaries can be undone, or done again.
+    ///
+    /// It cannot once something else changed them, such as another profile.
+    pub(crate) fn can_edit_again(&self, redo: bool) -> bool {
+        let now = self.session.dictionaries();
+        if redo {
+            self.redone_next.last().is_some_and(|e| e.before == now)
+        } else {
+            self.undone_next.last().is_some_and(|e| e.after == now)
+        }
+    }
+
+    /// Undoes the last change of the dictionaries, or does the last undone one again.
+    pub(crate) fn edit_again(&mut self, redo: bool) {
+        if !self.can_edit_again(redo) {
+            return;
+        }
+        let (from, what) = if redo {
+            (&mut self.redone_next, "redone")
+        } else {
+            (&mut self.undone_next, "undone")
+        };
+        let Some(edit) = from.pop() else {
+            return;
+        };
+        let target = if redo { &edit.after } else { &edit.before };
+        match self.session.set_dictionaries(target.clone()) {
+            Ok(change) => {
+                self.apply(change, &format!("{what}: {}", edit.message));
+                self.follow_dictionaries();
+                let to = if redo {
+                    &mut self.undone_next
+                } else {
+                    &mut self.redone_next
+                };
+                to.push(edit);
+            }
+            Err(e) => {
+                self.fail(&format!("not {what}: {}", edit.message), e);
+                let from = if redo {
+                    &mut self.redone_next
+                } else {
+                    &mut self.undone_next
+                };
+                from.push(edit);
+            }
+        }
+    }
+
+    /// Returns whether the profile has an empty dictionary, of which it takes one at a time.
+    pub(crate) fn has_empty_dictionary(&self) -> bool {
+        let mut dictionaries = self.session.dictionaries().iter();
+        dictionaries.any(|d| d.source == EMPTY)
+    }
+
+    /// Adds an empty dictionary before the selected one, or before all others.
+    pub(crate) fn insert_empty_dictionary(&mut self) {
+        let mut dictionaries = self.session.dictionaries().iter();
+        let selected = self.selected_dictionary.as_ref();
+        let index = dictionaries.position(|d| Some(&d.source) == selected);
+        self.insert_dictionary(index.unwrap_or(0), &EMPTY.to_string());
+    }
+
+    /// Adds the dictionary files that the user picks.
+    pub(crate) fn open_dictionaries(&mut self) {
+        for file in (self.pick_files)(self.session.config().dir()) {
+            self.add_dictionary(&file.display().to_string());
+        }
+    }
+
+    /// Adds a dictionary by its path or name, and returns whether it could be read.
+    pub(crate) fn add_dictionary(&mut self, path: &str) -> bool {
+        let before = self.session.dictionaries().to_vec();
+        let added = self.session.add_dictionary(path);
+        let path = path.trim();
+        match added {
+            Ok(change) => {
+                self.apply_edit(change, format!("added {path}"), before);
+                true
+            }
+            Err(e) => {
+                self.fail(&format!("not added {path}"), e);
+                false
+            }
+        }
+    }
+
+    /// Switches to the default profile of the configuration directory in the text field.
+    pub(crate) fn switch_config_dir(&mut self) {
+        let update = self.session.switch_dir(&self.config_dir);
+        if update.is_ok() {
+            self.config_dir.clear();
+        }
+        self.reload(update, "configuration");
+    }
+
+    /// Reads the dictionaries again.
+    fn reload_dictionaries(&mut self) {
+        let update = self.session.reload_dictionaries();
+        self.reload(update, "dictionaries");
+    }
+
+    /// Passes on an [`Update`] that was read from files and logs it, or why it was not read.
+    fn reload(&mut self, update: Result<Update, ConfigError>, what: &str) {
+        match update {
+            Ok(update) => {
+                self.follow(&update);
+                self.removing_profile = false;
+                self.send(Control::Update(update));
+                self.follow_dictionaries();
+                self.push(Entry::Message(format!("{what} loaded")));
+            }
+            Err(e) => self.fail(&format!("{what} not loaded"), e),
+        }
+    }
+
+    /// Logs an error with its sources.
+    fn fail(&mut self, message: &str, e: impl Into<anyhow::Error>) {
+        self.push(Entry::Error(format!("{message}: {:#}", e.into())));
+    }
+
+    /// Appends a line to its tab of the log.
+    fn push(&mut self, entry: Entry) {
+        self.unread_errors += usize::from(matches!(entry, Entry::Error(_)));
+        match entry {
+            Entry::Stroke { .. } | Entry::NotTranslated(_) => push_line(&mut self.chords, entry),
+            Entry::Message(_) | Entry::Error(_) => {
+                push_line(&mut self.messages, (ZonedDateTime::now().time(), entry));
+            }
+        }
+    }
+}
+
+/// Appends a line to a log, dropping the oldest past [`LOG_CAPACITY`].
+fn push_line<T>(log: &mut VecDeque<T>, line: T) {
+    if log.len() == LOG_CAPACITY {
+        log.pop_front();
+    }
+    log.push_back(line);
+}

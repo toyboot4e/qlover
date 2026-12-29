@@ -1,0 +1,177 @@
+# Plugins
+
+Design of how qlover finds and reads plugins: folders that add steno systems, and later programs, to it.
+
+Built so far: plugins with systems, as data only, and their [sources](#sources). [Programs](#programs) come next.
+
+## Goals
+
+- Installing a plugin is one command, and nothing more than putting a folder in place.
+- [qlover-systems](https://github.com/toyboot4e/qlover-systems) is a plugin like any other.
+- One plugin can hold several systems that share files, and plugins can use the same names for their systems.
+- A plugin can wrap files of another project without a copy of them.
+- Programs fit in later without moving any folder.
+
+## Layout
+
+A plugin is a folder with a `plugin.toml`. The name of the folder is the name of the plugin.
+
+```text
+<data>/qlover/plugins/
+  qlover-systems/
+    plugin.toml
+    english.toml
+    lapwing.toml
+    pinchord/system.toml
+<config>/qlover/systems/
+  my-steno.toml
+```
+
+`plugin.toml` names the systems that the plugin provides, each with its system file:
+
+```toml
+format = 1
+
+[systems]
+english = "english.toml"
+lapwing = "lapwing.toml"
+pinchord = "pinchord/system.toml"
+```
+
+- A system file is what [systems.md](systems.md) calls `system.toml`. It can have any name, and needs no folder of its
+  own.
+- Paths in `plugin.toml` are relative to it. Paths in a system file, and `system:<file>` in a profile, are relative to
+  the folder of the system file, so systems in one folder share files. No path in these files may leave the plugin.
+- qlover reads only what is listed, so sources, scripts and tests can lie next to it.
+- `format` is the version of the file format, apart from that of system files. qlover refuses a format it does not
+  know, naming the format it supports.
+
+A system of one's own needs no plugin: it is `my-steno.toml` or `my-steno/system.toml` in `systems` next to the
+configuration file. Having both is an error.
+
+## Where plugins live
+
+qlover looks for plugins in these folders, in order:
+
+1. `$QLOVER_PLUGINS`
+2. `<data>/qlover/plugins`
+3. `plugins` next to the program, or `../share/qlover/plugins` or `../Resources/plugins` from there
+
+If two of them have a plugin of the same name, the first is used.
+
+`<data>` is `$XDG_DATA_HOME` if it is set to an absolute path on Linux or macOS, or else:
+
+| OS      | Data directory                  |
+|---------|---------------------------------|
+| Linux   | `~/.local/share`                |
+| macOS   | `~/Library/Application Support` |
+| Windows | `%APPDATA%`                     |
+
+Plugins are data that the user downloads, not configuration, so they stay out of the configuration directory, which
+may be under version control. On macOS and Windows both directories are the same by default, and the names `plugins`
+and `systems` keep them apart.
+
+Users should not have to work out the path. When a system is not found, the error gives the command to run:
+
+```sh
+qlover plugin install https://github.com/toyboot4e/qlover-systems
+```
+
+## Names of systems
+
+The full name of a system in a plugin is the name of the plugin and the key in `[systems]`, so a system file can
+move without breaking profiles:
+
+```toml
+[profiles.default]
+system = "qlover-systems/english"
+```
+
+A profile can leave out the plugin. `system = "english"` is, in order:
+
+1. a system of one's own: a path relative to the configuration file, or a system in `systems` next to it
+2. the only system `english` among all plugins
+3. a system with that name in its system file, such as `English Stenotype`, as Plover names systems
+
+If several plugins have an `english`, qlover picks none and the error lists their full names. The GUI and the TUI show
+and save full names, so installing another plugin does not change a profile set there.
+
+## Sources
+
+Most files of a system often come from another project, such as the dictionaries of Lapwing. `plugin.toml` can pin that
+project instead of copying the files:
+
+```toml
+format = 1
+
+[systems]
+lapwing = "lapwing.toml"
+
+[sources.lapwing-aio]
+git = "https://github.com/aerickt/plover-lapwing-aio"
+rev = "ba917719aedd6c781794251a7ae555addd434b48"
+```
+
+A system file names a file there by the source and the path in it:
+
+```toml
+[dictionaries]
+default = ["lapwing-aio:plover_lapwing/dictionaries/lapwing-base.json"]
+```
+
+- `rev` is a full commit hash, so everyone gets the same files, and a new version of a source is a change to the plugin.
+- The name of a source has letters, digits, `-`, `_` and `.`. `builtin` and `system` are taken by dictionaries.
+- qlover fetches sources into `sources/<name>` in the folder of the plugin, and only when told to. A system whose
+  source is missing is an error with the command to run.
+- A package, such as one of Nix, puts the files in `sources/<name>` itself.
+
+qlover does not run Python, so tables generated from the Python dictionaries of a project stay in the plugin.
+
+## Commands
+
+All of them run `git`, which has to be installed:
+
+- `qlover plugin install <url>` clones a plugin into `<data>/qlover/plugins` and fetches its sources. If anything fails,
+  it leaves nothing behind.
+- `qlover plugin update [<name>]` pulls the plugins there, or one of them, and fetches the sources whose commit changed.
+- `qlover plugin fetch <folder>` fetches the sources of a plugin in any folder, such as a checkout to work on.
+
+After a `git pull` by hand, `qlover plugin fetch` brings the sources up to date.
+
+## Programs
+
+Some systems cannot be written as data. [Mejiro](https://github.com/JEEBIS27/Mejiro_Engine), for Japanese, conjugates
+verbs, carries grammar from one stroke to the next, and rewrites the text of the stroke before.
+
+A program is a WebAssembly module that a system file names, and that systems of the plugin can share:
+
+```text
+mejiro/
+  plugin.toml
+  Cargo.toml, src/
+  mejiro.wasm
+  two-hand.toml    # program = "mejiro.wasm"
+  one-hand.toml    # program = "mejiro.wasm"
+```
+
+Only a system with a program declares the next `format` of system files, so that an older qlover refuses it with a
+clear error. qlover builds nothing: a plugin ships its compiled module.
+
+A sketch of the interface, to be settled with Mejiro as the first program:
+
+```text
+translate(stroke, previous state) -> (text to replace, output, next state) or nothing
+```
+
+- The state is bytes that only the program understands. qlover keeps them with each translation, so undo restores them.
+- The output is in the syntax of Plover dictionaries. Undo, repeat and switching the input method are commands that
+  qlover runs.
+- Dictionaries come first, so that users can override a program. When neither has a translation, the stroke is
+  untranslated.
+- A program has no access to files or the network.
+- The interface has a version, which the program declares.
+
+## Open questions
+
+- Whether the GUI and the TUI can install and update plugins too.
+- What else a plugin can provide, such as dictionaries without a system.

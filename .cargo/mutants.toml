@@ -1,0 +1,17 @@
+exclude_globs = [
+    # Other platforms do not compile these backends, and only the ignored end-to-end tests run them.
+    "qlover/src/output/uinput.rs",
+    "qlover/src/output/windows.rs",
+    "qlover/src/output/x11.rs",
+    "qlover/src/input/keyboard/{linux,macos,windows}.rs",
+    # The tests of the frontends do not check how these look, and never open devices.
+    "qlover-gui/src/{main,theme,view,worker}.rs",
+    "qlover-tui/src/{main,view}.rs",
+]
+exclude_re = [
+    # Only Windows needs the guard.
+    "gemini_pr/device\\.rs.*cfg!\\(windows\\) with false",
+    # What these return depends on what is plugged in.
+    "gemini_pr/device\\.rs.*replace (ports|port_choices) ",
+    "input/link\\.rs.*replace (refresh|devices) ",
+]

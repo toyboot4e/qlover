@@ -1,0 +1,248 @@
+//! Plugins: folders with a `plugin.toml` that add systems to qlover.
+//!
+//! ```toml
+//! format = 1
+//!
+//! [systems]
+//! english = "english.toml"
+//! pinchord = "pinchord/system.toml"
+//!
+//! [sources.lapwing-aio]
+//! git = "https://github.com/aerickt/plover-lapwing-aio"
+//! rev = "ba917719aedd6c781794251a7ae555addd434b48"
+//! ```
+//!
+//! The name of the folder is that of the plugin. `systems` has the system files, as
+//! [`data`](crate::model::systems::data) reads them, by the names of the systems. Their paths are
+//! relative to the folder and stay in it. qlover reads nothing that is not listed.
+//!
+//! `sources` are git repositories with files that the systems name as `<source>:<path>`, so that a
+//! plugin needs no copy of them. [`PluginCommand`] fetches them into `sources/<source>` in the
+//! folder. `rev` is a full commit hash.
+
+#[cfg(test)]
+mod test;
+
+#[cfg(not(target_family = "wasm"))]
+mod git;
+#[cfg(not(target_family = "wasm"))]
+pub use git::InstallError;
+
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs,
+    path::{Component, Path, PathBuf},
+    sync::Arc,
+};
+
+use serde::Deserialize;
+use thiserror::Error;
+
+use super::ConfigError;
+
+/// Name of the file that defines a plugin in its folder.
+pub const PLUGIN_FILE: &str = "plugin.toml";
+
+/// Name of the folder in that of a plugin with a folder for each source.
+const SOURCES_DIR: &str = "sources";
+
+/// Version of the `plugin.toml` format that qlover reads.
+pub const FORMAT: u32 = 1;
+
+/// Error of reading a `plugin.toml` file.
+#[derive(Debug, Error)]
+pub enum PluginError {
+    /// The file is not valid TOML, or does not have the fields of a plugin.
+    #[error("invalid plugin file")]
+    Parse(#[from] toml::de::Error),
+    /// The file is in a format that qlover does not read.
+    #[error("plugin format {found} is not supported; qlover reads format {FORMAT}")]
+    Format {
+        /// Format that the file declares.
+        found: u32,
+    },
+    /// A path leads out of the folder of the plugin.
+    #[error("{0:?} is outside of the plugin")]
+    Outside(PathBuf),
+    /// The name of a source is not a name of a folder, or has another meaning in system files.
+    #[error("{0:?} cannot be the name of a source")]
+    SourceName(String),
+    /// The commit of a source is not a full hash.
+    #[error("{0:?} is not a full commit hash")]
+    Rev(String),
+}
+
+/// Part of `plugin.toml` read before the rest, so that a file in a newer format reports its
+/// format instead of a parse error.
+#[derive(Deserialize)]
+struct Header {
+    /// Version of the file format.
+    format: u32,
+}
+
+/// Contents of `plugin.toml`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PluginFile {
+    /// Version of the file format, checked by [`Header`].
+    #[expect(dead_code, reason = "checked before the file is read")]
+    format: u32,
+    /// System files by the names of the systems.
+    #[serde(default)]
+    systems: BTreeMap<String, PathBuf>,
+    /// Sources by their names.
+    #[serde(default)]
+    sources: BTreeMap<String, Source>,
+}
+
+/// Git repository with files for the systems of a plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Source {
+    /// URL of the repository.
+    git: String,
+    /// Full hash of the commit.
+    rev: String,
+}
+
+/// Plugin read from its folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Plugin {
+    /// Name of the folder.
+    pub(super) name: String,
+    /// Folder of the plugin.
+    pub(super) dir: PathBuf,
+    /// System files, relative to the folder, by the names of the systems.
+    pub(super) systems: BTreeMap<String, PathBuf>,
+    /// Sources by their names.
+    sources: BTreeMap<String, Source>,
+}
+
+impl Plugin {
+    /// Reads the plugin of a folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the plugin file cannot be read or is not valid.
+    fn read(name: String, dir: PathBuf) -> Result<Self, ConfigError> {
+        let path = dir.join(PLUGIN_FILE);
+        let text = fs::read_to_string(&path).map_err(|source| ConfigError::Read {
+            path: path.clone(),
+            source,
+        })?;
+        let file =
+            PluginFile::from_toml(&text).map_err(|source| ConfigError::Plugin { path, source })?;
+        Ok(Self {
+            name,
+            dir,
+            systems: file.systems,
+            sources: file.sources,
+        })
+    }
+
+    /// Returns the folders of the sources by their names.
+    pub(super) fn source_dirs(&self) -> BTreeMap<String, PathBuf> {
+        let dir = self.dir.join(SOURCES_DIR);
+        let names = self.sources.keys();
+        names.map(|name| (name.clone(), dir.join(name))).collect()
+    }
+}
+
+impl PluginFile {
+    /// Reads the text of a `plugin.toml`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`PluginError`] if the text is in another format, does not parse, or has an
+    /// invalid path or source.
+    fn from_toml(text: &str) -> Result<Self, PluginError> {
+        let header: Header = toml::from_str(text)?;
+        if header.format != FORMAT {
+            return Err(PluginError::Format {
+                found: header.format,
+            });
+        }
+        let file: Self = toml::from_str(text)?;
+        if let Some(path) = file.systems.values().find(|path| leaves(path)) {
+            return Err(PluginError::Outside(path.clone()));
+        }
+        for (name, source) in &file.sources {
+            if !is_folder_name(name) || matches!(name.as_str(), "builtin" | "system") {
+                return Err(PluginError::SourceName(name.clone()));
+            }
+            let is_hash = matches!(source.rev.len(), 40 | 64)
+                && source.rev.bytes().all(|b| b.is_ascii_hexdigit());
+            if !is_hash {
+                return Err(PluginError::Rev(source.rev.clone()));
+            }
+        }
+        Ok(file)
+    }
+}
+
+/// Returns whether a name is safe as that of a folder on every platform.
+fn is_folder_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with(['.', '-'])
+        && !name.ends_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+}
+
+/// Subcommand that installs or updates plugins, by running `git`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginCommand {
+    /// Clones a plugin into the folder of plugins of the user and fetches its sources, given its
+    /// URL.
+    Install(String),
+    /// Pulls a plugin of the user, or else all, and fetches the sources, given its name.
+    Update(Option<String>),
+    /// Fetches the sources of a plugin, given its folder.
+    Fetch(PathBuf),
+}
+
+/// Returns whether a path relative to a folder leads out of it, without following links.
+pub(super) fn leaves(path: &Path) -> bool {
+    let mut depth = 0usize;
+    for component in path.components() {
+        match component {
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+            Component::ParentDir => match depth.checked_sub(1) {
+                Some(up) => depth = up,
+                None => return true,
+            },
+            Component::RootDir | Component::Prefix(_) => return true,
+        }
+    }
+    false
+}
+
+/// Reads the plugins in folders, sorted by name, and the errors of those that are not valid.
+///
+/// The first folder with a plugin of a name takes precedence.
+pub(super) fn read_plugins(dirs: &[PathBuf]) -> (Vec<Arc<Plugin>>, Vec<ConfigError>) {
+    let mut names = HashSet::new();
+    let mut plugins = Vec::new();
+    let mut errors = Vec::new();
+    for entry in dirs
+        .iter()
+        .filter_map(|dir| fs::read_dir(dir).ok())
+        .flat_map(|entries| entries.filter_map(Result::ok))
+    {
+        let dir = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // A hidden one may be half installed.
+        if name.starts_with('.') || !dir.join(PLUGIN_FILE).is_file() || !names.insert(name.clone())
+        {
+            continue;
+        }
+        match Plugin::read(name, dir) {
+            Ok(plugin) => plugins.push(Arc::new(plugin)),
+            Err(e) => errors.push(e),
+        }
+    }
+    plugins.sort_by(|a: &Arc<Plugin>, b| a.name.cmp(&b.name));
+    (plugins, errors)
+}

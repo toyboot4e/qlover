@@ -1,0 +1,163 @@
+# https://github.com/casey/just
+
+alias b := build
+alias t := test
+alias mt := many-tests
+alias m := mutants
+alias mm := mutants-main
+alias mf := mutants-fix
+alias e := e2e
+alias dt := doctest
+alias d := doc
+alias c := check
+alias f := fix
+alias r := run
+alias w := watch
+
+# Recipes of the website, as in `just website dev`.
+mod website
+
+# Lists the recipes.
+[private]
+default:
+    @just --list
+
+# Builds the crate.
+build *args:
+    cargo build {{ args }}
+
+# Folder of the plugins that the recipes run qlover with, such as a checkout of qlover-systems.
+plugins := env("QLOVER_PLUGINS", justfile_directory() / "..")
+
+# Runs a binary crate of the workspace.
+run crate="qlover-gui" *args:
+    QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p {{ crate }} {{ args }}
+
+# Runs a binary crate of the workspace with the test configuration and dictionaries.
+run-test crate="qlover-gui" *args:
+    cargo run -p {{ crate }} -- --config qlover/testdata/config.toml {{ args }}
+
+# Runs a binary crate of the workspace as if the system did not let it type.
+run-denied crate="qlover-gui" *args:
+    QLOVER_FAKE_MISSING_PERMISSION=1 QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p {{ crate }} {{ args }}
+
+# Runs the GUI with its window as on `macos`, `windows` or `linux`.
+run-as os *args:
+    QLOVER_FAKE_OS={{ os }} QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p qlover-gui {{ args }}
+
+# Runs the tests with nextest, then the doctests, which nextest cannot run.
+test *args:
+    cargo nextest run {{ args }}
+    cargo test --doc
+
+# Runs the tests with 10000 proptest cases each.
+many-tests *args:
+    PROPTEST_CASES=10000 cargo nextest run {{ args }}
+
+# Looks for untested code with cargo-mutants, skipping what the tests caught in earlier runs.
+mutants *args:
+    cargo mutants --iterate {{ args }}
+
+# Looks for untested code again, with what the tests caught in earlier runs.
+mutants-fresh *args:
+    cargo mutants {{ args }}
+
+# Checks mutants of `main` in what changed since the last run, in `all` code, or since a commit.
+mutants-main since="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    since={{ quote(since) }}
+    # This worktree stays, so that the results do too.
+    tree="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/worktrees/mutants"
+    [ -d "$tree" ] || git worktree add --detach "$tree" main
+    git -C "$tree" switch --quiet --detach main
+    cd "$tree"
+    commit=$(git rev-parse HEAD)
+    last=refs/mutants/last
+    base=${since:-$(git rev-parse --quiet --verify "$last" || echo all)}
+    options=(-j 2)
+    if [ "$base" != all ]; then
+        diff=$(mktemp)
+        trap 'rm -f "$diff"' EXIT
+        git diff "$base" "$commit" -- '*.rs' > "$diff"
+        options+=(--in-diff "$diff")
+    fi
+    echo "mutants of $commit since $base"
+    status=0
+    cargo mutants "${options[@]}" || status=$?
+    # Missed mutants and timeouts end with 2 and 3. Other failures leave code unchecked.
+    case $status in
+        0 | 2 | 3) [ -n "$since" ] && [ "$since" != all ] || git update-ref "$last" "$commit" ;;
+    esac
+    exit "$status"
+
+# Adds tests for missed mutants with Claude Code. The argument is that of `mutants-main`.
+mutants-fix since="":
+    claude "/mutants-fix {{ since }}"
+
+# Runs the end-to-end tests of the output backends, which type into the desktop.
+e2e *args:
+    cargo nextest run --run-ignored only {{ args }}
+
+# Runs the doctests.
+doctest *args:
+    cargo test --doc {{ args }}
+
+# Removes the build output in `target/`.
+clean *args:
+    cargo clean {{ args }}
+
+# Builds the docs. Pass `--open` to view them in the browser.
+doc *args:
+    cargo doc --no-deps --document-private-items {{ args }}
+
+# Rebuilds the docs on every change (needs `cargo-watch`).
+watch *args:
+    cargo watch -x 'doc --no-deps --document-private-items' {{ args }}
+
+# Prints every docstring with its item path.
+docs-list:
+    scripts/list-docs.sh
+
+# Prints every comment that is not a docstring, in all files or the given ones.
+comments-list *paths:
+    scripts/list-comments.ts {{ paths }}
+
+# Formats the code and wraps the comments. Pass `--check` to only check.
+fmt *args:
+    cargo fmt {{ args }}
+
+# Reviews and fixes the docstrings with Claude Code.
+docs-fix:
+    claude /docs-fix
+
+# Reviews and fixes the other comments with Claude Code, in all files or the given ones.
+docs-fix-comments *paths:
+    claude "/docs-fix comments {{ paths }}"
+
+# Runs every linter of the commit hook on all files, then lints for the other platforms.
+check:
+    hk check --all
+    just check-targets
+
+# Checks the dependencies for security advisories.
+advisories:
+    cargo deny check advisories
+
+# Checks that the external links of the Markdown files are alive. The commit hook checks the relative ones.
+links *args:
+    git ls-files -z '*.md' | xargs -0 lychee --no-progress --scheme http --scheme https --exclude-loopback --root-dir "$PWD" {{ args }}
+
+# Lints the code of the other platforms, for the targets in `rust-toolchain.toml`.
+check-targets:
+    cargo clippy --all-targets --target x86_64-unknown-linux-gnu -- -D warnings
+    cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+    cargo clippy -p qlover --lib --target wasm32-unknown-unknown -- -D warnings
+
+# Prints the size, dependencies, build time and loading speed of the release build as JSON.
+metrics:
+    @bun .github/metrics.ts measure
+
+# Applies the formatters and lint fixes of the commit hook to all files.
+fix:
+    hk fix --all

@@ -1,0 +1,64 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+steps {
+    ["cargo_fmt"] = Builtins.cargo_fmt
+    ["cargo_clippy"] {
+        glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock", "clippy.toml")
+        check = "cargo clippy --workspace --all-targets --quiet -- -D warnings"
+        // `--fix` caps denied lints to warnings, so a second pass is what fails the hook.
+        fix = "cargo clippy --workspace --all-targets --fix --allow-dirty --allow-staged --quiet && cargo clippy --workspace --all-targets --quiet -- -D warnings"
+        check_first = false
+        exclusive = true
+        env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
+    }
+    ["rustdoc"] {
+        glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock")
+        check = "cargo doc --workspace --no-deps --document-private-items --quiet"
+        env {
+            ["RUSTDOCFLAGS"] = "-D warnings"
+            ["CARGO_TERM_PROGRESS_WHEN"] = "never"
+        }
+    }
+    ["nix_fmt"] = Builtins.nix_fmt
+    // Keeps test modules out of line, so that only `#[cfg(test)]` builds read them.
+    ["ast_grep"] {
+        glob = List("**/*.rs", "sgconfig.yml", "ast-grep/**")
+        check = "ast-grep scan && ast-grep test --skip-snapshot-tests"
+    }
+    // The builtin `just_format` globs `justfile` and needs GNU xargs.
+    ["just_fmt"] {
+        glob = "Justfile"
+        check = "just --fmt --check --unstable"
+        fix = "just --fmt --unstable"
+    }
+    ["website"] {
+        dir = "website"
+        glob = List("**/*.ts", "**/*.tsx", "**/*.css", "**/*.json", "**/*.jsonc", "bun.lock")
+        check = "bun install --frozen-lockfile --silent && bun run check"
+        fix = "bun install --frozen-lockfile --silent && bun run fix"
+    }
+    ["rumdl"] = Builtins.rumdl
+    ["shellcheck"] = Builtins.shellcheck
+    ["gh_actions_lock"] = Builtins.gh_actions_lock
+    ["actionlint"] = Builtins.actionlint
+    ["zizmor"] = Builtins.zizmor
+    ["newlines"] = Builtins.newlines
+    ["trailing_whitespace"] = Builtins.trailing_whitespace
+    ["check_merge_conflict"] = Builtins.check_merge_conflict
+    ["detect_private_key"] = Builtins.detect_private_key
+}
+
+hooks {
+    ["pre-commit"] {
+        fix = true
+        stash = "git"
+    }
+    ["commit-msg"] {
+        steps {
+            ["conventional_commit"] {
+                check = "hk util check-conventional-commit --allowed-types=build,chore,ci,docs,feat,fix,perf,refactor,revert,style,test,tmp {{commit_msg_file}}"
+            }
+        }
+    }
+}

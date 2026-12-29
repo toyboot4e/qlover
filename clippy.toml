@@ -1,0 +1,2 @@
+# Lets product names go without backticks, which `doc_markdown` would otherwise ask for.
+doc-valid-idents = ["Plover", ".."]

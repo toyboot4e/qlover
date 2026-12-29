@@ -1,0 +1,5 @@
+[
+  { "keys": "K- T- N- S- &-", "outputs": { "K": "k", "T": "t", "KT": "d", "N": "n", "S": "s" } },
+  { "keys": "A E Y I", "outputs": { "A": "a", "E": "e", "AE": "o", "I": "i" } },
+  { "keys": "-M -L -N -T -*", "outputs": { "-M": "m", "-L": "l", "-N": "n", "-T": "t" } }
+]
