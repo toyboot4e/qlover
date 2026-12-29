@@ -719,12 +719,6 @@ impl App {
         self.entry_changed(result, "not removed");
     }
 
-    /// Takes back the last change of an entry.
-    pub(crate) fn undo_entry(&mut self) {
-        let result = self.session.undo_entry();
-        self.entry_changed(result, "not undone");
-    }
-
     /// Passes on a change of an entry and logs it, or shows why it failed. Returns whether it
     /// succeeded.
     fn entry_changed(
@@ -944,7 +938,7 @@ impl App {
         });
         match self.session.save_paper_tape(lines) {
             Ok(message) => self.push(Entry::Message(message)),
-            Err(e) => self.fail("paper tape not saved", e),
+            Err(e) => self.fail("strokes not saved", e),
         }
         self.log_tab = LogTab::Messages;
     }

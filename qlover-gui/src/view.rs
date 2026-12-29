@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Frame, Key, KeyboardShortcut, Layout, Margin, Modifiers,
-    RichText, ScrollArea, Sense, TextEdit, Ui,
+    self, Align, Align2, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Layout, Margin,
+    Modifiers, RichText, ScrollArea, Sense, TextEdit, Ui,
     containers::menu::MenuButton,
     pos2,
-    scroll_area::ScrollSource,
+    scroll_area::{ScrollBarVisibility, ScrollSource},
     text::{CCursorRange, LayoutJob, TextFormat},
     vec2,
 };
@@ -71,6 +71,9 @@ const SUGGESTION_ROWS: f32 = 2.0;
 ///
 /// The window would otherwise keep the height that it had before they came.
 const VIEW_HEIGHT: f32 = 400.0;
+
+/// Entries that the lookup has room for in a window that scrolls as a whole.
+const LOOKUP_ROWS: f32 = 8.0;
 
 /// Part of the width of a row in the lookup that the name of the dictionary takes at most.
 const ENTRY_SOURCE: f32 = 0.25;
@@ -150,6 +153,124 @@ fn fixed_area(ui: &mut Ui, height: f32) -> Ui {
     let size = vec2(ui.available_width(), height);
     let (area, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.new_child(egui::UiBuilder::new().max_rect(area))
+}
+
+/// Returns an area that scrolls sideways by the wheel or a trackpad, without a scroll bar.
+fn sideways(id: Id) -> ScrollArea {
+    ScrollArea::horizontal()
+        .id_salt(id)
+        .auto_shrink(false)
+        .min_scrolled_width(0.0)
+        .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden)
+        .scroll_source(ScrollSource::MOUSE_WHEEL)
+}
+
+/// Text on one line that scrolls sideways if it is too long.
+struct LongText {
+    /// Identity among the texts that scroll, by which each keeps its place.
+    id: Id,
+    /// Text.
+    text: egui::WidgetText,
+    /// Widest that it gets.
+    width: f32,
+    /// Whether its end shows first instead of its start.
+    from_end: bool,
+    /// Whether the user can select it, which takes clicks and drags from what is below.
+    selectable: bool,
+}
+
+impl LongText {
+    /// Creates a text as wide as what is left of a [`Ui`].
+    fn new(
+        ui: &Ui,
+        id: impl std::hash::Hash + std::fmt::Debug,
+        text: impl Into<egui::WidgetText>,
+    ) -> Self {
+        Self {
+            id: Id::unique(("long text", id)),
+            text: text.into(),
+            width: ui.available_width(),
+            from_end: false,
+            selectable: true,
+        }
+    }
+
+    /// Draws the text, which shows in full under the pointer if it is too long.
+    fn show(self, ui: &mut Ui) -> egui::Response {
+        let full = self.text.text().to_owned();
+        let wrap = Some(egui::TextWrapMode::Extend);
+        let galley = self
+            .text
+            .into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Body);
+        let size = galley.size();
+        let label = egui::Label::new(galley).selectable(self.selectable);
+        if size.x <= self.width {
+            return ui.add(label);
+        }
+        let size = vec2(self.width.max(0.0), size.y);
+        let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+        let layout = Layout::top_down(Align::Min);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(layout));
+        sideways(self.id)
+            .stick_to_right(self.from_end)
+            .show(&mut child, |ui| ui.add(label.extend()))
+            .inner
+            .on_hover_text(full)
+    }
+}
+
+/// Draws a text field of a width without a frame, which scrolls sideways if its text is too long.
+fn long_field(
+    ui: &mut Ui,
+    id: &str,
+    edit: TextEdit<'_>,
+    margin: Margin,
+    width: f32,
+) -> egui::Response {
+    ui.scope(|ui| {
+        ui.set_max_width(width);
+        let area = sideways(Id::unique(("long field", id)))
+            .auto_shrink([false, true])
+            .animated(false);
+        let shown = area.show(ui, |ui| {
+            let edit = edit.frame(Frame::new().inner_margin(margin));
+            ui.add(edit.clip_text(false).desired_width(width))
+        });
+        let rect = shown.inner_rect.with_max_y(shown.inner.rect.bottom());
+        shown.inner.with_new_rect(rect)
+    })
+    .inner
+}
+
+/// Draws a [`long_field`] with the frame of a text field.
+fn framed_field(
+    ui: &mut Ui,
+    id: &str,
+    edit: TextEdit<'_>,
+    margin: Margin,
+    width: f32,
+) -> egui::Response {
+    let background = ui.painter().add(egui::Shape::Noop);
+    let response = long_field(ui, id, edit, margin, width);
+    let visuals = ui.visuals();
+    let style = visuals.widgets.style(&response);
+    let stroke = if response.has_focus() {
+        visuals.selection.stroke
+    } else {
+        style.bg_stroke
+    };
+    let (rect, radius) = (response.rect, style.corner_radius);
+    let fill = visuals.text_edit_bg_color();
+    ui.painter()
+        .set(background, egui::Shape::rect_filled(rect, radius, fill));
+    ui.painter()
+        .rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
+    response
+}
+
+/// Returns the margin of a text field as high as a button.
+fn field_margin(ui: &Ui) -> Margin {
+    ui.spacing().button_padding.into()
 }
 
 /// Returns the name of a profile, with a note if qlover starts with it.
@@ -703,7 +824,7 @@ fn draw_board(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws the last stroke with its translation in the center, cut off where the space ends.
+/// Draws the last stroke with its translation in the center.
 fn draw_last_stroke(app: &App, ui: &mut Ui) {
     let Some((stroke, translation)) = &app.last_stroke else {
         ui.weak("stroke something");
@@ -721,12 +842,11 @@ fn draw_last_stroke(app: &App, ui: &mut Ui) {
     let color = ui.visuals().text_color();
     let translation_format = format(FontId::proportional(18.0), color);
     text.append(&format!("  {translation}"), 0.0, translation_format);
-    ui.add(egui::Label::new(text).truncate());
+    LongText::new(ui, ("last stroke", stroke, translation), text).show(ui);
 }
 
-/// Draws a suggested text with its outlines on one row, which cuts what does not fit and shows it
-/// under the pointer.
-fn draw_suggestion(ui: &mut Ui, suggestion: &Suggestion, height: f32) {
+/// Draws a suggested text with its outlines on one row, by its index among the suggestions.
+fn draw_suggestion(ui: &mut Ui, index: usize, suggestion: &Suggestion, height: f32) {
     let colors = palette(ui);
     let mut outlines = LayoutJob::default();
     for (i, outline) in suggestion.outlines.iter().enumerate() {
@@ -741,15 +861,17 @@ fn draw_suggestion(ui: &mut Ui, suggestion: &Suggestion, height: f32) {
     let size = vec2(ui.available_width(), height);
     ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
         ui.set_height(height);
-        ui.scope(|ui| {
-            ui.set_max_width(size.x * SUGGESTION_TEXT);
-            let text = RichText::new(suggestion.text.trim_end()).strong();
-            ui.add(egui::Label::new(text).truncate());
-        });
+        let id = ("suggestion", index, &suggestion.text);
+        let text = RichText::new(suggestion.text.trim_end()).strong();
+        LongText {
+            width: size.x * SUGGESTION_TEXT,
+            ..LongText::new(ui, id, text)
+        }
+        .show(ui);
         if suggestion.outlines.is_empty() {
             ui.add(egui::Label::new(RichText::new("no outlines").weak()).truncate());
         } else {
-            ui.add(egui::Label::new(outlines).truncate());
+            LongText::new(ui, ("outlines", id), outlines).show(ui);
         }
     });
 }
@@ -776,8 +898,8 @@ fn draw_suggestion_list(
             if suggestions.is_empty() {
                 ui.weak(hint);
             }
-            for suggestion in suggestions {
-                draw_suggestion(ui, suggestion, row);
+            for (i, suggestion) in suggestions.iter().enumerate() {
+                draw_suggestion(ui, i, suggestion, row);
             }
         });
 }
@@ -793,8 +915,9 @@ fn draw_suggestions(app: &App, ui: &mut Ui) {
 }
 
 /// Draws the fields of a text and an outline with the entries that start with them, or the entry
-/// being changed, down to a height of the window. Returns the field with the focus.
-fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
+/// being changed, down to a height of the window, or further in one that scrolls as a whole.
+/// Returns the field with the focus.
+fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<EntryField> {
     if app.edited.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         app.stop_editing();
     }
@@ -809,33 +932,29 @@ fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
     if changed {
         app.find_entries();
     }
-    ui.horizontal(|ui| {
-        let undo = ui.add_enabled(app.session.can_undo_entry(), egui::Button::new("Undo"));
-        if undo
-            .on_hover_text("take back the last change of an entry")
-            .clicked()
-        {
-            app.undo_entry();
-        }
-        let (found, count) = &app.found_entries;
-        ui.weak(if app.lookup.is_blank() {
-            "type how a text or an outline starts".to_owned()
-        } else if found.len() < *count {
-            format!("first {} of {count} entries", found.len())
-        } else if *count == 1 {
-            "1 entry".to_owned()
-        } else {
-            format!("{count} entries")
-        });
-    });
     draw_entry_error(app, ui);
-    let mut child = fixed_area(ui, height_left(ui, bottom));
+    let rows = if scrolls { 0.0 } else { LOOKUP_ROWS };
+    let below = ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
+    let height = (height_left(ui, bottom) - below).max(rows * (ROW + ROW_GAP) - ROW_GAP);
+    let mut child = fixed_area(ui, height);
+    child.spacing_mut().interact_size.y = ROW;
+    child.spacing_mut().item_spacing.y = ROW_GAP;
     child.shrink_clip_rect(child.max_rect());
     child.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     ScrollArea::vertical()
         .id_salt(LogTab::Lookup)
         .auto_shrink(false)
         .show(&mut child, |ui| draw_found_entries(app, ui));
+    let (found, count) = &app.found_entries;
+    ui.weak(if app.lookup.is_blank() {
+        "type how a text or an outline starts".to_owned()
+    } else if found.len() < *count {
+        format!("first {} of {count} entries", found.len())
+    } else if *count == 1 {
+        "1 entry".to_owned()
+    } else {
+        format!("{count} entries")
+    });
     focus
 }
 
@@ -883,7 +1002,7 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
     card(ui, "", |ui| {
         ui.horizontal(|ui| draw_tab_names(app, ui));
         match app.log_tab {
-            LogTab::Lookup => return draw_lookup(app, ui, bottom),
+            LogTab::Lookup => return draw_lookup(app, ui, bottom, scrolls),
             LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
             LogTab::Strokes => draw_strokes(app, ui, bottom),
             LogTab::Messages => draw_messages(app, ui, bottom),
@@ -901,8 +1020,9 @@ fn height_left(ui: &Ui, bottom: f32) -> f32 {
 fn draw_strokes(app: &mut App, ui: &mut Ui, bottom: f32) {
     let colors = palette(ui);
     ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.y = ROW;
         ui.checkbox(&mut app.paper_tape, "paper tape");
-        let save = ui.add_enabled(app.strokes > 0, egui::Button::new("Save").small());
+        let save = ui.add_enabled(app.strokes > 0, egui::Button::new("Save"));
         if save.on_hover_text("save the strokes to a file").clicked() {
             app.save_paper_tape();
         }
@@ -1053,11 +1173,10 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             }
             let named = !app.config_dir.trim().is_empty();
             let load = ui.add_enabled(named, egui::Button::new("Load"));
-            let field = ui.add(
-                TextEdit::singleline(&mut app.config_dir)
-                    .hint_text("path of another folder to use instead")
-                    .desired_width(ui.available_width()),
-            );
+            let edit = TextEdit::singleline(&mut app.config_dir)
+                .hint_text("path of another folder to use instead");
+            let (margin, width) = (field_margin(ui), ui.available_width());
+            let field = framed_field(ui, "configuration folder", edit, margin, width);
             if load.clicked() || (named && entered(ui, &field)) {
                 app.switch_config_dir();
             }
@@ -1198,12 +1317,8 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.x = 4.0;
         // The rest is for the buttons.
         let width = (ui.available_width() - 285.0).clamp(50.0, 150.0);
-        let field = ui.add(
-            TextEdit::singleline(&mut app.new_profile)
-                .hint_text("new profile name")
-                .frame(Frame::NONE)
-                .desired_width(width),
-        );
+        let edit = TextEdit::singleline(&mut app.new_profile).hint_text("new profile name");
+        let field = long_field(ui, "new profile", edit, Margin::ZERO, width);
         let colors = palette(ui);
         let color = if field.has_focus() {
             colors.accent
@@ -1499,7 +1614,7 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws the row of a dictionary, which has an [`Id`](egui::Id) among those of the list.
+/// Draws the row of a dictionary, which has an [`Id`] among those of the list.
 ///
 /// Returns the change that the user asks for by its buttons or by the keys, if any.
 fn draw_dictionary(
@@ -1615,14 +1730,12 @@ fn draw_dictionary(
             } else {
                 name.into()
             };
-            let label = egui::Label::new(text).selectable(false).extend();
-            // A long name scrolls sideways. Clicks and drags are for the row.
-            let label = ScrollArea::horizontal()
-                .id_salt("name")
-                .auto_shrink([false, true])
-                .scroll_source(ScrollSource::SCROLL_BAR | ScrollSource::MOUSE_WHEEL)
-                .show(ui, |ui| ui.add(label));
-            check.labelled_by(label.inner.id);
+            // Clicks and drags are for the row.
+            let label = LongText {
+                selectable: false,
+                ..LongText::new(ui, ("dictionary", name), text)
+            };
+            check.labelled_by(label.show(ui).id);
         });
     });
     action
@@ -1742,11 +1855,10 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         let named = !app.new_dictionary.trim().is_empty();
         let add = ui.add_enabled(named, egui::Button::new("Add"));
-        let field = ui.add(
-            TextEdit::singleline(&mut app.new_dictionary)
-                .hint_text("path, or drop files here")
-                .desired_width(ui.available_width()),
-        );
+        let edit =
+            TextEdit::singleline(&mut app.new_dictionary).hint_text("path, or drop files here");
+        let (margin, width) = (field_margin(ui), ui.available_width());
+        let field = framed_field(ui, "new dictionary", edit, margin, width);
         if add.clicked() || (named && entered(ui, &field)) {
             let path = app.new_dictionary.clone();
             if app.add_dictionary(&path) {
@@ -1774,14 +1886,10 @@ fn take_undo_keys(app: &mut App, ctx: &egui::Context) {
 
 /// Draws a text field of a window with its label.
 fn field(ui: &mut Ui, label: &str, text: &mut String) -> egui::Response {
-    let label = ui.label(RichText::new(label).size(12.0).color(palette(ui).weak));
-    ui.add(
-        TextEdit::singleline(text)
-            .font(FontId::proportional(18.0))
-            .margin(Margin::symmetric(10, 8))
-            .desired_width(f32::INFINITY),
-    )
-    .labelled_by(label.id)
+    let name = ui.label(RichText::new(label).size(12.0).color(palette(ui).weak));
+    let (margin, width) = (field_margin(ui), ui.available_width());
+    let id = format!("{label} in {:?}", ui.layer_id());
+    framed_field(ui, &id, TextEdit::singleline(text), margin, width).labelled_by(name.id)
 }
 
 /// Gives a text field the keyboard focus with its text selected, so that typing replaces it.
@@ -1880,15 +1988,17 @@ fn draw_filter(
     })
 }
 
-/// Draws the text and the outline of an entry, which cuts what does not fit.
+/// Draws the text and the outline of an entry.
 fn draw_entry_texts(ui: &mut Ui, entry: &FoundEntry) {
-    let width = ui.available_width() * SUGGESTION_TEXT;
-    ui.scope(|ui| {
-        ui.set_max_width(width);
-        ui.add(egui::Label::new(&entry.text).truncate());
-    });
+    let id = (ui.layer_id(), entry);
+    LongText {
+        width: ui.available_width() * SUGGESTION_TEXT,
+        ..LongText::new(ui, ("text", id), &entry.text)
+    }
+    .show(ui);
     let outline = RichText::new(entry.outline.to_string()).monospace();
-    ui.add(egui::Label::new(outline.color(palette(ui).accent)).truncate());
+    let outline = outline.color(palette(ui).accent);
+    LongText::new(ui, ("outline", id), outline).show(ui);
 }
 
 /// Returns the height of a list of entries, up to a limit, with which its window fits the screen.
@@ -1961,12 +2071,20 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                     edit = Some(entry.clone());
                 }
                 let name = app.session.config().source_name(&dictionary.source);
-                let off = if dictionary.enabled { "" } else { "off: " };
-                let name = format!("{off}{name}");
-                ui.scope(|ui| {
-                    ui.set_max_width(width);
-                    ui.add(egui::Label::new(RichText::new(name).weak()).truncate());
-                });
+                // The names of the files of a plugin start the same.
+                LongText {
+                    width,
+                    from_end: true,
+                    ..LongText::new(
+                        ui,
+                        ("source", entry),
+                        RichText::new(name.to_string()).weak(),
+                    )
+                }
+                .show(ui);
+                if !dictionary.enabled {
+                    ui.weak("off:");
+                }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     draw_entry_texts(ui, entry);
                 });

@@ -51,8 +51,9 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   go at once to the first enabled dictionary file, or to another one that the user picks. The file keeps its order and
   takes Plover's format. The fields start with the last stroke or word.
 - Dictionary editor: the TUI (`f`) and the GUI (the tab of the lookup) list the entries of all dictionaries whose
-  outline and text start with what the user types, whole matches first and then in steno order, change and remove those of JSON
-  files, and undo changes. Unlike Plover, the start of a text matches in any case, and each change is saved at once.
+  outline and text start with what the user types, whole matches first and then in steno order, and change and remove
+  those of JSON files. The TUI also undoes changes. Unlike Plover, the start of a text matches in any case, and each
+  change is saved at once.
 - Suggestions: the TUI and the GUI list the outlines of the last words after each stroke, as Plover's suggestions window
   does. The words match Plover's on random dictionaries and strokes.
 - Dictionaries can be enabled, added, removed and moved in the TUI and the GUI, which save them to the profile.

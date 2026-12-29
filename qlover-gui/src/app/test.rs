@@ -9,10 +9,7 @@ use eframe::egui::{
     ThemePreference, TouchPhase, ViewportCommand, ViewportEvent, ViewportId, WindowLevel,
     accesskit::Role, os::OperatingSystem, pos2, vec2,
 };
-use egui_kittest::{
-    Harness,
-    kittest::{NodeT, Queryable},
-};
+use egui_kittest::{Harness, kittest::Queryable};
 use proptest::prelude::*;
 use qlover::{
     Engine, EngineCommand,
@@ -140,16 +137,6 @@ impl Gui {
         self.click("Settings");
     }
 
-    /// Clicks the only enabled one of the buttons with a label.
-    fn click_enabled(&mut self, label: &str) {
-        let buttons = self.harness.get_all_by_label(label);
-        let mut enabled = buttons.filter(|b| !b.accesskit_node().is_disabled());
-        enabled.next().unwrap().click();
-        assert!(enabled.next().is_none());
-        drop(enabled);
-        self.run();
-    }
-
     /// Clicks an item of an open menu, which `behind` is not one of.
     fn click_item(&mut self, label: &str, behind: Option<Rect>) {
         let items = self.harness.get_all_by_label(label);
@@ -172,6 +159,20 @@ impl Gui {
     fn type_text(&mut self, text: &str) {
         self.harness
             .event(eframe::egui::Event::Text(text.to_owned()));
+        self.run();
+    }
+
+    /// Scrolls what is at a place to the right, as a trackpad does.
+    fn scroll_right(&mut self, at: eframe::egui::Pos2) {
+        self.harness.hover_at(at);
+        self.harness.event(eframe::egui::Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(-9999.0, 0.0),
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Unknown,
+            modifiers: Modifiers::NONE,
+        });
+        self.harness.run_steps(16);
         self.run();
     }
 
@@ -900,18 +901,79 @@ fn a_long_message_scrolls_sideways() {
         left(&gui),
         gui.harness.get_by_label(&shown).rect().left_center(),
     );
-    gui.harness.hover_at(at + vec2(20.0, 0.0));
-    gui.harness.event(eframe::egui::Event::MouseWheel {
-        unit: MouseWheelUnit::Point,
-        delta: vec2(-9999.0, 0.0),
-        phase: TouchPhase::Move,
-        source: MouseWheelSource::Unknown,
-        modifiers: Modifiers::NONE,
-    });
-    gui.harness.run_steps(16);
-    gui.run();
+    gui.scroll_right(at + vec2(20.0, 0.0));
     assert!(left(&gui) < before);
     assert!(right(&gui) <= window);
+}
+
+/// Checks that a text that does not fit its place scrolls to its end.
+#[test]
+fn long_texts_scroll_sideways() {
+    let dir = directory();
+    let long = |word: &str| format!("{word} ").repeat(30).trim_end().to_owned();
+    let (text, outline) = (long("word"), vec!["KAT"; 40].join("/"));
+    let name = format!("{}.json", "name-".repeat(20));
+    let entry = format!(r#"{{"{outline}": "{text}"}}"#);
+    fs::write(dir.path().join(&name), entry).unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().add_dictionary(&name);
+    let suggestion = Suggestion {
+        text: long("last"),
+        outlines: vec![Outline(vec!["TKOG".to_owned(); 40])],
+    };
+    gui.events
+        .send(Event::Suggestions(vec![suggestion.clone()]))
+        .unwrap();
+    gui.click("Lookup");
+    gui.type_text("word");
+    let suggested = suggestion.outlines[0].to_string();
+    let mut check = |labels: &[&str]| {
+        for label in labels {
+            let rect = |gui: &Gui| {
+                let nodes = gui.harness.get_all_by_label(label);
+                nodes
+                    .map(|node| node.rect())
+                    .max_by(|a, b| a.width().total_cmp(&b.width()))
+            };
+            let before = rect(&gui).unwrap();
+            gui.scroll_right(before.left_center() + vec2(20.0, 0.0));
+            let after = rect(&gui).unwrap();
+            assert!(
+                after.left() < before.left() - 50.0,
+                "{label} {before} {after}"
+            );
+        }
+    };
+    check(&[&text, &outline, &suggestion.text, &suggested]);
+    gui.click("Dictionaries");
+    let before = row(&gui, &name).rect();
+    gui.scroll_right(before.left_center() + vec2(60.0, 0.0));
+    assert_eq!(row(&gui, &name).rect(), before);
+}
+
+/// Checks that a text field scrolls by the wheel, and back to its cursor as the user types.
+#[test]
+fn a_long_text_in_a_field_scrolls_sideways() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Lookup");
+    gui.type_text(&"word ".repeat(40));
+    let inner = |gui: &Gui| {
+        let field = gui
+            .harness
+            .get_by_role_and_label(Role::TextInput, "Text starts with");
+        field.rect()
+    };
+    let at_end = inner(&gui);
+    let at = pos2(at_end.right() - 40.0, at_end.center().y);
+    gui.press(Key::Home);
+    let at_start = inner(&gui);
+    assert!(at_start.left() > at_end.left() + 100.0);
+    gui.scroll_right(at);
+    assert!((inner(&gui).left() - at_end.left()).abs() < 2.0);
+    gui.type_text("a");
+    assert!(inner(&gui).left() >= at_start.left() - 20.0);
+    assert!(gui.app().lookup.text.starts_with("aword"));
 }
 
 #[test]
@@ -1060,7 +1122,7 @@ fn the_strokes_save_to_a_file() {
         })
         .unwrap();
     assert_eq!(fs::read_to_string(notes.path()).unwrap(), "KAT\n");
-    assert!(gui.shows("saved the paper tape"));
+    assert!(gui.shows("saved the strokes"));
 }
 
 #[test]
@@ -1145,7 +1207,7 @@ fn main_entries(gui: &Gui) -> [Vec<(String, Output)>; 2] {
 }
 
 #[test]
-fn an_entry_is_found_changed_removed_and_restored() {
+fn an_entry_is_found_changed_and_removed() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     let [before, _] = main_entries(&gui);
@@ -1176,9 +1238,6 @@ fn an_entry_is_found_changed_removed_and_restored() {
     let [engine, file] = main_entries(&gui);
     assert_eq!(engine, file);
     assert_eq!(engine.len(), before.len() - 1);
-    gui.click_enabled("Undo");
-    gui.click_enabled("Undo");
-    assert_eq!(main_entries(&gui), [before.clone(), before]);
 }
 
 #[test]
@@ -1818,15 +1877,18 @@ fn a_suggestion_takes_one_row(
         .collect::<Vec<_>>();
     for row in &rows {
         prop_assert!(row.height() < 20.0, "{row:?}");
-        prop_assert!(row.left() >= card.left() - 1.0 && row.right() <= width);
+        prop_assert!(row.left() >= card.left() - 1.0);
     }
-    // A long text leaves room for the outlines, if it is cut itself.
+    // A long text leaves room for the outlines, and scrolls itself.
     for (i, row) in rows.iter().enumerate().filter(|(i, _)| words[*i].1 > 0) {
         let outlines = gui.harness.get_by_label_contains(&format!("K{i}-")).rect();
-        prop_assert!(outlines.left() >= row.right() && outlines.width() >= 20.0);
+        prop_assert!(outlines.left() > row.left() && outlines.left() <= width - 100.0);
     }
     if let [first, second] = rows[..] {
-        prop_assert!((20.0..24.0).contains(&(second.top() - first.top())));
+        prop_assert!(
+            (19.5..24.0).contains(&(second.top() - first.top())),
+            "{first} {second}"
+        );
         // Two rows show in full, above the margins of the cards.
         if rect("Lookup").top() > rect("Suggestions").top() {
             prop_assert!(rect("Lookup").top() - second.bottom() >= 28.0);
