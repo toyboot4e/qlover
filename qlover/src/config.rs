@@ -2313,10 +2313,8 @@ impl Args {
     /// Name of qlover with its version.
     pub const VERSION: &str = concat!("qlover ", env!("CARGO_PKG_VERSION"));
 
-    /// Help text of the options.
+    /// Help text of the commands and options.
     pub const USAGE: &str = "\
-Without a command, qlover shows its window, or runs in the terminal if built without the GUI.
-
 Commands:
   tui                 Run in the terminal
   headless            Run without a window, printing strokes and messages
@@ -2465,7 +2463,7 @@ Options:
         match Self::parse(std::env::args_os().skip(1)) {
             Ok(Some(args)) => args,
             Ok(None) => {
-                println!("{}", Self::USAGE);
+                println!("{}\n\n{}", Self::VERSION, Self::USAGE);
                 std::process::exit(0);
             }
             Err(e) => {
