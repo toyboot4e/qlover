@@ -1578,14 +1578,11 @@ fn draw_dictionary(
 
 /// Draws the dictionaries that can take a place in the list, and returns the one that the user
 /// picks, or `Some(None)` for a file to ask for.
-fn draw_candidates(app: &App, ui: &mut Ui, with_empty: bool) -> Option<Option<String>> {
+fn draw_candidates(app: &App, ui: &mut Ui) -> Option<Option<String>> {
     let mut picked = None;
     draw_items(ui, |ui, items| {
         if items.draw(ui, false, "Open…") {
             picked = Some(None);
-        }
-        if with_empty && !app.has_empty_dictionary() && items.draw(ui, false, "Empty") {
-            picked = Some(Some(EMPTY.to_string()));
         }
         ui.separator();
         for name in app.session.unused_builtins() {
@@ -1601,7 +1598,7 @@ fn draw_candidates(app: &App, ui: &mut Ui, with_empty: bool) -> Option<Option<St
 /// for.
 fn draw_replacements(app: &App, ui: &mut Ui, index: usize) -> Option<DictionaryAction> {
     let menu = MenuButton::from_button(egui::Button::new("Change"));
-    let (button, picked) = menu.ui(ui, |ui| draw_candidates(app, ui, false));
+    let (button, picked) = menu.ui(ui, |ui| draw_candidates(app, ui));
     button.on_hover_text("put another dictionary in its place");
     Some(replacement(index, picked?.inner?))
 }
@@ -1620,7 +1617,7 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
     let enabled = app.session.dictionaries()[index].enabled;
     let mut action = None;
     for (label, at) in [("Insert above", index), ("Insert below", index + 1)] {
-        let menu = ui.menu_button(label, |ui| draw_candidates(app, ui, true));
+        let menu = ui.menu_button(label, |ui| draw_candidates(app, ui));
         if let Some(picked) = menu.inner.flatten() {
             action = Some(match picked {
                 Some(name) => DictionaryAction::Insert(at, name),
@@ -1628,7 +1625,7 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
             });
         }
     }
-    let menu = ui.menu_button("Change to", |ui| draw_candidates(app, ui, false));
+    let menu = ui.menu_button("Change to", |ui| draw_candidates(app, ui));
     if let Some(picked) = menu.inner.flatten() {
         action = Some(replacement(index, picked));
     }
@@ -1669,15 +1666,6 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
         let open = ui.button("Open…");
         if open.on_hover_text("pick dictionary files").clicked() {
             app.open_dictionaries();
-        }
-        let possible = !app.has_empty_dictionary();
-        let insert = ui.add_enabled(possible, egui::Button::new("Insert empty"));
-        if insert
-            .on_hover_text("hold a place before the selected dictionary, for one to pick later")
-            .on_disabled_hover_text("change the empty dictionary first")
-            .clicked()
-        {
-            app.insert_empty_dictionary();
         }
         for (label, shortcut, redo) in [
             ("Undo", UNDO_SHORTCUT, false),

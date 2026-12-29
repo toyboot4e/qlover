@@ -1930,14 +1930,9 @@ fn an_empty_dictionary_is_moved_then_changed(
     let (mut gui, mut names) = with_dictionaries(dir.path());
     fs::write(dir.path().join("z.json"), r#"{"STKPW": "zed"}"#).unwrap();
     gui.harness.state_mut().pick_file = |dir| Some(dir.join("z.json"));
-    row(&gui, &names[before]).click();
-    gui.run();
-    gui.click("Insert empty");
     names.insert(before, "builtin:empty".to_owned());
-    prop_assert_eq!(&order(&gui), &names);
-    prop_assert!(gui.app().has_empty_dictionary());
-
     let app = gui.harness.state_mut();
+    app.change_dictionaries(DictionaryAction::Insert(before, names[before].clone()));
     app.change_dictionaries(DictionaryAction::Move(before, to));
     app.change_dictionaries(DictionaryAction::Enable(to, enabled));
     gui.run();
@@ -1970,7 +1965,7 @@ fn an_empty_dictionary_is_moved_then_changed(
 fn a_right_click_inserts_above_or_below(
     #[strategy(0..5usize)] index: usize,
     below: bool,
-    #[strategy(prop::sample::select(vec!["Open…", "Empty", "builtin:numbers"]))] item: &'static str,
+    #[strategy(prop::sample::select(vec!["Open…", "builtin:numbers"]))] item: &'static str,
 ) {
     let dir = directory();
     let (mut gui, mut names) = with_dictionaries(dir.path());
@@ -1990,7 +1985,6 @@ fn a_right_click_inserts_above_or_below(
     gui.click_item(item, Some(button));
     let name = match item {
         "Open…" => "z.json",
-        "Empty" => "builtin:empty",
         name => name,
     };
     names.insert(index + usize::from(below), name.to_owned());

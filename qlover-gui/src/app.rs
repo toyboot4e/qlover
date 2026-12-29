@@ -1108,20 +1108,6 @@ impl App {
         }
     }
 
-    /// Returns whether the profile has an empty dictionary, of which it takes one at a time.
-    pub(crate) fn has_empty_dictionary(&self) -> bool {
-        let mut dictionaries = self.session.dictionaries().iter();
-        dictionaries.any(|d| d.source == EMPTY)
-    }
-
-    /// Adds an empty dictionary before the selected one, or before all others.
-    pub(crate) fn insert_empty_dictionary(&mut self) {
-        let mut dictionaries = self.session.dictionaries().iter();
-        let selected = self.selected_dictionary.as_ref();
-        let index = dictionaries.position(|d| Some(&d.source) == selected);
-        self.insert_dictionary(index.unwrap_or(0), &EMPTY.to_string());
-    }
-
     /// Adds the dictionary files that the user picks.
     pub(crate) fn open_dictionaries(&mut self) {
         for file in (self.pick_files)(self.session.config().dir()) {
