@@ -21,16 +21,17 @@ unreachable_pub = "deny"
 unsafe_code = "deny"
 
 [workspace.lints.clippy]
-allow_attributes_without_reason = "warn"
-dbg_macro = "warn"
-todo = "warn"
-missing_docs_in_private_items = "warn"
-doc_markdown = "warn"
-doc_paragraphs_missing_punctuation = "warn"
-missing_errors_doc = "warn"
-missing_panics_doc = "warn"
-too_long_first_doc_paragraph = "warn"
-tests_outside_test_module = "warn"
+all = { level = "deny", priority = -1 }
+allow_attributes_without_reason = "deny"
+dbg_macro = "deny"
+todo = "deny"
+missing_docs_in_private_items = "deny"
+doc_markdown = "deny"
+doc_paragraphs_missing_punctuation = "deny"
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+too_long_first_doc_paragraph = "deny"
+tests_outside_test_module = "deny"
 
 [workspace.lints.cargo]
 # The GUI links `qlover-gui-dylib` only in debug builds, so release builds would warn.
