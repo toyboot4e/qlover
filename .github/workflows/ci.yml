@@ -85,8 +85,8 @@ jobs:
     timeout-minutes: 45
     env:
       # The uinput test opens `/dev/uinput` and the event device it creates.
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
-      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/.github/run-as-root.sh
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/.github/run-as-root.sh
     steps:
       - uses: actions/checkout@v7.0.1
         with:
