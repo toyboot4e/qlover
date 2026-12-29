@@ -3,7 +3,7 @@ use std::{fs, path::Path, time::Duration};
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{Change, EntryError, Session};
+use super::{Change, EntryError, Session, shortest_end};
 use crate::{
     Engine, EntryField,
     config::{
@@ -67,6 +67,46 @@ fn apply(change: Change, engine: &mut Engine) {
 
 fn text(s: &str) -> Vec<OutputCommand> {
     vec![OutputCommand::Text(s.to_owned())]
+}
+
+/// Checks that short names are ends of the full ones, and stay distinct.
+#[proptest]
+fn short_names_tell_dictionaries_apart(
+    #[strategy(prop::collection::btree_set("(system:)?(a:)?([ab]/){0,3}[ab]", 1..8))]
+    names: std::collections::BTreeSet<String>,
+) {
+    let short = |name: &String| {
+        let others = names.iter().filter(|other| *other != name).cloned();
+        shortest_end(name, &others.collect::<Vec<_>>()).to_owned()
+    };
+    let shortened = names.iter().map(short).collect::<Vec<_>>();
+    for (name, short) in names.iter().zip(&shortened) {
+        prop_assert!(name.ends_with(short.as_str()));
+        prop_assert_eq!(shortened.iter().filter(|s| *s == short).count(), 1);
+    }
+}
+
+#[test]
+fn short_names_go_back_to_the_first_difference() {
+    let name = "system:source:folder/dictionaries/base.json";
+    for (other, short) in [
+        (
+            "system:source:folder/dictionaries/numbers.json",
+            "base.json",
+        ),
+        ("my-base.json", "base.json"),
+        ("base.json", "dictionaries/base.json"),
+        (
+            "system:other/dictionaries/base.json",
+            "folder/dictionaries/base.json",
+        ),
+    ] {
+        assert_eq!(shortest_end(name, &[other.to_owned()]), short);
+    }
+    assert_eq!(
+        shortest_end("system:base.json", &["base.json".to_owned()]),
+        "system:base.json"
+    );
 }
 
 /// Change of the dictionaries, with indices to be taken modulo their number.

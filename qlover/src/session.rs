@@ -201,6 +201,19 @@ pub struct Session {
     undo: Vec<EntryUndo>,
 }
 
+/// Returns the shortest end of a name, from after a `/` or `:`, that no other name has too, or all
+/// of it if there is none.
+fn shortest_end<'a>(name: &'a str, others: &[String]) -> &'a str {
+    let has_end = |other: &String, end: &str| {
+        let start = other.strip_suffix(end);
+        start.is_some_and(|start| start.is_empty() || start.ends_with(['/', ':']))
+    };
+    name.rmatch_indices(['/', ':'])
+        .map(|(i, _)| &name[i + 1..])
+        .find(|end| !end.is_empty() && !others.iter().any(|other| has_end(other, end)))
+        .unwrap_or(name)
+}
+
 /// Changes that take back an edit of a dictionary file.
 #[derive(Debug, Clone)]
 struct EntryUndo {
@@ -315,6 +328,36 @@ impl Session {
             .filter(|source| self.dictionaries.iter().all(|d| d.source != *source))
             .map(|source| source.to_string())
             .collect()
+    }
+
+    /// Returns a [`DictionarySource`] as short as tells it from the others of the profile and of
+    /// the system: a file of the system by the end of its path, and others as the configuration
+    /// file names them.
+    pub fn short_name(&self, source: &DictionarySource) -> String {
+        let name = self.config.source_name(source);
+        if !matches!(source, DictionarySource::System(_)) {
+            return name;
+        }
+        let sources = self.dictionaries.iter().map(|d| &d.source);
+        let others = sources
+            .chain(&self.system_files)
+            .filter(|other| *other != source)
+            .map(|other| self.config.source_name(other))
+            .collect::<Vec<_>>();
+        shortest_end(&name, &others).to_owned()
+    }
+
+    /// Returns the path of a dictionary of the system in use, or `None` for others.
+    pub fn system_path(&self, source: &DictionarySource) -> Option<PathBuf> {
+        match source {
+            DictionarySource::System(path) => Some(self.files.path(path)),
+            DictionarySource::File(_) | DictionarySource::Builtin(_) => None,
+        }
+    }
+
+    /// Returns the name of the system in use, as the profile has it.
+    pub fn system_name(&self) -> &SystemSource {
+        &self.profile.system
     }
 
     /// Returns the enabled dictionary files, which can take new entries, with their indices.

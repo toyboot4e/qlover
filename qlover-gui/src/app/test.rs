@@ -2216,6 +2216,27 @@ fn a_profile_without_dictionary_files_tells_that_they_are_read_only() {
     assert!(gui.shows("builtin dictionaries and those of the system are read-only"));
 }
 
+/// Checks that a dictionary of the system shows without its prefix, unless a file has the same
+/// name, and tells its system and its path under the pointer.
+#[test]
+fn a_dictionary_of_the_system_has_a_short_name() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
+    assert!(gui.harness.state_mut().add_dictionary("system:words.json"));
+    gui.run();
+    assert!(gui.shows("words.json") && !gui.shows("system:words.json"));
+    let at = row(&gui, "words.json").rect();
+    let system = gui.app().session.system_name().to_string();
+    gui.harness.hover_at(pos2(at.left() + 50.0, at.center().y));
+    gui.harness.run_steps(60);
+    assert!(gui.shows(&format!("words.json of {system}")));
+    fs::write(dir.path().join("words.json"), "{}").unwrap();
+    assert!(gui.harness.state_mut().add_dictionary("words.json"));
+    gui.run();
+    assert!(gui.shows("system:words.json"));
+}
+
 /// Checks that the buttons of the profiles do not cover each other.
 #[proptest(cases = 24)]
 fn the_buttons_of_the_profiles_stay_apart(#[strategy(420.0..1400.0f32)] width: f32) {

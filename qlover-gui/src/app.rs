@@ -1163,7 +1163,7 @@ impl App {
             }
         };
         let before = self.session.dictionaries().to_vec();
-        let name = self.session.config().source_name(&before[index].source);
+        let name = self.session.short_name(&before[index].source);
         let (change, what) = match action {
             DictionaryAction::Enable(i, true) => {
                 (self.session.enable_dictionary(i, true), "enabled")
@@ -1182,6 +1182,14 @@ impl App {
         self.apply_edit(change, format!("{what} {name}"), before);
     }
 
+    /// Returns how a dictionary shows, given its path or name as the user adds it.
+    pub(crate) fn short_name(&self, path: &str) -> String {
+        DictionarySource::try_from(path.to_owned()).map_or_else(
+            |_| path.to_owned(),
+            |source| self.session.short_name(&source),
+        )
+    }
+
     /// Returns the path of a dictionary file that the user picks, if any.
     fn ask_file(&self) -> Option<String> {
         let file = (self.pick_file)(self.session.config().dir())?;
@@ -1193,7 +1201,7 @@ impl App {
         let before = self.session.dictionaries().to_vec();
         match self.session.insert_dictionary(index, path) {
             Ok(change) => {
-                self.apply_edit(change, format!("added {path}"), before);
+                self.apply_edit(change, format!("added {}", self.short_name(path)), before);
                 self.select_dictionary(index);
             }
             Err(e) => self.fail(&format!("not added {path}"), e),
@@ -1204,7 +1212,7 @@ impl App {
     fn replace_dictionary(&mut self, index: usize, path: &str) {
         let name = |app: &Self| {
             let source = &app.session.dictionaries()[index].source;
-            app.session.config().source_name(source)
+            app.session.short_name(source)
         };
         let old_name = name(self);
         let before = self.session.dictionaries().to_vec();
@@ -1301,7 +1309,7 @@ impl App {
         let path = path.trim();
         match added {
             Ok(change) => {
-                self.apply_edit(change, format!("added {path}"), before);
+                self.apply_edit(change, format!("added {}", self.short_name(path)), before);
                 true
             }
             Err(e) => {

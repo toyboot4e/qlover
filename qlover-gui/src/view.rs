@@ -222,6 +222,8 @@ struct LongText {
     selectable: bool,
     /// Name of the texts that it scrolls together with, if any.
     group: Option<&'static str>,
+    /// What shows under the pointer instead of the text in full, if any.
+    hint: Option<String>,
 }
 
 impl LongText {
@@ -238,10 +240,11 @@ impl LongText {
             from_end: false,
             selectable: true,
             group: None,
+            hint: None,
         }
     }
 
-    /// Draws the text, which shows in full under the pointer if it is too long.
+    /// Draws the text, which shows in full under the pointer if it is too long and has no hint.
     fn show(self, ui: &mut Ui) -> egui::Response {
         let full = self.text.text().to_owned();
         let wrap = Some(egui::TextWrapMode::Extend);
@@ -266,7 +269,10 @@ impl LongText {
             };
             let place = egui::Rect::from_min_size(pos2(left, rect.top()), vec2(width, size.y));
             follow(ui, place);
-            return shown;
+            return match self.hint {
+                Some(hint) => shown.on_hover_text(hint),
+                None => shown,
+            };
         }
         let size = vec2(width, size.y);
         let (area, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -289,7 +295,7 @@ impl LongText {
         scroll
             .show(&mut child, |ui| ui.add(label.extend()))
             .inner
-            .on_hover_text(full)
+            .on_hover_text(self.hint.unwrap_or(full))
     }
 }
 
@@ -1835,12 +1841,19 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
         let builder = egui::UiBuilder::new().max_rect(row).id_salt(&names[i]);
         // A scope would have what is below the list follow the row drawn last.
         let mut child = ui.new_child(builder);
-        let asked = draw_dictionary(app, &mut child, i, &names[i], (list, &ids), from == Some(i));
+        let asked = draw_dictionary(app, &mut child, i, (list, &ids), from == Some(i));
         action = action.or(asked);
     }
     if let Some(action) = action {
         app.change_dictionaries(action);
     }
+}
+
+/// Returns what tells where a dictionary of the system in use is, or `None` for others.
+fn system_file_hint(app: &App, source: &DictionarySource) -> Option<String> {
+    let path = app.session.system_path(source)?;
+    let (name, system) = (app.session.short_name(source), app.session.system_name());
+    Some(format!("{name} of {system}\n{}", path.display()))
 }
 
 /// Draws the row of a dictionary, which has an [`Id`] among those of the list.
@@ -1850,7 +1863,6 @@ fn draw_dictionary(
     app: &mut App,
     ui: &mut Ui,
     index: usize,
-    name: &str,
     (list, ids): (egui::Id, &[egui::Id]),
     dragged: bool,
 ) -> Option<DictionaryAction> {
@@ -1858,6 +1870,7 @@ fn draw_dictionary(
     let last = ids.len() - 1;
     let dictionary = &app.session.dictionaries()[index];
     let (source, mut enabled) = (dictionary.source.clone(), dictionary.enabled);
+    let name = app.session.short_name(&source);
     let area = ui.max_rect();
     let row = ui.interact(area, ids[index], Sense::click_and_drag());
     let grabbed = row.clicked() || row.drag_started() || row.secondary_clicked();
@@ -1872,7 +1885,9 @@ fn draw_dictionary(
         row.scroll_to_me(None);
     }
     let selected = app.selected_dictionary.as_ref() == Some(&source);
-    row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, name));
+    row.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, &name)
+    });
 
     let mut action = None;
     let has_menu = row.context_menu_opened();
@@ -1957,13 +1972,14 @@ fn draw_dictionary(
             let text = if source == EMPTY {
                 RichText::new("empty").color(colors.weak)
             } else {
-                name.into()
+                RichText::new(&name)
             };
             // Clicks and drags are for the row.
             let label = LongText {
                 selectable: false,
                 group: Some("dictionaries"),
-                ..LongText::new(ui, ("dictionary", name), text)
+                hint: system_file_hint(app, &source),
+                ..LongText::new(ui, ("dictionary", ids[index]), text)
             };
             check.labelled_by(label.show(ui).id);
         });
@@ -1979,7 +1995,7 @@ fn draw_candidates(app: &App, ui: &mut Ui) -> Option<Option<String>> {
         let builtins = app.session.unused_builtins();
         let any = !builtins.is_empty();
         for name in builtins {
-            if items.draw(ui, false, &name) {
+            if items.draw(ui, false, app.short_name(&name)) {
                 picked = Some(Some(name));
             }
         }
@@ -2061,7 +2077,7 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
             }
             draw_items(ui, |ui, items| {
                 for name in unused {
-                    if items.draw(ui, false, &name) {
+                    if items.draw(ui, false, app.short_name(&name)) {
                         app.add_dictionary(&name);
                     }
                 }
@@ -2184,7 +2200,7 @@ fn draw_edited_entry(app: &mut App, ui: &mut Ui, mut edited: EditedEntry) -> Opt
     } = &mut edited;
     let (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
     let source = &app.session.dictionaries()[entry.dictionary].source;
-    ui.weak(format!("in {}", app.session.config().source_name(source)));
+    ui.weak(format!("in {}", app.session.short_name(source)));
     let done = ui.horizontal(|ui| {
         let save = ui.button("Save").clicked() || enter;
         let back = ui.button("Back").clicked();
@@ -2298,17 +2314,13 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                 {
                     edit = Some(entry.clone());
                 }
-                let name = app.session.config().source_name(&dictionary.source);
-                // The names of the files of a plugin start the same.
+                let name = app.session.short_name(&dictionary.source);
                 LongText {
                     width,
                     from_end: true,
                     group: Some("sources"),
-                    ..LongText::new(
-                        ui,
-                        ("source", entry),
-                        RichText::new(name.to_string()).weak(),
-                    )
+                    hint: system_file_hint(app, &dictionary.source),
+                    ..LongText::new(ui, ("source", entry), RichText::new(name).weak())
                 }
                 .show(ui);
                 if !dictionary.enabled {
@@ -2334,7 +2346,7 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
     let title = match &window {
         Window::AddTranslation { .. } => "Add translation".to_owned(),
         Window::View { source, .. } => {
-            format!("Entries of {}", app.session.config().source_name(source))
+            format!("Entries of {}", app.session.short_name(source))
         }
     };
     let mut open = true;
@@ -2391,7 +2403,7 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
 fn draw_target(app: &App, ui: &mut Ui, target: &mut Option<usize>) {
     let name = |index: usize| {
         let source = &app.session.dictionaries()[index].source;
-        app.session.config().source_name(source)
+        app.session.short_name(source)
     };
     let Some(selected) = target else {
         ui.colored_label(palette(ui).bad, EntryError::NoDictionary.to_string());
