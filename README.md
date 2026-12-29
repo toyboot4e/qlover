@@ -1,6 +1,6 @@
 # qlover
 
-WIP stenography engine in Rust that learns from [Plover](https://github.com/openstenoproject/plover).
+WIP stenography engine in Rust, compatible with [Plover](https://github.com/openstenoproject/plover) dictionaries.
 
 ## Platforms
 
@@ -11,7 +11,7 @@ qlover runs on macOS, Windows and Linux, with X11 or Wayland. It reads strokes f
 Install with `cargo`:
 
 ```sh
-FIXME: install GUI
+cargo install --locked --git https://github.com/toyboot4e/qlover qlover-app
 ```
 
 Run with Nix:
