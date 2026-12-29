@@ -989,6 +989,12 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.label("In use:");
             ui.label(RichText::new(dir).strong());
+            let open = ui
+                .button("Open")
+                .on_hover_text("show it in the file manager");
+            if open.clicked() {
+                app.show_config_dir();
+            }
         });
         ui.horizontal(|ui| {
             let choose = ui.button("Choose…");

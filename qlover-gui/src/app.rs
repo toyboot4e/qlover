@@ -7,7 +7,9 @@ use std::{
     collections::VecDeque,
     io,
     path::{Path, PathBuf},
+    process::Command,
     sync::mpsc,
+    thread,
 };
 
 use eframe::egui;
@@ -184,6 +186,8 @@ pub(crate) struct App {
     pub pick_file: fn(&Path) -> Option<PathBuf>,
     /// Asks the user for a configuration directory, as `pick_files` does for dictionary files.
     pub pick_folder: fn(&Path) -> Option<PathBuf>,
+    /// Shows a directory in the file manager. Tests replace it.
+    pub show_folder: fn(&Path) -> io::Result<()>,
     /// Name of a profile to add in its text field.
     pub new_profile: String,
     /// Whether that text field still has to take the keyboard focus.
@@ -285,6 +289,21 @@ fn pick_folder(dir: &Path) -> Option<PathBuf> {
         .pick_folder()
 }
 
+/// Shows a directory in the file manager of the system, without waiting for it.
+fn show_folder(dir: &Path) -> io::Result<()> {
+    let program = if cfg!(target_os = "macos") {
+        "/usr/bin/open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    let mut child = Command::new(program).arg(dir).spawn()?;
+    // Its status tells nothing, as Explorer fails even when it opens, but it has to be waited for.
+    thread::spawn(move || child.wait());
+    Ok(())
+}
+
 /// Opens the settings that grant a permission, with qlover listed in them.
 fn open_settings(permission: &Permission) -> io::Result<()> {
     permission.prompt();
@@ -311,6 +330,7 @@ impl App {
             pick_files,
             pick_file,
             pick_folder,
+            show_folder,
             new_profile: String::new(),
             focus_new_profile: false,
             removing_profile: false,
@@ -1140,6 +1160,16 @@ impl App {
         if let Some(dir) = (self.pick_folder)(self.session.config().dir()) {
             self.config_dir = dir.display().to_string();
             self.switch_config_dir();
+        }
+    }
+
+    /// Shows the configuration directory in the file manager.
+    pub(crate) fn show_config_dir(&mut self) {
+        // A file given without a directory is in the current one, which has an empty path.
+        let shown = std::path::absolute(self.session.config().path())
+            .and_then(|path| (self.show_folder)(path.parent().unwrap_or(&path)));
+        if let Err(e) = shown {
+            self.fail("configuration folder not opened", e);
         }
     }
 

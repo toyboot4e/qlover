@@ -1,5 +1,5 @@
 use std::{
-    fs,
+    fs, io,
     path::Path,
     sync::{Arc, mpsc},
 };
@@ -83,6 +83,7 @@ impl Gui {
         harness.state_mut().pick_files = |_| Vec::new();
         harness.state_mut().pick_file = |_| None;
         harness.state_mut().pick_folder = |_| None;
+        harness.state_mut().show_folder = |_| Ok(());
         theme::apply(&harness.ctx);
         // The application finds arrows in the fonts of the system, which tests do not depend on.
         let tofu = eframe::epaint::text::MissingGlyphPolicy::Tofu;
@@ -587,6 +588,23 @@ fn a_picked_configuration_folder_is_used_at_once() {
     gui.click("Choose…");
     assert_eq!(gui.app().session.config().dir(), other);
     assert_eq!(gui.app().config_dir, "");
+}
+
+#[test]
+fn the_configuration_folder_in_use_opens() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(1000.0, 1600.0));
+    gui.run();
+    gui.click("Settings");
+    // It leaves a file in the folder that it is asked to show.
+    gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
+    gui.click("Open");
+    assert!(dir.path().join("shown").exists());
+    assert_eq!(gui.app().unread_errors, 0);
+    gui.harness.state_mut().show_folder = |_| Err(io::Error::other("no file manager"));
+    gui.click("Open");
+    assert!(gui.app().unread_errors > 0);
 }
 
 #[test]
