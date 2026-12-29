@@ -1259,19 +1259,23 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             }
         });
         ui.horizontal(|ui| {
-            let choose = ui.button("Choose…");
-            if choose.on_hover_text("pick another folder to use").clicked() {
-                app.open_config_dir();
-            }
             let named = !app.config_dir.trim().is_empty();
             let load = ui.add_enabled(named, egui::Button::new("Load"));
-            let edit = TextEdit::singleline(&mut app.config_dir)
-                .hint_text("path of another folder to use instead");
-            let (margin, width) = (field_margin(ui), ui.available_width());
-            let field = framed_field(ui, "configuration folder", edit, margin, width);
-            if load.clicked() || (named && entered(ui, &field)) {
-                app.switch_config_dir();
-            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let choose = ui.button("Choose…");
+                if choose.on_hover_text("pick another folder to use").clicked() {
+                    app.open_config_dir();
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let edit = TextEdit::singleline(&mut app.config_dir)
+                        .hint_text("path of another folder to use instead");
+                    let (margin, width) = (field_margin(ui), ui.available_width());
+                    let field = framed_field(ui, "configuration folder", edit, margin, width);
+                    if load.clicked() || (named && entered(ui, &field)) {
+                        app.switch_config_dir();
+                    }
+                });
+            });
         });
         ui.add_space(6.0);
         ui.weak(Args::VERSION);

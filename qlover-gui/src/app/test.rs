@@ -628,6 +628,31 @@ fn a_picked_configuration_folder_is_used_at_once() {
     assert_eq!(gui.app().config_dir, "");
 }
 
+/// Checks that the button to choose a folder is at the right end of the field of its path.
+#[proptest(cases = 16)]
+fn a_folder_is_chosen_at_the_end_of_its_field(#[strategy(420.0..1400.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    gui.harness.set_size(vec2(width, 2400.0));
+    gui.run();
+    let button = |label| {
+        gui.harness
+            .get_by_role_and_label(Role::Button, label)
+            .rect()
+    };
+    let (load, choose) = (button("Load"), button("Choose…"));
+    let fields = gui.harness.get_all_by_role(Role::TextInput);
+    let mut fields = fields.map(|f| f.rect());
+    let field = fields.find(|r| r.y_range().contains(choose.center().y));
+    let field = field.unwrap();
+    prop_assert!(load.right() < field.left());
+    prop_assert!(field.width() > 100.0, "{field}");
+    let gap = choose.left() - field.right();
+    prop_assert!((0.0..=12.0).contains(&gap), "{gap}");
+    prop_assert!(choose.right() <= width);
+}
+
 #[test]
 fn the_configuration_folder_in_use_opens() {
     let dir = directory();
