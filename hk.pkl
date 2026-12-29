@@ -4,7 +4,7 @@ import "hk:/Builtins.pkl"
 steps {
     ["cargo_fmt"] = Builtins.cargo_fmt
     ["cargo_clippy"] {
-        glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock", "clippy.toml")
+        glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock")
         check = "cargo clippy --workspace --all-targets --quiet -- -D warnings"
         // `--fix` caps denied lints to warnings, so a second pass is what fails the hook.
         fix = "cargo clippy --workspace --all-targets --fix --allow-dirty --allow-staged --quiet && cargo clippy --workspace --all-targets --quiet -- -D warnings"
