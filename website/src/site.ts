@@ -1,6 +1,6 @@
 export const site = {
   name: "qlover",
-  tagline: "A stenography engine in Rust that learns from Plover.",
+  tagline: "A stenography engine in Rust, compatible with Plover dictionaries.",
   repository: "https://github.com/toyboot4e/qlover",
 } as const;
 
