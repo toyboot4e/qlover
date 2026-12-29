@@ -1288,6 +1288,8 @@ fn steno_stays_as_it_was_in_the_next_run() {
         let mut app = app(dir.path());
         app.restore(AppState::load(&path));
         assert_eq!(app.engine.output_enabled(), !enabled);
+        // Only a run that starts disabled needs to tell.
+        assert_eq!(app.messages.is_empty(), !enabled);
         press(&mut app, KeyCode::Char('o'));
         app.save_state();
         assert_eq!(AppState::load(&path).steno(), enabled);

@@ -358,8 +358,11 @@ fn a_lookup_finds_outlines_and_gives_the_focus_back() {
     gui.stroke("HRUP");
     assert!(!gui.app().show_settings);
     assert_eq!(gui.app().lookup, "");
+    assert!(!gui.shows("no outlines"));
     gui.type_text("cat");
     assert_eq!(gui.app().found[0].outlines, [outline("KAT")]);
+    gui.type_text("zebra");
+    assert!(gui.shows("no outlines"));
 }
 
 #[test]
@@ -1201,6 +1204,15 @@ fn a_dictionary_shows_its_own_entries_to_read() {
 
     gui.click("View");
     assert!(gui.shows("3000 entries"));
+    gui.type_text("zebra");
+    assert!(gui.shows("0 entries"));
+
+    fs::write(dir.path().join("none.json"), "{}").unwrap();
+    assert!(gui.harness.state_mut().add_dictionary("none.json"));
+    let none = DictionaryAction::View(0);
+    gui.harness.state_mut().change_dictionaries(none);
+    gui.run();
+    assert!(gui.shows("no entries to list"));
 }
 
 /// Step of a user or the engine that concerns the log.
@@ -1678,7 +1690,7 @@ fn a_suggestion_takes_one_row(
         .enumerate()
         .map(|(i, (word, outlines))| Suggestion {
             text: format!("{i} {word}"),
-            outlines: vec![Outline(vec!["KAT".into(), "TKOG".into()]); *outlines],
+            outlines: vec![Outline(vec![format!("K{i}-")]); *outlines],
         });
     let suggestions = suggestions.collect::<Vec<_>>();
     gui.events
@@ -1696,8 +1708,15 @@ fn a_suggestion_takes_one_row(
         prop_assert!(row.height() < 20.0, "{row:?}");
         prop_assert!(row.left() >= card.left() - 1.0 && row.right() <= width);
     }
+    // A long text leaves room for the outlines, if it is cut itself.
+    for (i, row) in rows.iter().enumerate().filter(|(i, _)| words[*i].1 > 0) {
+        let outlines = gui.harness.get_by_label_contains(&format!("K{i}-")).rect();
+        prop_assert!(outlines.left() >= row.right() && outlines.width() >= 20.0);
+    }
     if let [first, second] = rows[..] {
         prop_assert!((20.0..24.0).contains(&(second.top() - first.top())));
+        // Two rows show in full, above the margins of the cards.
+        prop_assert!(rect("Lookup").top() - second.bottom() >= 28.0);
     }
 }
 

@@ -440,6 +440,12 @@ fn the_system_in_use_has_its_full_name() {
     let systems = session.systems();
     assert_eq!(systems, session.config().systems());
     assert!(systems.contains(&english));
+    // The plugins are those that the systems come from.
+    let of_plugins = session.plugins().iter().flat_map(|plugin| {
+        let names = plugin.system_names();
+        names.map(|name| SystemSource(format!("{}/{name}", plugin.name()).into()))
+    });
+    assert_eq!(of_plugins.collect::<Vec<_>>(), systems);
 }
 
 #[test]
