@@ -951,6 +951,47 @@ fn long_texts_scroll_sideways() {
     assert_eq!(row(&gui, &name).rect(), before);
 }
 
+/// Checks that the names of the dictionaries scroll together, each up to its own end, wherever the
+/// pointer is among them.
+#[proptest(cases = 24)]
+fn the_names_of_dictionaries_scroll_together(
+    #[strategy([1..30usize, 1..30usize, 1..30usize])] lengths: [usize; 3],
+    #[strategy(0..3usize)] at: usize,
+) {
+    let dir = directory();
+    let names = [0, 1, 2].map(|i| format!("{}{i}.json", "name-".repeat(lengths[i])));
+    let mut gui = Gui::new(dir.path());
+    for name in &names {
+        fs::write(dir.path().join(name), "{}").unwrap();
+        gui.harness.state_mut().add_dictionary(name);
+    }
+    gui.harness.set_size(vec2(420.0, 1100.0));
+    gui.run();
+    gui.click("Dictionaries");
+    let labels = |gui: &Gui| {
+        names.each_ref().map(|name| {
+            // The name in full under the pointer comes after.
+            let mut labels = gui.harness.get_all_by_role_and_label(Role::Label, name);
+            labels.next().unwrap().rect()
+        })
+    };
+    let before = labels(&gui);
+    let end = gui.harness.get_all_by_label("View");
+    let end = end.map(|b| b.rect().left()).next().unwrap();
+    gui.scroll_right(before[at].left_center() + vec2(10.0, 0.0));
+    for (before, after) in before.iter().zip(labels(&gui)) {
+        if before.right() > end {
+            prop_assert!(after.left() < before.left(), "{before} {after}");
+            prop_assert!(
+                after.right() <= end && after.right() > end - 20.0,
+                "{after} {end}"
+            );
+        } else {
+            prop_assert_eq!(after, *before);
+        }
+    }
+}
+
 /// Checks that a text field scrolls by the wheel, and back to its cursor as the user types.
 #[test]
 fn a_long_text_in_a_field_scrolls_sideways() {

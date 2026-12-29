@@ -165,6 +165,49 @@ fn sideways(id: Id) -> ScrollArea {
         .scroll_source(ScrollSource::MOUSE_WHEEL)
 }
 
+/// Place of texts that scroll sideways together.
+#[derive(Debug, Clone, Copy, Default)]
+struct SharedScroll {
+    /// How far they are scrolled from the side that shows first. Shorter ones stop at their end.
+    offset: f32,
+    /// How far the longest one goes.
+    longest: f32,
+    /// How far the longest one so far goes in this pass.
+    longest_so_far: f32,
+    /// Pass that drew them last.
+    pass: u64,
+}
+
+impl SharedScroll {
+    /// Follows the wheel over the place of a text, given how far that one goes, and returns how far
+    /// the texts are scrolled.
+    fn follow(ui: &Ui, id: Id, place: egui::Rect, length: f32, from_end: bool) -> f32 {
+        let pass = ui.ctx().cumulative_pass_nr();
+        let wheel = if ui.rect_contains_pointer(place) {
+            ui.input(|i| i.smooth_scroll_delta().x)
+        } else {
+            0.0
+        };
+        let mut shared = ui.data(|d| d.get_temp::<Self>(id)).unwrap_or_default();
+        if shared.pass != pass {
+            shared.longest = shared.longest_so_far;
+            shared.longest_so_far = 0.0;
+            shared.pass = pass;
+        }
+        shared.longest_so_far = shared.longest_so_far.max(length);
+        let by = if from_end { wheel } else { -wheel };
+        let longest = shared.longest.max(length);
+        let offset = (shared.offset + by).clamp(0.0, longest);
+        if wheel != 0.0 && offset != shared.offset {
+            shared.offset = offset;
+            // Those drawn before this one follow.
+            ui.ctx().request_repaint();
+        }
+        ui.data_mut(|d| d.insert_temp(id, shared));
+        shared.offset
+    }
+}
+
 /// Text on one line that scrolls sideways if it is too long.
 struct LongText {
     /// Identity among the texts that scroll, by which each keeps its place.
@@ -177,6 +220,8 @@ struct LongText {
     from_end: bool,
     /// Whether the user can select it, which takes clicks and drags from what is below.
     selectable: bool,
+    /// Name of the texts that it scrolls together with, if any.
+    group: Option<&'static str>,
 }
 
 impl LongText {
@@ -192,6 +237,7 @@ impl LongText {
             width: ui.available_width(),
             from_end: false,
             selectable: true,
+            group: None,
         }
     }
 
@@ -204,15 +250,43 @@ impl LongText {
             .into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Body);
         let size = galley.size();
         let label = egui::Label::new(galley).selectable(self.selectable);
-        if size.x <= self.width {
-            return ui.add(label);
+        let width = self.width.max(0.0);
+        let length = (size.x - width).max(0.0);
+        let follow = |ui: &Ui, place: egui::Rect| {
+            let id = Id::unique(("long texts", self.group?));
+            Some(SharedScroll::follow(ui, id, place, length, self.from_end))
+        };
+        if length == 0.0 {
+            let shown = ui.add(label);
+            let rect = shown.rect;
+            let left = if self.from_end {
+                rect.right() - width
+            } else {
+                rect.left()
+            };
+            let place = egui::Rect::from_min_size(pos2(left, rect.top()), vec2(width, size.y));
+            follow(ui, place);
+            return shown;
         }
-        let size = vec2(self.width.max(0.0), size.y);
+        let size = vec2(width, size.y);
         let (area, _) = ui.allocate_exact_size(size, Sense::hover());
         let layout = Layout::top_down(Align::Min);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(layout));
-        sideways(self.id)
-            .stick_to_right(self.from_end)
+        let scroll = match follow(ui, area) {
+            Some(offset) => {
+                let offset = offset.min(length);
+                let offset = if self.from_end {
+                    length - offset
+                } else {
+                    offset
+                };
+                sideways(self.id)
+                    .scroll_source(ScrollSource::NONE)
+                    .horizontal_scroll_offset(offset)
+            }
+            None => sideways(self.id).stick_to_right(self.from_end),
+        };
+        scroll
             .show(&mut child, |ui| ui.add(label.extend()))
             .inner
             .on_hover_text(full)
@@ -1754,6 +1828,7 @@ fn draw_dictionary(
             // Clicks and drags are for the row.
             let label = LongText {
                 selectable: false,
+                group: Some("dictionaries"),
                 ..LongText::new(ui, ("dictionary", name), text)
             };
             check.labelled_by(label.show(ui).id);
@@ -2096,6 +2171,7 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                 LongText {
                     width,
                     from_end: true,
+                    group: Some("sources"),
                     ..LongText::new(
                         ui,
                         ("source", entry),
