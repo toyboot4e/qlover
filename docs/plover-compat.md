@@ -94,7 +94,7 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Application: `start_minimized` in the table `app`, for the GUI, and a tray icon on macOS and Windows.
 - Plugins that Lapwing needs: `=repeat_last_translation:<n>` of `plover-last-translation`, `{:stitch:…}` and
   `{:stitch_last_word:…}` of `plover-stitching`, and `.modal` dictionaries of `plover-modal-dictionary`.
-- Plover's `main.json` and `commands.json` are in the English system of [qlover-systems](https://github.com/toyboot4e/qlover-systems).
+- Plover's `main.json` and `commands.json` are in the English system of [qlover-defaults](https://github.com/toyboot4e/qlover-defaults).
 
 ## Dropped
 

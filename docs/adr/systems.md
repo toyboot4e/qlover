@@ -6,7 +6,7 @@ they live, and how a user picks one.
 Built so far: `system.toml` with keys, the Plover HID keymap, the undo stroke, suffix keys, affix keys, orthography
 and default dictionaries, read by `DataSystem`. Profiles pick a system and fall back to its default dictionaries.
 [Plugins](plugins.md) bring systems, but no programs yet. No system is part of qlover: English Stenotype, Lapwing and
-Pinchord live in [qlover-systems](https://github.com/toyboot4e/qlover-systems), and the tests use small ones in
+Pinchord live in [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), and the tests use small ones in
 `qlover/testdata/plugins/test`.
 
 ## Goals
@@ -119,7 +119,7 @@ yet. [plugins.md](plugins.md#programs) has a sketch of the interface.
 
 - Systems live in their own repositories, or in one shared repository of systems, and are released apart from
   qlover. The `format` field, not the crate version, decides whether qlover can load them.
-- [qlover-systems](https://github.com/toyboot4e/qlover-systems) knows qlover, and qlover does not know it: a system is
+- [qlover-defaults](https://github.com/toyboot4e/qlover-defaults) knows qlover, and qlover does not know it: a system is
   data that qlover reads at run time, under a license of its own.
 
 ## Setting up a system

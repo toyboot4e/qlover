@@ -7,7 +7,7 @@ Built so far: plugins with systems, as data only, and their [sources](#sources).
 ## Goals
 
 - Installing a plugin is one command, and nothing more than putting a folder in place.
-- [qlover-systems](https://github.com/toyboot4e/qlover-systems) is a plugin like any other.
+- [qlover-defaults](https://github.com/toyboot4e/qlover-defaults) is a plugin like any other.
 - One plugin can hold several systems that share files, and plugins can use the same names for their systems.
 - A plugin can wrap files of another project without a copy of them.
 - Programs fit in later without moving any folder.
@@ -18,7 +18,7 @@ A plugin is a folder with a `plugin.toml`. The name of the folder is the name of
 
 ```text
 <data>/qlover/plugins/
-  qlover-systems/
+  qlover-defaults/
     plugin.toml
     english.toml
     lapwing.toml
@@ -74,7 +74,7 @@ and `systems` keep them apart.
 Users should not have to work out the path. When a system is not found, the error gives the command to run:
 
 ```sh
-qlover plugin install https://github.com/toyboot4e/qlover-systems
+qlover plugin install https://github.com/toyboot4e/qlover-defaults
 ```
 
 ## Names of systems
@@ -84,7 +84,7 @@ move without breaking profiles:
 
 ```toml
 [profiles.default]
-system = "qlover-systems/english"
+system = "qlover-defaults/english"
 ```
 
 A profile can leave out the plugin. `system = "english"` is, in order:

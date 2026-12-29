@@ -14,7 +14,7 @@ Every field in the config file is optional:
 default_profile = "main"
 
 [profiles.main]
-system = "english" # or "qlover-systems/english", with the name of the plugin
+system = "english" # or "qlover-defaults/english", with the name of the plugin
 machine = "plover-hid" # or "gemini-pr", "keyboard"
 serial_port = "/dev/ttyACM0" # Gemini PR: the only USB one if left out
 board = "steno-machine" # keyboard display, or "uni-v4", "polyglot", "asterisk", "mejiro-31", "keyboard"
@@ -46,10 +46,10 @@ keep_running = true # in the menu bar or the system tray once the window closes,
 
 ## Systems and plugins
 
-`system` defaults to `english`. qlover comes without systems. They come in plugins, such as [qlover-systems](https://github.com/toyboot4e/qlover-systems), which has English Stenotype, Lapwing and Pinchord. Install it with `qlover`, which needs `git` for it:
+`system` defaults to `english`. qlover comes without systems. They come in plugins, such as [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing and Pinchord. Install it with `qlover`, which needs `git` for it:
 
 ```sh
-qlover plugin install https://github.com/toyboot4e/qlover-systems
+qlover plugin install https://github.com/toyboot4e/qlover-defaults
 qlover plugin update # later
 ```
 

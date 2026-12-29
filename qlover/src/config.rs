@@ -121,7 +121,7 @@ const PLUGINS_DIR: &str = "plugins";
 const SYSTEMS_DIR: &str = "systems";
 
 /// Name of the plugin with [`DEFAULT_SYSTEM`], the last part of its URL.
-const SYSTEMS_PLUGIN: &str = "qlover-systems";
+const DEFAULT_PLUGIN: &str = "qlover-defaults";
 
 /// Name of the profile used when the file names no default profile.
 pub const DEFAULT_PROFILE: &str = "default";
@@ -324,7 +324,7 @@ fn install_hint(install: bool) -> String {
     if !install {
         return String::new();
     }
-    format!(": run `qlover plugin install https://github.com/toyboot4e/{SYSTEMS_PLUGIN}`")
+    format!(": run `qlover plugin install https://github.com/toyboot4e/{DEFAULT_PLUGIN}`")
 }
 
 /// Contents of the configuration file.
@@ -1514,7 +1514,7 @@ impl Config {
         }
 
         Err(errors.into_iter().next().unwrap_or_else(|| {
-            let has_default = plugins.iter().any(|p| p.name == SYSTEMS_PLUGIN);
+            let has_default = plugins.iter().any(|p| p.name == DEFAULT_PLUGIN);
             ConfigError::UnknownSystem {
                 name: source.clone(),
                 install: !has_default,

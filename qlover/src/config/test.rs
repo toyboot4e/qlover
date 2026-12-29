@@ -348,9 +348,9 @@ fn a_missing_system_tells_how_to_get_the_plugin_with_the_default_one() {
         error_text.starts_with("no system none: run `"),
         "{error_text}"
     );
-    let command = " plugin install https://github.com/toyboot4e/qlover-systems`";
+    let command = " plugin install https://github.com/toyboot4e/qlover-defaults`";
     assert!(error_text.ends_with(command), "{error_text}");
-    write_plugin(&dir.path().join("plugins/qlover-systems"));
+    write_plugin(&dir.path().join("plugins/qlover-defaults"));
     assert_eq!(error(), "no system none");
 }
 

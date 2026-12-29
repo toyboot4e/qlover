@@ -29,11 +29,11 @@ qlover detects the permissions that it lacks and tells how to grant them.
 
 qlover comes with a terminal frontend and a GUI. See [Download](/download/) for ways to install
 them, or run them with Nix, with the systems of
-[qlover-systems](https://github.com/toyboot4e/qlover-systems):
+[qlover-defaults](https://github.com/toyboot4e/qlover-defaults):
 
 ```sh
-nix run github:toyboot4e/qlover-systems # GUI
-nix run github:toyboot4e/qlover-systems#qlover-tui # TUI only
+nix run github:toyboot4e/qlover-defaults # GUI
+nix run github:toyboot4e/qlover-defaults#qlover-tui # TUI only
 ```
 
 Pick another machine than Plover HID in the settings. In the terminal frontend, `e` opens them, `m` switches the chord mode and `q` quits.

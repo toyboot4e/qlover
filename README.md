@@ -23,10 +23,10 @@ nix run github:toyboot4e/qlover -- tui # TUI
 
 ## Configuration
 
-qlover comes without steno systems. Install [qlover-systems](https://github.com/toyboot4e/qlover-systems), which has English Stenotype, Lapwing and Pinchord, with `qlover`, which needs `git` for it:
+qlover comes without steno systems. Install [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing and Pinchord, with `qlover`, which needs `git` for it:
 
 ```sh
-qlover plugin install https://github.com/toyboot4e/qlover-systems
+qlover plugin install https://github.com/toyboot4e/qlover-defaults
 ```
 
 The GUI and the TUI change the settings and save them to `config.toml`, where every field is optional. `qlover doctor` checks it. See [docs/config.md](docs/config.md) for where it is, its fields, plugins and dictionaries.

@@ -26,7 +26,7 @@ default:
 build *args:
     cargo build {{ args }}
 
-# Folder of the plugins that the recipes run qlover with, such as a checkout of qlover-systems.
+# Folder of the plugins that the recipes run qlover with, such as a checkout of qlover-defaults.
 plugins := env("QLOVER_PLUGINS", justfile_directory() / "..")
 
 # Runs qlover, as in `just run tui`.

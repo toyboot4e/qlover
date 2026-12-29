@@ -40,11 +40,11 @@ are used.
 ## Systems
 
 qlover comes without systems. They come in plugins, such as
-[qlover-systems](https://github.com/toyboot4e/qlover-systems), which has English Stenotype, Lapwing and
+[qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing and
 Pinchord. Install it with `qlover`, which needs `git` for it:
 
 ```sh
-qlover plugin install https://github.com/toyboot4e/qlover-systems
+qlover plugin install https://github.com/toyboot4e/qlover-defaults
 qlover plugin update # later
 ```
 
@@ -60,7 +60,7 @@ If `$XDG_DATA_HOME` is set to an absolute path on Linux or macOS, the folder is 
 The environment variable `QLOVER_PLUGINS` names another folder to look in first.
 
 `system` is the name of a system, such as `"english"`, with the plugin if several have it, as in
-`"qlover-systems/english"`. A system of your own is `my-steno.toml` or `my-steno/system.toml` in `systems` next
+`"qlover-defaults/english"`. A system of your own is `my-steno.toml` or `my-steno/system.toml` in `systems` next
 to the configuration file.
 
 ## Machines
