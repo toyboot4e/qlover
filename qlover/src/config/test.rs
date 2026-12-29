@@ -1084,6 +1084,9 @@ fn default_dir_is_that_of_qlover_in_the_config_dir_of_the_user() {
     let plugins = Config::default_plugins_dir().unwrap();
     assert!(plugins.is_absolute());
     assert!(plugins.ends_with("qlover/plugins"));
+    let state = Config::default_state_path().unwrap();
+    assert!(state.is_absolute());
+    assert!(state.ends_with("qlover/state.toml"));
 }
 
 #[proptest]

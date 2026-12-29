@@ -18,6 +18,7 @@ pub mod permission;
 #[cfg(not(target_family = "wasm"))]
 pub mod remote;
 pub mod session;
+pub mod state;
 pub mod stroke_log;
 
 #[cfg(test)]

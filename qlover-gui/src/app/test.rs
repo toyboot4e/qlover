@@ -31,6 +31,7 @@ use qlover::{
     },
     permission::Permission,
     session::Session,
+    state::AppState,
 };
 
 use test_strategy::proptest;
@@ -371,6 +372,24 @@ fn the_output_switch_follows_the_engine() {
     gui.run();
     gui.click("Enable steno");
     assert!(gui.worker.engine.output_enabled());
+}
+
+#[test]
+fn steno_stays_disabled_in_the_next_run() {
+    let dir = directory();
+    let path = dir.path().join("state.toml");
+    let start = || {
+        let mut gui = Gui::new(dir.path());
+        gui.harness.state_mut().restore(AppState::load(&path));
+        gui.run();
+        gui
+    };
+    let mut gui = start();
+    assert!(gui.worker.engine.output_enabled());
+    // The engine thread reports each change, however it was made.
+    gui.events.send(Event::OutputEnabled(false)).unwrap();
+    gui.run();
+    assert!(!start().worker.engine.output_enabled());
 }
 
 /// Checks that strokes show the same whether steno is enabled or not.

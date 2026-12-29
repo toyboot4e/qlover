@@ -1226,6 +1226,14 @@ impl Config {
             .map(|dir| dir.join("qlover").join(PLUGINS_DIR))
     }
 
+    /// Returns the file of the [`AppState`](crate::state::AppState) in the state directory of the
+    /// user, or in the local data directory on platforms without one.
+    pub fn default_state_path() -> Option<PathBuf> {
+        let platform = dirs::state_dir().or_else(dirs::data_local_dir);
+        xdg_dir(std::env::var_os("XDG_STATE_HOME"), platform)
+            .map(|dir| dir.join("qlover").join("state.toml"))
+    }
+
     /// Returns the path of the configuration file in the configuration directory of the user.
     pub fn default_path() -> Option<PathBuf> {
         Self::default_dir().map(|dir| dir.join(CONFIG_FILE))

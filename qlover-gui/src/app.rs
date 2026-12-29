@@ -28,6 +28,7 @@ use qlover::{
     output,
     permission::Permission,
     session::{Change, EntryError, Session, Update},
+    state::AppState,
 };
 
 use crate::worker::{Control, Event};
@@ -165,6 +166,8 @@ pub(crate) struct App {
     pub session: Session,
     /// Whether the engine types translations.
     pub output_enabled: bool,
+    /// What outlasts the run, or `None` if nothing does, as in tests.
+    state: Option<AppState>,
     /// Configuration directory to switch to in its text field.
     pub config_dir: String,
     /// Dictionary to add in its text field.
@@ -299,6 +302,7 @@ impl App {
             events,
             controls,
             output_enabled: true,
+            state: None,
             config_dir: String::new(),
             new_dictionary: String::new(),
             selected_dictionary: None,
@@ -558,6 +562,9 @@ impl App {
                 self.output_enabled = enabled;
                 let state = if enabled { "enabled" } else { "disabled" };
                 self.push(Entry::Message(format!("steno {state}")));
+                if let Some(Err(e)) = self.state.as_mut().map(|s| s.set_steno(enabled)) {
+                    self.fail("state not saved", e);
+                }
             }
             Event::Failed(reason) => {
                 log::error!("{reason}");
@@ -777,6 +784,12 @@ impl App {
             }
             Err(e) => self.fail("not added", e),
         }
+    }
+
+    /// Goes on with the state of the last run, and saves changes of it.
+    pub(crate) fn restore(&mut self, state: AppState) {
+        self.set_output(state.steno());
+        self.state = Some(state);
     }
 
     /// Resumes or suspends typing.

@@ -21,7 +21,7 @@ Strokes come from one of these machines:
 | `gemini-pr` | Gemini PR protocol over a serial port | Linux: [access to the port](#permissions), often by the group `dialout` or `uucp` |
 | `keyboard` | The keyboard of the computer, with Plover's default keymap | macOS: [Accessibility permission](#permissions). Linux: [read access to `/dev/input`, write access to `/dev/uinput`](#permissions) |
 
-While `keyboard` is the machine and output is on, its letters, digits and punctuation are strokes in every application. Keys held with a modifier work as usual, and so do all keys once `Enable steno` is off, with `ctrl+o` in the TUI.
+While `keyboard` is the machine and output is on, its letters, digits and punctuation are strokes in every application. Keys held with a modifier work as usual, and so do all keys once `Enable steno` is off, with `ctrl+o` in the TUI. The GUI and the TUI remember it for the next run, in `state.toml` in `$XDG_STATE_HOME/qlover`, or else in the state or local data directory of the platform.
 
 ## Permissions
 

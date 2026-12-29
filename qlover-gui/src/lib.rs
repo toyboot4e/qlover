@@ -14,9 +14,10 @@ use std::{env, io, path::Path};
 
 use eframe::egui::{self, os::OperatingSystem};
 use qlover::{
-    config::{Args, Setup},
+    config::{Args, Config, Setup},
     remote::{self, Remote},
     session::Session,
+    state::AppState,
 };
 #[cfg(all(feature = "dynamic", debug_assertions, not(windows)))]
 use qlover_gui_dylib as _;
@@ -150,6 +151,9 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
             let mut app = App::new(session, events, controls);
             app.has_tray = tray.is_some();
             app.greet();
+            if let Some(path) = Config::default_state_path() {
+                app.restore(AppState::load(&path));
+            }
             app.report(problems);
             Ok(Box::new(Frontend {
                 app,

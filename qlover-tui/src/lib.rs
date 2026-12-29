@@ -7,9 +7,10 @@ use std::{io, time::Duration};
 
 use anyhow::Context as _;
 use qlover::{
-    config::{Args, Setup},
+    config::{Args, Config, Setup},
     hidapi::HidApi,
     remote::Remote,
+    state::AppState,
 };
 use ratatui::{
     DefaultTerminal,
@@ -54,6 +55,7 @@ fn run_app(app: &mut App, hid: &mut HidApi, terminal: &mut DefaultTerminal) -> i
         while event::poll(wait)? && !app.event(&event::read()?) {
             wait = Duration::ZERO;
         }
+        app.save_state();
     }
     Ok(())
 }
@@ -71,6 +73,9 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     let mut app = App::new(setup);
     app.remote = remote;
     app.greet();
+    if let Some(path) = Config::default_state_path() {
+        app.restore(AppState::load(&path));
+    }
     app.report(problems);
     app.check_permission();
     if let Some(permission) = app.permissions.missing() {

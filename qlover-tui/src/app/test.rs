@@ -13,6 +13,7 @@ use qlover::{
     output,
     permission::Permission,
     remote::{self, Remote},
+    state::AppState,
 };
 use ratatui::{
     Terminal,
@@ -1277,4 +1278,18 @@ fn problems_of_the_profile_show_at_the_start() {
     app.report(problems);
     assert_eq!(app.log_tab, LogTab::Messages);
     assert!(matches!(&app.messages[0].1, Entry::Error(e) if e.contains("main.json")));
+}
+
+#[test]
+fn steno_stays_as_it_was_in_the_next_run() {
+    let dir = directory();
+    let path = dir.path().join("state.toml");
+    for enabled in [false, true] {
+        let mut app = app(dir.path());
+        app.restore(AppState::load(&path));
+        assert_eq!(app.engine.output_enabled(), !enabled);
+        press(&mut app, KeyCode::Char('o'));
+        app.save_state();
+        assert_eq!(AppState::load(&path).steno(), enabled);
+    }
 }

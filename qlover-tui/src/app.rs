@@ -24,6 +24,7 @@ use qlover::{
     permission::{Permission, PermissionWatch},
     remote::Remote,
     session::{Change, EntryError, Session, Update},
+    state::AppState,
 };
 use ratatui::{
     crossterm::event::{
@@ -366,6 +367,8 @@ pub(crate) struct App {
     pub engine: Engine,
     /// Configuration, profile and dictionaries in use.
     pub session: Session,
+    /// What outlasts the run, or `None` if nothing does, as in tests.
+    state: Option<AppState>,
     /// Backend that types into the focused application, or `None` if there is none.
     pub output: Option<Box<dyn Output>>,
     /// Tells the permission that typing lacks.
@@ -420,6 +423,7 @@ impl App {
             engine: start.engine(),
             board: session.board(),
             session,
+            state: None,
             output: None,
             permissions: PermissionWatch::default(),
             hidden_permissions: Vec::new(),
@@ -697,6 +701,23 @@ impl App {
         };
         self.engine.focus_entry(field);
         self.window = Some(window);
+    }
+
+    /// Goes on with the state of the last run, which [`save_state`](Self::save_state) saves.
+    pub(crate) fn restore(&mut self, state: AppState) {
+        self.engine.set_output(state.steno());
+        if !state.steno() {
+            self.push(Entry::Message("steno disabled".to_owned()));
+        }
+        self.state = Some(state);
+    }
+
+    /// Saves what the next run goes on with, if it changed.
+    pub(crate) fn save_state(&mut self) {
+        let steno = self.engine.output_enabled();
+        if let Some(Err(e)) = self.state.as_mut().map(|s| s.set_steno(steno)) {
+            self.fail("state not saved", e);
+        }
     }
 
     /// Enables or disables steno.
