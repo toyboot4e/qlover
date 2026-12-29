@@ -55,6 +55,27 @@ fn entries_come_in_steno_order_by_both_starts() {
     assert_eq!(find(&dicts, " ", ""), []);
 }
 
+/// Checks that the entries that the filter has in full come before those that go on.
+#[proptest]
+fn whole_matches_come_first(
+    #[strategy(prop::collection::vec(("[STK]{1,2}", "[abA]{1,2}"), 0..12))] entries: Vec<(
+        String,
+        String,
+    )>,
+    #[strategy("[STK]?")] outline: String,
+    #[strategy("[ab]{0,2}")] text: String,
+) {
+    let entries = entries
+        .iter()
+        .map(|(o, t)| (o.as_str(), t.as_str()))
+        .collect::<Vec<_>>();
+    let found = find(&dictionaries(&[&entries]), &outline, &text);
+    let is_whole = |(_, o, t): &(usize, String, String)| {
+        (outline.is_empty() || *o == outline) && (text.is_empty() || t.eq_ignore_ascii_case(&text))
+    };
+    prop_assert!(found.is_sorted_by_key(|entry| !is_whole(entry)));
+}
+
 /// Checks that a limit keeps the first entries, and that each one found starts as asked.
 #[proptest]
 fn a_limit_keeps_the_first_entries(

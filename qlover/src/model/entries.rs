@@ -41,8 +41,11 @@ impl EntryFilter {
         self.outline.trim().is_empty() && self.text.trim().is_empty()
     }
 
-    /// Finds entries of enabled and disabled dictionaries, in the steno order of a
-    /// [`StenoKeyboardLayout`], up to a number of them, and returns them with how many there are.
+    /// Finds entries of enabled and disabled dictionaries, up to a number of them, and returns them
+    /// with how many there are.
+    ///
+    /// Those that the filter has in full come first, as they are what a lookup is for. Both parts
+    /// are in the steno order of a [`StenoKeyboardLayout`].
     pub fn find(
         &self,
         dictionaries: &Dictionaries,
@@ -87,9 +90,12 @@ impl EntryFilter {
                 }
             }
         }
-        found.sort_by_cached_key(|&(dictionary, outline, _)| {
+        let goes_on = |text: &str, start: &str| !start.is_empty() && text.to_lowercase() != start;
+        found.sort_by_cached_key(|&(dictionary, outline, text)| {
             let strokes = outline.0.iter().map(|s| sort_key(s, layout));
-            (strokes.collect::<Vec<_>>(), outline, dictionary)
+            let partial = goes_on(&escape(text), &text_start)
+                || goes_on(&outline.to_string(), &outline_start);
+            (partial, strokes.collect::<Vec<_>>(), outline, dictionary)
         });
         let count = found.len();
         let entries = found.into_iter().take(limit);

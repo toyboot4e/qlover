@@ -15,7 +15,7 @@ use egui_kittest::{
 };
 use proptest::prelude::*;
 use qlover::{
-    Engine, EngineCommand, EntryField,
+    Engine, EngineCommand,
     config::{
         Config, Setting, Setup,
         app::{AppSetting, AppSettings, Appearance},
@@ -247,11 +247,6 @@ fn directory() -> tempfile::TempDir {
     dir
 }
 
-/// Returns an outline of one stroke.
-fn outline(stroke: &str) -> Outline {
-    Outline(vec![stroke.to_owned()])
-}
-
 /// Strokes that type nothing but edits, as text.
 fn typed(engine: &mut Engine, steno: &str) -> String {
     let stroke = engine.system.keyboard().parse_stroke(steno).unwrap();
@@ -354,6 +349,12 @@ fn going_back_a_field_keeps_the_focus_of_the_engine() {
     assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"cat\"");
 }
 
+/// Returns the outlines and the texts that the lookup lists.
+fn found(gui: &Gui) -> Vec<String> {
+    let found = gui.app().found_entries.0.iter();
+    found.map(|e| format!("{} {}", e.outline, e.text)).collect()
+}
+
 #[test]
 fn a_lookup_finds_outlines_and_gives_the_focus_back() {
     let dir = directory();
@@ -361,8 +362,8 @@ fn a_lookup_finds_outlines_and_gives_the_focus_back() {
     gui.stroke("KAT");
     gui.stroke("HRUP");
     gui.type_text("dog");
-    assert_eq!(gui.app().lookup, "dog");
-    assert_eq!(gui.app().found[0].outlines, [outline("TKOG")]);
+    assert_eq!(gui.app().lookup.text, "dog");
+    assert_eq!(found(&gui), ["TKOG dog"]);
     assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\"dog\"");
     gui.press(Key::Escape);
     assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\" dog\"");
@@ -372,12 +373,12 @@ fn a_lookup_finds_outlines_and_gives_the_focus_back() {
     gui.run();
     gui.stroke("HRUP");
     assert!(!gui.app().show_settings);
-    assert_eq!(gui.app().lookup, "");
-    assert!(!gui.shows("no outlines"));
+    assert!(gui.app().lookup.is_blank());
+    assert!(found(&gui).is_empty());
     gui.type_text("cat");
-    assert_eq!(gui.app().found[0].outlines, [outline("KAT")]);
+    assert_eq!(found(&gui)[0], "KAT cat");
     gui.type_text("zebra");
-    assert!(gui.shows("no outlines"));
+    assert!(gui.shows("0 entries"));
 }
 
 #[test]
@@ -385,19 +386,17 @@ fn a_lookup_finds_the_text_of_an_outline() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.stroke("HRUP");
-    gui.type_text("dog");
     gui.harness
-        .get_by_role_and_label(Role::TextInput, "Outline")
+        .get_by_role_and_label(Role::TextInput, "Outline starts with")
         .focus();
     gui.run();
-    // Strokes write their notation there, and what it finds takes the place of the other lookup.
+    // Strokes write their notation there.
     assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\"TKOG\"");
     gui.type_text("TKOG");
-    assert_eq!(gui.app().lookup_field, EntryField::Outline);
-    assert_eq!(gui.app().lookup, "TKOG");
-    assert_eq!(gui.app().found[0].text, "dog");
+    assert_eq!(gui.app().lookup.outline, "TKOG");
+    assert_eq!(found(&gui), ["TKOG dog"]);
     gui.type_text("/TKOG");
-    assert!(gui.shows("no text"));
+    assert!(gui.shows("0 entries"));
 }
 
 #[test]
@@ -1151,7 +1150,6 @@ fn an_entry_is_found_changed_removed_and_restored() {
     let mut gui = Gui::new(dir.path());
     let [before, _] = main_entries(&gui);
     gui.click("Lookup");
-    gui.click("Edit entries");
     assert!(gui.shows("type how a text or an outline starts"));
     gui.type_text("dog");
     assert!(gui.shows("1 entry"));
@@ -1188,22 +1186,52 @@ fn an_entry_that_cannot_be_saved_stays_open() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Lookup");
-    gui.click("Edit entries");
     gui.type_text("dog");
     gui.click("Edit");
     gui.press(Key::Tab);
     gui.type_text("?");
     gui.press(Key::Enter);
     assert!(gui.app().entry_error.is_some());
-    let edited = |gui: &Gui| {
-        let window = &gui.app().window;
-        matches!(window, Some(Window::Entries { edited, .. }) if edited.is_some())
-    };
-    assert!(edited(&gui));
+    assert!(gui.app().edited.is_some());
     gui.press(Key::Escape);
-    assert!(!edited(&gui) && gui.shows("1 entry"));
+    assert_eq!(gui.app().edited, None);
+    assert!(gui.shows("1 entry"));
+}
+
+/// Checks that a window over an entry being changed leaves it as it was.
+#[test]
+fn a_new_translation_does_not_disturb_the_entry_being_changed() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Lookup");
+    gui.type_text("dog");
+    gui.click("Edit");
+    gui.type_text("doggy");
+    let edited = gui.app().edited.clone();
+    let info = gui.app().entry_info.clone();
+    gui.harness.state_mut().ask_add_translation();
+    gui.run();
+    gui.type_text("zebra");
+    assert_ne!(gui.app().entry_info, info);
     gui.press(Key::Escape);
     assert_eq!(gui.app().window, None);
+    assert_eq!(gui.app().edited, edited);
+    assert_eq!(gui.app().entry_info, info);
+}
+
+/// Checks that the lookup lists a new entry at once.
+#[test]
+fn a_new_translation_shows_in_the_lookup() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Lookup");
+    gui.type_text("zebra");
+    assert!(gui.shows("0 entries"));
+    gui.harness
+        .state_mut()
+        .save_entry(Some(0), "STKPW", "zebra");
+    gui.run();
+    assert_eq!(found(&gui), ["STKPW zebra"]);
 }
 
 #[test]
@@ -1211,7 +1239,6 @@ fn moving_a_dictionary_keeps_the_entries_in_theirs() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Lookup");
-    gui.click("Edit entries");
     gui.type_text("dog");
     assert_eq!(gui.app().found_entries.0[0].dictionary, 1);
     let action = DictionaryAction::Move(1, 0);
@@ -1267,10 +1294,9 @@ fn a_dictionary_shows_its_own_entries_to_read() {
     assert!(gui.shows("no entries to list"));
 }
 
-/// Checks that the windows of entries fit the screen, also when it changes under them.
+/// Checks that the window of entries fits the screen, also when that changes under it.
 #[proptest(cases = 24)]
-fn windows_of_entries_fit_the_screen(
-    edit: bool,
+fn a_window_of_entries_fits_the_screen(
     #[strategy(prop::collection::vec(260.0..1100.0_f32, 1..4))] heights: Vec<f32>,
 ) {
     let dir = directory();
@@ -1280,20 +1306,10 @@ fn windows_of_entries_fit_the_screen(
     let mut gui = Gui::new(dir.path());
     gui.harness.set_size(vec2(1000.0, heights[0]));
     gui.run();
-    if edit {
-        gui.harness.state_mut().open_entries();
-        gui.run();
-        gui.type_text("w");
-    } else {
-        let view = DictionaryAction::View(0);
-        gui.harness.state_mut().change_dictionaries(view);
-        gui.run();
-    }
-    let title = if edit {
-        "Edit entries"
-    } else {
-        "Entries of user.json"
-    };
+    let view = DictionaryAction::View(0);
+    gui.harness.state_mut().change_dictionaries(view);
+    gui.run();
+    let title = "Entries of user.json";
     for height in heights {
         gui.harness.set_size(vec2(1000.0, height));
         gui.run();
@@ -1753,12 +1769,20 @@ fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width:
     let mut gui = Gui::new(dir.path());
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
-    let top = |label| {
+    let rect = |label| {
         let mut nodes = gui.harness.get_all_by_label(label);
-        nodes.next().unwrap().rect().top()
+        nodes.next().unwrap().rect()
     };
-    prop_assert!(top("Keyboard display") < top("Suggestions"));
-    prop_assert_eq!(top("Lookup") > top("Suggestions"), width < 748.0);
+    let (keyboard, suggestions) = (rect("Keyboard display"), rect("Suggestions"));
+    prop_assert!(keyboard.bottom() < suggestions.top());
+    let tabs = rect("Lookup");
+    let beside = tabs.left() > suggestions.right() && tabs.top() < suggestions.top();
+    prop_assert!(beside || tabs.top() > suggestions.bottom());
+    if width < 700.0 {
+        prop_assert!(!beside);
+    } else if width > 800.0 {
+        prop_assert!(beside);
+    }
 }
 
 /// Checks that each suggestion takes one row within the card, however long it is.
@@ -1804,7 +1828,7 @@ fn a_suggestion_takes_one_row(
     if let [first, second] = rows[..] {
         prop_assert!((20.0..24.0).contains(&(second.top() - first.top())));
         // Two rows show in full, above the margins of the cards.
-        if width < 748.0 {
+        if rect("Lookup").top() > rect("Suggestions").top() {
             prop_assert!(rect("Lookup").top() - second.bottom() >= 28.0);
         }
     }

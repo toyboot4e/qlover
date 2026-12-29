@@ -27,7 +27,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(5);
 /// Time between attempts to connect to a device.
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Most entries that the window of them lists.
+/// Most entries that the lookup lists.
 const ENTRIES_SHOWN: usize = 100;
 
 /// Event that the engine thread sends to the UI.
@@ -53,10 +53,7 @@ pub(crate) enum Event {
     OutputEnabled(bool),
     /// The engine thread stopped, with the reason.
     Failed(String),
-    /// Outlines of the text to look up.
-    Found(Vec<Suggestion>),
-    /// Entries that the filter of the entries window finds, up to [`ENTRIES_SHOWN`], and how many
-    /// there are.
+    /// Entries that the lookup finds, up to [`ENTRIES_SHOWN`], and how many there are.
     FoundEntries(Vec<FoundEntry>, usize),
     /// Entries of the dictionary that the user views.
     ViewedEntries(Vec<FoundEntry>),
@@ -74,8 +71,6 @@ pub(crate) enum Control {
     Output(bool),
     /// Give a field of a window the focus of the engine, or take it back.
     Focus(Option<EntryField>),
-    /// Look up the outlines of a text, or the text of an outline.
-    Lookup(EntryField, String),
     /// Find entries of the dictionaries.
     FindEntries(EntryFilter),
     /// List the entries of one dictionary, by its index.
@@ -106,9 +101,6 @@ impl Worker {
             Control::Update(update) => update.apply(engine),
             Control::Output(enabled) => engine.set_output(enabled),
             Control::Focus(field) => engine.focus_entry(field),
-            Control::Lookup(field, typed) => {
-                return Some(Event::Found(engine.look_up(field, &typed)));
-            }
             Control::FindEntries(filter) => {
                 let layout = engine.system.keyboard();
                 let (found, count) = filter.find(engine.dictionaries(), layout, ENTRIES_SHOWN);

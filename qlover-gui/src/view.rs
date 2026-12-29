@@ -72,6 +72,9 @@ const SUGGESTION_ROWS: f32 = 2.0;
 /// The window would otherwise keep the height that it had before they came.
 const VIEW_HEIGHT: f32 = 400.0;
 
+/// Part of the width of a row in the lookup that the name of the dictionary takes at most.
+const ENTRY_SOURCE: f32 = 0.25;
+
 /// Height that a window of entries needs around its list: the title, the filter and the line below.
 const AROUND_ENTRIES: f32 = 190.0;
 
@@ -789,52 +792,58 @@ fn draw_suggestions(app: &App, ui: &mut Ui) {
     });
 }
 
-/// Draws a field of the lookup, which is empty if the user looks up by the other one.
-fn draw_lookup_field(app: &mut App, ui: &mut Ui, of: EntryField) -> egui::Response {
-    let mut typed = if app.lookup_field == of {
-        app.lookup.clone()
-    } else {
-        String::new()
-    };
-    let label = match of {
-        EntryField::Outline => "Outline",
-        EntryField::Text => "Text",
-    };
-    let response = field(ui, label, &mut typed);
-    if response.changed() {
-        app.look_up(of, typed);
+/// Draws the fields of a text and an outline with the entries that start with them, or the entry
+/// being changed, down to a height of the window. Returns the field with the focus.
+fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
+    if app.edited.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.stop_editing();
     }
-    response
+    if let Some(edited) = app.edited.take() {
+        ui.set_min_height(height_left(ui, bottom));
+        return draw_edited_entry(app, ui, edited);
+    }
+    let mut filter = std::mem::take(&mut app.lookup);
+    let takes_focus = std::mem::take(&mut app.focus_lookup);
+    let (changed, focus) = draw_filter(ui, &mut filter, takes_focus);
+    app.lookup = filter;
+    if changed {
+        app.find_entries();
+    }
+    ui.horizontal(|ui| {
+        let undo = ui.add_enabled(app.session.can_undo_entry(), egui::Button::new("Undo"));
+        if undo
+            .on_hover_text("take back the last change of an entry")
+            .clicked()
+        {
+            app.undo_entry();
+        }
+        let (found, count) = &app.found_entries;
+        ui.weak(if app.lookup.is_blank() {
+            "type how a text or an outline starts".to_owned()
+        } else if found.len() < *count {
+            format!("first {} of {count} entries", found.len())
+        } else if *count == 1 {
+            "1 entry".to_owned()
+        } else {
+            format!("{count} entries")
+        });
+    });
+    draw_entry_error(app, ui);
+    let mut child = fixed_area(ui, height_left(ui, bottom));
+    child.shrink_clip_rect(child.max_rect());
+    child.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+    ScrollArea::vertical()
+        .id_salt(LogTab::Lookup)
+        .auto_shrink(false)
+        .show(&mut child, |ui| draw_found_entries(app, ui));
+    focus
 }
 
-/// Draws the fields of a text and an outline to look up with what they find, down to a height of
-/// the window. Returns the field with the focus.
-fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
-    let edit = ui.button("Edit entries");
-    if edit
-        .on_hover_text("find entries of all dictionaries to change them")
-        .clicked()
-    {
-        app.open_entries();
+/// Draws why the last change of an entry failed, if it did.
+fn draw_entry_error(app: &App, ui: &mut Ui) {
+    if let Some(error) = &app.entry_error {
+        ui.colored_label(palette(ui).bad, error);
     }
-    let (outline, text) = ui.columns(2, |columns| {
-        let text = draw_lookup_field(app, &mut columns[0], EntryField::Text);
-        let outline = draw_lookup_field(app, &mut columns[1], EntryField::Outline);
-        (outline, text)
-    });
-    if std::mem::take(&mut app.focus_lookup) {
-        text.request_focus();
-        text.scroll_to_me(None);
-    }
-    let (found, hint) = match app.lookup_field {
-        _ if app.lookup.trim().is_empty() => {
-            (&[][..], "type a text or an outline to find the other")
-        }
-        EntryField::Outline => (&app.found[..], "no text"),
-        EntryField::Text => (&app.found[..], "no outlines"),
-    };
-    draw_suggestion_list(ui, "lookup", found, hint, height_left(ui, bottom));
-    focused(&outline, &text)
 }
 
 /// Draws the names of the tabs, which switch to them.
@@ -1785,19 +1794,25 @@ fn focus_field(ui: &Ui, field: &egui::Response, text: &str) {
     state.store(ui.ctx(), field.id);
 }
 
-/// Draws the fields of a text and an outline, with what they map to. Returns whether enter was
-/// pressed in one, and which one has the focus.
+/// Draws the fields of a text and an outline, one of which may take the focus, with what they map
+/// to. Returns whether enter was pressed in one, and which one has the focus.
 fn draw_entry_fields(
     app: &mut App,
     ui: &mut Ui,
     outline: &mut String,
     text: &mut String,
+    takes_focus: bool,
 ) -> (bool, Option<EntryField>) {
+    // While a window is open over an entry being changed, the engine describes that of the window.
+    let (outline_info, text_info) = match app.window {
+        Some(_) => ("", ""),
+        None => (&*app.entry_info.0, &*app.entry_info.1),
+    };
     let text_field = field(ui, "Text", text);
-    ui.weak(&app.entry_info.1);
+    ui.weak(text_info);
     let outline_field = field(ui, "Outline", outline);
-    ui.weak(&app.entry_info.0);
-    if std::mem::take(&mut app.focus_window) {
+    ui.weak(outline_info);
+    if takes_focus {
         // The one filled in from the last stroke or word leaves the other to type.
         if outline.is_empty() && !text.is_empty() {
             focus_field(ui, &outline_field, outline);
@@ -1821,42 +1836,43 @@ fn focused(outline: &egui::Response, text: &egui::Response) -> Option<EntryField
     }
 }
 
-/// Goes back from the entry being changed to the list of them.
-fn list_again(app: &mut App, filter: &EntryFilter, edited: &mut Option<EditedEntry>) {
-    *edited = None;
-    app.entry_error = None;
-    app.focus_window = true;
-    app.find_entries(filter);
-}
-
-/// Draws the entry being changed, if any, and returns the field with the focus.
-fn draw_edited_entry(
-    app: &mut App,
-    ui: &mut Ui,
-    filter: &EntryFilter,
-    edited: &mut Option<EditedEntry>,
-) -> Option<EntryField> {
-    let entry = edited.as_mut()?;
-    let (enter, focus) = draw_entry_fields(app, ui, &mut entry.outline, &mut entry.text);
-    let source = &app.session.dictionaries()[entry.entry.dictionary].source;
+/// Draws the entry being changed, and returns the field with the focus.
+fn draw_edited_entry(app: &mut App, ui: &mut Ui, mut edited: EditedEntry) -> Option<EntryField> {
+    let takes_focus = std::mem::take(&mut app.focus_lookup);
+    let EditedEntry {
+        entry,
+        outline,
+        text,
+    } = &mut edited;
+    let (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
+    let source = &app.session.dictionaries()[entry.dictionary].source;
     ui.weak(format!("in {}", app.session.config().source_name(source)));
     let done = ui.horizontal(|ui| {
         let save = ui.button("Save").clicked() || enter;
         let back = ui.button("Back").clicked();
-        (save && app.replace_entry(entry)) || back
+        (save && app.replace_entry(&edited)) || back
     });
+    draw_entry_error(app, ui);
     if done.inner {
-        list_again(app, filter, edited);
+        app.stop_editing();
+    } else {
+        app.edited = Some(edited);
     }
     focus
 }
 
-/// Draws the fields of a filter, and returns whether it changed and the field with the focus.
-fn draw_filter(app: &mut App, ui: &mut Ui, filter: &mut EntryFilter) -> (bool, Option<EntryField>) {
+/// Draws the fields of a filter, the first of which may take the focus. Returns whether the filter
+/// changed and the field with the focus.
+fn draw_filter(
+    ui: &mut Ui,
+    filter: &mut EntryFilter,
+    takes_focus: bool,
+) -> (bool, Option<EntryField>) {
     ui.columns(2, |columns| {
         let text = field(&mut columns[0], "Text starts with", &mut filter.text);
-        if std::mem::take(&mut app.focus_window) {
+        if takes_focus {
             focus_field(&columns[0], &text, &filter.text);
+            text.scroll_to_me(None);
         }
         let outline = field(&mut columns[1], "Outline starts with", &mut filter.outline);
         let changed = outline.changed() || text.changed();
@@ -1888,7 +1904,8 @@ fn draw_view(
     source: &DictionarySource,
     filter: &mut EntryFilter,
 ) -> Option<EntryField> {
-    let (changed, focus) = draw_filter(app, ui, filter);
+    let takes_focus = std::mem::take(&mut app.focus_window);
+    let (changed, focus) = draw_filter(ui, filter, takes_focus);
     if changed {
         app.view_entries(source, filter);
     }
@@ -1921,85 +1938,45 @@ fn draw_view(
     focus
 }
 
-/// Draws the entries of the dictionaries that a filter finds, and returns the field with the focus.
-fn draw_entries(
-    app: &mut App,
-    ui: &mut Ui,
-    filter: &mut EntryFilter,
-    edited: &mut Option<EditedEntry>,
-) -> Option<EntryField> {
-    let (changed, focus) = draw_filter(app, ui, filter);
-    if changed {
-        app.find_entries(filter);
-    }
-    let height = entry_list_height(ui, 280.0);
-    ScrollArea::vertical()
-        .max_height(height)
-        .min_scrolled_height(height)
-        .auto_shrink([false, true])
-        .show(ui, |ui| draw_found_entries(app, ui, filter, edited));
-    ui.horizontal(|ui| {
-        let undo = ui.add_enabled(app.session.can_undo_entry(), egui::Button::new("Undo"));
-        if undo.on_hover_text("take back the last change").clicked() {
-            app.undo_entry();
-            app.find_entries(filter);
-        }
-        let (found, count) = &app.found_entries;
-        ui.weak(if filter.is_blank() {
-            "type how a text or an outline starts".to_owned()
-        } else if found.len() < *count {
-            format!("first {} of {count} entries", found.len())
-        } else if *count == 1 {
-            "1 entry".to_owned()
-        } else {
-            format!("{count} entries")
-        });
-    });
-    focus
-}
-
 /// Draws a row for each entry found, with the buttons to change and remove it.
-fn draw_found_entries(
-    app: &mut App,
-    ui: &mut Ui,
-    filter: &EntryFilter,
-    edited: &mut Option<EditedEntry>,
-) {
+fn draw_found_entries(app: &mut App, ui: &mut Ui) {
+    let mut edit = None;
     let mut remove = None;
     for entry in &app.found_entries.0 {
         let Some(dictionary) = app.session.dictionaries().get(entry.dictionary) else {
             continue;
         };
         let writable = dictionary.source.writable().is_some();
-        let outline = entry.outline.to_string();
         ui.horizontal(|ui| {
+            let width = ui.available_width() * ENTRY_SOURCE;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button = |text| egui::Button::new(text).small();
-                let removes = ui.add_enabled(writable, button("×"));
+                let removes = ui.add_enabled(writable, egui::Button::new("×"));
                 if removes.on_hover_text("remove from the file").clicked() {
                     remove = Some(entry.clone());
                 }
-                if ui.add_enabled(writable, button("Edit")).clicked() {
-                    *edited = Some(EditedEntry {
-                        entry: entry.clone(),
-                        outline: outline.clone(),
-                        text: entry.text.clone(),
-                    });
+                if ui
+                    .add_enabled(writable, egui::Button::new("Edit"))
+                    .clicked()
+                {
+                    edit = Some(entry.clone());
                 }
-                ui.weak(app.session.config().source_name(&dictionary.source));
+                let name = app.session.config().source_name(&dictionary.source);
+                let off = if dictionary.enabled { "" } else { "off: " };
+                let name = format!("{off}{name}");
+                ui.scope(|ui| {
+                    ui.set_max_width(width);
+                    ui.add(egui::Label::new(RichText::new(name).weak()).truncate());
+                });
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     draw_entry_texts(ui, entry);
                 });
             });
         });
     }
-    if let Some(EditedEntry { outline, text, .. }) = edited {
-        app.focus_window = true;
-        app.entry_error = None;
-        app.describe_entry(outline, text);
+    if let Some(entry) = edit {
+        app.edit_entry(entry);
     } else if let Some(entry) = remove {
         app.remove_entry(&entry);
-        app.find_entries(filter);
     }
 }
 
@@ -2009,24 +1986,16 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
     let mut window = app.window.take()?;
     let title = match &window {
         Window::AddTranslation { .. } => "Add translation".to_owned(),
-        Window::Entries { .. } => "Edit entries".to_owned(),
         Window::View { source, .. } => {
             format!("Entries of {}", app.session.config().source_name(source))
         }
     };
     let mut open = true;
-    let mut close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    // Escape goes back to the list first.
-    if close
-        && let Window::Entries { filter, edited } = &mut window
-        && edited.is_some()
-    {
-        close = false;
-        list_again(app, filter, edited);
-    }
+    // An entry being changed in the lookup would also take the key.
+    let mut close = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     let width = match window {
-        Window::Entries { .. } | Window::View { .. } => 560.0,
-        _ => 400.0,
+        Window::View { .. } => 560.0,
+        Window::AddTranslation { .. } => 400.0,
     };
     let mut focus = None;
     let shown = egui::Window::new(title)
@@ -2043,7 +2012,8 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
                 target,
             } => {
                 let enter;
-                (enter, focus) = draw_entry_fields(app, ui, outline, text);
+                let takes_focus = std::mem::take(&mut app.focus_window);
+                (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
                 draw_target(app, ui, target);
                 ui.horizontal(|ui| {
                     let add = ui.add_enabled(target.is_some(), egui::Button::new("Add"));
@@ -2055,17 +2025,9 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
                 });
             }
             Window::View { source, filter } => focus = draw_view(app, ui, source, filter),
-            Window::Entries { filter, edited } => {
-                focus = match edited {
-                    Some(_) => draw_edited_entry(app, ui, filter, edited),
-                    None => draw_entries(app, ui, filter, edited),
-                };
-                if let Some(error) = &app.entry_error {
-                    ui.colored_label(palette(ui).bad, error);
-                }
-            }
         });
     if !open || close {
+        app.close_window();
         return None;
     }
     // A window that has just grown moves back onto the screen only when it is drawn again.

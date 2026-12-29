@@ -83,13 +83,6 @@ pub(crate) enum Window {
         /// Index of the dictionary, or `None` if none takes entries.
         target: Option<usize>,
     },
-    /// Finds entries to change them, as Plover's dictionary editor.
-    Entries {
-        /// Which entries to list.
-        filter: EntryFilter,
-        /// Entry being changed, which shows instead of the list.
-        edited: Option<EditedEntry>,
-    },
     /// Lists the entries of one dictionary, without a way to change them.
     View {
         /// Dictionary, which may move among the others.
@@ -250,21 +243,19 @@ pub(crate) struct App {
     pub focus_window: bool,
     /// Field that the engine was last told to have the focus.
     focus: Option<EntryField>,
-    /// What the user looks up, in the text field that `lookup_field` names.
-    pub lookup: String,
-    /// Whether the user looks up an outline or a text.
-    pub lookup_field: EntryField,
-    /// Whether the text field of a text to look up still has to take the keyboard focus.
+    /// Which entries the lookup lists.
+    pub lookup: EntryFilter,
+    /// Entry being changed, which shows instead of the lookup.
+    pub edited: Option<EditedEntry>,
+    /// Whether the text field of a text in the lookup still has to take the keyboard focus.
     pub focus_lookup: bool,
-    /// What the lookup found.
-    pub found: Vec<Suggestion>,
-    /// Entries that the entries window lists, and how many there are with those it leaves out.
+    /// Entries that the lookup lists, and how many there are with those it leaves out.
     pub found_entries: (Vec<FoundEntry>, usize),
     /// Entries of the dictionary that the user views, or `None` until the engine lists them.
     pub viewed: Option<Vec<FoundEntry>>,
-    /// Why the last change in the entries window failed.
+    /// Why the last change of an entry failed.
     pub entry_error: Option<String>,
-    /// What the outline and the text of the add-translation window map to.
+    /// What the outline and the text of a new or changed entry map to.
     pub entry_info: (String, String),
 }
 
@@ -366,10 +357,9 @@ impl App {
             window: None,
             focus_window: false,
             focus: None,
-            lookup: String::new(),
-            lookup_field: EntryField::Text,
+            lookup: EntryFilter::default(),
+            edited: None,
             focus_lookup: false,
-            found: Vec::new(),
             found_entries: (Vec::new(), 0),
             viewed: None,
             entry_error: None,
@@ -569,7 +559,6 @@ impl App {
                 self.suggestions = found;
             }
             Event::Suggestions(_) => {}
-            Event::Found(found) => self.found = found,
             Event::FoundEntries(found, count) => self.found_entries = (found, count),
             Event::ViewedEntries(entries) => self.viewed = Some(entries),
             Event::LastEntry(last) => self.open_add_translation(last),
@@ -641,9 +630,7 @@ impl App {
     fn open(&mut self, window: Window) {
         self.window = Some(window);
         self.focus_window = true;
-        self.found_entries = (Vec::new(), 0);
         self.viewed = None;
-        self.entry_error = None;
         self.entry_info = (String::new(), String::new());
     }
 
@@ -651,20 +638,13 @@ impl App {
     /// window.
     pub(crate) fn start_lookup(&mut self) {
         self.window = None;
-        self.lookup.clear();
-        self.lookup_field = EntryField::Text;
-        self.found.clear();
+        self.lookup = EntryFilter::default();
+        self.edited = None;
+        self.entry_error = None;
+        self.find_entries();
         self.log_tab = LogTab::Lookup;
         self.show_settings = false;
         self.focus_lookup = true;
-    }
-
-    /// Opens the entries window, which lists none until the user types.
-    pub(crate) fn open_entries(&mut self) {
-        self.open(Window::Entries {
-            filter: EntryFilter::default(),
-            edited: None,
-        });
     }
 
     /// Opens the window that lists the entries of a dictionary, by its index.
@@ -689,9 +669,37 @@ impl App {
         index.is_some()
     }
 
-    /// Finds the entries of a filter for the entries window.
-    pub(crate) fn find_entries(&self, filter: &EntryFilter) {
-        self.send(Control::FindEntries(filter.clone()));
+    /// Finds the entries of the lookup.
+    pub(crate) fn find_entries(&self) {
+        self.send(Control::FindEntries(self.lookup.clone()));
+    }
+
+    /// Starts to change an entry that the lookup found.
+    pub(crate) fn edit_entry(&mut self, entry: FoundEntry) {
+        let edited = EditedEntry {
+            outline: entry.outline.to_string(),
+            text: entry.text.clone(),
+            entry,
+        };
+        self.describe_entry(&edited.outline, &edited.text);
+        self.edited = Some(edited);
+        self.entry_error = None;
+        self.focus_lookup = true;
+    }
+
+    /// Goes back from the entry being changed to the lookup.
+    pub(crate) fn stop_editing(&mut self) {
+        self.edited = None;
+        self.entry_error = None;
+        self.focus_lookup = true;
+    }
+
+    /// Closes the open window.
+    pub(crate) fn close_window(&mut self) {
+        self.window = None;
+        if let Some(edited) = &self.edited {
+            self.describe_entry(&edited.outline, &edited.text);
+        }
     }
 
     /// Saves an entry as the user changed it, and returns whether it could be.
@@ -728,6 +736,7 @@ impl App {
             Ok((message, update)) => {
                 self.entry_error = None;
                 self.send(Control::Update(update));
+                self.find_entries();
                 self.push(Entry::Message(message));
                 true
             }
@@ -740,17 +749,16 @@ impl App {
         }
     }
 
-    /// Makes the open window follow the dictionaries, as an index may name another one now.
+    /// Makes the lookup and the open window follow the dictionaries, as an index may name another
+    /// one now.
     fn follow_dictionaries(&mut self) {
+        self.edited = None;
+        self.entry_error = None;
+        self.found_entries = (Vec::new(), 0);
+        self.find_entries();
         match &mut self.window {
             Some(Window::AddTranslation { target, .. }) => {
                 *target = self.session.writable().first().map(|w| w.0);
-            }
-            Some(Window::Entries { filter, edited }) => {
-                *edited = None;
-                let filter = filter.clone();
-                self.found_entries = (Vec::new(), 0);
-                self.find_entries(&filter);
             }
             Some(Window::View { source, filter }) => {
                 let (source, filter) = (source.clone(), filter.clone());
@@ -792,13 +800,6 @@ impl App {
         }
     }
 
-    /// Looks up what the user typed into a field of the lookup, which empties the other one.
-    pub(crate) fn look_up(&mut self, field: EntryField, typed: String) {
-        self.send(Control::Lookup(field, typed.clone()));
-        self.lookup_field = field;
-        self.lookup = typed;
-    }
-
     /// Looks up what the outline and the text of the add-translation window map to.
     pub(crate) fn describe_entry(&self, outline: &str, text: &str) {
         self.send(Control::DescribeEntry(outline.to_owned(), text.to_owned()));
@@ -813,6 +814,7 @@ impl App {
         match added {
             Ok((message, update)) => {
                 self.send(Control::Update(update));
+                self.find_entries();
                 self.push(Entry::Message(message));
             }
             Err(e) => self.fail("not added", e),
