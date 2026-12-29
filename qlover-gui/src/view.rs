@@ -59,8 +59,15 @@ pub(crate) const LIST_WIDTH: f32 = 128.0;
 /// Height of the last stroke under the board, whether there is one or not.
 const STROKE_HEIGHT: f32 = 24.0;
 
-/// Height of the suggestions, however many there are, so that the cards below stay in place.
-const SUGGESTIONS_HEIGHT: f32 = 40.0;
+/// Rows of suggestions that show at once, however many there are, so that the cards below stay in
+/// place.
+const SUGGESTION_ROWS: f32 = 2.0;
+
+/// Space between the rows of the suggestions.
+const SUGGESTION_GAP: f32 = 4.0;
+
+/// Widest that the text of a suggestion gets in its row, which leaves the rest to the outlines.
+const SUGGESTION_TEXT: f32 = 0.6;
 
 /// Shortcut that undoes a change of the dictionaries.
 const UNDO_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
@@ -716,19 +723,56 @@ fn draw_outlines(ui: &mut Ui, suggestions: &[Suggestion]) {
     }
 }
 
+/// Draws a suggested text with its outlines on one row, which cuts what does not fit and shows it
+/// under the pointer.
+fn draw_suggestion(ui: &mut Ui, suggestion: &Suggestion, height: f32) {
+    let colors = palette(ui);
+    let mut outlines = LayoutJob::default();
+    for (i, outline) in suggestion.outlines.iter().enumerate() {
+        let (space, color) = if i == 0 {
+            (0.0, colors.accent)
+        } else {
+            (ui.spacing().item_spacing.x, colors.weak)
+        };
+        let font = egui::TextStyle::Monospace.resolve(ui.style());
+        outlines.append(&outline.to_string(), space, TextFormat::simple(font, color));
+    }
+    let size = vec2(ui.available_width(), height);
+    ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+        ui.set_height(height);
+        ui.scope(|ui| {
+            ui.set_max_width(size.x * SUGGESTION_TEXT);
+            let text = RichText::new(suggestion.text.trim_end()).strong();
+            ui.add(egui::Label::new(text).truncate());
+        });
+        if suggestion.outlines.is_empty() {
+            ui.add(egui::Label::new(RichText::new("no outlines").weak()).truncate());
+        } else {
+            ui.add(egui::Label::new(outlines).truncate());
+        }
+    });
+}
+
 /// Draws the outlines of the last words.
 fn draw_suggestions(app: &App, ui: &mut Ui) {
     card(ui, "Suggestions", |ui| {
-        let mut child = fixed_area(ui, SUGGESTIONS_HEIGHT);
+        let row = ui.text_style_height(&egui::TextStyle::Body);
+        let height = SUGGESTION_ROWS * (row + SUGGESTION_GAP) - SUGGESTION_GAP;
+        let mut child = fixed_area(ui, height);
+        // The next row would otherwise show in the margin of the card.
+        child.shrink_clip_rect(child.max_rect());
+        child.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+        child.spacing_mut().item_spacing.y = SUGGESTION_GAP;
         ScrollArea::vertical()
             .id_salt("suggestions")
             .auto_shrink(false)
             .show(&mut child, |ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
                 if app.suggestions.is_empty() {
                     ui.weak("outlines of your last words show here");
                 }
-                draw_outlines(ui, &app.suggestions);
+                for suggestion in &app.suggestions {
+                    draw_suggestion(ui, suggestion, row);
+                }
             });
     });
 }

@@ -1565,6 +1565,46 @@ fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width:
     prop_assert!(top("Suggestions") < top("main.json"));
 }
 
+/// Checks that each suggestion takes one row within the card, however long it is.
+#[proptest(cases = 24)]
+fn a_suggestion_takes_one_row(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(prop::collection::vec(("[a-z]{1,60}", 0..12usize), 1..12))] words: Vec<(
+        String,
+        usize,
+    )>,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, 1100.0));
+    let suggestions = words
+        .iter()
+        .enumerate()
+        .map(|(i, (word, outlines))| Suggestion {
+            text: format!("{i} {word}"),
+            outlines: vec![Outline(vec!["KAT".into(), "TKOG".into()]); *outlines],
+        });
+    let suggestions = suggestions.collect::<Vec<_>>();
+    gui.events
+        .send(Event::Suggestions(suggestions.clone()))
+        .unwrap();
+    gui.run();
+    let rect = |label: &str| gui.harness.get_all_by_label(label).next().unwrap().rect();
+    let card = rect("Suggestions");
+    let rows = suggestions
+        .iter()
+        .take(2)
+        .map(|s| rect(&s.text))
+        .collect::<Vec<_>>();
+    for row in &rows {
+        prop_assert!(row.height() < 20.0, "{row:?}");
+        prop_assert!(row.left() >= card.left() - 1.0 && row.right() <= width);
+    }
+    if let [first, second] = rows[..] {
+        prop_assert!((20.0..24.0).contains(&(second.top() - first.top())));
+    }
+}
+
 #[test]
 fn a_profile_without_dictionary_files_tells_that_they_are_read_only() {
     let dir = directory();
