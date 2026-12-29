@@ -236,6 +236,11 @@ fn directory() -> tempfile::TempDir {
     dir
 }
 
+/// Returns an outline of one stroke.
+fn outline(stroke: &str) -> Outline {
+    Outline(vec![stroke.to_owned()])
+}
+
 /// Strokes that type nothing but edits, as text.
 fn typed(engine: &mut Engine, steno: &str) -> String {
     let stroke = engine.system.keyboard().parse_stroke(steno).unwrap();
@@ -339,12 +344,21 @@ fn a_lookup_finds_outlines_and_gives_the_focus_back() {
     let mut gui = Gui::new(dir.path());
     gui.stroke("KAT");
     gui.stroke("HRUP");
-    assert!(matches!(gui.app().window, Some(Window::Lookup { .. })));
     gui.type_text("dog");
-    assert!(gui.shows("TKOG"));
+    assert_eq!(gui.app().lookup, "dog");
+    assert_eq!(gui.app().found[0].outlines, [outline("TKOG")]);
+    assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\"dog\"");
     gui.press(Key::Escape);
-    assert_eq!(gui.app().window, None);
     assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\" dog\"");
+    // Another one starts anew, even from the settings of a narrow window.
+    gui.harness.set_size(vec2(500.0, 1100.0));
+    gui.harness.state_mut().show_settings = true;
+    gui.run();
+    gui.stroke("HRUP");
+    assert!(!gui.app().show_settings);
+    assert_eq!(gui.app().lookup, "");
+    gui.type_text("cat");
+    assert_eq!(gui.app().found[0].outlines, [outline("KAT")]);
 }
 
 #[test]
@@ -1624,7 +1638,8 @@ fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width:
         nodes.next().unwrap().rect().top()
     };
     prop_assert!(top("Keyboard display") < top("Suggestions"));
-    prop_assert!(top("Suggestions") < top("main.json"));
+    prop_assert!(top("Suggestions") < top("Lookup"));
+    prop_assert!(top("Lookup") < top("main.json"));
 }
 
 /// Checks that each suggestion takes one row within the card, however long it is.
@@ -1803,7 +1818,7 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
     }
     let last = rows.last().unwrap().bottom();
     assert!(last <= gui.harness.get_by_label("Add builtin").rect().top());
-    for label in ["Dictionary editor", "Lookup", "Add translation"] {
+    for label in ["Dictionary editor", "Add translation"] {
         assert!(gui.harness.get_by_label(label).rect().height() >= 24.0);
     }
 }

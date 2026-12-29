@@ -67,11 +67,6 @@ pub(crate) enum Entry {
 /// Window that strokes and keys type into, as Plover's tools.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Window {
-    /// Looks up the outlines of a text.
-    Lookup {
-        /// Text to look up.
-        text: String,
-    },
     /// Adds an entry to a dictionary.
     AddTranslation {
         /// Outline of the entry.
@@ -244,7 +239,11 @@ pub(crate) struct App {
     pub focus_window: bool,
     /// Field that the engine was last told to have the focus.
     focus: Option<EntryField>,
-    /// Outlines of the text of the lookup window.
+    /// Text to look up in its text field.
+    pub lookup: String,
+    /// Whether that text field still has to take the keyboard focus.
+    pub focus_lookup: bool,
+    /// Outlines of the text to look up.
     pub found: Vec<Suggestion>,
     /// Entries that the entries window lists, and how many there are with those it leaves out.
     pub found_entries: (Vec<FoundEntry>, usize),
@@ -337,6 +336,8 @@ impl App {
             window: None,
             focus_window: false,
             focus: None,
+            lookup: String::new(),
+            focus_lookup: false,
             found: Vec::new(),
             found_entries: (Vec::new(), 0),
             viewed: None,
@@ -574,7 +575,7 @@ impl App {
             }
             EngineRequest::Lookup => {
                 self.show(ctx);
-                self.open_lookup();
+                self.start_lookup();
             }
             EngineRequest::AddTranslation => {
                 self.show(ctx);
@@ -606,18 +607,18 @@ impl App {
     fn open(&mut self, window: Window) {
         self.window = Some(window);
         self.focus_window = true;
-        self.found.clear();
         self.found_entries = (Vec::new(), 0);
         self.viewed = None;
         self.entry_error = None;
         self.entry_info = (String::new(), String::new());
     }
 
-    /// Opens an empty lookup window.
-    pub(crate) fn open_lookup(&mut self) {
-        self.open(Window::Lookup {
-            text: String::new(),
-        });
+    /// Empties the text field of the lookup and gives it the focus, closing the open window.
+    pub(crate) fn start_lookup(&mut self) {
+        self.window = None;
+        self.lookup.clear();
+        self.found.clear();
+        self.focus_lookup = true;
     }
 
     /// Opens the entries window, which lists none until the user types.
@@ -719,7 +720,7 @@ impl App {
                     self.window = None;
                 }
             }
-            Some(Window::Lookup { .. }) | None => {}
+            None => {}
         }
     }
 
@@ -753,9 +754,9 @@ impl App {
         }
     }
 
-    /// Looks up the text of the lookup window.
-    pub(crate) fn look_up(&self, text: &str) {
-        self.send(Control::Lookup(text.to_owned()));
+    /// Looks up the text of the lookup.
+    pub(crate) fn look_up(&self) {
+        self.send(Control::Lookup(self.lookup.clone()));
     }
 
     /// Looks up what the outline and the text of the add-translation window map to.

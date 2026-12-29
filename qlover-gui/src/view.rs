@@ -275,7 +275,8 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         app.show_settings = !app.show_settings;
     }
     take_undo_keys(app, &ui.ctx().clone());
-    draw_window(app, &ui.ctx().clone());
+    let window_focus = draw_window(app, &ui.ctx().clone());
+    let mut lookup_focus = None;
     draw_profile_removal(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
     egui::Panel::top("bar")
@@ -310,6 +311,9 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         let height = ui.available_height();
         if ui.available_width() < WIDE {
             ScrollArea::vertical().show(ui, |ui| {
+                if app.focus_lookup {
+                    app.show_settings = false;
+                }
                 if app.show_settings {
                     draw_settings(app, ui);
                     return;
@@ -317,6 +321,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
                 let bottom = ui.cursor().top() + height;
                 draw_board(app, ui);
                 draw_suggestions(app, ui);
+                lookup_focus = draw_lookup(app, ui);
                 draw_dictionaries(app, ui);
                 draw_log(app, ui, bottom);
             });
@@ -327,6 +332,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             ScrollArea::vertical().id_salt("left").show(left, |ui| {
                 draw_board(app, ui);
                 draw_suggestions(app, ui);
+                lookup_focus = draw_lookup(app, ui);
                 draw_dictionaries(app, ui);
                 if ui.min_rect().height() > height {
                     ui.add_space(height / 2.0);
@@ -343,6 +349,9 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             }
         });
     });
+    // Strokes made in another application belong to its text.
+    let focus = window_focus.or(lookup_focus);
+    app.set_focus(focus.filter(|_| ui.input(|i| i.focused)));
 }
 
 /// Adds the files dropped on the window to the dictionaries.
@@ -714,23 +723,6 @@ fn draw_last_stroke(app: &App, ui: &mut Ui) {
     ui.add(egui::Label::new(text).truncate());
 }
 
-/// Draws suggested texts with their outlines, the shortest one standing out.
-fn draw_outlines(ui: &mut Ui, suggestions: &[Suggestion]) {
-    let colors = palette(ui);
-    for s in suggestions {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(s.text.trim_end()).strong());
-            for (i, outline) in s.outlines.iter().enumerate() {
-                let color = if i == 0 { colors.accent } else { colors.weak };
-                ui.label(RichText::new(outline.to_string()).monospace().color(color));
-            }
-            if s.outlines.is_empty() {
-                ui.weak("no outlines");
-            }
-        });
-    }
-}
-
 /// Draws a suggested text with its outlines on one row, which cuts what does not fit and shows it
 /// under the pointer.
 fn draw_suggestion(ui: &mut Ui, suggestion: &Suggestion, height: f32) {
@@ -761,28 +753,61 @@ fn draw_suggestion(ui: &mut Ui, suggestion: &Suggestion, height: f32) {
     });
 }
 
+/// Draws suggestions in an area for some of them, which scrolls to the others, or a hint if there
+/// are none.
+fn draw_suggestion_list(ui: &mut Ui, id: &str, suggestions: &[Suggestion], hint: &str) {
+    let row = ui.text_style_height(&egui::TextStyle::Body);
+    let height = SUGGESTION_ROWS * (row + SUGGESTION_GAP) - SUGGESTION_GAP;
+    let mut child = fixed_area(ui, height);
+    // The next row would otherwise show in the margin of the card.
+    child.shrink_clip_rect(child.max_rect());
+    child.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+    child.spacing_mut().item_spacing.y = SUGGESTION_GAP;
+    ScrollArea::vertical()
+        .id_salt(id)
+        .auto_shrink(false)
+        .show(&mut child, |ui| {
+            if suggestions.is_empty() {
+                ui.weak(hint);
+            }
+            for suggestion in suggestions {
+                draw_suggestion(ui, suggestion, row);
+            }
+        });
+}
+
 /// Draws the outlines of the last words.
 fn draw_suggestions(app: &App, ui: &mut Ui) {
     card(ui, "Suggestions", |ui| {
-        let row = ui.text_style_height(&egui::TextStyle::Body);
-        let height = SUGGESTION_ROWS * (row + SUGGESTION_GAP) - SUGGESTION_GAP;
-        let mut child = fixed_area(ui, height);
-        // The next row would otherwise show in the margin of the card.
-        child.shrink_clip_rect(child.max_rect());
-        child.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-        child.spacing_mut().item_spacing.y = SUGGESTION_GAP;
-        ScrollArea::vertical()
-            .id_salt("suggestions")
-            .auto_shrink(false)
-            .show(&mut child, |ui| {
-                if app.suggestions.is_empty() {
-                    ui.weak("outlines of your last words show here");
-                }
-                for suggestion in &app.suggestions {
-                    draw_suggestion(ui, suggestion, row);
-                }
-            });
+        let hint = "outlines of your last words show here";
+        draw_suggestion_list(ui, "suggestions", &app.suggestions, hint);
     });
+}
+
+/// Draws the field of a text to look up with its outlines, and returns the field if it has the
+/// focus.
+fn draw_lookup(app: &mut App, ui: &mut Ui) -> Option<EntryField> {
+    card(ui, "", |ui| {
+        let input = ui.horizontal(|ui| {
+            let label = ui.label(card_title(ui, "Lookup"));
+            let field = TextEdit::singleline(&mut app.lookup)
+                .hint_text("text to find the outlines of")
+                .desired_width(ui.available_width());
+            ui.add(field).labelled_by(label.id)
+        });
+        let input = input.inner;
+        if std::mem::take(&mut app.focus_lookup) {
+            input.request_focus();
+            input.scroll_to_me(None);
+        }
+        if input.changed() {
+            app.look_up();
+        }
+        if !app.lookup.trim().is_empty() {
+            draw_suggestion_list(ui, "lookup", &app.found, "no outlines");
+        }
+        input.has_focus().then_some(EntryField::Text)
+    })
 }
 
 /// Draws the tabs of the log.
@@ -1291,13 +1316,6 @@ fn draw_dictionary_tools(app: &mut App, ui: &mut Ui) {
     let editor = editor.on_hover_text("find, change and remove the entries of the dictionaries");
     if editor.clicked() {
         app.open_entries();
-    }
-    let lookup = ui.button("Lookup");
-    if lookup
-        .on_hover_text("find the outlines of a text")
-        .clicked()
-    {
-        app.open_lookup();
     }
     if ui.button("Add translation").clicked() {
         app.ask_add_translation();
@@ -1916,14 +1934,11 @@ fn draw_found_entries(
     }
 }
 
-/// Draws the open window, as Plover's lookup, add-translation and dictionary tools.
-fn draw_window(app: &mut App, ctx: &egui::Context) {
-    let Some(mut window) = app.window.take() else {
-        app.set_focus(None);
-        return;
-    };
+/// Draws the open window, as Plover's add-translation and dictionary tools, and returns its field
+/// with the focus.
+fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
+    let mut window = app.window.take()?;
     let title = match &window {
-        Window::Lookup { .. } => "Lookup".to_owned(),
         Window::AddTranslation { .. } => "Add translation".to_owned(),
         Window::Entries { .. } => "Dictionary editor".to_owned(),
         Window::View { source, .. } => {
@@ -1953,22 +1968,6 @@ fn draw_window(app: &mut App, ctx: &egui::Context) {
         .pivot(Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .show(ctx, |ui| match &mut window {
-            Window::Lookup { text } => {
-                let input = field(ui, "Text", text);
-                if std::mem::take(&mut app.focus_window) {
-                    focus_field(ui, &input, text);
-                }
-                if input.changed() {
-                    app.look_up(text);
-                }
-                focus = input.has_focus().then_some(EntryField::Text);
-                if app.found.is_empty() && !text.is_empty() {
-                    ui.weak("no outlines");
-                }
-                ScrollArea::vertical()
-                    .max_height(280.0)
-                    .show(ui, |ui| draw_outlines(ui, &app.found));
-            }
             Window::AddTranslation {
                 outline,
                 text,
@@ -1997,13 +1996,11 @@ fn draw_window(app: &mut App, ctx: &egui::Context) {
                 }
             }
         });
-    if open && !close {
-        app.window = Some(window);
-        // Strokes made in another application belong to its text.
-        app.set_focus(focus.filter(|_| ctx.input(|i| i.focused)));
-    } else {
-        app.set_focus(None);
+    if !open || close {
+        return None;
     }
+    app.window = Some(window);
+    focus
 }
 
 /// Draws the choice of the dictionary that takes a new entry.

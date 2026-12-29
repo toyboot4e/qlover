@@ -53,7 +53,7 @@ pub(crate) enum Event {
     OutputEnabled(bool),
     /// The engine thread stopped, with the reason.
     Failed(String),
-    /// Outlines of the text of the lookup window.
+    /// Outlines of the text to look up.
     Found(Vec<Suggestion>),
     /// Entries that the filter of the entries window finds, up to [`ENTRIES_SHOWN`], and how many
     /// there are.

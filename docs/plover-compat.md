@@ -43,7 +43,8 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   `{PLOVER:reconnect_machine}` reloads the dictionaries and reconnects to the device. The TUI, the GUI and
   `qlover headless` take them. As in Plover, `reload_config` loads a system again only when the profile names another
   one.
-- Lookup and adding translations: `{PLOVER:lookup}` and `{PLOVER:add_translation}` open windows in the TUI and the GUI.
+- Lookup and adding translations: `{PLOVER:lookup}` and `{PLOVER:add_translation}` open windows in the TUI and the GUI,
+  except that lookup is always there in the GUI and takes the focus.
   As in Plover, strokes write into the focused field with a fresh translation state, the outline field writes steno
   joined by `/` with only undo and command entries translating, lookup lists Plover's suggestions, and new entries
   go at once to the first enabled dictionary file, or to another one that the user picks. The file keeps its order and
