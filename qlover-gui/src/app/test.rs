@@ -1133,6 +1133,43 @@ fn moving_a_dictionary_keeps_the_entries_in_theirs() {
     assert_eq!(gui.app().found_entries.0[0].dictionary, 0);
 }
 
+/// Checks that a dictionary lists all of its entries and only them, and offers no change.
+#[test]
+fn a_dictionary_shows_its_own_entries_to_read() {
+    let dir = directory();
+    let big = (0..3000).map(|i| {
+        format!(
+            "\"KAT/{}\": \"w{i}\"",
+            "S/".repeat(i % 7) + &"T/".repeat(i / 7) + "S"
+        )
+    });
+    let big = format!("{{{}}}", big.collect::<Vec<_>>().join(","));
+    fs::write(dir.path().join("user.json"), big).unwrap();
+    let mut gui = Gui::new(dir.path());
+    let before = main_entries(&gui);
+    let main = DictionaryAction::View(1);
+    gui.harness.state_mut().change_dictionaries(main);
+    gui.run();
+    assert!(gui.shows("Entries of main.json") && gui.shows("6 entries"));
+    assert!(gui.harness.query_by_label("Edit").is_none());
+    gui.type_text("tkog");
+    assert!(gui.shows("1 entry") && gui.shows("dog"));
+    // It is listed wherever it moves, until it is removed.
+    for action in [DictionaryAction::Move(1, 0), DictionaryAction::Move(0, 1)] {
+        gui.harness.state_mut().change_dictionaries(action);
+        gui.run();
+        assert!(gui.shows("1 entry"));
+    }
+    assert_eq!(main_entries(&gui), before);
+    let remove = DictionaryAction::Remove(1);
+    gui.harness.state_mut().change_dictionaries(remove);
+    gui.run();
+    assert_eq!(gui.app().window, None);
+
+    gui.click("View");
+    assert!(gui.shows("3000 entries"));
+}
+
 /// Step of a user or the engine that concerns the log.
 #[derive(Debug, Clone, Copy)]
 enum LogStep {

@@ -88,6 +88,13 @@ pub(crate) enum Window {
         /// Entry being changed, which shows instead of the list.
         edited: Option<EditedEntry>,
     },
+    /// Lists the entries of one dictionary, without a way to change them.
+    View {
+        /// Dictionary, which may move among the others.
+        source: DictionarySource,
+        /// Which entries to list.
+        filter: EntryFilter,
+    },
 }
 
 /// Entry that the user changes, with what its fields have.
@@ -104,9 +111,11 @@ pub(crate) struct EditedEntry {
 /// Dictionary that holds the place of one to pick later.
 pub(crate) const EMPTY: DictionarySource = DictionarySource::Builtin(Builtin::Empty);
 
-/// Change of the dictionaries that the user asks for in their list.
+/// What the user asks for in the list of the dictionaries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum DictionaryAction {
+    /// Show the entries of a dictionary.
+    View(usize),
     /// Enable or disable a dictionary.
     Enable(usize, bool),
     /// Remove a dictionary.
@@ -239,6 +248,8 @@ pub(crate) struct App {
     pub found: Vec<Suggestion>,
     /// Entries that the entries window lists, and how many there are with those it leaves out.
     pub found_entries: (Vec<FoundEntry>, usize),
+    /// Entries of the dictionary that the user views, or `None` until the engine lists them.
+    pub viewed: Option<Vec<FoundEntry>>,
     /// Why the last change in the entries window failed.
     pub entry_error: Option<String>,
     /// What the outline and the text of the add-translation window map to.
@@ -328,6 +339,7 @@ impl App {
             focus: None,
             found: Vec::new(),
             found_entries: (Vec::new(), 0),
+            viewed: None,
             entry_error: None,
             entry_info: (String::new(), String::new()),
             session,
@@ -527,6 +539,7 @@ impl App {
             Event::Suggestions(_) => {}
             Event::Found(found) => self.found = found,
             Event::FoundEntries(found, count) => self.found_entries = (found, count),
+            Event::ViewedEntries(entries) => self.viewed = Some(entries),
             Event::LastEntry(last) => self.open_add_translation(last),
             Event::EntryInfo(outline_info, text_info) => {
                 self.entry_info = (outline_info, text_info);
@@ -595,6 +608,7 @@ impl App {
         self.focus_window = true;
         self.found.clear();
         self.found_entries = (Vec::new(), 0);
+        self.viewed = None;
         self.entry_error = None;
         self.entry_info = (String::new(), String::new());
     }
@@ -612,6 +626,28 @@ impl App {
             filter: EntryFilter::default(),
             edited: None,
         });
+    }
+
+    /// Opens the window that lists the entries of a dictionary, by its index.
+    fn open_view(&mut self, index: usize) {
+        let source = self.session.dictionaries()[index].source.clone();
+        let filter = EntryFilter::default();
+        self.open(Window::View {
+            source: source.clone(),
+            filter: filter.clone(),
+        });
+        self.view_entries(&source, &filter);
+    }
+
+    /// Lists the entries of a dictionary that a filter finds, and returns whether the profile has
+    /// the dictionary.
+    pub(crate) fn view_entries(&self, source: &DictionarySource, filter: &EntryFilter) -> bool {
+        let mut dictionaries = self.session.dictionaries().iter();
+        let index = dictionaries.position(|d| d.source == *source);
+        if let Some(index) = index {
+            self.send(Control::ViewEntries(index, filter.clone()));
+        }
+        index.is_some()
     }
 
     /// Finds the entries of a filter for the entries window.
@@ -676,6 +712,12 @@ impl App {
                 let filter = filter.clone();
                 self.found_entries = (Vec::new(), 0);
                 self.find_entries(&filter);
+            }
+            Some(Window::View { source, filter }) => {
+                let (source, filter) = (source.clone(), filter.clone());
+                if !self.view_entries(&source, &filter) {
+                    self.window = None;
+                }
             }
             Some(Window::Lookup { .. }) | None => {}
         }
@@ -884,9 +926,11 @@ impl App {
         }
     }
 
-    /// Changes the dictionaries and saves them to the profile.
+    /// Does what the user asks for in the list of the dictionaries, and saves a change of them to
+    /// the profile.
     pub(crate) fn change_dictionaries(&mut self, action: DictionaryAction) {
         let index = match action {
+            DictionaryAction::View(i) => return self.open_view(i),
             DictionaryAction::Enable(i, _)
             | DictionaryAction::Remove(i)
             | DictionaryAction::Move(i, _) => i,
@@ -916,7 +960,8 @@ impl App {
             }
             DictionaryAction::Remove(i) => (self.session.remove_dictionary(i), "removed"),
             DictionaryAction::Move(from, to) => (self.session.move_dictionary(from, to), "moved"),
-            DictionaryAction::Insert(..)
+            DictionaryAction::View(_)
+            | DictionaryAction::Insert(..)
             | DictionaryAction::InsertFile(_)
             | DictionaryAction::Replace(..)
             | DictionaryAction::ReplaceWithFile(_) => return,

@@ -13,14 +13,14 @@ use eframe::egui::{
 use qlover::{
     EngineRequest, EntryField,
     config::{
-        Args, DEFAULT_PROFILE, Setting, SpacePlacement,
+        Args, DEFAULT_PROFILE, DictionarySource, Setting, SpacePlacement,
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
     input::{Machine, chord::ChordMode, gemini_pr},
     model::{
         board::{BoardShape, KEY},
-        entries::EntryFilter,
+        entries::{EntryFilter, FoundEntry},
         suggestions::Suggestion,
     },
     session::EntryError,
@@ -1519,6 +1519,10 @@ fn draw_dictionary(
             action = Some(DictionaryAction::Move(index, index - 1));
         }
         action = action.take().or(draw_replacements(app, ui, index));
+        let view = ui.button("View");
+        if view.on_hover_text("list its entries").clicked() {
+            action = Some(DictionaryAction::View(index));
+        }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             ui.add_space(4.0);
             let check = ui.checkbox(&mut enabled, "");
@@ -1600,6 +1604,7 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
             action = Some(asked);
         }
     };
+    command(ui, true, "View entries", DictionaryAction::View(index));
     let toggle = if enabled { "Disable" } else { "Enable" };
     command(ui, true, toggle, DictionaryAction::Enable(index, !enabled));
     let above = DictionaryAction::Move(index, index.saturating_sub(1));
@@ -1767,6 +1772,64 @@ fn draw_edited_entry(
     focus
 }
 
+/// Draws the fields of a filter, and returns whether it changed and the field with the focus.
+fn draw_filter(app: &mut App, ui: &mut Ui, filter: &mut EntryFilter) -> (bool, Option<EntryField>) {
+    ui.columns(2, |columns| {
+        let outline = field(&mut columns[0], "Outline starts with", &mut filter.outline);
+        if std::mem::take(&mut app.focus_window) {
+            focus_field(&columns[0], &outline, &filter.outline);
+        }
+        let text = field(&mut columns[1], "Text starts with", &mut filter.text);
+        let changed = outline.changed() || text.changed();
+        (changed, focused(&outline, &text))
+    })
+}
+
+/// Draws the outline and the text of an entry, which cuts what does not fit.
+fn draw_entry_texts(ui: &mut Ui, entry: &FoundEntry) {
+    let outline = RichText::new(entry.outline.to_string()).monospace();
+    ui.label(outline.color(palette(ui).accent));
+    ui.add(egui::Label::new(&entry.text).truncate());
+}
+
+/// Draws the entries of one dictionary, and returns the field with the focus.
+fn draw_view(
+    app: &mut App,
+    ui: &mut Ui,
+    source: &DictionarySource,
+    filter: &mut EntryFilter,
+) -> Option<EntryField> {
+    let (changed, focus) = draw_filter(app, ui, filter);
+    if changed {
+        app.view_entries(source, filter);
+    }
+    let Some(entries) = &app.viewed else {
+        ui.weak("reading…");
+        return focus;
+    };
+    let height = ui.text_style_height(&egui::TextStyle::Body);
+    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+    // A large dictionary has too many entries to draw them all.
+    ScrollArea::vertical()
+        .max_height(400.0)
+        .auto_shrink([false, true])
+        .show_rows(ui, height, entries.len(), |ui, rows| {
+            for entry in &entries[rows] {
+                let size = vec2(ui.available_width(), height);
+                ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+                    ui.set_height(height);
+                    draw_entry_texts(ui, entry);
+                });
+            }
+        });
+    ui.weak(match entries.len() {
+        0 if filter.is_blank() => "no entries to list".to_owned(),
+        1 => "1 entry".to_owned(),
+        count => format!("{count} entries"),
+    });
+    focus
+}
+
 /// Draws the entries of the dictionaries that a filter finds, and returns the field with the focus.
 fn draw_entries(
     app: &mut App,
@@ -1774,17 +1837,10 @@ fn draw_entries(
     filter: &mut EntryFilter,
     edited: &mut Option<EditedEntry>,
 ) -> Option<EntryField> {
-    let focus = ui.columns(2, |columns| {
-        let outline = field(&mut columns[0], "Outline starts with", &mut filter.outline);
-        if std::mem::take(&mut app.focus_window) {
-            focus_field(&columns[0], &outline, &filter.outline);
-        }
-        let text = field(&mut columns[1], "Text starts with", &mut filter.text);
-        if outline.changed() || text.changed() {
-            app.find_entries(filter);
-        }
-        focused(&outline, &text)
-    });
+    let (changed, focus) = draw_filter(app, ui, filter);
+    if changed {
+        app.find_entries(filter);
+    }
     ScrollArea::vertical()
         .max_height(280.0)
         .auto_shrink([false, true])
@@ -1816,7 +1872,6 @@ fn draw_found_entries(
     filter: &EntryFilter,
     edited: &mut Option<EditedEntry>,
 ) {
-    let colors = palette(ui);
     let mut remove = None;
     for entry in &app.found_entries.0 {
         let Some(dictionary) = app.session.dictionaries().get(entry.dictionary) else {
@@ -1840,8 +1895,7 @@ fn draw_found_entries(
                 }
                 ui.weak(app.session.config().source_name(&dictionary.source));
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.label(RichText::new(outline).monospace().color(colors.accent));
-                    ui.add(egui::Label::new(&entry.text).truncate());
+                    draw_entry_texts(ui, entry);
                 });
             });
         });
@@ -1862,10 +1916,13 @@ fn draw_window(app: &mut App, ctx: &egui::Context) {
         app.set_focus(None);
         return;
     };
-    let title = match window {
-        Window::Lookup { .. } => "Lookup",
-        Window::AddTranslation { .. } => "Add translation",
-        Window::Entries { .. } => "Dictionary editor",
+    let title = match &window {
+        Window::Lookup { .. } => "Lookup".to_owned(),
+        Window::AddTranslation { .. } => "Add translation".to_owned(),
+        Window::Entries { .. } => "Dictionary editor".to_owned(),
+        Window::View { source, .. } => {
+            format!("Entries of {}", app.session.config().source_name(source))
+        }
     };
     let mut open = true;
     let mut close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
@@ -1878,7 +1935,7 @@ fn draw_window(app: &mut App, ctx: &egui::Context) {
         list_again(app, filter, edited);
     }
     let width = match window {
-        Window::Entries { .. } => 560.0,
+        Window::Entries { .. } | Window::View { .. } => 560.0,
         _ => 400.0,
     };
     let mut focus = None;
@@ -1923,6 +1980,7 @@ fn draw_window(app: &mut App, ctx: &egui::Context) {
                     close |= ui.button("Cancel").clicked();
                 });
             }
+            Window::View { source, filter } => focus = draw_view(app, ui, source, filter),
             Window::Entries { filter, edited } => {
                 focus = match edited {
                     Some(_) => draw_edited_entry(app, ui, filter, edited),

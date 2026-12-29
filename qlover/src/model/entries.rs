@@ -5,7 +5,7 @@
 mod test;
 
 use crate::model::{
-    dictionary::{Dictionaries, Outline, Output, escape},
+    dictionary::{Dictionaries, Outline, Output, StenoDictionary, escape},
     keys::StenoKeyboardLayout,
 };
 
@@ -52,10 +52,33 @@ impl EntryFilter {
         if self.is_blank() {
             return (Vec::new(), 0);
         }
+        self.find_among(dictionaries.stack.iter().enumerate(), layout, limit)
+    }
+
+    /// Finds entries of one dictionary, by its index, in the order of [`find`](Self::find). A blank
+    /// filter finds all.
+    pub fn find_in(
+        &self,
+        dictionaries: &Dictionaries,
+        index: usize,
+        layout: &StenoKeyboardLayout,
+    ) -> Vec<FoundEntry> {
+        let dictionary = dictionaries.stack.get(index).map(|dict| (index, dict));
+        self.find_among(dictionary.into_iter(), layout, usize::MAX)
+            .0
+    }
+
+    /// Finds entries of dictionaries with their indices, as [`find`](Self::find) does.
+    fn find_among<'a>(
+        &self,
+        dictionaries: impl Iterator<Item = (usize, &'a StenoDictionary)>,
+        layout: &StenoKeyboardLayout,
+        limit: usize,
+    ) -> (Vec<FoundEntry>, usize) {
         let outline_start = self.outline.trim().to_lowercase();
         let text_start = self.text.trim().to_lowercase();
         let mut found = Vec::new();
-        for (dictionary, dict) in dictionaries.stack.iter().enumerate() {
+        for (dictionary, dict) in dictionaries {
             for (outline, Output::String(text)) in dict.iter() {
                 if starts_with(&escape(text), &text_start)
                     && starts_with(&outline.to_string(), &outline_start)

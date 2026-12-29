@@ -84,3 +84,32 @@ fn a_limit_keeps_the_first_entries(
     let expected = dicts.stack[0].iter().filter(matches).count();
     prop_assert_eq!(count, if filter.is_blank() { 0 } else { expected });
 }
+
+/// Checks that one dictionary lists what a search of it alone finds, or all without a filter.
+#[proptest]
+fn one_dictionary_lists_its_own_entries(
+    #[strategy(prop::collection::vec(("[STKP]{1,2}", "[ab]{1,3}"), 0..12))] entries: Vec<(
+        String,
+        String,
+    )>,
+    #[strategy("[STKP]?")] outline: String,
+    #[strategy("[ab]{0,2}")] text: String,
+) {
+    let entries = entries
+        .iter()
+        .map(|(o, t)| (o.as_str(), t.as_str()))
+        .collect::<Vec<_>>();
+    let dicts = dictionaries(&[&[("S", "a")], &entries]);
+    let system = english();
+    let filter = EntryFilter { outline, text };
+    let listed = filter.find_in(&dicts, 1, system.keyboard());
+    prop_assert!(listed.iter().all(|entry| entry.dictionary == 1));
+    if filter.is_blank() {
+        prop_assert_eq!(listed.len(), dicts.stack[1].iter().count());
+    } else {
+        let (mut found, _) = filter.find(&dicts, system.keyboard(), usize::MAX);
+        found.retain(|entry| entry.dictionary == 1);
+        prop_assert_eq!(listed, found);
+    }
+    prop_assert_eq!(filter.find_in(&dicts, 2, system.keyboard()), []);
+}

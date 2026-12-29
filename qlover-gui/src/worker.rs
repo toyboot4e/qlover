@@ -58,6 +58,8 @@ pub(crate) enum Event {
     /// Entries that the filter of the entries window finds, up to [`ENTRIES_SHOWN`], and how many
     /// there are.
     FoundEntries(Vec<FoundEntry>, usize),
+    /// Entries of the dictionary that the user views.
+    ViewedEntries(Vec<FoundEntry>),
     /// What the add-translation window starts with.
     LastEntry(Option<(EntryField, String)>),
     /// What the dictionaries map the outline and the text of the add-translation window to.
@@ -76,6 +78,8 @@ pub(crate) enum Control {
     Lookup(String),
     /// Find entries of the dictionaries.
     FindEntries(EntryFilter),
+    /// List the entries of one dictionary, by its index.
+    ViewEntries(usize, EntryFilter),
     /// Tell what a new entry starts with.
     LastEntry,
     /// Describe what an outline and a text map to.
@@ -110,6 +114,11 @@ impl Worker {
                 let layout = engine.system.keyboard();
                 let (found, count) = filter.find(engine.dictionaries(), layout, ENTRIES_SHOWN);
                 return Some(Event::FoundEntries(found, count));
+            }
+            Control::ViewEntries(index, filter) => {
+                let layout = engine.system.keyboard();
+                let found = filter.find_in(engine.dictionaries(), index, layout);
+                return Some(Event::ViewedEntries(found));
             }
             Control::LastEntry => return Some(Event::LastEntry(engine.last_entry())),
             Control::DescribeEntry(outline, text) => {
