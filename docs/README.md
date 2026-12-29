@@ -2,6 +2,7 @@
 
 Notes for qlover's developers. User documentation lives in [`website/`](../website/).
 
+- [config.md](config.md): the configuration file, plugins and dictionaries
 - [platforms.md](platforms.md): what works on each platform, and the permissions that it needs
 - [plover-compat.md](plover-compat.md): what qlover keeps from Plover, and what it drops
 - [`adr/`](adr/): designs and surveys behind past decisions, to be dropped later

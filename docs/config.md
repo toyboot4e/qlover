@@ -1,0 +1,80 @@
+# Configuration
+
+qlover reads `config.toml` in the default configuration directory:
+
+- Linux: `$XDG_CONFIG_HOME/qlover` or `~/.config/qlover`
+- macOS: `$XDG_CONFIG_HOME/qlover` or `~/Library/Application Support/qlover`
+- Windows: `%APPDATA%\qlover`
+
+## Fields
+
+Every field in the config file is optional:
+
+```toml
+default_profile = "main"
+
+[profiles.main]
+system = "english" # or "qlover-systems/english", with the name of the plugin
+machine = "plover-hid" # or "gemini-pr", "keyboard"
+serial_port = "/dev/ttyACM0" # Gemini PR: the only USB one if left out
+board = "steno-machine" # keyboard display, or "uni-v4", "polyglot", "asterisk", "mejiro-31", "keyboard"
+chord_mode = "first-up" # or "all-keys-up", or "arpeggiate" for the keyboard: space ends a stroke
+double_tap_repeat = false # not for Gemini PR: a chord stroked, then held, repeats
+repeat_delay_ms = 200
+repeat_interval_ms = 30
+dictionaries = ["user.json", "system:main.json", "builtin:numbers"] # first wins
+space_placement = "before" # or "after"
+start_capitalized = false
+start_attached = false
+undo_levels = 100 # strokes that undo can erase at least
+key_delay_ms = 0 # wait after each key, for applications that miss keys
+log_strokes = false
+log_translations = false
+log_file = "strokes.log" # for both, relative to this file
+
+[profiles.main.keymap] # device keys of the steno keys that differ from the system
+"*" = ["*1", "*2", "S2-"]
+
+[app] # GUI, whichever profile is in use
+appearance = "system" # or "light", "dark"
+always_on_top = false
+start_minimized = false
+keep_running = true # in the menu bar or the system tray once the window closes, not on Linux
+```
+
+`keymap` names the keys of a Plover HID device, which the other machines report their keys by too. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system.
+
+## Systems and plugins
+
+`system` defaults to `english`. qlover comes without systems. They come in plugins, such as [qlover-systems](https://github.com/toyboot4e/qlover-systems), which has English Stenotype, Lapwing and Pinchord. Install it with `qlover`, which needs `git` for it:
+
+```sh
+qlover plugin install https://github.com/toyboot4e/qlover-systems
+qlover plugin update # later
+```
+
+The folder of plugins is:
+
+- Linux: `$XDG_DATA_HOME/qlover/plugins` or `~/.local/share/qlover/plugins`
+- macOS: `$XDG_DATA_HOME/qlover/plugins` or `~/Library/Application Support/qlover/plugins`
+- Windows: `%APPDATA%\qlover\plugins`
+
+`$QLOVER_PLUGINS` names another one to look in first. A system of your own is `my-steno.toml` or `my-steno/system.toml` in `systems` next to the configuration file. See [adr/plugins.md](adr/plugins.md) for plugins, and [adr/systems.md](adr/systems.md) to write a system.
+
+## Dictionaries
+
+Dictionary files are Plover JSON, relative to the configuration file. A `.modal` file of the plugin `plover-modal-dictionary` and a `.banks` file, which spells strokes by banks of keys, work too. `system:<file>` is a dictionary in the folder of the system, which takes no new entries. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`, and `builtin:empty` has no entries and holds the place of a dictionary to pick later. Without `dictionaries`, the default dictionaries of the system are used. A dictionary written as `{ path = "main.json", enabled = false }` is read but does not translate.
+
+Copy Plover's `american_english_words.txt` into the configuration directory to spell suffixes as Plover does with its word list, as in `{^able}` choosing between `-able` and `-ible`.
+
+## Other configurations
+
+Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. `--version` prints the version, which also shows in the settings of the GUI and the help of the TUI.
+
+## Changes and problems
+
+`{PLOVER:set_config:'chord_mode':'arpeggiate','undo_levels':10}` changes settings of the profile and saves them, by their names above or by Plover's.
+
+A profile with a missing or invalid system or dictionary does not keep qlover from starting: it runs with the rest and shows the errors in its messages.
+
+`qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any.
