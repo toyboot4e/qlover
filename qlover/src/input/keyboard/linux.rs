@@ -3,13 +3,17 @@
 
 use std::{
     io,
-    os::fd::AsRawFd,
+    os::fd::AsFd,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use evdev::{
     AttributeSet, Device, EventSummary, EventType, InputEvent, KeyCode, uinput::VirtualDevice,
+};
+use nix::{
+    errno::Errno,
+    poll::{PollFd, PollFlags, poll},
 };
 
 use super::{CaptureError, KeyFilter, Modes, index_of_scan_code};
@@ -23,7 +27,7 @@ use crate::{
 const PASS_NAME: &str = "qlover passthrough keyboard";
 
 /// Milliseconds between checks for whether the [`DeviceLink`] is gone.
-const CHECK_INTERVAL_MS: i32 = 200;
+const CHECK_INTERVAL_MS: u16 = 200;
 
 /// Longest wait for the keys held at the start to be released.
 const RELEASE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -121,21 +125,12 @@ fn wait_for_release(keyboards: &[Device]) {
 fn wait(keyboards: &[Device]) -> io::Result<()> {
     let mut fds = keyboards
         .iter()
-        .map(|k| libc::pollfd {
-            fd: k.as_raw_fd(),
-            events: libc::POLLIN,
-            revents: 0,
-        })
+        .map(|k| PollFd::new(k.as_fd(), PollFlags::POLLIN))
         .collect::<Vec<_>>();
-    let len = libc::nfds_t::try_from(fds.len()).expect("few keyboards");
-    // SAFETY: the pointer and length describe the descriptors, which stay open.
-    if unsafe { libc::poll(fds.as_mut_ptr(), len, CHECK_INTERVAL_MS) } < 0 {
-        let e = io::Error::last_os_error();
-        if e.kind() != io::ErrorKind::Interrupted {
-            return Err(e);
-        }
+    match poll(&mut fds, CHECK_INTERVAL_MS) {
+        Ok(_) | Err(Errno::EINTR) => Ok(()),
+        Err(e) => Err(e.into()),
     }
-    Ok(())
 }
 
 /// Reads the keyboards until the [`DeviceLink`] is gone or one of them fails.
