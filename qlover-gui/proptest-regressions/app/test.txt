@@ -8,3 +8,4 @@ cc 6db671fcd07310afa7fd1e5433faf7a2cde0f3fe1285848d1869ebd6ba060c2d # shrinks to
 cc 10dae1e3582cff1a3a8b30950232b08b06002e5d5fe514fa94884e3d503088cb # shrinks to input = _ControlsStayWhereTheyAreArgs { events: [Command(Translated { stroke: "AAAAA", paper: "", diff: Diff { undone: [], done: [] }, output: [Text("ki wbbb s q g  qp eq sljgx  t x   x    k")] })], width: 420.0 }
 cc 5d81162fc8fcdfef1f35f15385cbd716960702ccaa77810cef634c017cce44dd # shrinks to input = _GrabbingADictionaryDoesNotScrollArgs { index: 2, scrolled: 234.72267, width: 420.0, moved: 0.0 }
 cc bc3052c4bb46b7aa46ab68a3c2745b7576a0f54cf115d21768d27b83394d3217 # shrinks to input = _TheButtonsOfTheProfilesStayApartArgs { width: 420.0 }
+cc 24a771f1b5a46958113ef38d15aa5a9009b252f8b47ba8016ff8db6ad8931113 # shrinks to input = _GrabbingADictionaryDoesNotScrollArgs { os: Windows, index: 3, scrolled: 282.66162, width: 1000.0, moved: -1.1331373 }

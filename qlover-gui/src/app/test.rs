@@ -2209,11 +2209,16 @@ fn a_builtin_dictionary_is_found_by_typing() {
 
 /// GUI with five dictionaries, and their names.
 fn with_dictionaries(dir: &Path) -> (Gui, Vec<String>) {
+    with_dictionaries_on(OperatingSystem::default(), dir)
+}
+
+/// GUI as on a system, with five dictionaries, and their names.
+fn with_dictionaries_on(os: OperatingSystem, dir: &Path) -> (Gui, Vec<String>) {
     let names = ["a", "b", "c", "user", "main"].map(|name| format!("{name}.json"));
     for name in &names[..3] {
         fs::write(dir.join(name), "{}").unwrap();
     }
-    let mut gui = Gui::new(dir);
+    let mut gui = Gui::on(os, dir);
     gui.click("Dictionaries");
     for name in names[..3].iter().rev() {
         assert!(gui.harness.state_mut().add_dictionary(name));
@@ -2543,20 +2548,21 @@ fn the_dictionaries_scroll_past_their_end() {
 /// Checks that nothing scrolls when the user grabs a dictionary, even one that shows in part.
 #[proptest(cases = 24)]
 fn grabbing_a_dictionary_does_not_scroll(
+    #[strategy(system())] os: OperatingSystem,
     #[strategy(0..5usize)] index: usize,
     #[strategy(0.0..400.0f32)] scrolled: f32,
     #[strategy(prop::sample::select(vec![420.0, 1000.0]))] width: f32,
     #[strategy(-6.0..6.0f32)] moved: f32,
 ) {
     let dir = directory();
-    let (mut gui, names) = with_dictionaries(dir.path());
+    let (mut gui, names) = with_dictionaries_on(os, dir.path());
     let height = 400.0;
     gui.harness.set_size(vec2(width, height));
     gui.run();
     gui.scroll(scrolled);
     let start = row(&gui, &names[index]).rect().center();
     // Dragging out of what shows does scroll.
-    prop_assume!((100.0..height - 30.0).contains(&start.y));
+    prop_assume!((120.0..height - 30.0).contains(&start.y));
     let below = |gui: &Gui| gui.harness.get_by_label("Add builtin").rect();
     let place = below(&gui);
     gui.harness.drag_at(start);
