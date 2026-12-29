@@ -9,7 +9,7 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Plover sources, the oracle of the differential tests of the formatter.
+    # Plover sources, the oracle of the differential tests.
     plover = {
       url = "github:openstenoproject/plover/d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3";
       flake = false;
@@ -60,8 +60,7 @@
         system: pkgsFor.${system}.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml
       );
 
-      # Python with `plover_stroke`, the oracle of the differential tests of stroke notation, and
-      # of the formatter with the Plover sources.
+      # Python with `plover_stroke`, which runs the oracles of the differential tests.
       ploverStrokePythonFor = forAllSystems (
         system: pkgsFor.${system}.python3.withPackages (ps: [ ps.plover-stroke ])
       );
@@ -236,7 +235,7 @@
           test = craneLib.cargoNextest (
             args
             // {
-              # The tests install plugins.
+              # The tests install plugins with `git`.
               nativeCheckInputs = [ pkgsFor.${system}.gitMinimal ];
               PLOVER_STROKE_PYTHON = pkgsFor.${system}.lib.getExe ploverStrokePythonFor.${system};
               PLOVER_SRC = "${plover}";

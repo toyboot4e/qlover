@@ -22,7 +22,7 @@ mod website
 default:
     @just --list
 
-# Builds the crate.
+# Builds qlover and its frontends.
 build *args:
     cargo build {{ args }}
 
@@ -95,7 +95,7 @@ mutants-main since="":
 mutants-fix since="":
     claude "/mutants-fix {{ since }}"
 
-# Runs the end-to-end tests of the output backends, which type into the desktop.
+# Runs the end-to-end tests of the keyboard and the output backends, which type into the desktop.
 e2e *args:
     cargo nextest run --run-ignored only {{ args }}
 

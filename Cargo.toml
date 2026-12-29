@@ -8,8 +8,8 @@ version = "0.1.0"
 edition = "2024"
 license = "CC0-1.0"
 
-# Backtraces need only the lines, and full debug information slows down linking.
 [profile.dev]
+# Backtraces need only the lines, and full debug information slows down linking.
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
@@ -32,8 +32,8 @@ missing_panics_doc = "warn"
 too_long_first_doc_paragraph = "warn"
 tests_outside_test_module = "warn"
 
-# The GUI links `qlover-gui-dylib` only in debug builds, so release builds would warn.
 [workspace.lints.cargo]
+# The GUI links `qlover-gui-dylib` only in debug builds, so release builds would warn.
 unused_dependencies = "allow"
 
 [workspace.lints.rustdoc]
