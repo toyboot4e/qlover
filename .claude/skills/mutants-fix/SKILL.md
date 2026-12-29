@@ -48,4 +48,5 @@ Argument: `$ARGUMENTS`
 - Mutants that change nothing visible, or only speed, are not worth a test. Neither is a change to the code just to
   make them testable.
 - Mutants in `timeout.txt` are noticed, as they hang the tests.
-- `.cargo/mutants.toml` excludes the frontends, which have no tests, and the backends of other platforms than macOS.
+- `.cargo/mutants.toml` excludes the code that starts the frontends, which no test runs, and the backends that only
+  the `e2e` tests run.

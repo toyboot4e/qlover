@@ -4,9 +4,9 @@ exclude_globs = [
     "qlover/src/output/windows.rs",
     "qlover/src/output/x11.rs",
     "qlover/src/input/keyboard/{linux,macos,windows}.rs",
-    # The tests of the frontends do not check how these look, and never open devices.
-    "qlover-gui/src/{lib,theme,view,worker}.rs",
-    "qlover-tui/src/{lib,view}.rs",
+    # The tests never start the frontends, which open devices and take over the screen.
+    "qlover-gui/src/lib.rs",
+    "qlover-tui/src/lib.rs",
     "qlover-app/src/main.rs",
 ]
 exclude_re = [
@@ -15,4 +15,6 @@ exclude_re = [
     # What these return depends on what is plugged in.
     "gemini_pr/device\\.rs.*replace (ports|port_choices) ",
     "input/link\\.rs.*replace (refresh|devices) ",
+    # This loop reads devices and types, so the tests never run it.
+    "qlover-gui/src/worker\\.rs.*( in run$|replace run )",
 ]
