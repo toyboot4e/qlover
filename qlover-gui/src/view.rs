@@ -66,6 +66,11 @@ const STROKE_HEIGHT: f32 = 24.0;
 /// place.
 const SUGGESTION_ROWS: f32 = 2.0;
 
+/// Height of the entries of a dictionary, if there are enough to scroll.
+///
+/// The window would otherwise keep the height that it had before they came.
+const VIEW_HEIGHT: f32 = 400.0;
+
 /// Space between the rows of the suggestions.
 const SUGGESTION_GAP: f32 = 4.0;
 
@@ -1811,7 +1816,8 @@ fn draw_view(
     ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     // A large dictionary has too many entries to draw them all.
     ScrollArea::vertical()
-        .max_height(400.0)
+        .max_height(VIEW_HEIGHT)
+        .min_scrolled_height(VIEW_HEIGHT)
         .auto_shrink([false, true])
         .show_rows(ui, height, entries.len(), |ui, rows| {
             for entry in &entries[rows] {
