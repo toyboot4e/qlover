@@ -132,6 +132,14 @@ impl Gui {
         self.run();
     }
 
+    /// Opens the settings in a window that shows them all, with the plugins of the computer,
+    /// however many.
+    fn open_settings(&mut self) {
+        self.harness.set_size(vec2(1000.0, 2400.0));
+        self.run();
+        self.click("Settings");
+    }
+
     /// Clicks the only enabled one of the buttons with a label.
     fn click_enabled(&mut self, label: &str) {
         let buttons = self.harness.get_all_by_label(label);
@@ -566,10 +574,7 @@ fn another_directory_replaces_the_profile_or_leaves_it() {
     fs::write(other.path().join("config.toml"), config).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.stroke("KAT");
-    // The button is at the end of the settings.
-    gui.harness.set_size(vec2(1000.0, 1600.0));
-    gui.run();
-    gui.click("Settings");
+    gui.open_settings();
     assert!(gui.shows(&dir.path().display().to_string()));
     for path in [other.path(), Path::new("/no/such/folder")] {
         gui.harness.state_mut().config_dir = path.display().to_string();
@@ -598,10 +603,7 @@ fn a_picked_configuration_folder_is_used_at_once() {
     fs::write(other.join("config.toml"), config).unwrap();
     write_systems(&other);
     let mut gui = Gui::new(dir.path());
-    // The button is at the end of the settings.
-    gui.harness.set_size(vec2(1000.0, 1600.0));
-    gui.run();
-    gui.click("Settings");
+    gui.open_settings();
     gui.click("Choose…");
     assert_eq!(gui.app().session.config().dir(), dir.path());
     gui.harness.state_mut().pick_folder = |dir| Some(dir.join("other"));
@@ -614,9 +616,7 @@ fn a_picked_configuration_folder_is_used_at_once() {
 fn the_configuration_folder_in_use_opens() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.harness.set_size(vec2(1000.0, 1600.0));
-    gui.run();
-    gui.click("Settings");
+    gui.open_settings();
     // It leaves a file in the folder that it is asked to show.
     gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
     gui.click("Open");
@@ -1031,8 +1031,7 @@ fn the_bar_wraps_its_parts_one_by_one(
 fn the_settings_tell_the_version() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.harness.set_size(vec2(1000.0, 1600.0));
-    gui.click("Settings");
+    gui.open_settings();
     assert!(gui.shows(concat!("qlover ", env!("CARGO_PKG_VERSION"))));
 }
 
@@ -1553,9 +1552,7 @@ fn the_tray_suspends_and_resumes_typing() {
 fn the_settings_offer_to_keep_running_only_with_a_tray() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    // The plugins above are those of the computer, however many.
-    gui.harness.set_size(vec2(1000.0, 2400.0));
-    gui.click("Settings");
+    gui.open_settings();
     let label = "Keep running when the window closes";
     assert!(gui.harness.query_by_label(label).is_none());
     gui.harness.state_mut().has_tray = true;
@@ -1568,7 +1565,7 @@ fn the_settings_offer_to_keep_running_only_with_a_tray() {
 fn the_settings_of_the_application_change_by_their_controls() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.click("Settings");
+    gui.open_settings();
     for label in ["dark", "Keep above other windows", "Start minimized"] {
         gui.click(label);
     }
