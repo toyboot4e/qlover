@@ -494,7 +494,7 @@ impl Session {
     ) -> io::Result<String> {
         let dir = self.config.dir().join("paper-tapes");
         let path = stroke_log::save_paper_tape(&dir, lines)?;
-        Ok(format!("saved the paper tape to {}", path.display()))
+        Ok(format!("saved the strokes to {}", path.display()))
     }
 
     /// Changes a [`Setting`] of the profile.

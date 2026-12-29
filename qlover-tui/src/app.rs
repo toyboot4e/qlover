@@ -822,7 +822,7 @@ impl App {
         });
         match self.session.save_paper_tape(lines) {
             Ok(message) => self.push(Entry::Message(message)),
-            Err(e) => self.fail("paper tape not saved", e),
+            Err(e) => self.fail("strokes not saved", e),
         }
         self.show_log(LogTab::Messages);
     }

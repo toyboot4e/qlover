@@ -726,7 +726,7 @@ fn a_paper_tape_is_saved_where_its_message_tells(
     let message = session
         .save_paper_tape(lines.iter().map(String::as_str))
         .unwrap();
-    let path = message.strip_prefix("saved the paper tape to ").unwrap();
+    let path = message.strip_prefix("saved the strokes to ").unwrap();
     prop_assert!(Path::new(path).starts_with(dir.path().join("paper-tapes")));
     prop_assert_eq!(fs::read_to_string(path).unwrap(), lines.join("\n") + "\n");
 }
