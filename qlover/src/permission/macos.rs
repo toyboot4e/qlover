@@ -1,5 +1,10 @@
 //! The Accessibility permission of macOS.
 
+#![expect(
+    unsafe_code,
+    reason = "asking for the permission needs foreign functions"
+)]
+
 use std::{io, process::Command};
 
 use core_foundation::{

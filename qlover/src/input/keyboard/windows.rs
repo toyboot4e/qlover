@@ -1,5 +1,7 @@
 //! Captures the keyboard with a low-level keyboard hook.
 
+#![expect(unsafe_code, reason = "keyboard hooks need the Win32 API")]
+
 use std::{
     cell::RefCell,
     io, ptr,

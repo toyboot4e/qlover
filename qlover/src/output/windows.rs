@@ -6,6 +6,8 @@
 //!
 //! Windows refuses input to windows of higher integrity, such as those run as administrator.
 
+#![expect(unsafe_code, reason = "sending input needs the Win32 API")]
+
 use std::io;
 
 use thiserror::Error;

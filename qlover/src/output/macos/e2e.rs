@@ -3,6 +3,11 @@
 //! The tap drops every keyboard event while it runs, so that nothing reaches the focused
 //! application even if the test misreads its own events. It needs the Accessibility permission.
 
+#![expect(
+    unsafe_code,
+    reason = "reading the caught events needs foreign functions"
+)]
+
 use std::{cell::RefCell, ffi::c_ulong, time::Duration};
 
 use core_foundation::runloop::{CFRunLoop, kCFRunLoopDefaultMode};

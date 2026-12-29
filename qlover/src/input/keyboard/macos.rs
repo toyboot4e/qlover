@@ -1,5 +1,7 @@
 //! Captures the keyboard with a Quartz event tap.
 
+#![expect(unsafe_code, reason = "the run loop modes are foreign statics")]
+
 use std::{
     process,
     sync::{
