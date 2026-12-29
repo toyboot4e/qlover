@@ -1974,7 +1974,7 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
         _ => 400.0,
     };
     let mut focus = None;
-    egui::Window::new(title)
+    let shown = egui::Window::new(title)
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -2012,6 +2012,12 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
         });
     if !open || close {
         return None;
+    }
+    // A window that has just grown moves back onto the screen only when it is drawn again.
+    let screen = ctx.content_rect().expand(1.0);
+    let rect = shown.map(|window| window.response.rect);
+    if rect.is_some_and(|r| !screen.contains_rect(r) && screen.size().min(r.size()) == r.size()) {
+        ctx.request_repaint();
     }
     app.window = Some(window);
     focus
