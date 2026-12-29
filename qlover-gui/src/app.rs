@@ -175,6 +175,8 @@ pub(crate) struct App {
     pub pick_files: fn(&Path) -> Vec<PathBuf>,
     /// Asks the user for one dictionary file, as `pick_files` does for any number.
     pub pick_file: fn(&Path) -> Option<PathBuf>,
+    /// Asks the user for a configuration directory, as `pick_files` does for dictionary files.
+    pub pick_folder: fn(&Path) -> Option<PathBuf>,
     /// Name of a profile to add in its text field.
     pub new_profile: String,
     /// Whether that text field still has to take the keyboard focus.
@@ -262,6 +264,14 @@ fn pick_file(dir: &Path) -> Option<PathBuf> {
     dictionary_dialog("Pick a dictionary", dir).pick_file()
 }
 
+/// Asks the user for a configuration directory.
+fn pick_folder(dir: &Path) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Pick a configuration folder")
+        .set_directory(dir)
+        .pick_folder()
+}
+
 /// Opens the settings that grant a permission, with qlover listed in them.
 fn open_settings(permission: &Permission) -> io::Result<()> {
     permission.prompt();
@@ -286,6 +296,7 @@ impl App {
             redone_next: Vec::new(),
             pick_files,
             pick_file,
+            pick_folder,
             new_profile: String::new(),
             focus_new_profile: false,
             removing_profile: false,
@@ -1063,6 +1074,14 @@ impl App {
             self.config_dir.clear();
         }
         self.reload(update, "configuration");
+    }
+
+    /// Switches to the configuration directory that the user picks, if any.
+    pub(crate) fn open_config_dir(&mut self) {
+        if let Some(dir) = (self.pick_folder)(self.session.config().dir()) {
+            self.config_dir = dir.display().to_string();
+            self.switch_config_dir();
+        }
     }
 
     /// Reads the dictionaries again.

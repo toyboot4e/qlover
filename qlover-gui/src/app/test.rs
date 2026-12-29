@@ -76,6 +76,7 @@ impl Gui {
             );
         harness.state_mut().pick_files = |_| Vec::new();
         harness.state_mut().pick_file = |_| None;
+        harness.state_mut().pick_folder = |_| None;
         theme::apply(&harness.ctx);
         // The application finds arrows in the fonts of the system, which tests do not depend on.
         let tofu = eframe::epaint::text::MissingGlyphPolicy::Tofu;
@@ -524,6 +525,27 @@ fn another_directory_replaces_the_profile_or_leaves_it() {
         gui.app().messages.back(),
         Some((_, Entry::Error(_)))
     ));
+}
+
+#[test]
+fn a_picked_configuration_folder_is_used_at_once() {
+    let dir = directory();
+    let other = dir.path().join("other");
+    fs::create_dir(&other).unwrap();
+    let config = "[profiles.default]\ndictionaries = []\n";
+    fs::write(other.join("config.toml"), config).unwrap();
+    write_systems(&other);
+    let mut gui = Gui::new(dir.path());
+    // The button is at the end of the settings.
+    gui.harness.set_size(vec2(1000.0, 1600.0));
+    gui.run();
+    gui.click("Settings");
+    gui.click("Choose…");
+    assert_eq!(gui.app().session.config().dir(), dir.path());
+    gui.harness.state_mut().pick_folder = |dir| Some(dir.join("other"));
+    gui.click("Choose…");
+    assert_eq!(gui.app().session.config().dir(), other);
+    assert_eq!(gui.app().config_dir, "");
 }
 
 #[test]

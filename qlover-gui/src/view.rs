@@ -903,6 +903,10 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             ui.label(RichText::new(dir).strong());
         });
         ui.horizontal(|ui| {
+            let choose = ui.button("Choose…");
+            if choose.on_hover_text("pick another folder to use").clicked() {
+                app.open_config_dir();
+            }
             let named = !app.config_dir.trim().is_empty();
             let load = ui.add_enabled(named, egui::Button::new("Load"));
             let field = ui.add(
