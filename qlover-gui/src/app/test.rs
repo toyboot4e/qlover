@@ -1,4 +1,8 @@
-use std::{fs, path::Path, sync::mpsc};
+use std::{
+    fs,
+    path::Path,
+    sync::{Arc, mpsc},
+};
 
 use eframe::egui::{
     Context, Key, Modifiers, MouseWheelSource, MouseWheelUnit, RawInput, Rect, Theme,
@@ -15,6 +19,7 @@ use qlover::{
     config::{
         Config, Setting, Setup,
         app::{AppSetting, AppSettings, Appearance},
+        plugin::Plugin,
     },
     input::{ConnectError, DeviceInfo, Machine},
     model::{
@@ -546,6 +551,24 @@ fn a_picked_configuration_folder_is_used_at_once() {
     gui.click("Choose…");
     assert_eq!(gui.app().session.config().dir(), other);
     assert_eq!(gui.app().config_dir, "");
+}
+
+#[test]
+fn the_settings_list_the_plugins_with_their_systems() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../qlover/testdata/plugins/test");
+    let plugin = Arc::new(Plugin::read("test".to_owned(), dir).unwrap());
+    for plugins in [vec![], vec![plugin]] {
+        let harness = Harness::new_ui(|ui| view::draw_plugins(ui, &plugins));
+        let shows = |label| harness.query_by_label(label).is_some();
+        assert_eq!(shows("no plugins"), plugins.is_empty());
+        assert_eq!(shows("test"), !plugins.is_empty());
+        assert_eq!(shows("affixes, english, other"), !plugins.is_empty());
+        assert!(shows("qlover plugin install <URL>"));
+    }
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    assert!(gui.shows("Plugins"));
 }
 
 #[test]
@@ -1363,6 +1386,8 @@ fn the_tray_suspends_and_resumes_typing() {
 fn the_settings_offer_to_keep_running_only_with_a_tray() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    // The plugins above are those of the computer, however many.
+    gui.harness.set_size(vec2(1000.0, 2400.0));
     gui.click("Settings");
     let label = "Keep running when the window closes";
     assert!(gui.harness.query_by_label(label).is_none());

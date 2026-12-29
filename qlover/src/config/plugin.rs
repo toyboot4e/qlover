@@ -107,7 +107,7 @@ pub(super) struct Source {
 
 /// Plugin read from its folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Plugin {
+pub struct Plugin {
     /// Name of the folder.
     pub(super) name: String,
     /// Folder of the plugin.
@@ -119,12 +119,12 @@ pub(super) struct Plugin {
 }
 
 impl Plugin {
-    /// Reads the plugin of a folder.
+    /// Reads the plugin of a folder, given its name.
     ///
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if the plugin file cannot be read or is not valid.
-    fn read(name: String, dir: PathBuf) -> Result<Self, ConfigError> {
+    pub fn read(name: String, dir: PathBuf) -> Result<Self, ConfigError> {
         let path = dir.join(PLUGIN_FILE);
         let text = fs::read_to_string(&path).map_err(|source| ConfigError::Read {
             path: path.clone(),
@@ -138,6 +138,21 @@ impl Plugin {
             systems: file.systems,
             sources: file.sources,
         })
+    }
+
+    /// Returns the name of the folder.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns the folder of the plugin.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Returns the names of the systems, sorted.
+    pub fn system_names(&self) -> impl Iterator<Item = &str> {
+        self.systems.keys().map(String::as_str)
     }
 
     /// Returns the folders of the sources by their names.

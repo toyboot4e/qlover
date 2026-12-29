@@ -1,5 +1,7 @@
 //! Drawing of the GUI.
 
+use std::sync::Arc;
+
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Frame, Key, KeyboardShortcut, Layout, Margin, Modifiers,
     RichText, ScrollArea, Sense, TextEdit, Ui,
@@ -13,6 +15,7 @@ use qlover::{
     config::{
         Args, DEFAULT_PROFILE, Setting, SpacePlacement,
         app::{AppSetting, Appearance},
+        plugin::Plugin,
     },
     input::{Machine, chord::ChordMode, gemini_pr},
     model::{
@@ -910,6 +913,7 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             });
         }
     });
+    card(ui, "Plugins", |ui| draw_plugins(ui, app.session.plugins()));
     card(ui, "Application", |ui| {
         let settings = app.session.config().app();
         ui.horizontal(|ui| {
@@ -964,6 +968,26 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
         });
         ui.add_space(6.0);
         ui.weak(Args::VERSION);
+    });
+}
+
+/// Draws the plugins with their systems, and how to install one.
+pub(crate) fn draw_plugins(ui: &mut Ui, plugins: &[Arc<Plugin>]) {
+    if plugins.is_empty() {
+        ui.weak("no plugins");
+    }
+    for plugin in plugins {
+        ui.horizontal_wrapped(|ui| {
+            let name = ui.label(RichText::new(plugin.name()).strong());
+            name.on_hover_text(plugin.dir().display().to_string());
+            ui.weak(plugin.system_names().collect::<Vec<_>>().join(", "));
+        });
+    }
+    ui.add_space(6.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("To add one, run");
+        ui.monospace("qlover plugin install <URL>");
+        ui.weak("and start qlover again.");
     });
 }
 

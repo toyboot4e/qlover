@@ -256,6 +256,18 @@ fn systems_are_listed_by_their_full_names() {
     write_plugin(&dir.path().join("plugins/p"));
     fs::create_dir(dir.path().join("plugins/empty")).unwrap();
     let config = Config::load(Some(&path)).unwrap();
+    let plugins = config.plugins();
+    let plugins = plugins
+        .iter()
+        .map(|p| (p.name(), p.system_names().collect()))
+        .collect::<Vec<(_, Vec<_>)>>();
+    assert_eq!(
+        plugins,
+        [
+            ("p", vec!["mine"]),
+            ("test", vec!["affixes", "english", "other"])
+        ]
+    );
     let names = config.systems().into_iter().map(|s| s.to_string());
     assert_eq!(
         names.collect::<Vec<_>>(),

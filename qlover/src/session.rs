@@ -9,6 +9,7 @@ mod test;
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -16,7 +17,7 @@ use crate::{
     Engine,
     config::{
         self, Config, ConfigError, DictionaryConfig, DictionarySource, Profile, Setting, Setup,
-        SystemSource, app::AppSetting, expand_home,
+        SystemSource, app::AppSetting, expand_home, plugin::Plugin,
     },
     input::{
         Machine, MachineConfig,
@@ -187,6 +188,8 @@ pub struct Session {
     files: SystemFiles,
     /// Systems to pick from.
     systems: Vec<SystemSource>,
+    /// Plugins that the systems come from.
+    plugins: Vec<Arc<Plugin>>,
     /// Dictionary files in the folder of the system, and its default ones from elsewhere.
     system_files: Vec<DictionarySource>,
     /// Keys of a device in the system in use.
@@ -214,6 +217,7 @@ impl Session {
             layout: setup.system.keyboard().clone(),
             files: setup.system.files().clone(),
             systems: setup.config.systems(),
+            plugins: setup.config.plugins(),
             system_files: DictionarySource::of_system(&setup.system),
             keymap: DeviceKeymap::of(&setup.system),
             undo: Vec::new(),
@@ -267,6 +271,11 @@ impl Session {
     /// Returns the keys of the system in use.
     pub fn layout(&self) -> &StenoKeyboardLayout {
         &self.layout
+    }
+
+    /// Returns the plugins as of when the configuration was last read, sorted by name.
+    pub fn plugins(&self) -> &[Arc<Plugin>] {
+        &self.plugins
     }
 
     /// Returns the systems to pick from, with the one in use.

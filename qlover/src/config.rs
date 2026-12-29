@@ -1368,10 +1368,15 @@ impl Config {
         dirs
     }
 
+    /// Returns the valid plugins, sorted by name.
+    pub fn plugins(&self) -> Vec<Arc<Plugin>> {
+        plugin::read_plugins(&self.plugins_dirs()).0
+    }
+
     /// Returns the systems to pick from by their full names: those in `systems` next to the file,
     /// and those of the plugins as `<plugin>/<system>`.
     pub fn systems(&self) -> Vec<SystemSource> {
-        let (plugins, _) = plugin::read_plugins(&self.plugins_dirs());
+        let plugins = self.plugins();
         let of_plugins = plugins.iter().flat_map(FoundSystem::of_plugin);
         let mut names = self.user_systems();
         names.extend(of_plugins.map(|system| system.name));
