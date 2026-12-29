@@ -1729,3 +1729,54 @@ fn the_settings_of_a_section_are_listed_together(
     sections.dedup();
     prop_assert_eq!(sections, ["Device", "Strokes", "Output", "Log files"]);
 }
+
+#[proptest]
+fn setup_starts_with_the_dictionaries_that_load(
+    #[strategy(proptest::collection::vec((0..3_u8, any::<bool>()), 0..6))] dictionaries: Vec<(
+        u8,
+        bool,
+    )>,
+) {
+    let entries = dictionaries.iter().enumerate();
+    let entries = entries.map(|(i, (_, on))| format!("{{ path = \"{i}.json\", enabled = {on} }}"));
+    let list = entries.collect::<Vec<_>>().join(", ");
+    let (dir, path) = write_config(&format!("[profiles.default]\ndictionaries = [{list}]\n"));
+    for (i, (state, _)) in dictionaries.iter().enumerate() {
+        let text = match state {
+            0 => continue,
+            1 => "not a dictionary",
+            _ => r#"{"KAT": "cat"}"#,
+        };
+        fs::write(dir.path().join(format!("{i}.json")), text).unwrap();
+    }
+    let (setup, problems) = Setup::start(Config::load(Some(&path)).unwrap(), None).unwrap();
+    let broken = dictionaries.iter().filter(|d| d.0 < 2).count();
+    prop_assert_eq!(problems.len(), broken);
+    prop_assert_eq!(setup.dicts.stack.len(), dictionaries.len());
+    for (dict, (state, enabled)) in setup.dicts.stack.iter().zip(&dictionaries) {
+        prop_assert_eq!(dict.enabled, *enabled);
+        prop_assert_eq!(dict.longest_outline(), usize::from(*state == 2));
+    }
+    prop_assert_eq!(Setup::load(setup.config, None).is_ok(), broken == 0);
+}
+
+#[test]
+fn setup_starts_without_the_default_profile_but_not_without_a_given_one() {
+    for (text, name) in [
+        (
+            "default_profile = \"none\"\n[profiles.b]\n[profiles.a]\n",
+            "b",
+        ),
+        ("default_profile = \"none\"\n", DEFAULT_PROFILE),
+    ] {
+        let (_dir, path) = write_config(text);
+        let config = Config::load(Some(&path)).unwrap();
+        let (setup, problems) = Setup::start(config.clone(), None).unwrap();
+        assert_eq!(setup.profile_name, name);
+        assert!(matches!(problems[..], [ConfigError::UnknownProfile { .. }]));
+        assert!(matches!(
+            Setup::start(config, Some("none")),
+            Err(ConfigError::UnknownProfile { .. })
+        ));
+    }
+}

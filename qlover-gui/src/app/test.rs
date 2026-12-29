@@ -1291,19 +1291,35 @@ fn closing_the_window_hides_it_if_the_application_keeps_running(
     prop_assert_eq!(closing_frame(&mut app, &ctx), []);
 }
 
+/// Checks that the window starts hidden or minimized if asked, unless it has problems to show.
 #[proptest]
-fn the_window_starts_hidden_or_minimized_if_asked(has_tray: bool, keep_running: bool) {
+fn the_window_starts_hidden_or_minimized_if_asked(
+    has_tray: bool,
+    keep_running: bool,
+    has_problems: bool,
+) {
     let dir = directory();
     let settings = [
         AppSetting::KeepRunning(keep_running),
         AppSetting::StartMinimized(true),
     ];
     let mut app = app_with(dir.path(), has_tray, &settings);
+    if has_problems {
+        fs::remove_file(dir.path().join("main.json")).unwrap();
+    }
+    let config = Config::load_dir(dir.path()).unwrap();
+    app.report(Setup::start(config, None).unwrap().1);
+    prop_assert_eq!(app.log_tab == LogTab::Messages, has_problems);
+    prop_assert_eq!(app.messages.len(), usize::from(has_problems));
     let commands = frame(&mut app, &Context::default());
-    let hides = has_tray && keep_running;
+    let hides = !has_problems && has_tray && keep_running;
+    let minimizes = !has_problems && !hides;
     prop_assert_eq!(app.hidden, hides);
     prop_assert_eq!(commands.contains(&ViewportCommand::Visible(false)), hides);
-    prop_assert_eq!(commands.contains(&ViewportCommand::Minimized(true)), !hides);
+    prop_assert_eq!(
+        commands.contains(&ViewportCommand::Minimized(true)),
+        minimizes
+    );
 }
 
 #[test]

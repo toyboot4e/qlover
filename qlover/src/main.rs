@@ -29,13 +29,18 @@ const RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Prints an error with its sources and exits.
 fn exit_with(e: &dyn Error) -> ! {
+    print_error(e);
+    process::exit(1);
+}
+
+/// Prints an error with its sources.
+fn print_error(e: &dyn Error) {
     eprintln!("error: {e}");
     let mut source = e.source();
     while let Some(e) = source {
         eprintln!("  caused by: {e}");
         source = e.source();
     }
-    process::exit(1);
 }
 
 /// Logs a [`Permission`] that lacks, with how to grant it.
@@ -158,7 +163,11 @@ fn main() {
     let args = Args::from_env_or_exit();
     args.run_command();
     let config = args.load_config().unwrap_or_else(|e| exit_with(&e));
-    let setup = Setup::load(config, args.profile.as_deref()).unwrap_or_else(|e| exit_with(&e));
+    let (setup, problems) =
+        Setup::start(config, args.profile.as_deref()).unwrap_or_else(|e| exit_with(&e));
+    for problem in problems {
+        print_error(&problem);
+    }
 
     let mut hid = HidApi::new().unwrap_or_else(|e| exit_with(&e));
     let remote = Remote::listen_or_log(setup.config.dir());

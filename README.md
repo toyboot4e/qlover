@@ -157,6 +157,8 @@ On macOS and Windows, closing the window of the GUI leaves it running in the men
 
 `{PLOVER:set_config:'chord_mode':'arpeggiate','undo_levels':10}` changes settings of the profile and saves them, by their names above or by Plover's.
 
+A profile with a missing or invalid system or dictionary does not keep qlover from starting: it runs with the rest and shows the errors in its messages.
+
 `qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any. `qlover-tui doctor` and `qlover-gui doctor` do the same.
 
 `qlover send-command lookup` has the running qlover do `{PLOVER:lookup}`, and any other of those commands, as `plover_send_command` does. It finds the qlover that started with the same configuration directory.

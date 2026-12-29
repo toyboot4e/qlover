@@ -61,13 +61,14 @@ fn run(app: &mut App, hid: &mut HidApi, terminal: &mut DefaultTerminal) -> io::R
 fn main() -> anyhow::Result<()> {
     let args = Args::from_env_or_exit();
     args.run_command();
-    let setup = Setup::load(args.load_config()?, args.profile.as_deref())?;
+    let (setup, problems) = Setup::start(args.load_config()?, args.profile.as_deref())?;
     let mut hid = HidApi::new().context("unable to initialize HID")?;
 
     let remote = Remote::listen_or_log(setup.config.dir());
     let mut app = App::new(setup);
     app.remote = remote;
     app.greet();
+    app.report(problems);
     app.check_permission();
     if let Some(permission) = app.permissions.missing() {
         permission.prompt();

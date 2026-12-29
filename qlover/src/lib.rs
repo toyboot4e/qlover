@@ -155,6 +155,13 @@ fn outline_field_translates(Output::String(text): &Output) -> bool {
     text == "=undo" || escaped.contains("{#") || escaped.contains("{PLOVER:")
 }
 
+/// Returns whether a device can press any key of a [`StenoSystem`].
+///
+/// Without one, capturing a keyboard would only keep the user from typing.
+fn has_device_keys(system: &dyn StenoSystem) -> bool {
+    !system.hid_to_keys(u64::MAX).is_empty()
+}
+
 /// Steno engine that turns the chords of a device into [`EngineCommand`]s.
 pub struct Engine {
     /// Dictionaries that translate outlines.
@@ -197,6 +204,7 @@ impl Engine {
     pub fn new(system: Box<dyn StenoSystem>, mode: ChordMode) -> Self {
         let mut formatter = Formatter::new();
         formatter.orthography = system.orthography().clone();
+        let suppress = has_device_keys(&*system);
         Self {
             dicts: Dictionaries::default(),
             system,
@@ -209,7 +217,7 @@ impl Engine {
             set_aside: None,
             machine: MachineConfig::default(),
             keyboard: Arc::new(keyboard::Modes {
-                suppress: AtomicBool::new(true),
+                suppress: AtomicBool::new(suppress),
                 arpeggiate: AtomicBool::new(mode == ChordMode::Arpeggiate),
             }),
             #[cfg(not(target_family = "wasm"))]
@@ -246,7 +254,13 @@ impl Engine {
                 self.formatter.clear();
             }
         }
-        self.keyboard.suppress.store(enabled, Ordering::Relaxed);
+        self.update_suppress();
+    }
+
+    /// Tells the thread that reads a keyboard whether its keys are to reach other applications.
+    fn update_suppress(&self) {
+        let suppress = self.output_enabled() && has_device_keys(&*self.system);
+        self.keyboard.suppress.store(suppress, Ordering::Relaxed);
     }
 
     /// Suspends typing if it is enabled, and resumes it otherwise.
@@ -552,6 +566,7 @@ impl Engine {
             formatter.orthography = system.orthography().clone();
         }
         self.system = system;
+        self.update_suppress();
         self.dicts = dicts;
         self.chords.reset();
         self.forget_text();

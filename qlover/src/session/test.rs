@@ -724,3 +724,47 @@ fn a_paper_tape_is_saved_where_its_message_tells(
     prop_assert!(Path::new(path).starts_with(dir.path().join("paper-tapes")));
     prop_assert_eq!(fs::read_to_string(path).unwrap(), lines.join("\n") + "\n");
 }
+
+/// Starts a [`Session`] of a profile whose system `mine` is missing, and its [`Engine`].
+fn start_without_system(dir: &Path) -> (Session, Engine) {
+    let (setup, problems) = Setup::start(Config::load_dir(dir).unwrap(), None).unwrap();
+    assert!(matches!(problems[..], [ConfigError::UnknownSystem { .. }]));
+    let (session, start) = Session::new(setup);
+    let engine = start.engine();
+    assert!(engine.system.hid_to_keys(u64::MAX).is_empty());
+    (session, engine)
+}
+
+/// Way to read the system of a [`Session`] again.
+type Reload = fn(&mut Session) -> Result<super::Update, ConfigError>;
+
+#[test]
+fn a_missing_system_is_read_once_it_is_there() {
+    let config = "[profiles.default]\nsystem = \"mine\"\ndictionaries = [\"d0.json\"]\n";
+    let reloads: [Reload; 3] = [Session::reload, Session::reload_dictionaries, |session| {
+        let change = session.set(Setting::System(SystemSource("mine".into())))?;
+        change.saved.map(|()| change.update)
+    }];
+    for reload in reloads {
+        let dir = directory(config, 1);
+        let (mut session, mut engine) = start_without_system(dir.path());
+        assert!(reload(&mut session).is_err());
+        fs::create_dir(dir.path().join("systems")).unwrap();
+        fs::write(dir.path().join("systems/mine.toml"), ENGLISH_TOML).unwrap();
+        reload(&mut session).unwrap().apply(&mut engine);
+        assert!(!engine.system.hid_to_keys(u64::MAX).is_empty());
+        assert_eq!(stroke(&mut engine, "KAT"), text(" d0"));
+    }
+}
+
+#[test]
+fn another_system_in_place_of_a_missing_one_brings_its_dictionaries() {
+    let dir = directory("[profiles.default]\nsystem = \"mine\"\n", 0);
+    let (mut session, mut engine) = start_without_system(dir.path());
+    let english = Setting::System(SystemSource("english".into()));
+    apply(session.set(english).unwrap(), &mut engine);
+    assert_eq!(session.dictionaries().len(), 3);
+    assert_eq!(engine.dictionaries().stack.len(), 3);
+    let config = fs::read_to_string(dir.path().join("config.toml")).unwrap();
+    assert!(!config.contains("dictionaries"), "{config}");
+}

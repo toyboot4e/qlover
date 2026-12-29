@@ -104,9 +104,12 @@ fn main() -> anyhow::Result<()> {
             None
         }
     };
+    let (setup, problems) = Setup::start(config, args.profile.as_deref())?;
     #[cfg(target_os = "macos")]
-    let starts_hidden = config.app().start_minimized && config.app().keep_running;
-    let setup = Setup::load(config, args.profile.as_deref())?;
+    let starts_hidden = {
+        let app = setup.config.app();
+        app.start_minimized && app.keep_running && problems.is_empty()
+    };
 
     #[cfg(target_os = "macos")]
     macos::stay_awake();
@@ -142,6 +145,7 @@ fn main() -> anyhow::Result<()> {
             let mut app = App::new(session, events, controls);
             app.has_tray = tray.is_some();
             app.greet();
+            app.report(problems);
             Ok(Box::new(Frontend {
                 app,
                 tray,

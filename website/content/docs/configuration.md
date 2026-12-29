@@ -88,4 +88,6 @@ profile.
 
 ## Checking the configuration
 
+qlover starts even if the system or a dictionary of the profile is missing or invalid. It runs with the rest and shows the errors in its messages.
+
 `qlover doctor` reads the configuration, loads every dictionary of every profile and prints the problems it finds, exiting with status 1 if there are any. It takes `--config` and `--profile` too, and `qlover-tui doctor` and `qlover-gui doctor` do the same.

@@ -907,3 +907,21 @@ fn commands_from_outside_run_while_output_is_suspended() {
     assert!(engine.output_enabled());
     assert_eq!(engine.run_command("none:1"), None);
 }
+
+#[test]
+fn a_keyboard_types_as_usual_without_a_system() {
+    let suppressed = |engine: &Engine| {
+        let suppress = &engine.keyboard.suppress;
+        suppress.load(std::sync::atomic::Ordering::Relaxed)
+    };
+    let placeholder = || Box::new(crate::model::systems::data::DataSystem::placeholder());
+    let mut engine = Engine::new(placeholder(), ChordMode::default());
+    assert!(!suppressed(&engine));
+    engine.toggle_output();
+    engine.toggle_output();
+    assert!(!suppressed(&engine));
+    engine.set_system(self::engine().system, Dictionaries::default());
+    assert!(suppressed(&engine));
+    engine.set_system(placeholder(), Dictionaries::default());
+    assert!(!suppressed(&engine));
+}

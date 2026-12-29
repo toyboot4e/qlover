@@ -2074,9 +2074,67 @@ pub struct Setup {
     pub system: DataSystem,
     /// Dictionaries of the profile, normalized for its system.
     pub dicts: Dictionaries,
+    /// Whether a placeholder stands in for the system of the profile, which cannot be read.
+    pub(crate) system_missing: bool,
 }
 
 impl Setup {
+    /// Picks a profile as [`Setup::load`] does, but reads as much of a broken one as it can, and
+    /// returns its problems for the user.
+    ///
+    /// A dictionary that cannot be read is empty. Without its system, the profile has only empty
+    /// dictionaries and keys that no device presses. The first profile of the file takes the place
+    /// of a default one that the file does not define.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::UnknownProfile`] if the file does not define the given profile.
+    pub fn start(
+        config: Config,
+        profile: Option<&str>,
+    ) -> Result<(Self, Vec<ConfigError>), ConfigError> {
+        let mut problems = Vec::new();
+        let mut profile_name = config.profile_name(profile).to_owned();
+        let read = match config.profile(&profile_name) {
+            Err(e) if profile.is_none() => {
+                problems.push(e);
+                let first = config.file.profiles.keys().next();
+                profile_name = first.map_or(DEFAULT_PROFILE, String::as_str).to_owned();
+                config.profile(&profile_name)?
+            }
+            read => read?,
+        };
+        let system = config.load_system(&read);
+        let system_missing = system.is_err();
+        let system = system.unwrap_or_else(|e| {
+            problems.push(e);
+            DataSystem::placeholder()
+        });
+        let mut stack = Vec::new();
+        for d in read.dictionary_sources(&system) {
+            let empty = DictionaryConfig {
+                source: DictionarySource::Builtin(Builtin::Empty),
+                enabled: d.enabled,
+            };
+            // Without the system, every dictionary would fail for the same reason.
+            let d = if system_missing { &empty } else { &d };
+            let dict = d.load(system.keyboard(), system.files()).or_else(|e| {
+                problems.push(e);
+                empty.load(system.keyboard(), system.files())
+            })?;
+            stack.push(dict);
+        }
+        let setup = Self {
+            config,
+            profile_name,
+            profile: read,
+            system,
+            dicts: Dictionaries { stack },
+            system_missing,
+        };
+        Ok((setup, problems))
+    }
+
     /// Picks a profile of a [`Config`] by name, or else its default one, and reads its system
     /// and dictionaries.
     ///
@@ -2095,6 +2153,7 @@ impl Setup {
             profile,
             system,
             dicts,
+            system_missing: false,
         })
     }
 

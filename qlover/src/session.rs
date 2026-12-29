@@ -179,6 +179,8 @@ pub struct Session {
     profile: Profile,
     /// Dictionaries of the profile, in the order that the [`Engine`] has them.
     dictionaries: Vec<DictionaryConfig>,
+    /// Whether a placeholder stands in for the system, as in [`Setup::start`].
+    system_missing: bool,
     /// Keys of the system in use.
     layout: StenoKeyboardLayout,
     /// Where the files of the system in use are.
@@ -208,6 +210,7 @@ impl Session {
         setup.profile.system = setup.config.full_name(&setup.profile.system);
         let session = Self {
             dictionaries: setup.profile.dictionary_sources(&setup.system),
+            system_missing: setup.system_missing,
             layout: setup.system.keyboard().clone(),
             files: setup.system.files().clone(),
             systems: setup.config.systems(),
@@ -342,7 +345,8 @@ impl Session {
     /// Runs another [`Setup`], keeping the translations unless it has another system or keymap.
     fn replace(&mut self, setup: Setup) -> Update {
         let (session, start) = Self::new(setup);
-        let same_system = session.profile.system == self.profile.system
+        let same_system = !self.system_missing
+            && session.profile.system == self.profile.system
             && session.profile.keymap == self.profile.keymap;
         *self = session;
         if same_system {
@@ -352,13 +356,17 @@ impl Session {
         }
     }
 
-    /// Reads the dictionaries again, as `{PLOVER:reload_dictionaries}`.
+    /// Reads the dictionaries again, as `{PLOVER:reload_dictionaries}`, with the configuration if
+    /// the system is missing.
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if a dictionary cannot be read or is not valid, and changes
-    /// nothing.
+    /// Returns a [`ConfigError`] if a dictionary, or the missing system, cannot be read or is not
+    /// valid, and changes nothing.
     pub fn reload_dictionaries(&mut self) -> Result<Update, ConfigError> {
+        if self.system_missing {
+            return self.reload();
+        }
         self.load_dictionaries(&self.dictionaries)
     }
 
@@ -487,7 +495,7 @@ impl Session {
     /// changes nothing.
     pub fn set(&mut self, setting: Setting) -> Result<Change, ConfigError> {
         if let Setting::System(source) = &setting
-            && *source != self.profile.system
+            && (self.system_missing || *source != self.profile.system)
         {
             return self.set_system(source.clone());
         }
@@ -518,6 +526,14 @@ impl Session {
         let old = defaults(&self.config, &self.profile.system).map_or_else(|_| Vec::new(), |d| d.1);
         let (system, new) = defaults(&self.config, &source)?;
         let mut dictionaries = self.dictionaries.clone();
+        let is_listed = |config: &Config| {
+            let profile = config.profile(&self.profile_name);
+            profile.is_ok_and(|p| p.dictionaries.is_some())
+        };
+        // The default dictionaries of a missing system are not known.
+        if self.system_missing && dictionaries.is_empty() && !is_listed(&self.config) {
+            dictionaries.clone_from(&new);
+        }
         let is_old = |d: &DictionaryConfig| {
             matches!(d.source, DictionarySource::System(_))
                 || old.iter().any(|o| o.source == d.source)
@@ -547,6 +563,7 @@ impl Session {
             profile,
             system,
             dicts,
+            system_missing: false,
         };
         let (session, start) = Self::new(setup);
         *self = session;

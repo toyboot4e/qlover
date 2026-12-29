@@ -1266,3 +1266,15 @@ fn any_choice_is_set_from_the_settings(
     };
     prop_assert_eq!(&app.session.settings()[row], expected);
 }
+
+#[test]
+fn problems_of_the_profile_show_at_the_start() {
+    let dir = directory();
+    fs::remove_file(dir.path().join("main.json")).unwrap();
+    let config = Config::load_dir(dir.path()).unwrap();
+    let (setup, problems) = Setup::start(config, None).unwrap();
+    let mut app = App::new(setup);
+    app.report(problems);
+    assert_eq!(app.log_tab, LogTab::Messages);
+    assert!(matches!(&app.messages[0].1, Entry::Error(e) if e.contains("main.json")));
+}

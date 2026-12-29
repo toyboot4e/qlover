@@ -449,6 +449,16 @@ impl App {
         self.push(Entry::Message(format!("{} started", Args::VERSION)));
     }
 
+    /// Shows the problems of the profile that qlover starts with, if any.
+    pub(crate) fn report(&mut self, problems: Vec<ConfigError>) {
+        if !problems.is_empty() {
+            self.log_tab = LogTab::Messages;
+        }
+        for problem in problems {
+            self.fail("profile not fully loaded", problem);
+        }
+    }
+
     /// Takes in an event of the terminal, and returns whether it may have changed something.
     pub(crate) fn event(&mut self, event: &Event) -> bool {
         match event {

@@ -219,6 +219,8 @@ pub(crate) struct App {
     pub show_settings: bool,
     /// Settings of the application that the window follows, or `None` before it first shows.
     shown: Option<AppSettings>,
+    /// Whether the profile had problems at the start, which the window has to show.
+    has_problems: bool,
     /// Whether a tray icon can show the window again.
     pub has_tray: bool,
     /// Whether the window is hidden.
@@ -306,6 +308,7 @@ impl App {
             paper_tape: false,
             show_settings: false,
             shown: None,
+            has_problems: false,
             has_tray: false,
             hidden: false,
             quitting: false,
@@ -323,6 +326,18 @@ impl App {
     /// Tells which version of qlover started, in the messages.
     pub(crate) fn greet(&mut self) {
         self.push(Entry::Message(format!("{} started", Args::VERSION)));
+    }
+
+    /// Shows the problems of the profile that qlover starts with, if any, in a window that does not
+    /// start minimized.
+    pub(crate) fn report(&mut self, problems: Vec<ConfigError>) {
+        if !problems.is_empty() {
+            self.has_problems = true;
+            self.log_tab = LogTab::Messages;
+        }
+        for problem in problems {
+            self.fail("profile not fully loaded", problem);
+        }
     }
 
     /// Returns a few words on why no device is connected.
@@ -393,7 +408,7 @@ impl App {
         } else {
             egui::WindowLevel::Normal
         }));
-        if self.shown.is_none() && app.start_minimized {
+        if self.shown.is_none() && app.start_minimized && !self.has_problems {
             if self.keeps_running() {
                 self.hide(ctx);
             } else {

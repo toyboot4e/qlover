@@ -264,7 +264,22 @@ pub struct DataSystem {
     default_dictionaries: Vec<String>,
 }
 
+/// System with the keys of a steno machine, which no device presses, and no dictionaries.
+const PLACEHOLDER: &str = r##"
+format = 1
+name = "No system"
+version = "0"
+keys = "# S- T- K- P- W- H- R- A- O- * -E -U -F -R -P -B -L -G -T -S -D -Z"
+implicit_hyphen_keys = "A- O- * -E -U"
+keymaps.plover_hid = {}
+"##;
+
 impl DataSystem {
+    /// Creates a system to run with while that of the profile cannot be read, which does nothing.
+    pub(crate) fn placeholder() -> Self {
+        Self::from_toml(PLACEHOLDER).unwrap_or_else(|e| unreachable!("the text is valid: {e}"))
+    }
+
     /// Reads a [`DataSystem`] from the text of a `system.toml` file.
     ///
     /// # Errors
