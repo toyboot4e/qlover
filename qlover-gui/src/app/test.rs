@@ -1409,6 +1409,30 @@ fn a_dictionary_shows_its_own_entries_to_read() {
     assert!(gui.shows("no entries to list"));
 }
 
+/// Checks that the window of entries has its size before they are listed, however many there are.
+#[proptest(cases = 12)]
+fn a_window_of_entries_keeps_its_size(#[strategy(0..60usize)] count: usize) {
+    let dir = directory();
+    let entries = (0..count).map(|i| format!("\"{}S\": \"w{i}\"", "KAT/".repeat(i)));
+    let entries = format!("{{{}}}", entries.collect::<Vec<_>>().join(","));
+    fs::write(dir.path().join("user.json"), entries).unwrap();
+    let mut gui = Gui::new(dir.path());
+    let view = DictionaryAction::View(0);
+    gui.harness.state_mut().change_dictionaries(view);
+    gui.harness.run();
+    let title = |gui: &Gui| gui.harness.get_by_label("Entries of user.json").rect();
+    let (before, reading) = (title(&gui), gui.harness.get_by_label("reading…").rect());
+    gui.run();
+    prop_assert_eq!(title(&gui), before);
+    let below = match count {
+        0 => "no entries to list".to_owned(),
+        1 => "1 entry".to_owned(),
+        _ => format!("{count} entries"),
+    };
+    let below = gui.harness.get_by_label(&below).rect();
+    prop_assert_eq!(below.top(), reading.top());
+}
+
 /// Checks that the window of entries fits the screen, also when that changes under it.
 #[proptest(cases = 24)]
 fn a_window_of_entries_fits_the_screen(

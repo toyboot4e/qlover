@@ -2115,10 +2115,7 @@ fn draw_view(
     if changed {
         app.view_entries(source, filter);
     }
-    let Some(entries) = &app.viewed else {
-        ui.weak("reading…");
-        return focus;
-    };
+    let entries = app.viewed.as_deref().unwrap_or_default();
     let height = ui.text_style_height(&egui::TextStyle::Body);
     let list_height = entry_list_height(ui, VIEW_HEIGHT);
     ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
@@ -2126,7 +2123,7 @@ fn draw_view(
     ScrollArea::vertical()
         .max_height(list_height)
         .min_scrolled_height(list_height)
-        .auto_shrink([false, true])
+        .auto_shrink(false)
         .show_rows(ui, height, entries.len(), |ui, rows| {
             for entry in &entries[rows] {
                 let size = vec2(ui.available_width(), height);
@@ -2137,6 +2134,7 @@ fn draw_view(
             }
         });
     ui.weak(match entries.len() {
+        _ if app.viewed.is_none() => "reading…".to_owned(),
         0 if filter.is_blank() => "no entries to list".to_owned(),
         1 => "1 entry".to_owned(),
         count => format!("{count} entries"),
