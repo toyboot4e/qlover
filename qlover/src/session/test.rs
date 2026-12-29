@@ -741,6 +741,20 @@ fn start_without_system(dir: &Path) -> (Session, Engine) {
     (session, engine)
 }
 
+#[test]
+fn a_missing_system_leaves_the_keys_in_their_places() {
+    for shape in BoardShape::ALL.map(BoardShape::name) {
+        let config =
+            |system| format!("[profiles.default]\nsystem = \"{system}\"\nboard = \"{shape}\"\n");
+        let (missing, english) = (
+            directory(&config("mine"), 0),
+            directory(&config("english"), 0),
+        );
+        let session = start_without_system(missing.path()).0;
+        assert_eq!(session.board(), start(english.path()).0.board(), "{shape}");
+    }
+}
+
 /// Way to read the system of a [`Session`] again.
 type Reload = fn(&mut Session) -> Result<super::Update, ConfigError>;
 

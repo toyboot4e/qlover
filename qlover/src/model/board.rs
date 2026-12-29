@@ -272,6 +272,20 @@ impl DeviceKeymap {
             system.keyboard().keys.iter().position(|&k| k == key)
         }))
     }
+
+    /// Maps each device key to the steno key that it is named after, as `S1-` to `S-`, to show the
+    /// keys of a layout without a system.
+    pub(crate) fn by_name(layout: &StenoKeyboardLayout) -> Self {
+        Self(std::array::from_fn(|bit| {
+            let name = plover_hid::key_name(bit)?;
+            let name = match name.chars().next()? {
+                '#' => "#".to_owned(),
+                _ => name.replace(|c: char| c.is_ascii_digit(), ""),
+            };
+            let key = LetterWithSide::parse(&name)?;
+            layout.keys.iter().position(|&k| k == key)
+        }))
+    }
 }
 
 /// Keys of a [`StenoKeyboardLayout`] with their places.

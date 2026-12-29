@@ -219,7 +219,11 @@ impl Session {
             systems: setup.config.systems(),
             plugins: setup.config.plugins(),
             system_files: DictionarySource::of_system(&setup.system),
-            keymap: DeviceKeymap::of(&setup.system),
+            keymap: if setup.system_missing {
+                DeviceKeymap::by_name(setup.system.keyboard())
+            } else {
+                DeviceKeymap::of(&setup.system)
+            },
             undo: Vec::new(),
             config: setup.config,
             profile_name: setup.profile_name,
