@@ -29,21 +29,21 @@ build *args:
 # Folder of the plugins that the recipes run qlover with, such as a checkout of qlover-systems.
 plugins := env("QLOVER_PLUGINS", justfile_directory() / "..")
 
-# Runs a binary crate of the workspace.
-run crate="qlover-gui" *args:
-    QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p {{ crate }} {{ args }}
+# Runs qlover, as in `just run tui`.
+run *args:
+    QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p qlover-app -- {{ args }}
 
-# Runs a binary crate of the workspace with the test configuration and dictionaries.
-run-test crate="qlover-gui" *args:
-    cargo run -p {{ crate }} -- --config qlover/testdata/config.toml {{ args }}
+# Runs qlover with the test configuration and dictionaries.
+run-test *args:
+    cargo run -p qlover-app -- --config qlover/testdata/config.toml {{ args }}
 
-# Runs a binary crate of the workspace as if the system did not let it type.
-run-denied crate="qlover-gui" *args:
-    QLOVER_FAKE_MISSING_PERMISSION=1 QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p {{ crate }} {{ args }}
+# Runs qlover as if the system did not let it type.
+run-denied *args:
+    QLOVER_FAKE_MISSING_PERMISSION=1 QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p qlover-app -- {{ args }}
 
 # Runs the GUI with its window as on `macos`, `windows` or `linux`.
 run-as os *args:
-    QLOVER_FAKE_OS={{ os }} QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p qlover-gui {{ args }}
+    QLOVER_FAKE_OS={{ os }} QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p qlover-app -- {{ args }}
 
 # Runs the tests with nextest, then the doctests, which nextest cannot run.
 test *args:

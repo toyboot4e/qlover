@@ -87,10 +87,15 @@ fn look() -> anyhow::Result<OperatingSystem> {
     }
 }
 
-fn main() -> anyhow::Result<()> {
+/// Shows the window with the configuration that [`Args`] pick until the user quits.
+///
+/// If a GUI with the same configuration directory runs already, its window shows instead.
+///
+/// # Errors
+///
+/// Returns an error if the configuration cannot be read or the window cannot open.
+pub fn run(args: &Args) -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    let args = Args::from_env_or_exit();
-    args.run_command();
     let os = look()?;
     let config = args.load_config()?;
     let other_guis = match listen_or_show(config.dir()) {

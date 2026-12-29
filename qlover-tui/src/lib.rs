@@ -43,7 +43,7 @@ impl Drop for MouseCapture {
 }
 
 /// Draws and updates until the user quits.
-fn run(app: &mut App, hid: &mut HidApi, terminal: &mut DefaultTerminal) -> io::Result<()> {
+fn run_app(app: &mut App, hid: &mut HidApi, terminal: &mut DefaultTerminal) -> io::Result<()> {
     while !app.quit {
         app.update(hid);
         let mut targets = Vec::new();
@@ -58,9 +58,12 @@ fn run(app: &mut App, hid: &mut HidApi, terminal: &mut DefaultTerminal) -> io::R
     Ok(())
 }
 
-fn main() -> anyhow::Result<()> {
-    let args = Args::from_env_or_exit();
-    args.run_command();
+/// Runs in the terminal with the configuration that [`Args`] pick until the user quits.
+///
+/// # Errors
+///
+/// Returns an error if the configuration cannot be read, or devices or the terminal cannot be used.
+pub fn run(args: &Args) -> anyhow::Result<()> {
     let (setup, problems) = Setup::start(args.load_config()?, args.profile.as_deref())?;
     let mut hid = HidApi::new().context("unable to initialize HID")?;
 
@@ -78,7 +81,7 @@ fn main() -> anyhow::Result<()> {
     }
     ratatui::run(|terminal| {
         let _mouse = MouseCapture::start()?;
-        run(&mut app, &mut hid, terminal)
+        run_app(&mut app, &mut hid, terminal)
     })?;
     Ok(())
 }

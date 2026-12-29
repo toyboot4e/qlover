@@ -205,8 +205,7 @@ pub enum ConfigError {
 
     /// A source of a plugin, which a system needs, is not in the folder of the plugin.
     #[error(
-        "source {name} is missing: run `{} plugin fetch \"{}\"`",
-        program(),
+        "source {name} is missing: run `qlover plugin fetch \"{}\"`",
         plugin.display()
     )]
     MissingSource {
@@ -317,23 +316,13 @@ fn only(
     Ok(systems.pop())
 }
 
-/// Returns the name of the running program, all of which take the same subcommands.
-fn program() -> String {
-    std::env::current_exe()
-        .ok()
-        .as_deref()
-        .and_then(Path::file_stem)
-        .map_or_else(|| "qlover".into(), |name| name.to_string_lossy().into())
-}
-
 /// Returns the end of [`ConfigError::UnknownSystem`]: how to get the plugin with the default
 /// system, if it is missing.
 fn install_hint(install: bool) -> String {
     if !install {
         return String::new();
     }
-    let program = program();
-    format!(": run `{program} plugin install https://github.com/toyboot4e/{SYSTEMS_PLUGIN}`")
+    format!(": run `qlover plugin install https://github.com/toyboot4e/{SYSTEMS_PLUGIN}`")
 }
 
 /// Contents of the configuration file.
@@ -2244,9 +2233,13 @@ impl fmt::Display for Report {
     }
 }
 
-/// Subcommand of the binaries.
+/// Subcommand of qlover.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
+    /// Runs in the terminal, even if there is a GUI.
+    Tui,
+    /// Runs without a window, printing strokes and messages.
+    Headless,
     /// Checks the configuration and prints a [`Report`] instead of running.
     Doctor,
     /// Sends a command to the qlover that runs with the configuration.
@@ -2266,7 +2259,7 @@ pub enum ConfigLocation {
     Dir(PathBuf),
 }
 
-/// Command-line options that pick the configuration, shared by the binaries.
+/// Command line of qlover, with the options that pick the configuration.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
     /// Subcommand, if any.
@@ -2278,12 +2271,16 @@ pub struct Args {
 }
 
 impl Args {
-    /// Name of qlover with its version, the same for all the binaries.
+    /// Name of qlover with its version.
     pub const VERSION: &str = concat!("qlover ", env!("CARGO_PKG_VERSION"));
 
     /// Help text of the options.
     pub const USAGE: &str = "\
+Without a command, qlover shows its window, or runs in the terminal if built without the GUI.
+
 Commands:
+  tui                 Run in the terminal
+  headless            Run without a window, printing strokes and messages
   doctor              Check the configuration and its dictionaries, then exit
   send-command <CMD>  Have the running qlover do {PLOVER:<CMD>}, such as lookup
   plugin install <URL>    Clone a plugin and fetch its sources, with git
@@ -2355,6 +2352,12 @@ Options:
                     parsed.command = Some(Command::Version);
                     return Ok(Some(parsed));
                 }
+                Value(value) if parsed.command.is_none() && value == "tui" => {
+                    parsed.command = Some(Command::Tui);
+                }
+                Value(value) if parsed.command.is_none() && value == "headless" => {
+                    parsed.command = Some(Command::Headless);
+                }
                 Value(value) if parsed.command.is_none() && value == "doctor" => {
                     parsed.command = Some(Command::Doctor);
                 }
@@ -2383,11 +2386,11 @@ Options:
         Ok(Some(parsed))
     }
 
-    /// Runs the subcommand and exits, if there is one.
+    /// Runs the subcommand and exits, unless there is none or it names a frontend.
     #[cfg(not(target_family = "wasm"))]
     pub fn run_command(&self) {
         match &self.command {
-            None => {}
+            None | Some(Command::Tui | Command::Headless) => {}
             Some(Command::Doctor) => Report::new(self).print_and_exit(),
             Some(Command::Version) => {
                 println!("{}", Self::VERSION);

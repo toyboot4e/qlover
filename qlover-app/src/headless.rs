@@ -1,7 +1,6 @@
-//! A stenography engine in Rust.
+//! The frontend without a window, which prints strokes and messages.
 
 #[cfg(test)]
-#[path = "main/test.rs"]
 mod test;
 
 use std::{
@@ -157,11 +156,10 @@ impl Cli {
     }
 }
 
-fn main() {
+/// Runs the engine with the configuration that [`Args`] pick until the user quits.
+pub(crate) fn run(args: &Args) -> ! {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    let args = Args::from_env_or_exit();
-    args.run_command();
     let config = args.load_config().unwrap_or_else(|e| exit_with(&e));
     let (setup, problems) =
         Setup::start(config, args.profile.as_deref()).unwrap_or_else(|e| exit_with(&e));

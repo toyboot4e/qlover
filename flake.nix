@@ -125,48 +125,51 @@
           // {
             pname = name;
             cargoArtifacts = cargoArtifactsFor.${system};
-            cargoExtraArgs = "--locked -p ${name}";
+            cargoExtraArgs = "--locked -p qlover-app --no-default-features";
             doCheck = false;
 
             meta = {
               inherit description;
               license = nixpkgs.lib.licenses.cc0;
-              mainProgram = name;
+              mainProgram = "qlover";
             };
           }
           // extraArgs
         )
       );
 
-      qloverFor = forAllSystems (system: crateFor.${system} "qlover" "A stenography engine in Rust" { });
-    in
-    {
-      packages = forAllSystems (system: {
-        default = self.packages.${system}.qlover-gui;
-        qlover = qloverFor.${system};
-        qlover-tui = crateFor.${system} "qlover-tui" "Terminal frontend of qlover" { };
-        qlover-gui = crateFor.${system} "qlover-gui" "GUI frontend of qlover" (
+      qloverFor = forAllSystems (
+        system:
+        crateFor.${system} "qlover" "A stenography engine in Rust" (
           let
             libs = guiRuntimeLibsFor.${system};
           in
           {
             # The dynamic library is only for debug builds.
-            cargoExtraArgs = "--locked -p qlover-gui --no-default-features";
+            cargoExtraArgs = "--locked -p qlover-app --no-default-features --features gui";
           }
           // pkgsFor.${system}.lib.optionalAttrs (libs != [ ]) {
             postFixup = ''
-              patchelf --add-rpath ${pkgsFor.${system}.lib.makeLibraryPath libs} $out/bin/qlover-gui
+              patchelf --add-rpath ${pkgsFor.${system}.lib.makeLibraryPath libs} $out/bin/qlover
             '';
           }
-        );
+        )
+      );
+    in
+    {
+      packages = forAllSystems (system: {
+        default = self.packages.${system}.qlover;
+        qlover = qloverFor.${system};
+        qlover-tui = crateFor.${system} "qlover-tui" "A stenography engine in Rust, without the GUI" { };
+        qlover-gui = self.packages.${system}.qlover;
         treefmt = treefmtFor.${system}.config.build.wrapper;
       });
 
       apps = forAllSystems (system: {
         default = {
           type = "app";
-          program = pkgsFor.${system}.lib.getExe self.packages.${system}.qlover-gui;
-          meta = self.packages.${system}.qlover-gui.meta;
+          program = pkgsFor.${system}.lib.getExe self.packages.${system}.qlover;
+          meta = self.packages.${system}.qlover.meta;
         };
       });
 
@@ -227,7 +230,7 @@
           };
         in
         {
-          inherit (self.packages.${system}) qlover qlover-gui qlover-tui;
+          inherit (self.packages.${system}) qlover qlover-tui;
           treefmt = treefmtFor.${system}.config.build.check self;
           clippy = craneLib.cargoClippy (args // { cargoClippyExtraArgs = "--all-targets -- -D warnings"; });
           test = craneLib.cargoNextest (

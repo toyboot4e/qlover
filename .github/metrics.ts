@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 
-const BINARIES = ["qlover", "qlover-tui", "qlover-gui"] as const;
 const ENTRIES = 100_000;
 const ROUNDS = 15;
 const CHARTED_COMMITS = 30;
@@ -14,9 +13,8 @@ const REPEATED = / \(\*\)$/u;
 const SUFFIX = process.platform === "win32" ? ".exe" : "";
 
 const TITLES = {
-  size: "Size of `qlover` (MB)",
-  sizeTui: "Size of `qlover-tui` (MB)",
-  sizeGui: "Size of `qlover-gui` (MB)",
+  sizeTui: "Size without the GUI (MB)",
+  sizeGui: "Size with the GUI (MB)",
   crates: "Dependencies (crates)",
   build: "Clean release build (s)",
   load: `Loading ${ENTRIES} entries (relative to \`JSON.parse\`)`,
@@ -25,7 +23,7 @@ type Key = keyof typeof TITLES;
 const KEYS = Object.keys(TITLES) as Key[];
 
 /** How much a metric may grow in one step. Timings on shared runners are too noisy to fail on. */
-const FAIL_ABOVE: Partial<Record<Key, number>> = { size: 0.05, sizeTui: 0.05, sizeGui: 0.05 };
+const FAIL_ABOVE: Partial<Record<Key, number>> = { sizeTui: 0.05, sizeGui: 0.05 };
 const WARN_ABOVE: Partial<Record<Key, number>> = { build: 0.25, load: 0.25 };
 
 /** The toolchain is a nightly, which can change the metrics without a commit. */
@@ -49,7 +47,7 @@ function main(): void {
   }
 }
 
-/** Builds the binaries in an empty directory, without any cache, and returns their metrics. */
+/** Builds qlover with and without the GUI in an empty directory, without any cache, and returns their metrics. */
 function measure(): Metrics {
   // Downloads are left out of the build time.
   run(["cargo", "fetch", "--locked"]);
@@ -57,13 +55,13 @@ function measure(): Metrics {
   try {
     const command = ["cargo", "build", "--locked", "--release", "--target-dir", directory];
     const build = round(milliseconds(command) / 1000);
-    const [size, sizeTui, sizeGui] = BINARIES.map((name) =>
-      round(statSync(join(directory, "release", `${name}${SUFFIX}`)).size / 1e6),
-    ) as [number, number, number];
-    const load = measureLoad(join(directory, "release", `qlover${SUFFIX}`), directory);
+    const binary = join(directory, "release", `qlover${SUFFIX}`);
+    const sizeGui = round(statSync(binary).size / 1e6);
+    run([...command, "--package", "qlover-app", "--no-default-features"]);
+    const sizeTui = round(statSync(binary).size / 1e6);
+    const load = measureLoad(binary, directory);
     return {
       rustc: run(["rustc", "--version"]).trim(),
-      size,
       sizeTui,
       sizeGui,
       crates: crates(),
@@ -75,7 +73,7 @@ function measure(): Metrics {
   }
 }
 
-/** Counts the crates that the binaries depend on, without those of this workspace. */
+/** Counts the crates that qlover depends on, without those of this workspace. */
 function crates(): number {
   const tree = run(["cargo", "tree", "--workspace", "--locked", "--edges=normal", "--prefix=none"]);
   const lines = tree.split(LINE_END).map((line) => line.replace(REPEATED, ""));

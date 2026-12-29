@@ -27,12 +27,13 @@ export function Download(): ReactElement {
           lines={[
             `git clone ${site.repository}`,
             "cd qlover",
-            "cargo build --release -p qlover-tui -p qlover-gui",
+            "cargo build --release -p qlover-app",
           ]}
         />
         <p>
-          The binaries are written to <code>target/release</code>. On Linux, building needs{" "}
-          <code>libxkbcommon</code>.
+          The binary is written to <code>target/release/qlover</code>. <code>qlover tui</code> runs
+          it in the terminal, and <code>--no-default-features</code> builds it without the GUI. On
+          Linux, building needs <code>libxkbcommon</code>.
         </p>
         <p>
           Next, see <a href="/docs/getting-started/">Getting started</a>.

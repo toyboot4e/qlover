@@ -33,7 +33,7 @@ them, or run them with Nix, with the systems of
 
 ```sh
 nix run github:toyboot4e/qlover-systems # GUI
-nix run github:toyboot4e/qlover-systems#qlover-tui
+nix run github:toyboot4e/qlover-systems#qlover-tui # TUI only
 ```
 
 Pick another machine than Plover HID in the settings. In the terminal frontend, `e` opens them, `m` switches the chord mode and `q` quits.

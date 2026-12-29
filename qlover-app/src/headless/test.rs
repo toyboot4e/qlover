@@ -24,7 +24,7 @@ impl Output for Typed {
 
 /// Copies the systems of the tests of qlover into a directory of a configuration.
 fn write_systems(dir: &Path) {
-    let systems = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/plugins/test");
+    let systems = Path::new(env!("CARGO_MANIFEST_DIR")).join("../qlover/testdata/plugins/test");
     let entries = fs::read_dir(systems).unwrap().map(Result::unwrap);
     for system in entries.filter(|entry| entry.path().is_dir()) {
         let to = dir.join("systems").join(system.file_name());

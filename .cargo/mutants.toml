@@ -5,8 +5,9 @@ exclude_globs = [
     "qlover/src/output/x11.rs",
     "qlover/src/input/keyboard/{linux,macos,windows}.rs",
     # The tests of the frontends do not check how these look, and never open devices.
-    "qlover-gui/src/{main,theme,view,worker}.rs",
-    "qlover-tui/src/{main,view}.rs",
+    "qlover-gui/src/{lib,theme,view,worker}.rs",
+    "qlover-tui/src/{lib,view}.rs",
+    "qlover-app/src/main.rs",
 ]
 exclude_re = [
     # Only Windows needs the guard.

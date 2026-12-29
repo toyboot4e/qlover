@@ -3765,7 +3765,6 @@ dependencies = [
  "core-foundation 0.10.1",
  "core-graphics 0.25.0",
  "dirs",
- "env_logger",
  "evdev",
  "foreign-types",
  "hidapi",
@@ -3789,6 +3788,22 @@ dependencies = [
  "windows-sys 0.101.0",
  "x11rb 0.14.0",
  "xkbcommon",
+]
+
+[[package]]
+name = "qlover-app"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "env_logger",
+ "log",
+ "proptest",
+ "qlover",
+ "qlover-gui",
+ "qlover-tui",
+ "serde_json",
+ "tempfile",
+ "test-strategy",
 ]
 
 [[package]]

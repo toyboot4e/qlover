@@ -41,7 +41,7 @@ are used.
 
 qlover comes without systems. They come in plugins, such as
 [qlover-systems](https://github.com/toyboot4e/qlover-systems), which has English Stenotype, Lapwing and
-Pinchord. Install it with `qlover`, `qlover-tui` or `qlover-gui`, which need `git` for it:
+Pinchord. Install it with `qlover`, which needs `git` for it:
 
 ```sh
 qlover plugin install https://github.com/toyboot4e/qlover-systems
@@ -90,4 +90,4 @@ profile.
 
 qlover starts even if the system or a dictionary of the profile is missing or invalid. It runs with the rest and shows the errors in its messages.
 
-`qlover doctor` reads the configuration, loads every dictionary of every profile and prints the problems it finds, exiting with status 1 if there are any. It takes `--config` and `--profile` too, and `qlover-tui doctor` and `qlover-gui doctor` do the same.
+`qlover doctor` reads the configuration, loads every dictionary of every profile and prints the problems it finds, exiting with status 1 if there are any. It takes `--config` and `--profile` too.

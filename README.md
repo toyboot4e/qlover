@@ -58,7 +58,8 @@ The group `input` lets every program that you run read your keyboard, so join it
 
 ```sh
 nix run github:toyboot4e/qlover-systems # GUI, with English Stenotype, Lapwing and Pinchord
-nix run github:toyboot4e/qlover-systems#qlover-tui
+nix run github:toyboot4e/qlover-systems -- tui # TUI
+nix run github:toyboot4e/qlover-systems#qlover-tui # TUI, built without the GUI
 nix run github:toyboot4e/qlover # GUI, without systems
 ```
 
@@ -66,9 +67,9 @@ Local development:
 
 ```sh
 git clone https://github.com/toyboot4e/qlover-systems ../qlover-systems
-cargo run -p qlover -- plugin fetch ../qlover-systems # its dictionaries
+cargo run -p qlover-app -- plugin fetch ../qlover-systems # its dictionaries
 just run # GUI, with these systems
-just run qlover-tui
+just run tui
 ```
 
 In the Nix shell, `cargo` goes through [mbx](https://github.com/jdx/mr-boxington), which shares builds between worktrees. It moves `target` to its cache and links to it, unless `MBX_TARGET_VIEWS=0`.
@@ -117,7 +118,7 @@ keep_running = true # in the menu bar or the system tray once the window closes,
 
 `keymap` names the keys of a Plover HID device, which the other machines report their keys by too. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system.
 
-`system` defaults to `english`. qlover comes without systems. They come in plugins, such as [qlover-systems](https://github.com/toyboot4e/qlover-systems), which has English Stenotype, Lapwing and Pinchord. Install it with `qlover`, `qlover-tui` or `qlover-gui`, which need `git` for it:
+`system` defaults to `english`. qlover comes without systems. They come in plugins, such as [qlover-systems](https://github.com/toyboot4e/qlover-systems), which has English Stenotype, Lapwing and Pinchord. Install it with `qlover`, which needs `git` for it:
 
 ```sh
 qlover plugin install https://github.com/toyboot4e/qlover-systems
@@ -138,7 +139,9 @@ Copy Plover's `american_english_words.txt` into the configuration directory to s
 
 Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. `--version` prints the version, which also shows in the settings of the GUI and the help of the TUI.
 
-`qlover-tui` and `qlover-gui` show the last stroke on a steno keyboard, the outlines of your last words, and the strokes made, also as Plover's paper tape. Both can:
+`qlover` opens the GUI, or the TUI if built without the GUI. `qlover tui` runs the TUI, and `qlover headless` only prints strokes and messages.
+
+The TUI and the GUI show the last stroke on a steno keyboard, the outlines of your last words, and the strokes made, also as Plover's paper tape. Both can:
 
 - look up outlines, and add translations to any enabled dictionary file, starting from the last stroke or word
 - find the entries of the dictionaries by the start of their outline or text, change and remove them, and undo that
@@ -159,13 +162,13 @@ On macOS and Windows, closing the window of the GUI leaves it running in the men
 
 A profile with a missing or invalid system or dictionary does not keep qlover from starting: it runs with the rest and shows the errors in its messages.
 
-`qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any. `qlover-tui doctor` and `qlover-gui doctor` do the same.
+`qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any.
 
 `qlover send-command lookup` has the running qlover do `{PLOVER:lookup}`, and any other of those commands, as `plover_send_command` does. It finds the qlover that started with the same configuration directory.
 
 `just run-test` runs the GUI with the test configuration and dictionaries in `qlover/testdata`. `just run-as windows` runs it with its window as on Windows, or on `linux` or `macos`: only what qlover draws changes, not the frame of the window, the tray, the dialogs or typing.
 
-Debug builds link the large dependencies of the GUI dynamically, except on Windows, so that rebuilds are faster. `--no-default-features` links them statically.
+Debug builds link the large dependencies of the GUI dynamically, except on Windows, so that rebuilds are faster. `--no-default-features --features gui` links them statically, and `--no-default-features` alone builds qlover without the GUI.
 
 ## License
 
