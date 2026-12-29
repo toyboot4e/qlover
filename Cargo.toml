@@ -16,8 +16,8 @@ debug = "line-tables-only"
 debug = false
 
 [workspace.lints.rust]
-missing_docs = "warn"
-unreachable_pub = "warn"
+missing_docs = "deny"
+unreachable_pub = "deny"
 unsafe_code = "deny"
 
 [workspace.lints.clippy]
