@@ -349,7 +349,8 @@ fn a_system_reads_the_files_of_a_source(in_folder: bool, fetched: bool, out: boo
     let (dir, path) = write_config(
         "[profiles.default]\nsystem = \"mine\"\n[profiles.other]\nsystem = \"p/mine\"\n",
     );
-    let plugin = dir.path().join("plugins/p");
+    // Windows shows the separators as they were joined.
+    let plugin = dir.path().join("plugins").join("p");
     let file = if in_folder {
         "mine/system.toml"
     } else {
