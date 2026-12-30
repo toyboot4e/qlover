@@ -1207,6 +1207,12 @@ fn draw_entry(ui: &mut Ui, entry: &Entry, paper_tape: bool) {
 fn draw_section(ui: &mut Ui, title: &str) {
     ui.add_space(14.0);
     ui.label(section_title(ui, title));
+    draw_section_line(ui);
+}
+
+/// Draws the line under the heading of a section, closer to it than other rows are.
+fn draw_section_line(ui: &mut Ui) {
+    ui.add_space(-6.0);
     ui.separator();
 }
 
@@ -1369,7 +1375,7 @@ pub(crate) fn draw_plugins<'a>(
             }
         });
     });
-    ui.separator();
+    draw_section_line(ui);
     for (i, dir) in dirs.iter().enumerate() {
         let exists = dir.path().is_dir();
         let (origin, hint) = match dir {
@@ -1734,15 +1740,17 @@ fn draw_log_path(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws the values that a setting can take.
+/// Draws the values that a setting can take, on more lines if one is too short.
 fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting]) {
     ui.label(setting.label());
-    for value in choices {
-        let selected = *value == setting;
-        if choice(ui, selected, value.to_string()).clicked() && !selected {
-            app.set(value.clone());
+    ui.horizontal_wrapped(|ui| {
+        for value in choices {
+            let selected = *value == setting;
+            if choice(ui, selected, value.to_string()).clicked() && !selected {
+                app.set(value.clone());
+            }
         }
-    }
+    });
 }
 
 /// Draws a list that drops down with the values that a setting can take, for those with many.

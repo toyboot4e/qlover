@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
@@ -655,6 +656,36 @@ fn a_folder_is_chosen_at_the_end_of_its_field(#[strategy(420.0..1400.0f32)] widt
     let gap = choose.left() - field.right();
     prop_assert!((0.0..=12.0).contains(&gap), "{gap}");
     prop_assert!(choose.right() <= width);
+}
+
+/// Checks that the systems to pick from stay within the card, below each other if they are many.
+#[proptest(cases = 12)]
+fn the_systems_wrap_in_the_settings(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(prop::collection::btree_set("[a-z]{1,20}", 0..8))] names: BTreeSet<String>,
+) {
+    let dir = directory();
+    let from = dir.path().join("systems/english/system.toml");
+    let toml = fs::read_to_string(from).unwrap();
+    for name in &names {
+        fs::write(dir.path().join(format!("systems/z{name}.toml")), &toml).unwrap();
+    }
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    gui.harness.set_size(vec2(width, 2400.0));
+    gui.run();
+    let rect = |label: &str| gui.harness.get_by_label(label).rect();
+    let (label, first) = (rect("System"), rect("affixes"));
+    prop_assert!((label.center().y - first.center().y).abs() < 1.5);
+    let right = rect("Choose…").right();
+    let mut last = first;
+    for name in &names {
+        let button = rect(&format!("z{name}"));
+        prop_assert!(button.left() >= first.left() && button.right() <= right + 0.5);
+        prop_assert!(button.left() >= last.right() || button.top() >= last.bottom());
+        last = button;
+    }
+    prop_assert!(rect("Chord mode").top() >= last.bottom());
 }
 
 /// Checks that the settings are in the middle of the window, and no wider than they need.
