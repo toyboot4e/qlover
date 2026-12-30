@@ -3186,7 +3186,8 @@ fn a_dictionary_of_the_system_has_a_short_name() {
     assert!(gui.shows("system:words.json"));
 }
 
-/// Checks that the buttons of a profile cover neither each other nor its name, however long it is.
+/// Checks that the buttons below the profiles stay apart in the card, and leave a name all the
+/// width that it needs.
 #[proptest(cases = 24)]
 fn the_buttons_of_the_profiles_stay_apart(
     #[strategy(420.0..1400.0f32)] width: f32,
@@ -3203,13 +3204,19 @@ fn the_buttons_of_the_profiles_stay_apart(
     let choices = gui.harness.get_all_by_role(Role::RadioButton);
     let mut choices = choices.map(|c| (c.accesskit_node().label(), c.rect()));
     let choice = choices.find(|(label, _)| label.as_ref().is_some_and(|l| l.starts_with(&name)));
-    let mut rects = vec![choice.unwrap().1];
-    let buttons = ["Make default", "Clone…", "Remove…"];
-    rects.extend(buttons.map(|b| gui.harness.get_by_label(b).rect()));
+    let choice = choice.unwrap().1;
+    let buttons = ["+ New", "Clone…", "Remove…", "Make default"];
+    let rects = buttons.map(|b| gui.harness.get_by_label(b).rect());
     for pair in rects.windows(2) {
         prop_assert!(pair[0].right() <= pair[1].left(), "{:?}", pair);
         prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
     }
+    prop_assert!(choice.bottom() <= rects[0].top());
+    prop_assert!(rects[3].right() <= settings_right(width));
+    prop_assert!(
+        name.len() < 30 || choice.right() > rects[2].left(),
+        "{choice}"
+    );
 }
 
 /// Checks that the list of the systems stays in its card above the tabs of the keymap, however long

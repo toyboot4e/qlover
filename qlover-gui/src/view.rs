@@ -1678,6 +1678,9 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
 
 /// Draws the settings of the application.
 fn draw_app_settings(app: &mut App, ui: &mut Ui) {
+    draw_heading(ui, HEADING_HEIGHT, |ui| {
+        ui.label(section_title(ui, "Window"));
+    });
     let settings = app.session.config().app();
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
     ui.spacing_mut().interact_size.y = DENSE_ROW;
@@ -2305,34 +2308,9 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
         }
         let is_shown = *name == shown;
         let size = vec2(ui.available_width(), ROW);
-        let layout = Layout::right_to_left(Align::Center);
+        let layout = Layout::left_to_right(Align::Center);
         let button = ui.allocate_ui_with_layout(size, layout, |ui| {
-            if is_shown {
-                let small = ui.spacing().button_padding * vec2(0.6, 1.0);
-                let padding = std::mem::replace(&mut ui.spacing_mut().button_padding, small);
-                let text = |text| RichText::new(text).size(13.0);
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let is_only = names.len() == 1;
-                remove = ui
-                    .add_enabled(!is_only, egui::Button::new(text("Remove…")))
-                    .on_hover_text(format!("remove {name}"))
-                    .clicked();
-                add_copy = ui
-                    .button(text("Clone…"))
-                    .on_hover_text(format!("add a clone of {name}"))
-                    .clicked();
-                save = ui
-                    .add_enabled(*name != default, egui::Button::new(text("Make default")))
-                    .on_hover_text(format!("start qlover with {name}"))
-                    .on_disabled_hover_text(format!("qlover already starts with {name}"))
-                    .clicked();
-                ui.spacing_mut().button_padding = padding;
-            }
-            let layout = Layout::left_to_right(Align::Center);
-            ui.with_layout(layout, |ui| {
-                draw_profile_button(ui, i, profile_label(app, name), is_shown)
-            })
-            .inner
+            draw_profile_button(ui, i, profile_label(app, name), is_shown)
         });
         let button = button.inner;
         if button.clicked() && *name != current {
@@ -2366,19 +2344,38 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
         buttons.push(button);
     }
     moved = moved.or(profile_dropped(ui, &buttons));
-    match &mut named {
-        Some(profile) if matches!(profile.profile, ProfileToName::New { .. }) => {
-            finished = finished.or(draw_named_profile(ui, profile, loads).1);
-        }
-        _ => {
-            let text = RichText::new("+ New").color(palette(ui).accent);
-            // The column would stretch it.
-            let add = ui.horizontal(|ui| ui.button(text)).inner;
-            add_new = add
+    let is_new = |p: &&mut NamedProfile| matches!(p.profile, ProfileToName::New { .. });
+    let new = named.as_mut().filter(is_new);
+    let names_new = new.is_some();
+    if let Some(profile) = new {
+        finished = finished.or(draw_named_profile(ui, profile, loads).1);
+    }
+    ui.add_space(6.0);
+    // The new profile takes its name before anything else happens to the profiles.
+    ui.add_enabled_ui(!names_new, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().button_padding.x *= 0.6;
+            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+            let text = |text| RichText::new(text).size(13.0);
+            add_new = ui
+                .button(text("+ New").color(palette(ui).accent))
                 .on_hover_text("add a profile with the default settings")
                 .clicked();
-        }
-    }
+            add_copy = ui
+                .button(text("Clone…"))
+                .on_hover_text(format!("add a clone of {shown}"))
+                .clicked();
+            remove = ui
+                .add_enabled(names.len() > 1, egui::Button::new(text("Remove…")))
+                .on_hover_text(format!("remove {shown}"))
+                .clicked();
+            save = ui
+                .add_enabled(shown != default, egui::Button::new(text("Make default")))
+                .on_hover_text(format!("start qlover with {shown}"))
+                .on_disabled_hover_text(format!("qlover already starts with {shown}"))
+                .clicked();
+        });
+    });
     let moved = moved.filter(|(from, to)| from != to && *from < names.len());
     let moved = moved.map(|(from, to)| (names[from].to_owned(), to));
     if let Some((name, to)) = moved {
