@@ -50,6 +50,10 @@ test *args:
     cargo nextest run {{ args }}
     cargo test --doc
 
+# Generates the JSON Schemas in `schema/` from the types of the files.
+schema:
+    UPDATE_SCHEMA=1 cargo nextest run -p qlover schemas_are_current
+
 # Runs the tests with 10000 proptest cases each.
 many-tests *args:
     PROPTEST_CASES=10000 cargo nextest run {{ args }}

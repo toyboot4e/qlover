@@ -1,0 +1,333 @@
+{
+  "$id": "https://raw.githubusercontent.com/toyboot4e/qlover/release/schema/config.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "AppSettings": {
+      "additionalProperties": false,
+      "description": "Settings of the application, in the table `app` of the configuration file.",
+      "properties": {
+        "always_on_top": {
+          "default": false,
+          "description": "Whether the window stays above others.",
+          "type": "boolean"
+        },
+        "appearance": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Appearance"
+            }
+          ],
+          "default": "system",
+          "description": "Colors."
+        },
+        "keep_running": {
+          "default": true,
+          "description": "Whether closing the window leaves qlover running in the menu bar or the system tray.",
+          "type": "boolean"
+        },
+        "start_minimized": {
+          "default": false,
+          "description": "Whether the window starts minimized.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Appearance": {
+      "description": "Colors of the GUI.",
+      "oneOf": [
+        {
+          "const": "system",
+          "description": "Light or dark as the system is.",
+          "type": "string"
+        },
+        {
+          "const": "light",
+          "description": "Dark text on light backgrounds.",
+          "type": "string"
+        },
+        {
+          "const": "dark",
+          "description": "Light text on dark backgrounds.",
+          "type": "string"
+        }
+      ]
+    },
+    "BoardShape": {
+      "description": "Keyboard that a `Board` is drawn as.",
+      "oneOf": [
+        {
+          "const": "steno-machine",
+          "description": "Machine of a stenographer, with one wide number bar.",
+          "type": "string"
+        },
+        {
+          "const": "uni-v4",
+          "description": "Uni v4 of <https://stenokeyboards.com>.",
+          "type": "string"
+        },
+        {
+          "const": "polyglot",
+          "description": "Polyglot of <https://stenokeyboards.com>, in its steno mode.",
+          "type": "string"
+        },
+        {
+          "const": "asterisk",
+          "description": "Asterisk of <https://stenokeyboards.com>, v1 or v2.",
+          "type": "string"
+        },
+        {
+          "const": "mejiro-31",
+          "description": "Mejiro 31 by JEEBIS27, with its layout for Gemini PR.",
+          "type": "string"
+        },
+        {
+          "const": "keyboard",
+          "description": "US keyboard, for the machine `Keyboard`.",
+          "type": "string"
+        }
+      ]
+    },
+    "ChordMode": {
+      "description": "When a chord is reported.",
+      "oneOf": [
+        {
+          "const": "all-keys-up",
+          "description": "Once all keys are released.",
+          "type": "string"
+        },
+        {
+          "const": "first-up",
+          "description": "As soon as any key is released.",
+          "type": "string"
+        },
+        {
+          "const": "arpeggiate",
+          "description": "Once the space bar is pressed after the keys, for the keyboard only.",
+          "type": "string"
+        }
+      ]
+    },
+    "DictionaryConfig": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/DictionarySource"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "default": true,
+              "description": "Whether the dictionary translates.",
+              "type": "boolean"
+            },
+            "path": {
+              "$ref": "#/definitions/DictionarySource"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "Dictionary, or a table of its `path` and whether it is `enabled`."
+    },
+    "DictionarySource": {
+      "description": "Path of a file, `system:<path>` for one of the system, `builtin:numbers` or `builtin:empty`.",
+      "type": "string"
+    },
+    "Machine": {
+      "description": "Kind of device that strokes come from.",
+      "oneOf": [
+        {
+          "const": "plover-hid",
+          "description": "USB device that speaks the Plover HID protocol.",
+          "type": "string"
+        },
+        {
+          "const": "gemini-pr",
+          "description": "Serial device that speaks the Gemini PR protocol.",
+          "type": "string"
+        },
+        {
+          "const": "keyboard",
+          "description": "Keyboard of the computer.",
+          "type": "string"
+        }
+      ]
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "description": "Settings of one setup.",
+      "properties": {
+        "board": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BoardShape"
+            }
+          ],
+          "default": "steno-machine",
+          "description": "Keyboard that strokes show on."
+        },
+        "chord_mode": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ChordMode"
+            }
+          ],
+          "default": "first-up",
+          "description": "When chords are reported."
+        },
+        "dictionaries": {
+          "description": "Dictionaries, the first taking precedence. Those of the system if left out.",
+          "items": {
+            "$ref": "#/definitions/DictionaryConfig"
+          },
+          "type": "array"
+        },
+        "double_tap_repeat": {
+          "default": false,
+          "description": "Whether a chord stroked and then held repeats.",
+          "type": "boolean"
+        },
+        "key_delay_ms": {
+          "default": 0,
+          "description": "Milliseconds to wait after each key typed.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keymap": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Device keys of the steno keys that differ from those of the system.",
+          "type": "object"
+        },
+        "log_file": {
+          "default": "strokes.log",
+          "description": "File that strokes and translations are logged to.",
+          "type": "string"
+        },
+        "log_strokes": {
+          "default": false,
+          "description": "Whether strokes are logged to the file.",
+          "type": "boolean"
+        },
+        "log_translations": {
+          "default": false,
+          "description": "Whether translations are logged to the file.",
+          "type": "boolean"
+        },
+        "machine": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Machine"
+            }
+          ],
+          "default": "plover-hid",
+          "description": "Kind of device that strokes come from."
+        },
+        "repeat_delay_ms": {
+          "default": 200,
+          "description": "Milliseconds a chord is held before it repeats.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repeat_interval_ms": {
+          "default": 30,
+          "description": "Milliseconds between repeats.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "serial_port": {
+          "description": "Serial port of a Gemini PR device, the only USB one if left out.",
+          "type": "string"
+        },
+        "space_placement": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SpacePlacement"
+            }
+          ],
+          "default": "before",
+          "description": "Whether spaces go before or after words."
+        },
+        "start_attached": {
+          "default": false,
+          "description": "Whether the first word attaches to the text before it.",
+          "type": "boolean"
+        },
+        "start_capitalized": {
+          "default": false,
+          "description": "Whether the first word is capitalized.",
+          "type": "boolean"
+        },
+        "system": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SystemSource"
+            }
+          ],
+          "default": "english",
+          "description": "Steno system."
+        },
+        "undo_levels": {
+          "default": 100,
+          "description": "Number of strokes that undo can erase at least.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "SpacePlacement": {
+      "description": "Where spaces go between words, as Plover's space placement.",
+      "oneOf": [
+        {
+          "const": "before",
+          "description": "Before each word, Plover's default.",
+          "type": "string"
+        },
+        {
+          "const": "after",
+          "description": "After each word.",
+          "type": "string"
+        }
+      ]
+    },
+    "SystemSource": {
+      "description": "Steno system: `<plugin>/<system>`, the name of a system, or the path of its file.",
+      "type": "string"
+    }
+  },
+  "description": "Contents of the configuration file.",
+  "properties": {
+    "app": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/AppSettings"
+        }
+      ],
+      "description": "Settings of the application."
+    },
+    "default_profile": {
+      "description": "Profile used when none is given, `default` if left out.",
+      "type": "string"
+    },
+    "profiles": {
+      "additionalProperties": {
+        "$ref": "#/definitions/Profile"
+      },
+      "description": "Profiles by name, in the order of the file.",
+      "type": "object"
+    }
+  },
+  "title": "qlover configuration",
+  "type": "object"
+}

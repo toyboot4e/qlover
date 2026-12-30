@@ -84,6 +84,8 @@
               (craneLib.fileset.commonCargoSources ./.)
               ./qlover-tui/src/view/snapshots
               ./qlover/testdata
+              ./docs
+              ./schema
             ];
           };
           strictDeps = true;
@@ -199,6 +201,7 @@
                 nixfmt
                 rumdl
                 shellcheck
+                tombi
                 zizmor
               ]
               ++ pkgs.lib.optional hasMbx mbx;

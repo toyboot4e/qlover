@@ -102,10 +102,12 @@ struct Header {
 
 /// Contents of `system.toml`.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-struct SystemFile {
+pub(crate) struct SystemFile {
     /// Version of the file format, checked by [`Header`].
     #[expect(dead_code, reason = "checked before the file is read")]
+    #[cfg_attr(test, schemars(description = "Version of the file format.", extend("const" = FORMAT)))]
     format: u32,
     /// Name of the system.
     name: String,
@@ -136,6 +138,7 @@ struct SystemFile {
 
 /// [`AffixKeys`] of `system.toml`, by the notation of their chords.
 #[derive(Default, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 struct AffixKeysSection {
     /// Text before the translation, with that of a stroke without these keys as `""`.
@@ -148,6 +151,7 @@ struct AffixKeysSection {
 
 /// Orthography of `system.toml`.
 #[derive(Default, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 struct OrthographySection {
     /// Patterns over `<word> ^ <suffix>` and their replacements, tried in order.
@@ -162,6 +166,7 @@ struct OrthographySection {
 
 /// Keymaps of `system.toml`, by device.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 struct Keymaps {
     /// Device keys of each steno key on a Plover HID device.
@@ -198,6 +203,7 @@ fn read_keymap(
 
 /// Dictionaries of `system.toml`.
 #[derive(Default, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 struct DictionariesSection {
     /// Dictionaries that a profile uses when it lists none, the first taking precedence.

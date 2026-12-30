@@ -1,0 +1,16 @@
+[lint.rules]
+# `""` is the stroke without affix keys.
+key-empty = "off"
+
+# The files in `testdata` have the schemas of this checkout, not of the latest release.
+[[schemas]]
+path = "schema/config.json"
+include = ["qlover/testdata/config.toml"]
+
+[[schemas]]
+path = "schema/plugin-1.json"
+include = ["qlover/testdata/plugins/*/plugin.toml"]
+
+[[schemas]]
+path = "schema/system-1.json"
+include = ["qlover/testdata/plugins/*/*/system.toml"]

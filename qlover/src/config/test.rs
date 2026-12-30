@@ -14,6 +14,7 @@ use super::{
     app::{AppSetting, AppSettings, Appearance},
     expand_home,
     plugin::PluginCommand,
+    schema::split_line,
     xdg_dir,
 };
 use crate::input::{
@@ -540,7 +541,11 @@ fn save_setting_creates_the_file_and_the_profile() {
         .unwrap();
 
     let saved = fs::read_to_string(&path).unwrap();
-    assert_eq!(saved, "[profiles.default]\nchord_mode = \"all-keys-up\"\n");
+    let (_, settings) = split_line(&saved);
+    assert_eq!(
+        settings,
+        "[profiles.default]\nchord_mode = \"all-keys-up\"\n"
+    );
 }
 
 #[test]

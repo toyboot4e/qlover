@@ -19,14 +19,24 @@ use serde::{Deserialize, Serialize};
 
 /// Kind of device that strokes come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Machine {
     /// USB device that speaks the Plover HID protocol, as in [`plover_hid`].
     #[default]
+    #[cfg_attr(
+        test,
+        schemars(description = "USB device that speaks the Plover HID protocol.")
+    )]
     PloverHid,
     /// Serial device that speaks the Gemini PR protocol, as in [`gemini_pr`].
+    #[cfg_attr(
+        test,
+        schemars(description = "Serial device that speaks the Gemini PR protocol.")
+    )]
     GeminiPr,
     /// Keyboard of the computer, as in [`keyboard`].
+    #[cfg_attr(test, schemars(description = "Keyboard of the computer."))]
     Keyboard,
 }
 

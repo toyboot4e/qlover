@@ -82,10 +82,12 @@ struct Header {
 
 /// Contents of `plugin.toml`.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-struct PluginFile {
+pub(super) struct PluginFile {
     /// Version of the file format, checked by [`Header`].
     #[expect(dead_code, reason = "checked before the file is read")]
+    #[cfg_attr(test, schemars(description = "Version of the file format.", extend("const" = FORMAT)))]
     format: u32,
     /// System files by the names of the systems.
     #[serde(default)]
@@ -97,11 +99,13 @@ struct PluginFile {
 
 /// Git repository with files for the systems of a plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub(super) struct Source {
     /// URL of the repository.
     git: String,
     /// Full hash of the commit.
+    #[cfg_attr(test, schemars(regex(pattern = "^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")))]
     rev: String,
 }
 
@@ -170,7 +174,7 @@ impl PluginFile {
     ///
     /// Returns a [`PluginError`] if the text is in another format, does not parse, or has an
     /// invalid path or source.
-    fn from_toml(text: &str) -> Result<Self, PluginError> {
+    pub(super) fn from_toml(text: &str) -> Result<Self, PluginError> {
         let header: Header = toml::from_str(text)?;
         if header.format != FORMAT {
             return Err(PluginError::Format {

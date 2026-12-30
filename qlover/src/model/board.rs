@@ -57,6 +57,7 @@ pub struct BoardKey {
 
 /// Keyboard that a [`Board`] is drawn as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum BoardShape {
     /// Machine of a stenographer, with one wide number bar.

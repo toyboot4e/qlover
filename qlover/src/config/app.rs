@@ -6,6 +6,7 @@ use serde::Deserialize;
 
 /// Colors of the GUI.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema, serde::Serialize))]
 #[serde(rename_all = "lowercase")]
 pub enum Appearance {
     /// Light or dark as the system is.
@@ -33,6 +34,7 @@ impl Appearance {
 
 /// Settings of the application, in the table `app` of the configuration file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct AppSettings {
     /// Colors.

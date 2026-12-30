@@ -1,0 +1,56 @@
+{
+  "$id": "https://raw.githubusercontent.com/toyboot4e/qlover/release/schema/plugin-1.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Source": {
+      "additionalProperties": false,
+      "description": "Git repository with files for the systems of a plugin.",
+      "properties": {
+        "git": {
+          "description": "URL of the repository.",
+          "type": "string"
+        },
+        "rev": {
+          "description": "Full hash of the commit.",
+          "pattern": "^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "git",
+        "rev"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Contents of `plugin.toml`.",
+  "properties": {
+    "format": {
+      "const": 1,
+      "description": "Version of the file format.",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "sources": {
+      "additionalProperties": {
+        "$ref": "#/definitions/Source"
+      },
+      "description": "Sources by their names.",
+      "type": "object"
+    },
+    "systems": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "System files by the names of the systems.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "format"
+  ],
+  "title": "qlover plugin",
+  "type": "object"
+}

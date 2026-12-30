@@ -59,6 +59,7 @@
 pub mod app;
 pub mod command;
 pub mod plugin;
+mod schema;
 #[cfg(test)]
 pub(crate) mod test;
 
@@ -329,9 +330,14 @@ fn install_hint(install: bool) -> String {
 
 /// Contents of the configuration file.
 #[derive(Debug, Clone, Default, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 struct ConfigFile {
     /// Profile used when none is given, [`DEFAULT_PROFILE`] if `None`.
+    #[cfg_attr(
+        test,
+        schemars(description = "Profile used when none is given, `default` if left out.")
+    )]
     default_profile: Option<String>,
     /// Settings of the application.
     #[serde(default)]
@@ -343,6 +349,7 @@ struct ConfigFile {
 
 /// Settings of one setup.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct Profile {
     /// Steno system.
@@ -352,6 +359,10 @@ pub struct Profile {
     /// Kind of device that strokes come from.
     pub machine: Machine,
     /// Serial port of a Gemini PR device, or `None` for the only USB one.
+    #[cfg_attr(
+        test,
+        schemars(description = "Serial port of a Gemini PR device, the only USB one if left out.")
+    )]
     pub serial_port: Option<String>,
     /// Keyboard that strokes show on.
     pub board: BoardShape,
@@ -364,6 +375,12 @@ pub struct Profile {
     /// Milliseconds between repeats.
     pub repeat_interval_ms: u64,
     /// Dictionaries, the first taking precedence, or `None` for the defaults of the system.
+    #[cfg_attr(
+        test,
+        schemars(
+            description = "Dictionaries, the first taking precedence. Those of the system if left out."
+        )
+    )]
     pub dictionaries: Option<Vec<DictionaryConfig>>,
     /// Whether spaces go before or after words.
     pub space_placement: SpacePlacement,
@@ -689,6 +706,7 @@ fn forget_positions(table: &mut toml_edit::Table) {
 
 /// Where spaces go between words, as Plover's space placement.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema, serde::Serialize))]
 #[serde(rename_all = "lowercase")]
 pub enum SpacePlacement {
     /// Before each word, Plover's default.
@@ -778,7 +796,14 @@ impl Profile {
 ///
 /// [`Config::load_system`] tells how it is found.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema, serde::Serialize))]
 #[serde(transparent)]
+#[cfg_attr(
+    test,
+    schemars(
+        description = "Steno system: `<plugin>/<system>`, the name of a system, or the path of its file."
+    )
+)]
 pub struct SystemSource(pub PathBuf);
 
 impl Default for SystemSource {
@@ -2054,7 +2079,7 @@ impl Config {
     ) -> Result<(), ConfigError> {
         let text = match fs::read_to_string(&self.path) {
             Ok(text) => text,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => schema::CONFIG_LINE.to_owned(),
             Err(source) => {
                 return Err(ConfigError::Read {
                     path: self.path.clone(),
@@ -2062,19 +2087,22 @@ impl Config {
                 });
             }
         };
-        let mut doc =
-            text.parse::<toml_edit::DocumentMut>()
-                .map_err(|source| ConfigError::Edit {
-                    path: self.path.clone(),
-                    source,
-                })?;
+        let (schema_line, rest) = schema::split_line(&text);
+        // The whole text is parsed too, for the line numbers of its errors.
+        let mut doc = text
+            .parse::<toml_edit::DocumentMut>()
+            .and_then(|_| rest.parse::<toml_edit::DocumentMut>())
+            .map_err(|source| ConfigError::Edit {
+                path: self.path.clone(),
+                source,
+            })?;
         edit(&mut doc)?;
 
         let write = |path: &Path| -> io::Result<()> {
             if let Some(dir) = path.parent() {
                 fs::create_dir_all(dir)?;
             }
-            fs::write(path, doc.to_string())
+            fs::write(path, format!("{schema_line}{doc}"))
         };
         write(&self.path).map_err(|source| ConfigError::Write {
             path: self.path.clone(),

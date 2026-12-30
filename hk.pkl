@@ -12,6 +12,19 @@ steps {
         exclusive = true
         env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
     }
+    ["schema"] {
+        glob = List("qlover/src/**/*.rs", "qlover/Cargo.toml", "schema/*.json")
+        check = "cargo nextest run -p qlover --cargo-quiet --status-level fail schemas_are_current"
+        fix = "just schema"
+        stage = "schema/*.json"
+        exclusive = true
+        env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
+    }
+    // `tombi.toml` picks the schemas of this checkout.
+    ["tombi"] {
+        glob = List("qlover/testdata/**/*.toml", "schema/*.json", "tombi.toml")
+        check = "tombi lint --offline --error-on-warnings qlover/testdata"
+    }
     ["rustdoc"] {
         glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock")
         check = "cargo doc --workspace --no-deps --document-private-items --quiet"

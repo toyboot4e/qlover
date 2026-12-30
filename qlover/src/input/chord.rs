@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 /// When a chord is reported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ChordMode {
     /// Once all keys are released.
@@ -20,6 +21,12 @@ pub enum ChordMode {
     ///
     /// Only the keyboard has this mode, as [`Modes`](crate::input::keyboard::Modes). Other devices
     /// report as in [`AllKeysUp`](Self::AllKeysUp).
+    #[cfg_attr(
+        test,
+        schemars(
+            description = "Once the space bar is pressed after the keys, for the keyboard only."
+        )
+    )]
     Arpeggiate,
 }
 
