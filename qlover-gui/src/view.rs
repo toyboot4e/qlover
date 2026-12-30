@@ -107,7 +107,7 @@ const DICTIONARY_ROW: f32 = 32.0;
 const ROW_GAP: f32 = 2.0;
 
 /// Width of a card below which the names of the tabs get smaller, to stay on one line.
-const NARROW_TABS: f32 = 400.0;
+const NARROW_TABS: f32 = 410.0;
 
 /// Height of the line under the name of the open tab.
 const TAB_LINE: f32 = 2.0;
@@ -141,6 +141,9 @@ const MAX_SETTINGS: f32 = 640.0;
 /// Space between the edge of a card and its contents.
 const CARD_MARGIN: f32 = 14.0;
 
+/// Radius of the corners of a card.
+const CARD_CORNER: u8 = 12;
+
 /// Returns the title of a card as it shows.
 fn card_title(ui: &Ui, title: &str) -> RichText {
     RichText::new(title).size(17.0).color(palette(ui).accent)
@@ -152,7 +155,7 @@ fn card<R>(ui: &mut Ui, title: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::new()
         .fill(colors.card)
         .stroke((1.0, colors.border))
-        .corner_radius(12)
+        .corner_radius(CARD_CORNER)
         .inner_margin(Margin::same(CARD_MARGIN as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -389,12 +392,16 @@ fn choice<'a>(ui: &mut Ui, selected: bool, text: impl egui::IntoAtoms<'a>) -> eg
 
 /// Draws the names of tabs with a line below, as wide as the card that they are in.
 ///
-/// The names have a padding to click on, which goes over the margin of the card at the sides and
-/// by `raise` at the top, so that the first name lines up with what is below.
-fn draw_tab_row(ui: &mut Ui, padding: f32, raise: f32, names: impl FnOnce(&mut Ui)) {
+/// The names have a padding to click on, and start at the edge of the card. They are to come first
+/// in the card if they are `on_top`, and have a line above otherwise.
+fn draw_tab_row(ui: &mut Ui, on_top: bool, names: impl FnOnce(&mut Ui)) {
     let inside = ui.available_rect_before_wrap();
-    let mut area = inside.expand2(vec2(padding, 0.0));
-    area.set_top(inside.top() - raise);
+    let narrow = inside.width() < NARROW_TABS;
+    let padding = if narrow { 8.0 } else { CARD_MARGIN };
+    let mut area = inside.expand2(vec2(CARD_MARGIN, 0.0));
+    if on_top {
+        area.set_top(inside.top() - CARD_MARGIN);
+    }
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
     row.spacing_mut().button_padding = vec2(padding, TAB_PADDING);
     row.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -404,12 +411,21 @@ fn draw_tab_row(ui: &mut Ui, padding: f32, raise: f32, names: impl FnOnce(&mut U
     let taken = egui::Rect::from_min_max(inside.min, pos2(inside.right(), y));
     ui.allocate_rect(taken, Sense::hover());
     let line = inside.x_range().expand(CARD_MARGIN);
-    ui.painter().hline(line, y, (1.0, palette(ui).border));
+    let border = (1.0, palette(ui).border);
+    ui.painter().hline(line, y, border);
+    if !on_top {
+        ui.painter().hline(line, area.top(), border);
+    }
 }
 
-/// Draws the name of a tab in [`draw_tab_row`], which is underlined if the tab is open and lights
-/// up under the pointer.
-fn tab_name<'a>(ui: &mut Ui, open: bool, text: impl egui::IntoAtoms<'a>) -> egui::Response {
+/// Draws the name of a tab in [`draw_tab_row`], which is filled and underlined if the tab is open
+/// and lights up under the pointer. `corner` rounds its top left, for a name in that of a card.
+fn tab_name<'a>(
+    ui: &mut Ui,
+    open: bool,
+    corner: u8,
+    text: impl egui::IntoAtoms<'a>,
+) -> egui::Response {
     let colors = palette(ui);
     let id = ui.next_auto_id();
     let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
@@ -424,20 +440,26 @@ fn tab_name<'a>(ui: &mut Ui, open: bool, text: impl egui::IntoAtoms<'a>) -> egui
         .fill(Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE);
     let name = ui.add(name);
-    let light = name.rect.shrink2(vec2(1.0, 4.0));
-    let fill = colors.key.gamma_multiply(hover);
-    ui.painter()
-        .set(behind, egui::Shape::rect_filled(light, 6.0, fill));
     let painter = ui.painter();
-    let mut line = name.rect.shrink2(vec2(ui.spacing().button_padding.x, 0.0));
+    let mut area = name.rect;
     // Between two pixels, the line would look thinner under some names than under others.
     let pixel = 1.0 / ui.pixels_per_point();
-    line.set_bottom(painter.round_to_pixel_center(line.bottom()) - 0.5 * pixel);
-    line.set_top(line.bottom() - TAB_LINE);
+    area.set_bottom(painter.round_to_pixel_center(area.bottom()) - 0.5 * pixel);
+    let rounding = egui::CornerRadius {
+        nw: corner,
+        ..egui::CornerRadius::ZERO
+    };
+    let selected = ui.visuals().selection.bg_fill;
+    let fill = colors
+        .key
+        .gamma_multiply(hover)
+        .lerp_to_gamma(selected, shown);
+    painter.set(behind, egui::Shape::rect_filled(area, rounding, fill));
+    let line = area.with_min_y(area.bottom() - TAB_LINE);
     painter.rect_filled(line, 0.0, colors.accent.gamma_multiply(shown));
     if name.has_focus() {
         let inside = egui::StrokeKind::Inside;
-        painter.rect_stroke(light, 6.0, (1.0, colors.accent), inside);
+        painter.rect_stroke(area, rounding, (1.0, colors.accent), inside);
     }
     name
 }
@@ -1292,7 +1314,12 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
         ui.style_mut().override_font_id = Some(FontId::proportional(13.0));
     }
     let mut tab = |app: &mut App, tab, text: RichText| {
-        let button = tab_name(ui, app.log_tab == tab, text);
+        let corner = if tab == LogTab::Lookup {
+            CARD_CORNER - 1
+        } else {
+            0
+        };
+        let button = tab_name(ui, app.log_tab == tab, corner, text);
         if button.clicked() {
             app.log_tab = tab;
             app.focus_lookup = tab == LogTab::Lookup;
@@ -1321,10 +1348,7 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
     }
     card(ui, "", |ui| {
         let narrow = ui.available_width() < NARROW_TABS;
-        let padding = if narrow { 7.0 } else { 12.0 };
-        draw_tab_row(ui, padding, CARD_MARGIN, |ui| {
-            draw_tab_names(app, ui, narrow)
-        });
+        draw_tab_row(ui, true, |ui| draw_tab_names(app, ui, narrow));
         match app.log_tab {
             LogTab::Lookup => return draw_lookup(app, ui, bottom, scrolls),
             LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
@@ -1481,10 +1505,9 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
         let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
         sections.dedup();
         let shown = app.settings_section.unwrap_or(sections[0]);
-        let raise = ui.spacing().item_spacing.y;
-        draw_tab_row(ui, 10.0, raise, |ui| {
+        draw_tab_row(ui, false, |ui| {
             for section in sections {
-                if tab_name(ui, section == shown, section).clicked() {
+                if tab_name(ui, section == shown, 0, section).clicked() {
                     app.settings_section = Some(section);
                 }
             }
@@ -1627,21 +1650,25 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
     let keymaps = app.shown_keymaps().clone();
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().interact_size.y = ROW;
+    draw_tab_row(ui, false, |ui| {
         for other in Machine::ALL {
-            if choice(ui, other == machine, other.label()).clicked() {
+            if tab_name(ui, other == machine, 0, other.label()).clicked() {
                 app.keymap_machine = Some(other);
             }
         }
-        let changed = keymaps.is_changed(machine);
-        let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
-        let reset = reset.on_hover_text("go back to the keys of the system");
-        if reset.clicked() {
-            app.resetting_keymap = Some(machine);
-        }
     });
-    ui.label("Shared by all profiles that use this system.");
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = ROW;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Shared by all profiles that use this system.");
+            let changed = keymaps.is_changed(machine);
+            let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
+            let reset = reset.on_hover_text("go back to the keys of the system");
+            if reset.clicked() {
+                app.resetting_keymap = Some(machine);
+            }
+        });
+    });
     ui.weak(
         "Click a key to pick the steno key that it presses. The last stroke is lit, and a dot marks \
          the keys that you changed.",

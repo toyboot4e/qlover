@@ -1393,8 +1393,8 @@ fn the_tabs_fit_on_one_line(
         prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
         prop_assert!(pair[0].height() >= 40.0, "{}", pair[0].height());
     }
-    // The margins of the window and of the card are the same on both sides.
-    let margin = if width < 700.0 { tabs[0].left() } else { 37.0 };
+    // The tabs may reach the edge of the card, whose margin is the same on both sides.
+    let margin = if width < 700.0 { tabs[0].left() } else { 23.0 };
     prop_assert!(
         tabs[4].right() <= width - margin + 0.5,
         "{}",
