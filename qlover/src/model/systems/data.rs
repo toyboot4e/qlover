@@ -37,6 +37,7 @@ use std::{
     sync::Arc,
 };
 
+use qlover_core::spelling::Spelling;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use thiserror::Error;
@@ -420,6 +421,11 @@ impl DataSystem {
         Ok(())
     }
 
+    /// Returns the [`Orthography`] of the system.
+    pub fn orthography(&self) -> &Orthography {
+        &self.orthography
+    }
+
     /// Returns the file name of the word list of the orthography, as written in the file.
     pub fn word_list(&self) -> Option<&str> {
         self.word_list.as_deref()
@@ -506,8 +512,8 @@ impl StenoSystem for DataSystem {
         &self.affix_keys
     }
 
-    fn orthography(&self) -> &Arc<Orthography> {
-        &self.orthography
+    fn spelling(&self) -> &dyn Spelling {
+        &*self.orthography
     }
 
     fn program(&self) -> Option<&dyn Program> {

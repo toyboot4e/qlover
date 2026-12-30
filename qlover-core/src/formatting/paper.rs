@@ -1,8 +1,11 @@
 //! Typed text, and the edits that made it.
 
-use regex::Regex;
+use alloc::{boxed::Box, string::String};
 
-use crate::model::formatting::words::{WordCase, char_len, last_chars};
+use crate::{
+    formatting::words::{WordCase, char_len, last_chars},
+    spelling::Spelling,
+};
 
 /// Case of all text while a mode lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,23 +105,14 @@ impl Edit {
 }
 
 /// Text that depends on the text after it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Choice {
-    /// Pattern of the text after it, or `None` for an invalid one, which matches nothing.
-    pub(super) pattern: Option<Regex>,
+    /// Pattern of the text after it.
+    pub(super) pattern: String,
     /// Text and [`Pen`] if the pattern matches.
     pub(super) matching: (String, Pen),
     /// Text and [`Pen`] otherwise.
     pub(super) otherwise: (String, Pen),
-}
-
-impl PartialEq for Choice {
-    fn eq(&self, other: &Self) -> bool {
-        let pattern = |c: &Self| c.pattern.as_ref().map(|p| p.as_str().to_owned());
-        pattern(self) == pattern(other)
-            && self.matching == other.matching
-            && self.otherwise == other.otherwise
-    }
 }
 
 /// Step of formatting.
@@ -155,13 +149,9 @@ impl Mark {
     }
 
     /// Picks the text of a [`Choice`] for the text after it.
-    pub(super) fn choose(&mut self, following: &str) {
+    pub(super) fn choose(&mut self, following: &str, spelling: &dyn Spelling) {
         if let Step::Choose(edit, choice) = &mut self.step {
-            let matches = choice
-                .pattern
-                .as_ref()
-                .is_some_and(|p| p.is_match(following));
-            let (text, pen) = if matches {
+            let (text, pen) = if spelling.matches(&choice.pattern, following) {
                 &choice.matching
             } else {
                 &choice.otherwise

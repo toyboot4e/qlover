@@ -1,6 +1,6 @@
 use test_strategy::proptest;
 
-use crate::model::formatting::number::format_number;
+use crate::formatting::number::format_number;
 
 #[proptest]
 fn integers_get_separators_that_do_not_change_them(n: i64) {

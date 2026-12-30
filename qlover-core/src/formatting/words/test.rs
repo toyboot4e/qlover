@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use crate::model::formatting::words::{
+use crate::formatting::words::{
     WordCase, char_len, has_boundary, last_chars, shared_len, title, unfinished_word, words,
 };
 

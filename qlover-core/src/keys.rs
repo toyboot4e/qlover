@@ -9,7 +9,8 @@ mod test;
 
 use thiserror::Error;
 
-use std::{fmt, ops};
+use alloc::{boxed::Box, string::String, vec::Vec};
+use core::{fmt, ops};
 
 /// Side of the keyboard that a steno key belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,7 +28,7 @@ pub enum KeySide {
 /// # Examples
 ///
 /// ```
-/// use qlover::model::keys::{KeySide, LetterWithSide};
+/// use qlover_core::keys::{KeySide, LetterWithSide};
 /// assert_eq!(
 ///     LetterWithSide::parse("a-"),
 ///     Some(LetterWithSide {
@@ -247,7 +248,7 @@ impl StenoKeyboardLayout {
     /// ```
     ///
     /// ```
-    /// use qlover::model::keys::{LetterWithSide, StenoKeyboardLayout, Stroke};
+    /// use qlover_core::keys::{LetterWithSide, StenoKeyboardLayout, Stroke};
     /// let keys = "A- B- C -D -E"
     ///     .split_whitespace()
     ///     .map(LetterWithSide::parse)
@@ -417,7 +418,7 @@ impl DigitNotation<'_> {
 ///     -E -U
 ///     -F -R -P -B -L -G -T -S -D -Z
 /// "##;
-/// let _ = qlover::model::keys::parse_keys(s);
+/// let _ = qlover_core::keys::parse_keys(s);
 /// ```
 pub fn parse_keys(s: &str) -> Option<Vec<LetterWithSide>> {
     s.split_whitespace()
@@ -447,7 +448,7 @@ pub fn parse_keys(s: &str) -> Option<Vec<LetterWithSide>> {
 /// // A-, O-, *, -E, -U are the implicit hyphen keys (unique keys where the side is deterministic):
 /// let r = 8..13;
 ///
-/// let _ = qlover::model::keys::parse_keyboard_layout(s, Some(r));
+/// let _ = qlover_core::keys::parse_keyboard_layout(s, Some(r));
 /// ```
 pub fn parse_keyboard_layout(
     s: &str,

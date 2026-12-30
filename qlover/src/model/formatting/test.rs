@@ -15,7 +15,7 @@ use crate::{
     input::chord::ChordMode,
     model::{
         dictionary::{Dictionaries, Outline, Output, StenoDictionary},
-        formatting::{FormatOptions, Formatter, OutputCommand, pieces},
+        formatting::{FormatOptions, Formatter, OutputCommand},
         systems::{StenoSystem, test::english},
     },
 };
@@ -110,7 +110,7 @@ fn strokes() -> impl Strategy<Value = Vec<&'static str>> {
     prop::collection::vec(prop::sample::select([ALPHABET, &["*"]].concat()), 0..=30)
 }
 
-/// Any [`Formatter`] options at the start of output, with the English orthography.
+/// Any [`Formatter`] options at the start of output.
 fn formatter() -> impl Strategy<Value = Formatter> {
     (
         any::<bool>(),
@@ -118,18 +118,16 @@ fn formatter() -> impl Strategy<Value = Formatter> {
         any::<bool>(),
         prop::sample::select(&[" ", "-", ""][..]),
     )
-        .prop_map(
-            |(spaces_after, start_capitalized, start_attached, space)| Formatter {
-                options: FormatOptions {
-                    spaces_after,
-                    start_capitalized,
-                    start_attached,
-                },
-                space: space.to_string(),
-                orthography: english().orthography().clone(),
-                ..Formatter::new()
-            },
-        )
+        .prop_map(|(spaces_after, start_capitalized, start_attached, space)| {
+            let mut formatter = Formatter::new();
+            formatter.options = FormatOptions {
+                spaces_after,
+                start_capitalized,
+                start_attached,
+            };
+            formatter.space = space.to_string();
+            formatter
+        })
 }
 
 /// Creates an [`Engine`] with one dictionary and a [`Formatter`].
@@ -201,7 +199,7 @@ fn incremental_output_matches_formatting_at_once(
 
     let mut translations = engine.translator.translations().to_vec();
     let n = translations.len();
-    let commands = { formatter }.format(&[], &mut translations, n);
+    let commands = { formatter }.format(&[], &mut translations, n, english().spelling());
     let mut at_once = String::new();
     apply(&mut at_once, &commands);
     prop_assert_eq!(typed, at_once);
@@ -261,17 +259,6 @@ fn erases_characters(
             .chain("end".chars())
             .collect::<String>()
     );
-}
-
-#[proptest]
-fn pieces_keep_every_brace_free_character(#[strategy("[a-c{}\\\\ ]{0,12}")] text: String) {
-    let joined = pieces(&text).concat();
-    let strip = |s: &str| {
-        s.chars()
-            .filter(|c| !"{}\\".contains(*c))
-            .collect::<String>()
-    };
-    prop_assert_eq!(strip(&joined), strip(&text));
 }
 
 /// Dictionary entries, strokes, and the text that they type.
@@ -429,12 +416,10 @@ fn formats_like_plover() {
 fn a_word_attached_at_the_start_is_not_finished() {
     let entries = [("KP", "{-|}"), ("/S", "new"), ("S", "is")];
     for (start_attached, expected) in [(true, "Is"), (false, " New")] {
-        let formatter = Formatter {
-            options: FormatOptions {
-                start_attached,
-                ..FormatOptions::default()
-            },
-            ..Formatter::new()
+        let mut formatter = Formatter::new();
+        formatter.options = FormatOptions {
+            start_attached,
+            ..FormatOptions::default()
         };
         let mut engine = engine_with(&entries, formatter);
         assert_eq!(type_strokes(&mut engine, &["KP", "S"]), expected);

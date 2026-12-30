@@ -3,6 +3,12 @@
 #[cfg(test)]
 mod test;
 
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
+
 /// Formats number text for a currency, or returns `None` for other text.
 ///
 /// An integer of any size gets thousands separators, and any other number two decimals, `inf` or

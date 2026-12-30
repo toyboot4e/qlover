@@ -6,17 +6,18 @@ use std::{
 };
 
 use proptest::prelude::*;
+use qlover_core::spelling::Spelling;
 use rustc_hash::FxHashMap;
 use test_strategy::proptest;
 
 use crate::model::{
     orthography::{Orthography, OrthographyError},
-    systems::{self, StenoSystem},
+    systems,
 };
 
 /// Returns the orthography of the test system, without a word list.
 fn english() -> Orthography {
-    systems::test::english().orthography().as_ref().clone()
+    systems::test::english().orthography().clone()
 }
 
 /// Adds a suffix with the orthography of the test system.

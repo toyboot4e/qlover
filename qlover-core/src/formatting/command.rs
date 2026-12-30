@@ -3,7 +3,9 @@
 #[cfg(test)]
 mod test;
 
-use crate::model::formatting::{conditional, paper::TextCase, words::WordCase};
+use alloc::string::String;
+
+use crate::formatting::{conditional, paper::TextCase, words::WordCase};
 
 /// Change of the modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

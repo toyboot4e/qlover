@@ -3,6 +3,11 @@
 #[cfg(test)]
 mod test;
 
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
+
 /// Case change of one word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum WordCase {
@@ -88,7 +93,7 @@ fn word_len(s: &str) -> Option<usize> {
 /// Splits a string into words with the whitespace after them.
 pub(super) fn words(s: &str) -> Vec<&str> {
     let mut rest = s.trim_start();
-    std::iter::from_fn(|| {
+    core::iter::from_fn(|| {
         let (word, after) = rest.split_at(word_len(rest)?);
         rest = after;
         Some(word)
@@ -100,7 +105,7 @@ pub(super) fn words(s: &str) -> Vec<&str> {
 /// them.
 pub(super) fn runs(s: &str) -> Vec<&str> {
     let mut rest = s.trim_start();
-    std::iter::from_fn(|| {
+    core::iter::from_fn(|| {
         let in_word = is_word_char(rest.chars().next()?);
         let run = span(rest, |c| !c.is_whitespace() && is_word_char(c) == in_word);
         let len = run + span(&rest[run..], char::is_whitespace);

@@ -210,8 +210,6 @@ pub struct Engine {
 impl Engine {
     /// Creates an [`Engine`] for a [`StenoSystem`], with no dictionaries and no device.
     pub fn new(system: Box<dyn StenoSystem>, mode: ChordMode) -> Self {
-        let mut formatter = Formatter::new();
-        formatter.orthography = system.orthography().clone();
         let suppress = has_device_keys(&*system);
         Self {
             dicts: Dictionaries::default(),
@@ -220,7 +218,7 @@ impl Engine {
             chords: ChordDetector::new(mode),
             log: StrokeLog::default(),
             translator: Translator::new(),
-            formatter,
+            formatter: Formatter::new(),
             typist: Typist::default(),
             suspended: None,
             set_aside: None,
@@ -362,7 +360,6 @@ impl Engine {
             return;
         };
         let mut formatter = Formatter::new();
-        formatter.orthography = self.formatter.orthography.clone();
         formatter.options.start_attached = true;
         let dicts = match field {
             EntryField::Outline => {
@@ -615,10 +612,6 @@ impl Engine {
     /// [`Engine::connect`], and an [`EntryField`] loses the focus.
     pub fn set_system(&mut self, system: Box<dyn StenoSystem>, dicts: Dictionaries) {
         self.focus_entry(None);
-        self.formatter.orthography = system.orthography().clone();
-        if let Some((_, formatter)) = &mut self.suspended {
-            formatter.orthography = system.orthography().clone();
-        }
         self.system = system;
         self.update_suppress();
         self.dicts = dicts;
@@ -680,9 +673,12 @@ impl Engine {
             return (diff, Vec::new());
         }
         let translations = self.translator.translations_mut();
-        let output = self
-            .formatter
-            .format(&diff.undone, translations, diff.done.len());
+        let output = self.formatter.format(
+            &diff.undone,
+            translations,
+            diff.done.len(),
+            self.system.spelling(),
+        );
         (diff, output)
     }
 

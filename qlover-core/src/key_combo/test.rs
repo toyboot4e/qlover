@@ -1,7 +1,7 @@
 use test_strategy::proptest;
 
-use crate::output::{
-    Key, Modifiers,
+use crate::{
+    key::{Key, Modifiers},
     key_combo::{KeyComboError, LATIN1_NAMES, named_char, parse},
 };
 

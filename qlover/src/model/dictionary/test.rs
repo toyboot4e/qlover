@@ -15,42 +15,32 @@ fn stroke_strategy() -> impl Strategy<Value = String> {
     prop::string::string_regex("[A-Z]+").unwrap()
 }
 
-impl Arbitrary for Outline {
-    type Parameters = ();
-    type Strategy = BoxedStrategy<Self>;
-
-    fn arbitrary_with(_: Self::Parameters) -> Self::Strategy {
-        prop::collection::vec(stroke_strategy(), 1..=4)
-            .prop_map(Outline)
-            .boxed()
-    }
+/// Any outline, whose strokes need not be of a layout.
+fn outlines() -> impl Strategy<Value = Outline> {
+    prop::collection::vec(stroke_strategy(), 1..=4).prop_map(Outline)
 }
 
-impl Arbitrary for Output {
-    type Parameters = ();
-    type Strategy = BoxedStrategy<Self>;
-
-    fn arbitrary_with(_: Self::Parameters) -> Self::Strategy {
-        ".+".prop_map(Output::String).boxed()
-    }
+/// Any output that is not empty.
+fn outputs() -> impl Strategy<Value = Output> {
+    ".+".prop_map(Output::String)
 }
 
 #[proptest]
-fn outline_serde_roundtrip(outline: Outline) {
+fn outline_serde_roundtrip(#[strategy(outlines())] outline: Outline) {
     let json = serde_json::to_string(&outline).unwrap();
     let roundtripped: Outline = serde_json::from_str(&json).unwrap();
     assert_eq!(roundtripped, outline);
 }
 
 #[proptest]
-fn outline_display_joins_with_slash(outline: Outline) {
+fn outline_display_joins_with_slash(#[strategy(outlines())] outline: Outline) {
     let expected = outline.0.join("/");
     assert_eq!(format!("{}", outline), expected);
 }
 
 #[proptest]
 fn dictionary_get_returns_inserted(
-    #[strategy(prop::collection::vec(any::<(Outline, Output)>(), 1..=20))] entries: Vec<(
+    #[strategy(prop::collection::vec((outlines(), outputs()), 1..=20))] entries: Vec<(
         Outline,
         Output,
     )>,
@@ -68,7 +58,7 @@ const SHARED_OUTPUTS: &[&str] = &["a", "b", "c", "d"];
 /// Any dictionary whose outputs are among [`SHARED_OUTPUTS`].
 fn shared_output_dictionary() -> impl Strategy<Value = FxHashMap<Outline, Output>> {
     prop::collection::hash_map(
-        any::<Outline>(),
+        outlines(),
         prop::sample::select(SHARED_OUTPUTS).prop_map(|s| Output::String(s.to_string())),
         0..=12,
     )
@@ -125,7 +115,7 @@ fn reverse_lookup_finds_the_outlines_that_translate_to_the_output(
 
 #[proptest]
 fn dictionary_serde_roundtrip(
-    #[strategy(prop::collection::vec(any::<(Outline, Output)>(), 1..=20))] entries: Vec<(
+    #[strategy(prop::collection::vec((outlines(), outputs()), 1..=20))] entries: Vec<(
         Outline,
         Output,
     )>,
@@ -383,7 +373,7 @@ fn json_other_than_an_object_is_an_error_naming_the_format() {
 
 #[proptest]
 fn length_counts_the_outlines(
-    #[strategy(prop::collection::vec(any::<(Outline, Output)>(), 0..=8))] entries: Vec<(
+    #[strategy(prop::collection::vec((outlines(), outputs()), 0..=8))] entries: Vec<(
         Outline,
         Output,
     )>,

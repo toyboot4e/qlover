@@ -2,8 +2,10 @@ use proptest::prelude::*;
 use serde_json::json;
 use test_strategy::proptest;
 
-use super::Typist;
-use crate::model::{formatting::OutputCommand, program::test::Fake};
+use crate::model::{
+    formatting::OutputCommand,
+    program::{Typist, test::Fake},
+};
 
 /// Returns the text that commands leave after a text.
 fn apply(text: &str, commands: &[OutputCommand]) -> String {
@@ -39,7 +41,7 @@ fn only_the_held_text_is_missing(
         }
         text = apply(&text, &commands);
         typed = apply(&typed, &typist.render(&program, &json!(mode), commands));
-        prop_assert_eq!(format!("{typed}{}", typist.held), text.clone());
-        prop_assert!(matches!(typist.held.as_str(), "" | "t"));
+        prop_assert_eq!(format!("{typed}{}", typist.held()), text.clone());
+        prop_assert!(matches!(typist.held(), "" | "t"));
     }
 }

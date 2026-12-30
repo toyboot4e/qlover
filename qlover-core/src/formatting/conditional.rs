@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod test;
 
+use alloc::string::String;
+
 /// Splits the argument of `{=…}` at its first two slashes into a pattern and two texts.
 ///
 /// `\/` and `\\` stand for a slash and a backslash. Returns `None` if a part is missing or empty.

@@ -18,7 +18,7 @@ steps {
         env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
     }
     ["schema"] {
-        glob = List("qlover/src/**/*.rs", "qlover/Cargo.toml", "schema/*.json")
+        glob = List("qlover/src/**/*.rs", "qlover-core/src/**/*.rs", "qlover/Cargo.toml", "schema/*.json")
         check = "cargo nextest run -p qlover --cargo-quiet --status-level fail schemas_are_current"
         fix = "just schema"
         stage = "schema/*.json"

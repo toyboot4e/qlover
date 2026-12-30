@@ -7,9 +7,11 @@
 #[cfg(test)]
 mod test;
 
+use alloc::{string::String, vec::Vec};
+
 use thiserror::Error;
 
-use crate::output::{Key, Modifiers};
+use crate::key::{Key, Modifiers};
 
 /// Error of [`parse`].
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

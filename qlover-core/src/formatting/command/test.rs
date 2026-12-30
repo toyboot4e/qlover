@@ -1,6 +1,6 @@
 use test_strategy::proptest;
 
-use crate::model::formatting::{
+use crate::formatting::{
     command::{Command, ModeChange},
     paper::TextCase,
     words::WordCase,

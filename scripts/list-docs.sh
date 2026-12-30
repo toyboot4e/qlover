@@ -1,8 +1,10 @@
 #!/usr/bin/env -S bash -euEo pipefail
-# Prints every documented item of the crate with its full docstring, read from rustdoc's JSON output.
+# Prints every documented item of the crates `qlover` and `qlover-core` with its full docstring, read from rustdoc's JSON output.
 
 cd "$(dirname "$0")/.."
-cargo rustdoc -p qlover --lib --quiet -- -Z unstable-options --output-format json --document-private-items
+for crate in qlover qlover-core; do
+    cargo rustdoc -p "$crate" --lib --quiet -- -Z unstable-options --output-format json --document-private-items
+done
 
 jq --raw-output '
   .index as $index
@@ -28,4 +30,4 @@ jq --raw-output '
         }]
   | sort_by(.file, .line)[]
   | "\(.file):\(.line) \(.kind) \(.path)\n\(.docs | split("\n") | map("    " + .) | join("\n"))\n"
-' target/doc/qlover.json
+' target/doc/qlover.json target/doc/qlover_core.json

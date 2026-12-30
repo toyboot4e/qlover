@@ -9,7 +9,7 @@ use crate::model::{
         StenoSystem,
         test::{affixes, english},
     },
-    translation::{Diff, Macro, Translation, Translator},
+    translation::{Diff, Translation, Translator},
 };
 
 fn dicts(entries: &[(&str, &str)]) -> Dictionaries {
@@ -305,24 +305,6 @@ fn repeats_the_last_translations() {
     assert_eq!(repeat(":x"), "dog");
     let nothing = [("#", "=repeat_last_translation")];
     assert_eq!(run(&nothing, &["#"]), [""]);
-}
-
-#[test]
-fn old_macro_aliases_run_the_macros_of_their_names() {
-    let system = english();
-    let stroke = system.keyboard().parse_stroke("S").unwrap();
-    let macro_of = |text: &str| {
-        let output = Output::String(text.to_owned());
-        format!("{:?}", Macro::of(Some(&output), stroke, &system))
-    };
-    for (alias, name) in [
-        ("{*}", "=retro_toggle_asterisk"),
-        ("{*!}", "=retro_delete_space"),
-        ("{*?}", "=retro_insert_space"),
-        ("{*+}", "=repeat_last_stroke"),
-    ] {
-        assert_eq!(macro_of(alias), macro_of(name));
-    }
 }
 
 #[test]

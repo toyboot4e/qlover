@@ -9,7 +9,7 @@ use std::{
 use proptest::{prelude::*, sample::Index};
 use test_strategy::proptest;
 
-use crate::model::{
+use crate::{
     dictionary::PLOVER_ENGLISH_DIGITS,
     keys::{self, KeySide, LetterWithSide, StenoKeyboardLayout, StenoKeyboardLayoutError, Stroke},
 };
@@ -259,7 +259,8 @@ impl PloverStroke {
             );
             return None;
         };
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/plover_stroke_oracle.py");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../qlover/testdata/plover_stroke_oracle.py");
         let mut child = Command::new(python)
             .arg(script)
             .stdin(Stdio::piped())

@@ -4018,6 +4018,7 @@ dependencies = [
  "log",
  "nix 0.29.0",
  "proptest",
+ "qlover-core",
  "regex",
  "rustc-hash 2.1.5",
  "schemars",
@@ -4050,6 +4051,20 @@ dependencies = [
  "serde_json",
  "tempfile",
  "test-strategy",
+]
+
+[[package]]
+name = "qlover-core"
+version = "0.1.0"
+dependencies = [
+ "bitflags 2.13.2",
+ "log",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "test-strategy",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

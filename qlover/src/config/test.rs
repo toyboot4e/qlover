@@ -5,6 +5,7 @@ use std::{
 };
 
 use proptest::prelude::*;
+use qlover_core::spelling::Spelling;
 use test_strategy::proptest;
 
 use super::{

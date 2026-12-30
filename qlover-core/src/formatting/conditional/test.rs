@@ -8,7 +8,7 @@ use std::{
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use crate::model::formatting::conditional::split;
+use crate::formatting::conditional::split;
 
 #[test]
 fn splits_a_pattern_and_two_texts() {
@@ -42,8 +42,8 @@ struct PloverConditional {
 static PLOVER_CONDITIONAL: LazyLock<Option<Mutex<PloverConditional>>> = LazyLock::new(|| {
     let python = std::env::var_os("PLOVER_STROKE_PYTHON")?;
     std::env::var_os("PLOVER_SRC")?;
-    let script =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/plover_conditional_oracle.py");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../qlover/testdata/plover_conditional_oracle.py");
     let mut child = Command::new(python)
         .arg(script)
         .stdin(Stdio::piped())

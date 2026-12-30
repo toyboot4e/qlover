@@ -21,6 +21,7 @@ indexmap = { version = "2.15.0", features = ["serde"] }
 jiff = "1.1.1"
 lexopt = "0.3.2"
 log = "0.4.35"
+qlover-core = { version = "0.1.0", path = "../qlover-core" }
 regex = "1.12.3"
 rustc-hash = "2.1.5"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -58,6 +59,7 @@ windows-sys = { version = "0.101.0", features = [
 [dev-dependencies]
 jsonschema = { version = "0.68.0", default-features = false }
 proptest = "1.12.0"
+qlover-core = { version = "0.1.0", path = "../qlover-core", features = ["schema"] }
 schemars = { version = "1.2.3", features = ["indexmap2"] }
 tempfile = "3.27.0"
 test-strategy = "0.4.5"
