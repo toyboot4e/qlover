@@ -100,6 +100,13 @@ screenshots-ci to="screenshots/ci":
     gh run download "$run" --dir {{ quote(to) }}
     echo "saved to {{ to }}"
 
+# Draws the icons of the GUI and the website from their SVGs.
+icons:
+    resvg -w 256 qlover-gui/icons/app.svg qlover-gui/icons/app.png
+    resvg -w 1024 qlover-gui/icons/app-macos.svg qlover-gui/icons/app-macos.png
+    resvg -w 36 qlover-gui/icons/tray.svg qlover-gui/icons/tray.png
+    cp qlover-gui/icons/app.svg website/public/favicon.svg
+
 # Runs the tests with nextest, then the doctests, which nextest cannot run.
 test *args:
     cargo nextest run {{ args }}

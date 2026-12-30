@@ -34,6 +34,7 @@ export function Layout({ title, description, path, children }: LayoutProps): Rea
       <body>
         <header className={styles.header}>
           <a className={styles.name} href="/">
+            <img src="/favicon.svg" alt="" width="28" height="28" />
             {site.name}
           </a>
           <nav aria-label="Main">

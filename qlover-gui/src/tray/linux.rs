@@ -99,7 +99,7 @@ impl ksni::Tray for Item {
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        let mut data = icon::pixels(icon::BLUE, self.typing).collect::<Vec<_>>();
+        let mut data = icon::pixels(icon::GREEN, self.typing).collect::<Vec<_>>();
         // The host takes the alpha first.
         for pixel in data.as_chunks_mut::<4>().0 {
             pixel.rotate_right(1);

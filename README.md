@@ -1,5 +1,7 @@
 # qlover
 
+![Icon of qlover: a white bird made of clover leaves, on a green steno key](qlover-gui/icons/app.png)
+
 WIP stenography engine in Rust, compatible with [Plover](https://github.com/openstenoproject/plover) dictionaries.
 
 ## Platforms

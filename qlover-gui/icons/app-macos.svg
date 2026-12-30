@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32.3 -32.3 576.6 576.6">
+  <title>qlover</title>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="#fbfcf8"/>
+  <g transform="translate(48.55 51.79) scale(0.81)">
+    <path d="M84 32H428A60 60 0 0 1 488 92V260A232 226 0 0 1 24 260V92A60 60 0 0 1 84 32Z" fill="#0f4a35"/>
+    <path d="M84 18H428A60 60 0 0 1 488 78V246A232 226 0 0 1 24 246V78A60 60 0 0 1 84 18Z" fill="#23935f"/>
+    <g transform="translate(52.04 -6.98) scale(0.89)">
+      <g transform="rotate(9 238 290)">
+        <path d="M251 316Q243 432.4 194.4 472.8A22 22 0 1 0 229.6 499.2Q285 446.4 268 316Z" fill="#125c3d"/>
+        <path d="M100 176L30 208Q28 212 32 214L104 232Z" fill="#125c3d"/>
+        <path transform="translate(260 326) rotate(84) scale(1.75)" d="M0 0C-16 -22 -56 -34 -56 -68C-56 -92 -38 -104 -22 -104C-10 -104 -3 -98 0 -88C3 -98 10 -104 22 -104C38 -104 56 -92 56 -68C56 -34 16 -22 0 0Z" fill="#125c3d"/>
+        <path transform="translate(260 324) rotate(20) scale(2.2)" d="M0 0C-16 -22 -56 -34 -56 -68C-56 -92 -38 -104 -22 -104C-10 -104 -3 -98 0 -88C3 -98 10 -104 22 -104C38 -104 56 -92 56 -68C56 -34 16 -22 0 0Z" fill="#125c3d"/>
+        <path transform="translate(250 322) rotate(-58) scale(1.95)" d="M0 0C-20 -18 -62 -28 -62 -62C-62 -84 -45 -96 -28 -96C-14 -96 -3 -92 2 -84C4 -100 14 -113 31 -113C49 -113 61 -99 61 -81C61 -44 18 -24 0 0Z" fill="#125c3d"/>
+      </g>
+    </g>
+    <g transform="translate(45.74 -16.44) scale(0.89)">
+      <g transform="rotate(9 238 290)">
+        <path d="M251 316Q243 432.4 194.4 472.8A22 22 0 1 0 229.6 499.2Q285 446.4 268 316Z" fill="#58c088"/>
+        <path d="M100 176L30 208Q28 212 32 214L104 232Z" fill="#ffb12e"/>
+        <mask id="t" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+          <path d="M0 0H512V512H0Z" fill="#fff"/>
+          <path transform="translate(250 322) rotate(-58) scale(1.95)" d="M0 0C-20 -18 -62 -28 -62 -62C-62 -84 -45 -96 -28 -96C-14 -96 -3 -92 2 -84C4 -100 14 -113 31 -113C49 -113 61 -99 61 -81C61 -44 18 -24 0 0Z" fill="#000" stroke="#000" stroke-width="11.28"/>
+          <path transform="translate(260 324) rotate(20) scale(2.2)" d="M0 0C-16 -22 -56 -34 -56 -68C-56 -92 -38 -104 -22 -104C-10 -104 -3 -98 0 -88C3 -98 10 -104 22 -104C38 -104 56 -92 56 -68C56 -34 16 -22 0 0Z" fill="#000" stroke="#000" stroke-width="10.0"/>
+        </mask>
+        <g mask="url(#t)">
+          <path transform="translate(260 326) rotate(84) scale(1.75)" d="M0 0C-16 -22 -56 -34 -56 -68C-56 -92 -38 -104 -22 -104C-10 -104 -3 -98 0 -88C3 -98 10 -104 22 -104C38 -104 56 -92 56 -68C56 -34 16 -22 0 0Z" fill="#58c088"/>
+        </g>
+        <mask id="w" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+          <path d="M0 0H512V512H0Z" fill="#fff"/>
+          <path transform="translate(250 322) rotate(-58) scale(1.95)" d="M0 0C-20 -18 -62 -28 -62 -62C-62 -84 -45 -96 -28 -96C-14 -96 -3 -92 2 -84C4 -100 14 -113 31 -113C49 -113 61 -99 61 -81C61 -44 18 -24 0 0Z" fill="#000" stroke="#000" stroke-width="11.28"/>
+        </mask>
+        <g mask="url(#w)">
+          <path transform="translate(260 324) rotate(20) scale(2.2)" d="M0 0C-16 -22 -56 -34 -56 -68C-56 -92 -38 -104 -22 -104C-10 -104 -3 -98 0 -88C3 -98 10 -104 22 -104C38 -104 56 -92 56 -68C56 -34 16 -22 0 0Z" fill="#a9e8c0"/>
+        </g>
+        <path transform="translate(250 322) rotate(-58) scale(1.95)" d="M0 0C-20 -18 -62 -28 -62 -62C-62 -84 -45 -96 -28 -96C-14 -96 -3 -92 2 -84C4 -100 14 -113 31 -113C49 -113 61 -99 61 -81C61 -44 18 -24 0 0Z" fill="#fffffb"/>
+        <clipPath id="hl">
+          <path transform="translate(250 322) rotate(-58) scale(1.95)" d="M0 0C-20 -18 -62 -28 -62 -62C-62 -84 -45 -96 -28 -96C-14 -96 -3 -92 2 -84C4 -100 14 -113 31 -113C49 -113 61 -99 61 -81C61 -44 18 -24 0 0Z"/>
+        </clipPath>
+        <g clip-path="url(#hl)">
+          <path transform="translate(250 322) rotate(-58) scale(1.95)" d="M0 0C-28 -24 42 -48 4 -84L4 -130H-90V10Z" fill="#d0efd9"/>
+        </g>
+        <circle cx="150" cy="192" r="25" fill="#12372a"/>
+        <circle cx="144" cy="185" r="6.5" fill="#fff"/>
+      </g>
+    </g>
+  </g>
+</svg>

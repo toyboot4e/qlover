@@ -83,6 +83,7 @@
             root = ./.;
             fileset = pkgs.lib.fileset.unions [
               (craneLib.fileset.commonCargoSources ./.)
+              ./qlover-gui/icons
               ./qlover-tui/src/view/snapshots
               ./qlover/testdata
             ];
@@ -206,6 +207,7 @@
                 just
                 lychee
                 nixfmt
+                resvg
                 rumdl
                 shellcheck
                 tombi

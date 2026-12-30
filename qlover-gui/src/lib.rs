@@ -28,6 +28,15 @@ use qlover_gui_dylib as _;
 
 use crate::{app::App, tray::Tray};
 
+/// Icon of the application, as a PNG.
+///
+/// macOS expects a rounded square with a margin, and puts other shapes of bundles on a gray one.
+const ICON: &[u8] = if cfg!(target_os = "macos") {
+    include_bytes!("../icons/app-macos.png")
+} else {
+    include_bytes!("../icons/app.png")
+};
+
 /// Name of the listener that a second GUI of the same configuration directory finds.
 const LISTENER: &str = "qlover-gui";
 
@@ -125,6 +134,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     macos::stay_awake();
     let viewport = egui::ViewportBuilder::default()
+        .with_icon(eframe::icon_data::from_png_bytes(ICON)?)
         .with_inner_size([1000.0, 640.0])
         .with_min_inner_size([420.0, 320.0]);
     // The bar of the window takes the place of the title bar.

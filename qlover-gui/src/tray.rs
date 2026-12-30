@@ -139,7 +139,7 @@ fn draw_icon(typing: bool) -> anyhow::Result<Icon> {
     let color = if cfg!(target_os = "macos") {
         [0, 0, 0]
     } else {
-        icon::BLUE
+        icon::GREEN
     };
     let pixels = icon::pixels(color, typing);
     Ok(Icon::from_rgba(pixels.collect(), icon::SIZE, icon::SIZE)?)

@@ -23,6 +23,7 @@ export function Home(): ReactElement {
   return (
     <Layout title={undefined} description={site.tagline} path="/">
       <section className={styles.hero}>
+        <img src="/favicon.svg" alt="" width="144" height="144" />
         <h1>{site.name}</h1>
         <p className={styles.tagline}>{site.tagline}</p>
         <p className={styles.notice}>qlover is a work in progress.</p>

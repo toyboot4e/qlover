@@ -1,10 +1,26 @@
 //! What the icon looks like on every platform.
 
+use std::sync::LazyLock;
+
+use eframe::icon_data::from_png_bytes;
+
 /// Width and height of the icon in pixels.
 pub(super) const SIZE: u32 = 36;
 
 /// Color of the icon where the platform does not pick one, as red, green and blue.
-pub(super) const BLUE: [u8; 3] = [0x4c, 0x9a, 0xff];
+pub(super) const GREEN: [u8; 3] = [0x2f, 0xa8, 0x66];
+
+/// Alpha of each pixel of the icon.
+static SHAPE: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    let icon = from_png_bytes(include_bytes!("../../icons/tray.png")).expect("the icon is a PNG");
+    assert_eq!([icon.width, icon.height], [SIZE; 2]);
+    icon.rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|pixel| pixel[3])
+        .collect()
+});
 
 /// Returns the text that shows over the icon.
 pub(super) fn tooltip(typing: bool) -> &'static str {
@@ -15,24 +31,16 @@ pub(super) fn tooltip(typing: bool) -> &'static str {
     }
 }
 
-/// Draws the letter Q, faint if the engine does not type, as the red, green, blue and alpha of each
-/// pixel.
+/// Returns the bird on its key, faint if the engine does not type, as the red, green, blue and
+/// alpha of each pixel.
 pub(super) fn pixels([r, g, b]: [u8; 3], typing: bool) -> impl Iterator<Item = u8> {
-    let opacity = if typing { 255.0 } else { 100.0 };
-    (0..SIZE * SIZE).flat_map(move |i| {
-        let at = |i: u32| f64::from(i) + 0.5 - f64::from(SIZE) / 2.0;
-        let (x, y) = (at(i % SIZE), at(i / SIZE));
-        let ring = (x.hypot(y) - 11.5).abs() - 2.5;
-        // Nearest point of the tail, a line from (4, 4) to (13, 13).
-        let along = f64::midpoint(x, y).clamp(4.0, 13.0);
-        let tail = (x - along).hypot(y - along) - 2.5;
-        let covered = (0.5 - ring.min(tail)).clamp(0.0, 1.0);
+    let opacity = if typing { 255 } else { 100 };
+    SHAPE.iter().flat_map(move |&covered| {
         #[expect(
             clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "the product is between 0 and 255"
+            reason = "the quotient is at most the opacity"
         )]
-        let alpha = (covered * opacity) as u8;
+        let alpha = (u16::from(covered) * opacity / 255) as u8;
         [r, g, b, alpha]
     })
 }
