@@ -48,8 +48,20 @@ const MAX_KEY: f32 = 46.0;
 /// Narrowest window with the board next to the strokes.
 const WIDE: f32 = 752.0;
 
-/// Space that the connection has at least in a bar on one line, which cuts longer ones.
+/// Space that the connection has at least in a wide bar, which cuts longer ones.
 const STATUS_WIDTH: f32 = 130.0;
+
+/// Width of the dot that stands for the connection.
+const DOT: f32 = 8.0;
+
+/// Space between that dot and the name of what is connected.
+const DOT_GAP: f32 = 6.0;
+
+/// Space that a missing permission has at least in a narrow bar.
+const PERMISSION_WIDTH: f32 = 76.0;
+
+/// Narrowest that the list of the profiles gets.
+const MIN_PROFILE: f32 = 60.0;
 
 /// Width of the buttons that macOS draws over the bar to close, minimize and zoom the window.
 const WINDOW_BUTTONS: f32 = 68.0;
@@ -942,103 +954,72 @@ fn window_buttons(ctx: &egui::Context) -> f32 {
     }
 }
 
-/// Part of the bar, which goes to the next line as a whole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BarPart {
-    /// List of the profiles.
-    Profile,
-    /// Switch of the output.
-    Output,
-    /// Connection, which fills the rest of its line.
-    Status,
-}
-
-impl BarPart {
-    /// Every part, in order.
-    const ALL: [Self; 3] = [Self::Profile, Self::Output, Self::Status];
-}
-
-/// Splits the parts of the bar into lines, given the width of each, that of a line, how much of the
-/// first line is taken, and the gap between parts.
-fn bar_lines(widths: [f32; 3], line: f32, taken: f32, gap: f32) -> Vec<Vec<BarPart>> {
-    let mut lines = vec![Vec::new()];
-    let mut used = taken;
-    for (part, width) in BarPart::ALL.into_iter().zip(widths) {
-        if used + width > line {
-            lines.push(Vec::new());
-            used = 0.0;
-        }
-        used += width + gap;
-        lines.last_mut().expect("there is a line").push(part);
-    }
-    lines
-}
-
-/// Draws what the user most often changes, and the connection. The parts that do not fit go to the
-/// next line one by one, from the last, while the button of the settings stays on the first.
+/// Draws what the user most often changes, and the connection, on one line however narrow it is.
 ///
-/// While the settings show, their pages are beside that button if there is room, or else at the end
-/// of the last line. They get a line of their own rather than move another part.
+/// While the settings show, their pages are beside the button that closes them. If there is no room
+/// for all, they replace the rest, most of which the settings have too.
 fn draw_bar(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = ROW;
     let id = ui.scope_id().with("widths");
-    // As the last pass drew them: the parts, then the button of the settings.
-    let last = ui.data(|d| d.get_temp::<[f32; 4]>(id)).unwrap_or_default();
-    let [profile, output, _, settings] = last;
+    // As they were last drawn: the list of the profiles, the switch and the button of the settings.
+    let last = ui.data(|d| d.get_temp::<[f32; 3]>(id)).unwrap_or_default();
+    let [profile, output, settings] = last;
     let mut widths = last;
     let gap = ui.spacing().item_spacing.x;
     let buttons = window_buttons(ui.ctx());
     let start = if buttons > 0.0 { buttons + gap } else { 0.0 };
     let line = ui.available_width();
-    let split = |taken| bar_lines([profile, output, STATUS_WIDTH], line, taken, gap);
-    let taken = start + settings + gap;
-    let mut lines = split(taken);
+    let rest = line - start - output - settings - 3.0 * gap;
+    let dot = dot_width(ui);
+    let least = if hides_permission(app) {
+        PERMISSION_WIDTH
+    } else {
+        dot
+    };
+    // A long name takes what the others leave, but does not hide the connection.
+    let widest = (rest - STATUS_WIDTH).max(LIST_WIDTH.min(rest - least));
+    let widest = widest.max(MIN_PROFILE);
     let padding = tab_padding(line);
     let pages = page_tabs_width(ui, padding);
-    let pages_line = if split(taken + pages + gap).len() == 1 {
-        0
-    } else {
-        let width = |part: &BarPart| [profile, output, STATUS_WIDTH][*part as usize] + gap;
-        let used = lines[lines.len() - 1].iter().map(width).sum::<f32>();
-        let fits = lines.len() > 1 && used + pages <= line;
-        lines.len() - usize::from(fits)
-    };
-    if app.show_settings && pages_line == lines.len() {
-        lines.push(Vec::new());
-    }
-    for (i, parts) in lines.into_iter().enumerate() {
-        ui.horizontal(|ui| {
-            if i == 0 && buttons > 0.0 {
-                ui.add_space(buttons);
+    let all_fit = profile + least + gap + pages <= rest;
+    ui.horizontal(|ui| {
+        if buttons > 0.0 {
+            ui.add_space(buttons);
+        }
+        let draw_pages = |app: &mut App, ui: &mut Ui| {
+            let layout = Layout::left_to_right(Align::Center);
+            ui.allocate_ui_with_layout(vec2(pages, ROW), layout, |ui| {
+                ui.spacing_mut().button_padding = vec2(padding, 0.0);
+                ui.spacing_mut().item_spacing.x = 0.0;
+                draw_page_tabs(app, ui);
+            });
+        };
+        let only_pages = app.show_settings && !all_fit;
+        if only_pages {
+            draw_pages(app, ui);
+        } else {
+            let list = ui.horizontal(|ui| {
+                ui.set_max_width(widest);
+                ui.spacing_mut().combo_width = LIST_WIDTH.min(widest);
+                draw_profile_list(app, ui);
+            });
+            widths[0] = list.response.rect.width();
+            let switch = ui.horizontal(|ui| draw_output_switch(app, ui));
+            widths[1] = switch.response.rect.width();
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            widths[2] = draw_settings_button(app, ui).rect.width();
+            if only_pages {
+                return;
             }
-            for &part in parts.iter().filter(|&&part| part != BarPart::Status) {
-                let drawn = ui.horizontal(|ui| match part {
-                    BarPart::Profile => draw_profile_list(app, ui),
-                    BarPart::Output => draw_output_switch(app, ui),
-                    BarPart::Status => {}
-                });
-                widths[part as usize] = drawn.response.rect.width();
+            if app.show_settings && all_fit {
+                draw_pages(app, ui);
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if i == 0 {
-                    widths[3] = draw_settings_button(app, ui).rect.width();
-                }
-                if i == pages_line && app.show_settings {
-                    let layout = Layout::left_to_right(Align::Center);
-                    ui.allocate_ui_with_layout(vec2(pages, ROW), layout, |ui| {
-                        ui.spacing_mut().button_padding = vec2(padding, 0.0);
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        draw_page_tabs(app, ui);
-                    });
-                }
-                if parts.contains(&BarPart::Status) {
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        draw_status(app, ui);
-                    });
-                }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                draw_status(app, ui);
             });
         });
-    }
+    });
     if widths.iter().zip(last).any(|(a, b)| (a - b).abs() >= 1.0) {
         ui.data_mut(|d| d.insert_temp(id, widths));
         ui.ctx()
@@ -1115,44 +1096,88 @@ fn draw_output_switch(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws what is missing or connected, which opens the list of the devices.
+/// Returns whether a permission is missing whose advice the user hid, which only the bar tells.
+fn hides_permission(app: &App) -> bool {
+    !app.missing_permissions().is_empty() && app.shown_permissions().is_empty()
+}
+
+/// Returns the width of a button in the bar with a text after a dot.
+fn status_width(ui: &Ui, text: &str) -> f32 {
+    let wrap = Some(egui::TextWrapMode::Extend);
+    let text = egui::WidgetText::from(text);
+    let text = text.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
+    (dot_width(ui) + DOT_GAP + text.size().x).ceil()
+}
+
+/// Returns the width of a button in the bar with a dot alone.
+fn dot_width(ui: &Ui) -> f32 {
+    DOT + 2.0 * ui.spacing().button_padding.x
+}
+
+/// Draws what is missing or connected, which opens the list of the devices. A dot stands for what
+/// has no room, unless it is a missing permission.
 ///
 /// It fills the space that the rest of its row leaves, as its width changes at any time and nothing
 /// else is to move.
 fn draw_status(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
-    let button = |text: &str, color: Color32| {
-        egui::Button::new(RichText::new(text).color(color))
-            .fill(color.gamma_multiply(0.15))
+    let problem = |text: &str| {
+        egui::Button::new(RichText::new(text).color(colors.bad))
+            .fill(colors.bad.gamma_multiply(0.15))
             .truncate()
     };
-    if !app.missing_permissions().is_empty() && app.shown_permissions().is_empty() {
-        let missing = ui.add(button("Permission missing", colors.bad));
+    let dot = dot_width(ui);
+    if hides_permission(app) {
+        let name = "Permission missing";
+        let whole = status_width(ui, name) + ui.spacing().item_spacing.x + dot;
+        let fits = whole <= ui.available_width();
+        let missing = ui.add(problem(if fits { name } else { "Allow…" }));
+        set_label(ui, &missing, name);
         if missing.on_hover_text("Show how to grant it").clicked() {
             app.toggle_permissions();
         }
+        if ui.available_width() < dot {
+            return;
+        }
     }
-    let (text, color) = if let Some(failure) = &app.failure {
-        (failure.clone(), colors.bad)
+    let (text, health) = match &app.failure {
+        Some(failure) => (failure.clone(), Health::Failed),
+        None => app.connection(),
+    };
+    let fits = status_width(ui, &text) <= ui.available_width();
+    let is_told = app.failure.is_some() && ui.available_width() > 2.0 * dot;
+    let button = if is_told {
+        problem(&text)
     } else {
-        let (text, health) = app.connection();
-        let color = match health {
-            Health::Connected => colors.good,
-            Health::Waiting => colors.waiting,
-            Health::Failed => colors.bad,
-        };
-        (text, color)
+        let mut job = LayoutJob::default();
+        if fits {
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            job.append(&text, DOT + DOT_GAP, TextFormat::simple(font, colors.text));
+        }
+        egui::Button::new(job)
+            .frame_when_inactive(false)
+            .min_size(vec2(dot, 0.0))
+    };
+    let color = match health {
+        Health::Connected => colors.good,
+        Health::Waiting => colors.waiting,
+        Health::Failed => colors.bad,
     };
     // The list stays open whatever shows before it.
     ui.push_id("devices", |ui| {
         let stays = egui::PopupCloseBehavior::CloseOnClickOutside;
-        let menu = MenuButton::from_button(button(&text, color))
-            .config(MenuConfig::new().close_behavior(stays));
+        let menu = MenuButton::from_button(button).config(MenuConfig::new().close_behavior(stays));
         let (response, _) = menu.ui(ui, |ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             draw_devices(app, ui);
         });
-        response.on_hover_text("Show the devices");
+        if !is_told {
+            let left = response.rect.left() + ui.spacing().button_padding.x;
+            let center = pos2(left + DOT / 2.0, response.rect.center().y);
+            ui.painter().circle_filled(center, DOT / 2.0, color);
+        }
+        set_label(ui, &response, &text);
+        response.on_hover_text(format!("{text}\nShow the devices"));
     });
 }
 

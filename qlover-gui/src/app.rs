@@ -915,6 +915,7 @@ impl App {
             }
             Event::Failed(reason) => {
                 log::error!("{reason}");
+                self.push(Entry::Error(format!("engine stopped: {reason}")));
                 self.failure = Some(reason);
             }
         }

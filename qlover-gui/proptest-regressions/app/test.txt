@@ -11,3 +11,4 @@ cc bc3052c4bb46b7aa46ab68a3c2745b7576a0f54cf115d21768d27b83394d3217 # shrinks to
 cc 24a771f1b5a46958113ef38d15aa5a9009b252f8b47ba8016ff8db6ad8931113 # shrinks to input = _GrabbingADictionaryDoesNotScrollArgs { os: Windows, index: 3, scrolled: 282.66162, width: 1000.0, moved: -1.1331373 }
 cc ff76f82dd77e8ca3e603fca6c8a0ca9da8f255cb296837b76e7751eb35add782 # shrinks to input = _TheTabsFitOnOneLineArgs { width: 780.4728, errors: 100 }
 cc 89746749f7934dd0f6315bd506481f6133df9621ffbb728402bb1244ea4d52c4 # shrinks to input = _ChangesOfTheDictionariesAreUndoneAndRedoneArgs { steps: [(0, 0, 6965301947533), (0, 1069046441488646876, 5380729370025806202), (0, 12867394844700357818, 3856122517605506853), (0, 14602586916730261470, 13240933751721756698), (1, 6950052726537807630, 1500398949870366095)] }
+cc 741a557c488d0d70960f47b257f351e20166cc63290061f948fc503817f6a684 # shrinks to input = _ControlsStayWhereTheyAreArgs { events: [Failed("a")], width: 420.0, os: Mac }

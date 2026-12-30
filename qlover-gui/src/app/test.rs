@@ -2154,54 +2154,25 @@ fn a_narrow_window_shows_the_setup_and_the_dictionaries() {
     }
 }
 
-/// Checks that the parts of the bar leave its first line one by one, from the last, as the window
-/// gets narrower.
-#[proptest(cases = 6)]
-fn the_bar_wraps_its_parts_one_by_one(
-    #[strategy(system())] os: OperatingSystem,
-    #[strategy(0.0..10.0f32)] offset: f32,
-) {
+#[test]
+fn the_messages_tell_why_the_engine_stopped() {
     let dir = directory();
-    let mut gui = Gui::on(os, dir.path());
-    let mut last = 3;
-    for step in 0..=58 {
-        let width = 1000.0 + offset - 10.0 * step as f32;
-        gui.harness.set_size(vec2(width, 1100.0));
-        gui.run();
-        let list = |label| gui.harness.get_by_role_and_label(Role::ComboBox, label);
-        let parts = [
-            list("Profile").rect(),
-            gui.harness.get_by_label("Steno").rect(),
-            gui.harness.get_by_label("Plover HID").rect(),
-        ];
-        let settings = gui.harness.get_by_label("Settings").rect();
-        let is_first = |rect: &Rect| (rect.center().y - settings.center().y).abs() < 3.0;
-        let first = parts.iter().take_while(|rect| is_first(rect)).count();
-        prop_assert!(
-            (1..=last).contains(&first) && last - first <= 1,
-            "{}",
-            width
-        );
-        prop_assert!(!parts[first..].iter().any(is_first));
-        prop_assert!(settings.right() <= width);
-        prop_assert!(parts[..first].iter().all(|r| r.right() <= settings.left()));
-        for pair in parts.windows(2) {
-            let is_after = pair[0].right() <= pair[1].left();
-            prop_assert!(is_after || pair[0].bottom() <= pair[1].top());
-            prop_assert!(pair[1].right() <= width);
-        }
-        last = first;
-    }
-    prop_assert!(last < 4);
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(420.0, 1100.0));
+    gui.events.send(Event::Failed("no HID".to_owned())).unwrap();
+    gui.run();
+    gui.click("Messages (1)");
+    assert!(gui.shows("engine stopped: no HID"));
 }
 
-/// Checks that the pages of the settings are in the bar however narrow the window is, where they
-/// cover and move nothing else.
-#[proptest(cases = 32)]
-fn the_pages_of_the_settings_are_in_the_bar_if_they_fit(
+/// Checks that the bar stays on one line however narrow the window is, with the button of the
+/// settings in its place, and that their pages either move nothing or replace the rest.
+#[proptest(cases = 48)]
+fn the_bar_stays_on_one_line(
     #[strategy(system())] os: OperatingSystem,
     #[strategy(420.0..1400.0f32)] width: f32,
-    #[strategy("[a-z]{1,30}")] name: String,
+    #[strategy("[a-z]{1,40}")] name: String,
+    hides_permission: bool,
 ) {
     let dir = directory();
     let mut config = Config::load_dir(dir.path()).unwrap();
@@ -2210,30 +2181,54 @@ fn the_pages_of_the_settings_are_in_the_bar_if_they_fit(
         .unwrap();
     let mut gui = Gui::on(os, dir.path());
     gui.harness.set_size(vec2(width, 1100.0));
+    if hides_permission {
+        let missing = Event::OutputPermission(Some(Permission::Uinput));
+        gui.events.send(missing).unwrap();
+        gui.run();
+        gui.harness.state_mut().toggle_permissions();
+    }
     gui.run();
-    let bar = |gui: &Gui| {
-        let list = gui.harness.get_by_role_and_label(Role::ComboBox, "Profile");
-        let others = ["Steno", "Plover HID", "Settings"];
-        let [output, status, settings] = others.map(|l| gui.harness.get_by_label(l).rect());
-        [list.rect(), output, status, settings]
+    let rects = |gui: &Gui, labels: &[&str]| {
+        let rect = |label: &&str| Some(gui.harness.query_by_label(label)?.rect());
+        labels.iter().filter_map(rect).collect::<Vec<_>>()
     };
-    let before = bar(&gui);
+    let check = |parts: &[Rect]| {
+        for pair in parts.windows(2) {
+            prop_assert!(pair[0].right() <= pair[1].left() + 0.5, "{parts:?}");
+            prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 2.0);
+        }
+        prop_assert!(parts[0].left() >= 14.0 && parts[parts.len() - 1].right() <= width - 13.5);
+        Ok(())
+    };
+    let parts = [
+        "Profile",
+        "Steno",
+        "Permission missing",
+        "Plover HID",
+        "Settings",
+    ];
+    let closed = rects(&gui, &parts);
+    check(&closed)?;
+    prop_assert!(closed[0].width() >= 59.0);
+    let problem = gui.harness.query_by_label("Permission missing");
+    prop_assert_eq!(problem.is_some(), hides_permission);
+    prop_assert_eq!(
+        closed.len(),
+        4 + usize::from(hides_permission && gui.shows("Plover HID"))
+    );
     gui.click("Settings");
-    let [list, output, status, settings] = bar(&gui);
-    prop_assert_eq!(before, [list, output, status, settings]);
-    let pages = SettingsPage::ALL.map(|p| gui.harness.get_by_label(p.label()).rect());
-    for pair in pages.windows(2) {
-        prop_assert!(pair[0].right() <= pair[1].left() + 0.5);
-        prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
+    let pages = SettingsPage::ALL.map(SettingsPage::label);
+    let all = [&parts[..4], &pages[..], &parts[4..]].concat();
+    let open = rects(&gui, &all);
+    check(&open)?;
+    prop_assert_eq!(rects(&gui, &["Settings"]), rects(&gui, &all[7..]));
+    prop_assert_eq!(open[open.len() - 1], closed[closed.len() - 1]);
+    if gui.shows("Steno") {
+        prop_assert_eq!(&open[..2], &closed[..2]);
+    } else {
+        prop_assert_eq!(open.len(), 4);
+        prop_assert!(width < 1300.0);
     }
-    prop_assert!(pages[0].left() >= 0.0 && pages[2].right() <= width);
-    prop_assert!(pages[0].bottom() < gui.harness.get_by_label("+ New").rect().top());
-    for part in [list, output, status, settings] {
-        let covered = pages.iter().any(|page| page.shrink(0.5).intersects(part));
-        prop_assert!(!covered, "{part} {pages:?}");
-    }
-    let beside = (pages[0].center().y - settings.center().y).abs() < 1.0;
-    prop_assert!(beside || width < 1200.0);
 }
 
 #[test]
