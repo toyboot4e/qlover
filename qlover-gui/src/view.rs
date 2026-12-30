@@ -112,8 +112,14 @@ const NARROW_TABS: f32 = 410.0;
 /// Height of the line under the name of the open tab.
 const TAB_LINE: f32 = 2.0;
 
-/// Height of a tab, all of which can be clicked, and of the heading of a card.
+/// Height of a tab, all of which can be clicked.
 const TAB_HEIGHT: f32 = 39.0;
+
+/// Height of the heading of a card.
+const HEADING_HEIGHT: f32 = 30.0;
+
+/// Height of the heading of a card with a list in it.
+const LIST_HEADING_HEIGHT: f32 = 34.0;
 
 /// Opacity of the color behind the name of a tab that is open or under the pointer. It is weaker
 /// than in a button, as it fills more.
@@ -167,7 +173,7 @@ fn card<R>(ui: &mut Ui, title: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             if !title.is_empty() {
-                draw_heading(ui, |ui| {
+                draw_heading(ui, HEADING_HEIGHT, |ui| {
                     ui.label(card_title(ui, title));
                 });
             }
@@ -176,11 +182,11 @@ fn card<R>(ui: &mut Ui, title: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
-/// Draws the heading of a card, as high as a row of tabs and with the same line below.
-fn draw_heading(ui: &mut Ui, contents: impl FnOnce(&mut Ui)) {
+/// Draws the heading of a card, with the same line below as a row of tabs.
+fn draw_heading(ui: &mut Ui, height: f32, contents: impl FnOnce(&mut Ui)) {
     let mut inside = ui.available_rect_before_wrap();
     let top = inside.top() - CARD_MARGIN;
-    inside.set_bottom(top + TAB_HEIGHT);
+    inside.set_bottom(top + height);
     let layout = Layout::left_to_right(Align::Center);
     let area = egui::UiBuilder::new().max_rect(inside.with_min_y(top));
     contents(&mut ui.new_child(area.layout(layout)));
@@ -1146,7 +1152,7 @@ fn draw_board(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
     card(ui, "", |ui| {
         let board = Setting::Board(app.session.board_shape());
-        draw_heading(ui, |ui| draw_setting(app, ui, board));
+        draw_heading(ui, LIST_HEADING_HEIGHT, |ui| draw_setting(app, ui, board));
         let keys = |n: u16| f32::from(n) / f32::from(KEY);
         let (columns, rows) = (keys(app.board.width), keys(app.board.height));
         let unit = (ui.available_width() / columns.max(1.0)).min(MAX_KEY);
