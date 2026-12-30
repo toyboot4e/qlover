@@ -3151,12 +3151,30 @@ fn the_buttons_of_the_profiles_stay_apart(#[strategy(420.0..1400.0f32)] width: f
     }
 }
 
-/// Checks that the list of the systems does not cover the tabs of the keymap.
+/// Checks that the list of the systems does not cover the tabs of the keymap, however long the
+/// name of the system is.
 #[proptest(cases = 24)]
-fn the_system_stays_beside_the_tabs_of_the_keymap(#[strategy(420.0..1400.0f32)] width: f32) {
+fn the_system_stays_beside_the_tabs_of_the_keymap(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy("[a-z]{1,60}")] name: String,
+    #[strategy(1.0..1.15f32)] scale: f32,
+) {
     let dir = directory();
+    let systems = dir.path().join("systems");
+    let toml = fs::read_to_string(systems.join("english/system.toml")).unwrap();
+    let name = format!("z{name}");
+    fs::write(systems.join(format!("{name}.toml")), toml).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
+    let app = gui.harness.state_mut();
+    app.show_keymaps_of(&SystemSource(name.clone().into()));
+    prop_assert_eq!(app.shown_keymaps().system().to_string(), name);
+    // The fonts of the system can be wider.
+    gui.harness.ctx.all_styles_mut(|style| {
+        for font in style.text_styles.values_mut() {
+            font.size *= scale;
+        }
+    });
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
     let tab = |tab| gui.harness.get_by_role_and_label(Role::Button, tab).rect();
@@ -3171,6 +3189,7 @@ fn the_system_stays_beside_the_tabs_of_the_keymap(#[strategy(420.0..1400.0f32)] 
     let beside = label.unwrap_or(list);
     prop_assert!(last.right() <= beside.left(), "{last} {beside}");
     prop_assert!(beside == list || beside.right() <= list.left());
+    prop_assert!(list.width() >= 60.0, "{list}");
 }
 
 /// Checks that a list opens on its current item, from which the arrow keys go to the others.
