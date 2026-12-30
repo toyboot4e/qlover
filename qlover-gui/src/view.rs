@@ -483,17 +483,9 @@ impl egui::Widget for Radio {
             choice.hovered() || choice.has_focus(),
             TAB_FADE,
         );
-        let painter = ui.painter();
         let center = pos2(area.left() + mark / 2.0, area.center().y);
-        let ring = if self.selected {
-            colors.accent
-        } else {
-            colors.control_border.lerp_to_gamma(colors.hover, hover)
-        };
-        painter.circle_stroke(center, mark / 2.0 - 1.0, (1.5, ring));
-        if self.selected {
-            painter.circle_filled(center, mark / 4.0, colors.accent);
-        }
+        paint_mark(ui, center, self.selected, hover);
+        let painter = ui.painter();
         let at = pos2(
             area.left() + mark + gap,
             area.center().y - text.size().y / 2.0,
@@ -509,6 +501,22 @@ impl egui::Widget for Radio {
             );
         }
         choice
+    }
+}
+
+/// Paints the mark of a [`Radio`], given how far it is lit by the pointer.
+fn paint_mark(ui: &Ui, center: egui::Pos2, selected: bool, hover: f32) {
+    let colors = palette(ui);
+    let size = ui.spacing().icon_width;
+    let ring = if selected {
+        colors.accent
+    } else {
+        colors.control_border.lerp_to_gamma(colors.hover, hover)
+    };
+    let painter = ui.painter();
+    painter.circle_stroke(center, size / 2.0 - 1.0, (1.5, ring));
+    if selected {
+        painter.circle_filled(center, size / 4.0, colors.accent);
     }
 }
 
@@ -1617,9 +1625,13 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
         sections.dedup();
         let shown = app.settings_section.unwrap_or(sections[0]);
         draw_heading(ui, HEADING_HEIGHT, |ui| {
-            ui.label(card_title(ui, "Settings of current profile"));
-            let name = RichText::new(app.shown_profile()).size(15.0).strong();
-            ui.add(egui::Label::new(name).truncate());
+            ui.label(card_title(ui, "Current profile"));
+            // It looks as in the list of the profiles, where the user selected it.
+            let size = egui::Vec2::splat(ui.spacing().icon_width);
+            let (mark, _) = ui.allocate_exact_size(size, Sense::hover());
+            paint_mark(ui, mark.center(), true, 0.0);
+            ui.spacing_mut().item_spacing.x = ui.spacing().icon_spacing;
+            ui.add(egui::Label::new(app.shown_profile()).truncate());
         });
         // The tabs touch the line of the heading.
         let raise = ui.spacing().item_spacing.y;
@@ -1653,9 +1665,8 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws the keymaps, which profiles share, and the settings of the application.
+/// Draws the settings of the application and the keymaps, both of which profiles share.
 fn draw_other_settings(app: &mut App, ui: &mut Ui) {
-    card(ui, "", |ui| draw_keymap(app, ui));
     card(ui, "Application", |ui| {
         let settings = app.session.config().app();
         let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
@@ -1723,6 +1734,7 @@ fn draw_other_settings(app: &mut App, ui: &mut Ui) {
         ui.add_space(6.0);
         ui.weak(Args::VERSION);
     });
+    card(ui, "", |ui| draw_keymap(app, ui));
 }
 
 /// Draws the heading of the keymap with a list of the systems, which tells the one of the profile.
@@ -2419,7 +2431,8 @@ fn draw_named_profile(
     loads: bool,
 ) -> (egui::Response, Option<NamingEnd>) {
     let edit = TextEdit::singleline(&mut profile.typed).hint_text("profile name");
-    let field = framed_field(ui, "named profile", edit, field_margin(ui), 120.0);
+    let (margin, width) = (field_margin(ui), ui.available_width());
+    let field = framed_field(ui, "named profile", edit, margin, width);
     if loads {
         // It cannot have the focus yet.
         profile.takes_focus = true;

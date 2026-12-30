@@ -3217,7 +3217,7 @@ fn the_system_stays_above_the_tabs_of_the_keymap(
         .rect();
     prop_assert!((first.center().y - last.center().y).abs() < 1.0);
     prop_assert!(list.bottom() <= first.top(), "{list} {first}");
-    // The next card is as wide.
+    // The card of the application is as wide.
     let right = gui.harness.get_by_label("Choose…").rect().right();
     prop_assert!(list.right() <= right + 0.5, "{list} {right}");
     prop_assert!(list.width() >= 60.0, "{list}");
