@@ -365,7 +365,7 @@ fn the_keymap_follows_the_system() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    assert!(gui.shows("Keymap of"));
+    assert!(gui.shows("System keymap"));
     let s = LetterWithSide::parse("S-");
     let bit = Machine::Keyboard.key_bit("space").unwrap();
     let app = gui.harness.state_mut();
@@ -391,7 +391,7 @@ fn the_keymap_of_another_system_changes_without_using_it() {
     let other = systems.iter().find(|s| s.to_string().contains("other"));
     let other = other.unwrap().clone();
     gui.harness
-        .get_by_role_and_label(Role::ComboBox, "Keymap of")
+        .get_by_role_and_label(Role::ComboBox, "System keymap")
         .click();
     gui.run();
     assert!(gui.shows(&format!("{in_use} (in use)")));
@@ -857,7 +857,7 @@ fn the_settings_are_in_the_middle(#[strategy(420.0..2400.0f32)] width: f32) {
     gui.open_settings();
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    let left = gui.harness.get_by_label("Settings of").rect().left();
+    let left = gui.harness.get_by_label("Profile settings").rect().left();
     let next = gui.harness.get_by_label("Application").rect().left();
     let right = gui.harness.get_by_label("Choose…").rect().right();
     prop_assert!((left - (width - right)).abs() < 2.0, "{left} {right}");
@@ -1637,7 +1637,7 @@ fn a_shortcut_opens_and_closes_the_settings() {
             .key_press_modifiers(Modifiers::COMMAND, Key::Comma);
         gui.run();
         assert_eq!(gui.app().show_settings, open);
-        assert_eq!(gui.shows("Settings of"), open);
+        assert_eq!(gui.shows("Profile settings"), open);
     }
 }
 

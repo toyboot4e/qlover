@@ -1511,7 +1511,7 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
     card(ui, "Profile", |ui| draw_profiles(app, ui));
     card(ui, "", |ui| {
         let profile = profile_label(app, app.session.profile_name());
-        draw_title_of(ui, "Settings of", &profile);
+        draw_title_of(ui, "Profile settings", &profile);
         ui.spacing_mut().interact_size.y = ROW;
         let mut settings = app.session.settings();
         settings.retain(|setting| !is_elsewhere(setting));
@@ -1631,7 +1631,7 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
     };
     let mut picked = None;
     ui.horizontal(|ui| {
-        let label = ui.label(card_title(ui, "Keymap of"));
+        let label = ui.label(card_title(ui, "System keymap"));
         egui::ComboBox::from_id_salt("keymap system")
             .selected_text(name(&shown))
             .truncate()
