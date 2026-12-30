@@ -39,7 +39,9 @@ use qlover::{
 
 use test_strategy::proptest;
 
-use super::{App, DictionaryAction, Entry, LOG_CAPACITY, LogTab, Reading, TrayAction, Window};
+use super::{
+    App, DictionaryAction, Entry, GitMissing, LOG_CAPACITY, LogTab, Reading, TrayAction, Window,
+};
 use crate::{
     theme,
     view::{self, PluginsAction},
@@ -66,7 +68,14 @@ impl Gui {
 
     /// Starts the GUI as on a system, with the configuration of a directory.
     fn on(os: OperatingSystem, dir: &Path) -> Self {
-        let setup = Setup::load(Config::load_dir(dir).unwrap(), None).unwrap();
+        Self::of(
+            os,
+            Setup::load(Config::load_dir(dir).unwrap(), None).unwrap(),
+        )
+    }
+
+    /// Starts the GUI as on a system, with a setup.
+    fn of(os: OperatingSystem, setup: Setup) -> Self {
         let (session, start) = Session::new(setup);
         let (events, rx) = mpsc::channel();
         let (tx, controls) = mpsc::channel();
@@ -126,6 +135,15 @@ impl Gui {
                 return;
             }
         }
+    }
+
+    /// Draws until no plugin is being installed.
+    fn wait_for_plugin(&mut self) {
+        while self.app().is_installing() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            self.harness.step();
+        }
+        self.run();
     }
 
     /// Strokes as the device would.
@@ -827,11 +845,7 @@ fn a_plugin_installs_from_its_url() {
         }
         assert!(gui.app().is_installing());
         assert!(gui.app().loading().is_none());
-        while gui.app().is_installing() {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-            gui.harness.step();
-        }
-        gui.run();
+        gui.wait_for_plugin();
     };
     gui.click("Install");
     assert!(!gui.app().is_installing());
@@ -864,6 +878,100 @@ fn a_plugin_installs_from_its_url() {
     );
     assert_eq!(gui.app().plugin_url, "");
     assert_eq!(gui.app().unread_errors, 1);
+}
+
+/// Checks that each system has its way to get git, which shows until an installation finds it.
+#[test]
+fn an_installation_without_git_tells_how_to_get_it() {
+    let systems = [
+        (OperatingSystem::Mac, "xcode-select --install"),
+        (
+            OperatingSystem::Windows,
+            "https://git-scm.com/downloads/win",
+        ),
+        (
+            OperatingSystem::Nix,
+            "Install the package git of your system, then install again.",
+        ),
+    ];
+    for (os, advice) in systems {
+        let dir = directory();
+        let mut gui = Gui::on(os, dir.path());
+        gui.click("Plugins");
+        for has_git in [false, true] {
+            gui.harness.state_mut().install_plugin = if has_git {
+                |_| Err(io::Error::other("offline").into())
+            } else {
+                |_| Err(GitMissing.into())
+            };
+            gui.harness.state_mut().plugin_url = "url".to_owned();
+            gui.run();
+            gui.click("Install");
+            gui.wait_for_plugin();
+            assert_eq!(gui.shows(advice), !has_git, "{os:?}");
+            assert_eq!(gui.shows("Not installed: offline"), has_git);
+        }
+        assert_eq!(gui.app().unread_errors, 2);
+    }
+}
+
+/// Checks that a new user can install the default plugin at once, and that a failure offers it
+/// again. The computer may have it already.
+#[test]
+fn a_start_without_a_system_offers_the_default_plugin() {
+    let dir = directory();
+    assert!(!Gui::new(dir.path()).shows("Welcome to qlover"));
+    let config = "[profiles.default]\nsystem = \"none\"\n";
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    let setup = Setup::start(Config::load_dir(dir.path()).unwrap(), None);
+    let (setup, problems) = setup.unwrap();
+    assert!(!problems.is_empty());
+    let mut gui = Gui::of(OperatingSystem::default(), setup);
+    gui.harness.state_mut().report(problems);
+    gui.run();
+    let installed = gui.app().session.has_default_plugin();
+    assert_eq!(gui.shows("Welcome to qlover"), !installed);
+    assert_eq!(gui.app().messages.is_empty(), !installed);
+    if installed {
+        return;
+    }
+    gui.harness.state_mut().install_plugin = |url| {
+        assert_eq!(url, "https://github.com/toyboot4e/qlover-defaults");
+        Err(io::Error::other("offline").into())
+    };
+    gui.click("Install qlover-defaults");
+    gui.wait_for_plugin();
+    assert_eq!(gui.app().unread_errors, 1);
+    assert!(gui.shows("Install qlover-defaults"));
+
+    let system = dir.path().join("systems");
+    fs::rename(system.join("english"), system.join("none")).unwrap();
+    gui.harness.state_mut().install_plugin = |_| Ok(());
+    gui.click("Install qlover-defaults");
+    gui.wait_for_plugin();
+    assert!(!gui.shows("Welcome to qlover"));
+}
+
+#[test]
+fn a_button_fills_in_the_url_of_the_default_plugin() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().install_plugin = |url| {
+        assert_eq!(url, "https://github.com/toyboot4e/qlover-defaults");
+        Ok(())
+    };
+    gui.click("Plugins");
+    let installed = gui.app().session.has_default_plugin();
+    assert_eq!(gui.shows("Fill in qlover-defaults"), !installed);
+    if installed {
+        return;
+    }
+    gui.click("Fill in qlover-defaults");
+    assert!(!gui.app().is_installing());
+    gui.click("Install");
+    gui.wait_for_plugin();
+    assert_eq!(gui.app().unread_errors, 0);
+    assert_eq!(gui.app().plugin_url, "");
 }
 
 #[test]

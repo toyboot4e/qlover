@@ -856,6 +856,27 @@ fn reloading_the_plugins_reads_new_and_changed_ones() {
     assert_eq!(engine.system.name(), "Changed");
 }
 
+/// Checks that the default plugin is needed only without a system and without the plugin itself.
+#[proptest(cases = 16)]
+fn the_default_plugin_is_needed_without_a_system(has_system: bool, has_plugin: bool) {
+    let dir = directory("[profiles.default]\nsystem = \"mine\"\n", 0);
+    if has_system {
+        fs::create_dir(dir.path().join("systems")).unwrap();
+        fs::write(dir.path().join("systems/mine.toml"), ENGLISH_TOML).unwrap();
+    }
+    if has_plugin {
+        let plugin = dir.path().join("plugins/qlover-defaults");
+        fs::create_dir_all(&plugin).unwrap();
+        let toml = "format = 1\n\n[systems]\nsteno = \"steno.toml\"\n";
+        fs::write(plugin.join("plugin.toml"), toml).unwrap();
+        fs::write(plugin.join("steno.toml"), ENGLISH_TOML).unwrap();
+    }
+    let setup = Setup::start(Config::load_dir(dir.path()).unwrap(), None);
+    let session = Session::new(setup.unwrap().0).0;
+    prop_assert_eq!(session.has_default_plugin(), has_plugin);
+    prop_assert_eq!(session.needs_default_plugin(), !has_system && !has_plugin);
+}
+
 #[test]
 fn another_system_in_place_of_a_missing_one_brings_its_dictionaries() {
     let dir = directory("[profiles.default]\nsystem = \"mine\"\n", 0);

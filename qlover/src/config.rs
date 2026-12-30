@@ -122,7 +122,10 @@ const PLUGINS_DIR: &str = "plugins";
 const SYSTEMS_DIR: &str = "systems";
 
 /// Name of the plugin with [`DEFAULT_SYSTEM`], the last part of its URL.
-const DEFAULT_PLUGIN: &str = "qlover-defaults";
+pub const DEFAULT_PLUGIN: &str = "qlover-defaults";
+
+/// URL that [`DEFAULT_PLUGIN`] installs from.
+pub const DEFAULT_PLUGIN_URL: &str = "https://github.com/toyboot4e/qlover-defaults";
 
 /// Name of the profile used when the file names no default profile.
 pub const DEFAULT_PROFILE: &str = "default";
@@ -325,7 +328,7 @@ fn install_hint(install: bool) -> String {
     if !install {
         return String::new();
     }
-    format!(": run `qlover plugin install https://github.com/toyboot4e/{DEFAULT_PLUGIN}`")
+    format!(": run `qlover plugin install {DEFAULT_PLUGIN_URL}`")
 }
 
 /// Contents of the configuration file.

@@ -218,6 +218,8 @@ pub(crate) struct App {
     pub plugin_url: String,
     /// Installation of a plugin under way, which sends its result.
     installing: Option<mpsc::Receiver<anyhow::Result<()>>>,
+    /// Why the last installation failed, if it did.
+    pub install_error: Option<anyhow::Error>,
     /// Installs the plugin of a URL. Tests replace it.
     pub install_plugin: fn(&str) -> anyhow::Result<()>,
     /// Dictionary to add in its text field.
@@ -360,15 +362,40 @@ fn show_folder(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Error of an installation without `git`, which the window tells how to get.
+#[derive(Debug)]
+pub(crate) struct GitMissing;
+
+impl fmt::Display for GitMissing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("git is not installed")
+    }
+}
+
+impl std::error::Error for GitMissing {}
+
+/// Returns whether `git` runs. On macOS, a program that offers to install it may be in its place.
+fn has_git() -> bool {
+    let mut git = Command::new("git");
+    git.arg("--version").stdin(Stdio::null());
+    git.output().is_ok_and(|output| output.status.success())
+}
+
 /// Installs the plugin of a URL with the command of qlover, and returns once it is there.
 fn install_plugin(url: &str) -> anyhow::Result<()> {
     let output = Command::new(std::env::current_exe()?)
         .args(["plugin", "install", url])
         // The user does not see a terminal that git would ask for a password in.
         .env("GIT_TERMINAL_PROMPT", "0")
+        // A download that stalls would go on forever: these are bytes per second, and seconds.
+        .env("GIT_HTTP_LOW_SPEED_LIMIT", "1")
+        .env("GIT_HTTP_LOW_SPEED_TIME", "30")
         .stdin(Stdio::null())
         .output()?;
     if !output.status.success() {
+        if !has_git() {
+            return Err(GitMissing.into());
+        }
         anyhow::bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
     }
     Ok(())
@@ -398,6 +425,7 @@ impl App {
             config_dir: String::new(),
             plugin_url: String::new(),
             installing: None,
+            install_error: None,
             install_plugin,
             new_dictionary: String::new(),
             selected_dictionary: None,
@@ -455,9 +483,14 @@ impl App {
 
     /// Shows the problems of the profile that qlover starts with, if any, in a window that does not
     /// start minimized.
-    pub(crate) fn report(&mut self, problems: Vec<ConfigError>) {
+    ///
+    /// The welcome tells of a missing system instead if it offers to install one.
+    pub(crate) fn report(&mut self, mut problems: Vec<ConfigError>) {
+        self.has_problems |= !problems.is_empty();
+        if self.session.needs_default_plugin() {
+            problems.retain(|e| !matches!(e, ConfigError::UnknownSystem { .. }));
+        }
         if !problems.is_empty() {
-            self.has_problems = true;
             self.log_tab = LogTab::Messages;
         }
         for problem in problems {
@@ -1425,6 +1458,7 @@ impl App {
             }
         });
         self.installing = Some(result);
+        self.install_error = None;
     }
 
     /// Returns whether a plugin is being installed.
@@ -1449,7 +1483,10 @@ impl App {
                 self.push(Entry::Message("plugin installed".to_owned()));
                 self.reload_plugins();
             }
-            Err(e) => self.fail("plugin not installed", e),
+            Err(e) => {
+                self.push(Entry::Error(format!("plugin not installed: {e:#}")));
+                self.install_error = Some(e);
+            }
         }
     }
 

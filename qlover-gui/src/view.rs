@@ -14,7 +14,8 @@ use eframe::egui::{
 use qlover::{
     EngineRequest, EntryField,
     config::{
-        Args, DEFAULT_PROFILE, DictionarySource, PluginsDir, Setting, SpacePlacement,
+        Args, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, DEFAULT_PROFILE, DictionarySource, PluginsDir,
+        Setting, SpacePlacement,
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
@@ -28,7 +29,10 @@ use qlover::{
 };
 
 use crate::{
-    app::{App, DictionaryAction, EMPTY, EditedEntry, Entry, LogTab, RenamedProfile, Window},
+    app::{
+        App, DictionaryAction, EMPTY, EditedEntry, Entry, GitMissing, LogTab, RenamedProfile,
+        Window,
+    },
     theme::Palette,
     type_ahead::TypeAhead,
 };
@@ -539,6 +543,9 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
                 });
             return;
         }
+        if app.session.needs_default_plugin() {
+            draw_welcome(app, ui);
+        }
         let height = ui.available_height();
         if ui.available_width() < WIDE {
             ScrollArea::vertical().show(ui, |ui| {
@@ -564,6 +571,66 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     // Strokes made in another application belong to its text.
     let focus = window_focus.or(lookup_focus);
     app.set_focus(focus.filter(|_| ui.input(|i| i.focused)));
+}
+
+/// Draws why the last plugin was not installed, if it was not.
+fn draw_install_error(app: &App, ui: &mut Ui) {
+    match &app.install_error {
+        Some(e) if e.is::<GitMissing>() => draw_git_advice(ui),
+        Some(e) => {
+            ui.colored_label(palette(ui).bad, format!("Not installed: {e:#}"));
+        }
+        None => {}
+    }
+}
+
+/// Draws how to get `git`, which installing a plugin needs.
+fn draw_git_advice(ui: &mut Ui) {
+    ui.colored_label(palette(ui).bad, "Installing needs git, which is missing.");
+    ui.horizontal_wrapped(|ui| match ui.ctx().os() {
+        egui::os::OperatingSystem::Mac => {
+            let command = "xcode-select --install";
+            ui.label("Run this in a terminal, then install again:");
+            ui.monospace(command);
+            if ui.button("Copy command").clicked() {
+                ui.ctx().copy_text(command.to_owned());
+            }
+        }
+        egui::os::OperatingSystem::Windows => {
+            ui.label("Get it here, then start qlover again:");
+            ui.hyperlink("https://git-scm.com/downloads/win");
+        }
+        _ => {
+            ui.label("Install the package git of your system, then install again.");
+        }
+    });
+}
+
+/// Draws what a new user has to do first, which is to install a system.
+fn draw_welcome(app: &mut App, ui: &mut Ui) {
+    card(ui, "Welcome to qlover", |ui| {
+        ui.label(format!(
+            "It needs a steno system to translate strokes. {DEFAULT_PLUGIN} has English, Lapwing \
+             and Pinchord."
+        ));
+        ui.horizontal_wrapped(|ui| {
+            let installing = app.is_installing();
+            let text = if installing {
+                "Installing…".to_owned()
+            } else {
+                format!("Install {DEFAULT_PLUGIN}")
+            };
+            if ui
+                .add_enabled(!installing, egui::Button::new(text))
+                .clicked()
+            {
+                app.plugin_url = DEFAULT_PLUGIN_URL.to_owned();
+                app.install_plugin();
+            }
+            ui.weak(format!("from {DEFAULT_PLUGIN_URL}"));
+        });
+        draw_install_error(app, ui);
+    });
 }
 
 /// Adds the files dropped on the window to the dictionaries.
@@ -1330,7 +1397,15 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     let installing = app.is_installing();
     let mut draw = |ui: &mut Ui| {
         let action = draw_plugins(ui, app.session.plugins(), &dirs);
-        draw_plugin_install(ui, &mut app.plugin_url, installing).or(action)
+        let install = draw_plugin_install(ui, &mut app.plugin_url, installing);
+        if !installing && !app.session.has_default_plugin() {
+            draw_defaults_url(ui, &mut app.plugin_url);
+        }
+        // The welcome tells it already.
+        if !app.session.needs_default_plugin() {
+            draw_install_error(app, ui);
+        }
+        install.or(action)
     };
     let action = if scrolls {
         ScrollArea::vertical()
@@ -1447,6 +1522,16 @@ fn draw_plugin_install(
         .inner
     })
     .inner
+}
+
+/// Draws the button that fills in the URL of the plugin with the systems that most users want.
+fn draw_defaults_url(ui: &mut Ui, url: &mut String) {
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(format!("Fill in {DEFAULT_PLUGIN}")).clicked() {
+            *url = DEFAULT_PLUGIN_URL.to_owned();
+        }
+        ui.weak("English, Lapwing and Pinchord");
+    });
 }
 
 /// Draws the title of the settings, with the profile looking as it does selected among the others.

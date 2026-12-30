@@ -16,8 +16,8 @@ use std::{
 use crate::{
     Engine,
     config::{
-        self, Config, ConfigError, DictionaryConfig, DictionarySource, Profile, Setting, Setup,
-        SystemSource, app::AppSetting, expand_home, plugin::Plugin,
+        self, Config, ConfigError, DEFAULT_PLUGIN, DictionaryConfig, DictionarySource, Profile,
+        Setting, Setup, SystemSource, app::AppSetting, expand_home, plugin::Plugin,
     },
     input::{
         Machine, MachineConfig,
@@ -296,6 +296,17 @@ impl Session {
     /// Returns the plugins as of when the configuration was last read, sorted by name.
     pub fn plugins(&self) -> &[Arc<Plugin>] {
         &self.plugins
+    }
+
+    /// Returns whether the plugin with the default system is installed.
+    pub fn has_default_plugin(&self) -> bool {
+        self.plugins.iter().any(|p| p.name() == DEFAULT_PLUGIN)
+    }
+
+    /// Returns whether the system is missing and the plugin with the default one is not installed,
+    /// as when qlover first starts.
+    pub fn needs_default_plugin(&self) -> bool {
+        self.system_missing && !self.has_default_plugin()
     }
 
     /// Returns the systems to pick from, with the one in use.

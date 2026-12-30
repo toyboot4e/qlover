@@ -32,6 +32,14 @@ build *args:
 # Folder of the plugins that the recipes run qlover with, such as a checkout of qlover-defaults.
 plugins := env("QLOVER_PLUGINS", parent_directory(justfile_directory()))
 
+# Options of cargo with the program that `run-new` starts qlover by.
+[private]
+runner := ""
+
+# The empty `PATH` hides git, and only from qlover.
+[private]
+without_git := "--config 'target.\"cfg(all())\".runner=[\"/usr/bin/env\", \"PATH=/nonexistent\"]'"
+
 # Runs qlover, as in `just run tui`.
 run *args:
     QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p qlover-app -- {{ args }}
@@ -47,6 +55,19 @@ run-denied *args:
 # Runs the GUI with its window as on `macos`, `windows` or `linux`.
 run-as os *args:
     QLOVER_FAKE_OS={{ os }} QLOVER_PLUGINS={{ quote(plugins) }} cargo run -p qlover-app -- {{ args }}
+
+# Runs qlover as for a new user: without configuration or plugins, in folders that last for the run.
+run-new *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    home=$(mktemp -d)
+    trap 'rm -rf "$home"' EXIT
+    export XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state"
+    env -u QLOVER_PLUGINS cargo run -p qlover-app {{ runner }} -- {{ args }}
+
+# Runs qlover as for a new user without git.
+run-without-git *args:
+    just runner={{ quote(without_git) }} run-new {{ args }}
 
 # Runs the tests with nextest, then the doctests, which nextest cannot run.
 test *args:
