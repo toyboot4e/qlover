@@ -2007,7 +2007,8 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         if !installing && !app.session.has_default_plugin() {
             draw_defaults_url(ui, &mut app.plugin_url);
         }
-        install.or(action)
+        let folder = draw_plugin_folders(ui, &dirs, installing);
+        install.or(action).or(folder)
     };
     let action = if scrolls {
         ScrollArea::vertical()
@@ -2096,8 +2097,7 @@ fn draw_plugin_row<'a>(
     action
 }
 
-/// Draws the plugins with their systems, those that are not valid with their errors, and the
-/// folders that they are looked for in. Folders of the program show only if they exist. Plugins
+/// Draws the plugins with their systems, and those that are not valid with their errors. Plugins
 /// that qlover can update have buttons for it, which are disabled while it installs or updates
 /// some.
 ///
@@ -2126,6 +2126,19 @@ pub(crate) fn draw_plugins<'a>(
         action =
             draw_plugin_row(ui, plugin.dir(), plugin.page(), &systems, dirs, installing).or(action);
     }
+    action
+}
+
+/// Draws the folders that plugins are looked for in, with the buttons for all plugins. Folders of
+/// the program show only if they exist.
+///
+/// Returns what the user asks for, if anything.
+pub(crate) fn draw_plugin_folders<'a>(
+    ui: &mut Ui,
+    dirs: &'a [PluginsDir],
+    installing: bool,
+) -> Option<PluginsAction<'a>> {
+    let mut action = None;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
