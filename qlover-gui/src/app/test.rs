@@ -656,6 +656,20 @@ fn a_folder_is_chosen_at_the_end_of_its_field(#[strategy(420.0..1400.0f32)] widt
     prop_assert!(choose.right() <= width);
 }
 
+/// Checks that the settings are in the middle of the window, and no wider than they need.
+#[proptest(cases = 24)]
+fn the_settings_are_in_the_middle(#[strategy(420.0..2400.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    gui.harness.set_size(vec2(width, 2400.0));
+    gui.run();
+    let left = gui.harness.get_by_label("Application").rect().left();
+    let right = gui.harness.get_by_label("Choose…").rect().right();
+    prop_assert!((left - (width - right)).abs() < 2.0, "{left} {right}");
+    prop_assert!(right - left <= 640.0);
+}
+
 #[test]
 fn the_configuration_folder_in_use_opens() {
     let dir = directory();
@@ -672,9 +686,9 @@ fn the_configuration_folder_in_use_opens() {
 }
 
 #[test]
-fn the_plugins_show_with_their_systems_and_folders() {
+fn the_plugins_show_with_their_systems() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../qlover/testdata/plugins/test");
-    let plugin = Arc::new(Plugin::read("test".to_owned(), dir.clone()).unwrap());
+    let plugin = Arc::new(Plugin::read("test".to_owned(), dir).unwrap());
     for plugins in [vec![], vec![plugin]] {
         let harness = Harness::new_ui(|ui| {
             view::draw_plugins(ui, &plugins, &[]);
@@ -682,14 +696,7 @@ fn the_plugins_show_with_their_systems_and_folders() {
         let shows = |label: &str| harness.query_by_label(label).is_some();
         assert_eq!(shows("no plugins"), plugins.is_empty());
         assert_eq!(shows("test"), !plugins.is_empty());
-        assert_eq!(
-            shows("Systems: affixes, english, other"),
-            !plugins.is_empty()
-        );
-        assert_eq!(
-            shows(&format!("Loaded from {}", dir.display())),
-            !plugins.is_empty()
-        );
+        assert_eq!(shows("affixes, english, other"), !plugins.is_empty());
         assert!(shows("qlover plugin install <URL>"));
     }
 }
@@ -727,6 +734,17 @@ fn the_plugin_folders_show_and_open(
     let paths = dirs.iter().map(|dir| dir.path().to_str().unwrap());
     let paths = paths.filter(|path| harness.query_by_label(path).is_some());
     prop_assert!(paths.eq(shown.iter().map(|(path, _)| path.to_str().unwrap())));
+    let buttons = harness.query_all_by_label("Open").map(|b| b.rect());
+    let buttons = buttons.collect::<Vec<_>>();
+    prop_assert_eq!(buttons.len(), shown.len());
+    for (button, (path, _)) in buttons.iter().zip(&shown) {
+        let path = harness.get_by_label(path.to_str().unwrap()).rect();
+        prop_assert!((path.center().y - button.center().y).abs() < 1.5);
+        prop_assert_eq!(button.right(), buttons[0].right());
+    }
+    for pair in buttons.windows(2) {
+        prop_assert!(pair[1].top() - pair[0].bottom() <= 8.5);
+    }
     for i in 0..shown.len() {
         harness.get_all_by_label("Open").nth(i).unwrap().click();
         harness.run();

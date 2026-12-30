@@ -120,6 +120,9 @@ fn palette(ui: &Ui) -> Palette {
     Palette::of(ui.visuals())
 }
 
+/// Widest that the settings get, in the middle of the window.
+const MAX_SETTINGS: f32 = 640.0;
+
 /// Space between the edge of a card and its contents.
 const CARD_MARGIN: f32 = 14.0;
 
@@ -526,7 +529,14 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         if app.show_settings {
             ScrollArea::vertical()
                 .id_salt("settings")
-                .show(ui, |ui| draw_settings(app, ui));
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    let mut area = ui.available_rect_before_wrap();
+                    let side = (area.width() - MAX_SETTINGS).max(0.0) / 2.0;
+                    area = area.shrink2(vec2(side, 0.0));
+                    let centered = egui::UiBuilder::new().max_rect(area);
+                    ui.scope_builder(centered, |ui| draw_settings(app, ui));
+                });
             return;
         }
         let height = ui.available_height();
@@ -1324,36 +1334,41 @@ pub(crate) fn draw_plugins<'a>(
         ui.weak("no plugins");
     }
     for plugin in plugins {
-        ui.label(RichText::new(plugin.name()).strong());
-        let systems = plugin.system_names().collect::<Vec<_>>().join(", ");
-        ui.label(format!("Systems: {systems}"));
-        ui.weak(format!("Loaded from {}", plugin.dir().display()));
-        ui.add_space(6.0);
+        let row = ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(plugin.name()).strong());
+            ui.weak(plugin.system_names().collect::<Vec<_>>().join(", "));
+        });
+        let dir = plugin.dir().display();
+        row.response.on_hover_text(format!("loaded from {dir}"));
     }
     draw_section(ui, "Plugin folders");
-    ui.weak("the first one with a plugin wins");
     let mut opened = None;
-    for dir in dirs {
+    for (i, dir) in dirs.iter().enumerate() {
         let exists = dir.path().is_dir();
-        let (origin, missing) = match dir {
-            PluginsDir::Variable(_) => ("Set by QLOVER_PLUGINS", "it does not exist"),
-            PluginsDir::User(_) => ("Installed plugins", "the first plugin installed creates it"),
+        let (origin, hint) = match dir {
+            PluginsDir::Variable(_) => ("QLOVER_PLUGINS", "set by the environment variable"),
+            PluginsDir::User(_) => ("Installed", "from `qlover plugin install`"),
             PluginsDir::Program(_) if !exists => continue,
-            PluginsDir::Program(_) => ("Comes with qlover", ""),
+            PluginsDir::Program(_) => ("Built in", "comes with qlover"),
         };
         ui.horizontal(|ui| {
-            ui.label(origin);
-            let button = ui
-                .add_enabled(exists, egui::Button::new("Open"))
-                .on_hover_text("show it in the file manager")
-                .on_disabled_hover_text(missing);
-            if button.clicked() {
-                opened = Some(dir.path());
-            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let open = ui
+                    .add_enabled(exists, egui::Button::new("Open"))
+                    .on_hover_text("show it in the file manager")
+                    .on_disabled_hover_text("it does not exist yet");
+                if open.clicked() {
+                    opened = Some(dir.path());
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(origin).on_hover_text(hint);
+                    let path = RichText::new(dir.path().display().to_string()).weak();
+                    LongText::new(ui, ("plugin folder", i), path).show(ui);
+                });
+            });
         });
-        ui.weak(dir.path().display().to_string());
-        ui.add_space(6.0);
     }
+    ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         ui.weak("To add one, run");
         ui.monospace("qlover plugin install <URL>");
