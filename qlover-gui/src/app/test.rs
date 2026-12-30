@@ -1396,6 +1396,12 @@ fn the_tabs_fit_on_one_line(
         prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
         prop_assert!(pair[0].height() >= 36.0, "{}", pair[0].height());
     }
+    // The line below the tabs goes on below the heading in the next column.
+    let heading = gui.harness.get_by_label("Keyboard display").rect();
+    if tabs[0].left() > heading.right() {
+        let apart = tabs[0].center().y - heading.center().y;
+        prop_assert!(apart.abs() < 1.0, "{apart}");
+    }
     // The tabs may reach the edge of the card, whose margin is the same on both sides.
     let margin = if width < 700.0 { tabs[0].left() } else { 23.0 };
     prop_assert!(

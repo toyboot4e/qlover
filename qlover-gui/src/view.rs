@@ -112,8 +112,8 @@ const NARROW_TABS: f32 = 410.0;
 /// Height of the line under the name of the open tab.
 const TAB_LINE: f32 = 2.0;
 
-/// Space above and below the name of a tab, which can be clicked too.
-const TAB_PADDING: f32 = 12.0;
+/// Height of a tab, all of which can be clicked, and of the heading of a card.
+const TAB_HEIGHT: f32 = 39.0;
 
 /// Opacity of the color behind the name of a tab that is open or under the pointer. It is weaker
 /// than in a button, as it fills more.
@@ -167,11 +167,33 @@ fn card<R>(ui: &mut Ui, title: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             if !title.is_empty() {
-                ui.label(card_title(ui, title));
+                draw_heading(ui, |ui| {
+                    ui.label(card_title(ui, title));
+                });
             }
             contents(ui)
         })
         .inner
+}
+
+/// Draws the heading of a card, as high as a row of tabs and with the same line below.
+fn draw_heading(ui: &mut Ui, contents: impl FnOnce(&mut Ui)) {
+    let mut inside = ui.available_rect_before_wrap();
+    let top = inside.top() - CARD_MARGIN;
+    inside.set_bottom(top + TAB_HEIGHT);
+    let layout = Layout::left_to_right(Align::Center);
+    let area = egui::UiBuilder::new().max_rect(inside.with_min_y(top));
+    contents(&mut ui.new_child(area.layout(layout)));
+    // The area itself would widen the card.
+    ui.allocate_rect(inside, Sense::hover());
+    draw_card_line(ui, inside);
+}
+
+/// Draws a line from edge to edge of a card, below an area between its margins.
+fn draw_card_line(ui: &Ui, area: egui::Rect) {
+    let line = area.x_range().expand(CARD_MARGIN);
+    ui.painter()
+        .hline(line, area.bottom(), (1.0, palette(ui).border));
 }
 
 /// Returns an area of a height as wide as a card, which its contents do not widen.
@@ -408,15 +430,13 @@ fn draw_tab_row(ui: &mut Ui, names: impl FnOnce(&mut Ui)) -> egui::Rect {
     let mut area = inside.expand2(vec2(CARD_MARGIN, 0.0));
     area.set_top(inside.top() - CARD_MARGIN);
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
-    row.spacing_mut().button_padding = vec2(padding, TAB_PADDING);
+    row.spacing_mut().button_padding = vec2(padding, 0.0);
     row.spacing_mut().item_spacing = vec2(0.0, 0.0);
     row.horizontal_wrapped(names);
     inside.set_bottom(row.min_rect().bottom());
     // The area itself would widen the card.
     ui.allocate_rect(inside, Sense::hover());
-    let line = area.x_range();
-    ui.painter()
-        .hline(line, inside.bottom(), (1.0, palette(ui).border));
+    draw_card_line(ui, inside);
     inside.with_min_y(area.top())
 }
 
@@ -439,6 +459,7 @@ fn tab_name<'a>(
     visuals.widgets.hovered.fg_stroke.color = color;
     let behind = ui.painter().add(egui::Shape::Noop);
     let name = egui::Button::selectable(open, text)
+        .min_size(vec2(0.0, TAB_HEIGHT))
         .fill(Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE);
     let name = ui.add(name);
@@ -1124,11 +1145,8 @@ fn paint_key(ui: &Ui, area: egui::Rect, unit: f32, lit: f32) -> egui::Rect {
 fn draw_board(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
     card(ui, "", |ui| {
-        ui.scope(|ui| {
-            ui.spacing_mut().interact_size.y = ROW;
-            let board = Setting::Board(app.session.board_shape());
-            ui.horizontal(|ui| draw_setting(app, ui, board));
-        });
+        let board = Setting::Board(app.session.board_shape());
+        draw_heading(ui, |ui| draw_setting(app, ui, board));
         let keys = |n: u16| f32::from(n) / f32::from(KEY);
         let (columns, rows) = (keys(app.board.width), keys(app.board.height));
         let unit = (ui.available_width() / columns.max(1.0)).min(MAX_KEY);
