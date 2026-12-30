@@ -5,32 +5,33 @@ How a key press becomes text, and what the keys are called on the way.
 ```mermaid
 flowchart TD
     subgraph P1["Keyboard"]
-        KB1["Key event"] --> KB2["Keyboard keys<br/>Q, A, W, …"]
+        KB1["Key event"] --> KB2["Keyboard keys<br/>q, a, space, …"]
     end
     subgraph P2["Gemini PR"]
-        GEM1["6-byte packet"] --> GEM2["Gemini PR keys<br/>S1-, S2-, T-, Fn, …"]
+        GEM1["6-byte packet"] --> GEM2["Gemini PR keys<br/>S1-, T-, Fn, …"]
     end
     subgraph P3["Plover HID"]
-        HID1["64-bit report"]
+        HID1["64-bit report"] --> HID2["Plover HID keys<br/>S1-, T-, X1, …"]
     end
 
-    COMMON["Plover HID keys<br/>S1-, S2-, T-, X1, …"]
+    KB2 --> KEYMAP
+    GEM2 --> KEYMAP
+    HID2 --> KEYMAP
 
-    KB2 -->|stand for| COMMON
-    GEM2 -->|stand for| COMMON
-    HID1 --> COMMON
+    SYSTEM["Keymap of the system"] -.->|defaults| KEYMAP
+    USER["Your changes"] -.->|on top| KEYMAP
 
-    KB2 -->|keymap of the user| STENO
-    GEM2 -->|keymap of the user| STENO
-    COMMON -->|keymap of the system| STENO["Steno keys<br/>S-, T-, …"]
+    KEYMAP["Keymap of the machine"] --> STENO["Steno keys<br/>S-, T-, …"]
     STENO --> STROKE["Stroke"]
     STROKE --> OUTLINE["Outline"]
     OUTLINE -->|dictionaries| TRANS["Translation"]
     TRANS -->|formatting| TEXT["Typed text"]
 ```
 
-- **Plover HID keys** are the 64 bits of a Plover HID report. Each key of the other machines stands for one of them, so a system needs one keymap for all machines, where Plover has one for each. The `keymap` of the configuration changes what the keys of each machine press in a system. 38 of them have names, after the places of the keys on a steno machine, and the others are `X1` to `X26`.
-- **Steno keys** are the keys that a system defines, and that its strokes and dictionaries are written with. The keymap of the system tells which Plover HID keys press each one. In English, `S1-` and `S2-` both press `S-`.
+- **Device keys** are the keys of a machine, each kind with its own names, as below. The keymap of the machine tells which steno key each one presses.
+- **Plover HID keys** are the 64 bits of a Plover HID report. 38 of them have names, after the places of the keys on a steno machine, and the others are `X1` to `X26`. A system has one keymap, for these keys. Most keys of the other machines stand for one of them and press the same steno key by default, where Plover has a keymap for each machine. The rest press nothing by default.
+- **Your changes** are in the `keymap` of the [configuration](config.md), for each system and machine.
+- **Steno keys** are the keys that a system defines, and that its strokes and dictionaries are written with. In the keymap of English, `S1-` and `S2-` both press `S-`.
 - A **stroke** is the steno keys pressed together, and an **outline** is one or more strokes in a row.
 
 ## Keyboard
@@ -51,7 +52,9 @@ S2- K-  W-  R-  *2  *4  -R  -B  -G  -S  -Z
          A-  O-      -E  -U
 ```
 
-The other letters and signs do nothing while strokes are typed, unless the `keymap` of the configuration uses them. It names the keys as above, in lowercase, and the space bar as `space`. In the chord mode `arpeggiate`, the space bar only completes strokes.
+The other letters and signs do nothing while strokes are typed, unless the `keymap` of the configuration uses them. It names the keys as above, in lowercase, and the space bar as `space`.
+
+The space bar types a space unless the `keymap` uses it. In the chord mode `arpeggiate`, it only completes strokes.
 
 ## Gemini PR
 
