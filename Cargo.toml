@@ -15,6 +15,11 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
 [profile.firmware]
 # The flash of keyboards is small.
 inherits = "release"
