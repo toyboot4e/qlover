@@ -6,6 +6,8 @@ WIP stenography engine in Rust, compatible with [Plover](https://github.com/open
 
 qlover runs on macOS, Windows and Linux, with X11 or Wayland. It reads strokes from a Plover HID device, a Gemini PR device or the keyboard of the computer. See [docs/platforms.md](docs/platforms.md) for the permissions that these need.
 
+It can also translate on the keyboard itself, with QMK, ZMK or RMK, though no real keyboard has run it yet. See [docs/firmware.md](docs/firmware.md).
+
 ## Running
 
 Install with `cargo`:
