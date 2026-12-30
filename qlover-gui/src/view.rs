@@ -1347,7 +1347,7 @@ pub(crate) fn draw_plugins<'a>(
         let exists = dir.path().is_dir();
         let (origin, hint) = match dir {
             PluginsDir::Variable(_) => ("QLOVER_PLUGINS", "set by the environment variable"),
-            PluginsDir::User(_) => ("Installed", "from `qlover plugin install`"),
+            PluginsDir::User(_) => ("Default", "`qlover plugin install` puts plugins here"),
             PluginsDir::Program(_) if !exists => continue,
             PluginsDir::Program(_) => ("Built in", "comes with qlover"),
         };
