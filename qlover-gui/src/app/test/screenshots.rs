@@ -91,11 +91,21 @@ const SCREENS: &[Screen] = &[
         open: |gui| gui.click("Settings"),
     },
     Screen {
+        name: "application",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Settings");
+            gui.click("Application");
+        },
+    },
+    Screen {
         name: "keymap",
         differs: None,
         start: Gui::new,
         open: |gui| {
             gui.click("Settings");
+            gui.click("Keymaps");
             for label in ["Gemini PR", "Reset keymap…"] {
                 gui.harness.get_by_label(label).scroll_to_me();
                 gui.harness.run_steps(32);

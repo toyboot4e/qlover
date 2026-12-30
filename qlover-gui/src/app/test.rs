@@ -47,7 +47,8 @@ use qlover::{
 use test_strategy::proptest;
 
 use super::{
-    App, DictionaryAction, Entry, GitMissing, LOG_CAPACITY, LogTab, Reading, TrayAction, Window,
+    App, DictionaryAction, Entry, GitMissing, LOG_CAPACITY, LogTab, Reading, SettingsPage,
+    TrayAction, Window,
 };
 use crate::{
     theme,
@@ -176,6 +177,12 @@ impl Gui {
         self.harness.set_size(vec2(1000.0, 2400.0));
         self.run();
         self.click("Settings");
+    }
+
+    /// Opens a page of the settings in a window that shows it all.
+    fn open_page(&mut self, page: SettingsPage) {
+        self.open_settings();
+        self.click(page.label());
     }
 
     /// Clicks an item of an open menu, which `behind` is not one of.
@@ -314,11 +321,30 @@ fn strokes_show_with_the_outlines_of_the_last_words() {
     assert!(gui.shows("\" dog\""));
 }
 
+/// Checks that a page of the settings shows only what belongs to it, whatever showed before.
+#[proptest(cases = 12)]
+fn a_page_of_the_settings_shows_alone(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(prop::collection::vec(0..3usize, 1..5))] pages: Vec<usize>,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    gui.harness.set_size(vec2(width, 2400.0));
+    gui.run();
+    prop_assert!(gui.shows("+ New"));
+    for page in pages {
+        gui.click(SettingsPage::ALL[page].label());
+        let shown = ["+ New", "System keymap", "Appearance"].map(|label| gui.shows(label));
+        prop_assert_eq!(shown, [0, 1, 2].map(|i| i == page));
+    }
+}
+
 #[test]
 fn a_click_on_a_key_changes_what_it_presses() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Keymaps);
     gui.click("Keyboard");
     let bit = Machine::Keyboard.key_bit("space").unwrap();
     let presses = |gui: &Gui| {
@@ -370,7 +396,7 @@ fn a_click_on_a_key_changes_what_it_presses() {
 fn the_keymap_follows_the_system() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Keymaps);
     let s = LetterWithSide::parse("S-");
     let bit = Machine::Keyboard.key_bit("space").unwrap();
     let app = gui.harness.state_mut();
@@ -390,7 +416,7 @@ fn the_keymap_follows_the_system() {
 fn the_keymap_of_another_system_changes_without_using_it() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Keymaps);
     let in_use = gui.app().session.system_name().clone();
     let systems = gui.app().session.systems();
     let other = systems.iter().find(|s| s.to_string().contains("other"));
@@ -643,7 +669,7 @@ fn the_appearance_follows_the_system_until_one_is_picked() {
         gui.run();
         assert_eq!(gui.harness.ctx.theme(), system);
     }
-    gui.open_settings();
+    gui.open_page(SettingsPage::Application);
     gui.click("dark");
     assert_eq!(gui.harness.ctx.theme(), Theme::Dark);
     gui.click("system");
@@ -754,7 +780,7 @@ fn another_directory_replaces_the_profile_or_leaves_it() {
     fs::write(other.path().join("config.toml"), config).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.stroke("KAT");
-    gui.open_settings();
+    gui.open_page(SettingsPage::Application);
     assert!(gui.shows(&dir.path().display().to_string()));
     for path in [other.path(), Path::new("/no/such/folder")] {
         gui.harness.state_mut().config_dir = path.display().to_string();
@@ -783,7 +809,7 @@ fn a_picked_configuration_folder_is_used_at_once() {
     fs::write(other.join("config.toml"), config).unwrap();
     write_systems(&other);
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Application);
     gui.click("Choose…");
     assert_eq!(gui.app().session.config().dir(), dir.path());
     gui.harness.state_mut().pick_folder = |dir| Some(dir.join("other"));
@@ -797,7 +823,7 @@ fn a_picked_configuration_folder_is_used_at_once() {
 fn a_folder_is_chosen_at_the_end_of_its_field(#[strategy(420.0..1400.0f32)] width: f32) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Application);
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
     let button = |label| {
@@ -815,6 +841,12 @@ fn a_folder_is_chosen_at_the_end_of_its_field(#[strategy(420.0..1400.0f32)] widt
     let gap = choose.left() - field.right();
     prop_assert!((0.0..=12.0).contains(&gap), "{gap}");
     prop_assert!(choose.right() <= width);
+}
+
+/// Returns the right edge of what a card of the settings holds in a window of a width.
+fn settings_right(width: f32) -> f32 {
+    let card = (width - 28.0).min(1000.0);
+    f32::midpoint(width, card) - 14.0
 }
 
 /// Checks that the systems to pick from stay within the card, below each other if they are many.
@@ -837,13 +869,7 @@ fn the_systems_wrap_in_the_settings(
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
     let (label, first) = (rect("System"), rect("affixes"));
     prop_assert!((label.center().y - first.center().y).abs() < 1.5);
-    // The application is in the next column if there are two.
-    let next = rect("Application").left();
-    let right = if next > first.left() {
-        next
-    } else {
-        rect("Choose…").right()
-    };
+    let right = settings_right(width);
     let mut last = first;
     for name in &names {
         let button = rect(&format!("z{name}"));
@@ -859,25 +885,20 @@ fn the_systems_wrap_in_the_settings(
 fn the_settings_are_in_the_middle(#[strategy(420.0..2400.0f32)] width: f32) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Application);
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    let left = gui.harness.get_by_label("+ New").rect().left();
-    let next = gui.harness.get_by_label("Application").rect().left();
+    let left = gui.harness.get_by_label("Appearance").rect().left();
     let right = gui.harness.get_by_label("Choose…").rect().right();
     prop_assert!((left - (width - right)).abs() < 2.0, "{left} {right}");
-    let two = next > left + 1.0;
-    let widest = if two { 1300.0 } else { 640.0 };
-    prop_assert!(right - left <= widest);
-    prop_assert!(two || width < 800.0);
-    prop_assert!(!two || width > 700.0);
+    prop_assert!(right - left <= 1000.0);
 }
 
 #[test]
 fn the_configuration_folder_in_use_opens() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Application);
     // It leaves a file in the folder that it is asked to show.
     gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
     gui.click("Open");
@@ -1977,10 +1998,6 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
             .get_all_by_role_and_label(Role::RadioButton, label);
         buttons.any(|b| b.accesskit_node().toggled() == Some(Toggled::True))
     };
-    let headed = |gui: &Gui| {
-        let mut labels = gui.harness.get_all_by_label("quiet");
-        labels.any(|label| label.accesskit_node().role() == Role::Label)
-    };
     prop_assert!(picked(&gui, &old) && !picked(&gui, &new));
     let (go, wait) = mpsc::channel::<()>();
     let target = what.clone();
@@ -1997,11 +2014,9 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
     gui.harness.run();
     prop_assert!(picked(&gui, &new) && !picked(&gui, &old));
     prop_assert_eq!(gui.can_click("Make default"), profile);
-    prop_assert_eq!(headed(&gui), profile);
     go.send(()).unwrap();
     gui.run();
     prop_assert_eq!(gui.can_click("Make default"), profile && !fails);
-    prop_assert_eq!(headed(&gui), profile && !fails);
     prop_assert_eq!(picked(&gui, &new), !fails);
     prop_assert_eq!(picked(&gui, &old), fails);
 }
@@ -2170,7 +2185,7 @@ fn the_bar_wraps_its_parts_one_by_one(
 fn the_settings_tell_the_version() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Application);
     assert!(gui.shows(concat!("qlover ", env!("CARGO_PKG_VERSION"))));
 }
 
@@ -2831,7 +2846,7 @@ fn the_tray_suspends_and_resumes_typing() {
 fn the_settings_offer_to_keep_running_only_with_a_tray() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Application);
     let label = "Keep running when the window closes";
     assert!(gui.harness.query_by_label(label).is_none());
     gui.harness.state_mut().has_tray = true;
@@ -2844,7 +2859,7 @@ fn the_settings_offer_to_keep_running_only_with_a_tray() {
 fn the_settings_of_the_application_change_by_their_controls() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Application);
     for label in ["dark", "Keep above other windows", "Start minimized"] {
         gui.click(label);
     }
@@ -3197,7 +3212,7 @@ fn the_system_stays_above_the_tabs_of_the_keymap(
     let name = format!("z{name}");
     fs::write(systems.join(format!("{name}.toml")), toml).unwrap();
     let mut gui = Gui::new(dir.path());
-    gui.open_settings();
+    gui.open_page(SettingsPage::Keymaps);
     let app = gui.harness.state_mut();
     app.show_keymaps_of(&SystemSource(name.clone().into()));
     prop_assert_eq!(app.shown_keymaps().system().to_string(), name);
@@ -3217,8 +3232,7 @@ fn the_system_stays_above_the_tabs_of_the_keymap(
         .rect();
     prop_assert!((first.center().y - last.center().y).abs() < 1.0);
     prop_assert!(list.bottom() <= first.top(), "{list} {first}");
-    // The card of the application is as wide.
-    let right = gui.harness.get_by_label("Choose…").rect().right();
+    let right = settings_right(width);
     prop_assert!(list.right() <= right + 0.5, "{list} {right}");
     prop_assert!(list.width() >= 60.0, "{list}");
 }

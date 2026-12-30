@@ -88,6 +88,31 @@ pub(crate) enum LogTab {
     Messages,
 }
 
+/// Page of the settings, by what they belong to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum SettingsPage {
+    /// Profiles with the settings of the one in use.
+    Profiles,
+    /// Keymaps of the systems, which profiles share.
+    Keymaps,
+    /// Settings of the application.
+    Application,
+}
+
+impl SettingsPage {
+    /// All pages in order.
+    pub(crate) const ALL: [Self; 3] = [Self::Profiles, Self::Keymaps, Self::Application];
+
+    /// Returns the name of the page.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Profiles => "Profiles",
+            Self::Keymaps => "Keymaps",
+            Self::Application => "Application",
+        }
+    }
+}
+
 /// Line of the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Entry {
@@ -314,6 +339,8 @@ pub(crate) struct App {
     pub paper_tape: bool,
     /// Whether the settings show.
     pub show_settings: bool,
+    /// Page of the settings that shows.
+    pub settings_page: SettingsPage,
     /// Settings of the application that the window follows, or `None` before it first shows.
     shown: Option<AppSettings>,
     /// Whether the profile had problems at the start, which the window has to show.
@@ -556,6 +583,7 @@ impl App {
             last_keys: None,
             paper_tape: false,
             show_settings: false,
+            settings_page: SettingsPage::Profiles,
             shown: None,
             has_problems: false,
             has_tray: false,
@@ -1306,6 +1334,7 @@ impl App {
     /// of the one in use.
     pub(crate) fn ask_new_profile(&mut self, copy: bool) {
         self.show_settings = true;
+        self.settings_page = SettingsPage::Profiles;
         self.named_profile = Some(NamedProfile {
             profile: ProfileToName::New { copy },
             typed: String::new(),

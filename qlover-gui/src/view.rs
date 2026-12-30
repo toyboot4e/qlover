@@ -33,7 +33,7 @@ use qlover::{
 use crate::{
     app::{
         App, DictionaryAction, EMPTY, EditedEntry, Entry, GitMissing, LogTab, NamedProfile,
-        ProfileToName, Window,
+        ProfileToName, SettingsPage, Window,
     },
     theme::Palette,
     type_ahead::TypeAhead,
@@ -154,8 +154,14 @@ fn palette(ui: &Ui) -> Palette {
     Palette::of(ui.visuals())
 }
 
-/// Widest that a column of the settings gets, in the middle of the window.
-const MAX_SETTINGS: f32 = 640.0;
+/// Widest that the settings get.
+const MAX_SETTINGS: f32 = 1000.0;
+
+/// Width of the list of the profiles beside their settings.
+const PROFILE_LIST: f32 = 320.0;
+
+/// Narrowest inside of a card with the list of the profiles beside their settings.
+const WIDE_PROFILES: f32 = 690.0;
 
 /// Space between the edge of a card and its contents.
 const CARD_MARGIN: f32 = 14.0;
@@ -1584,157 +1590,159 @@ fn section_title(ui: &Ui, title: &str) -> RichText {
     RichText::new(title).size(15.0).color(palette(ui).accent)
 }
 
-/// Draws the profiles, the settings of the one in use, and those of the application.
+/// Draws the settings, a page at a time.
 fn draw_settings(app: &mut App, ui: &mut Ui) {
-    let two = ui.available_width() >= WIDE;
-    let widest = if two {
-        2.0 * MAX_SETTINGS + ui.spacing().item_spacing.x
-    } else {
-        MAX_SETTINGS
-    };
     let area = ui.available_rect_before_wrap();
-    let side = (area.width() - widest).max(0.0) / 2.0;
+    let side = (area.width() - MAX_SETTINGS).max(0.0) / 2.0;
     let centered = egui::UiBuilder::new().max_rect(area.shrink2(vec2(side, 0.0)));
-    let scroll = |id: &str| {
-        ScrollArea::vertical()
-            .id_salt(id)
-            .auto_shrink([false, true])
-    };
     ui.scope_builder(centered, |ui| {
-        if two {
-            ui.columns(2, |columns| {
-                scroll("settings").show(&mut columns[0], |ui| draw_profile_settings(app, ui));
-                scroll("other settings").show(&mut columns[1], |ui| draw_other_settings(app, ui));
-            });
-        } else {
-            scroll("settings").show(ui, |ui| {
-                draw_profile_settings(app, ui);
-                draw_other_settings(app, ui);
-            });
-        }
-    });
-}
-
-/// Draws the profiles and the settings of the one in use, a section at a time.
-fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
-    card(ui, "Profile", |ui| draw_profiles(app, ui));
-    card(ui, "", |ui| {
-        let mut settings = app.session.settings();
-        settings.retain(|setting| !is_elsewhere(setting));
-        let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
-        sections.dedup();
-        let shown = app.settings_section.unwrap_or(sections[0]);
-        draw_heading(ui, HEADING_HEIGHT, |ui| {
-            ui.label(card_title(ui, "Current profile"));
-            // It looks as in the list of the profiles, where the user selected it.
-            let size = egui::Vec2::splat(ui.spacing().icon_width);
-            let (mark, _) = ui.allocate_exact_size(size, Sense::hover());
-            paint_mark(ui, mark.center(), true, 0.0);
-            ui.spacing_mut().item_spacing.x = ui.spacing().icon_spacing;
-            ui.add(egui::Label::new(app.shown_profile()).truncate());
-        });
-        // The tabs touch the line of the heading.
-        let raise = ui.spacing().item_spacing.y;
-        draw_tab_row(ui, raise, |ui| {
-            for section in sections {
-                if tab_name(ui, section == shown, false, section).clicked() {
-                    app.settings_section = Some(section);
+        draw_tab_row(ui, 0.0, |ui| {
+            for page in SettingsPage::ALL {
+                if tab_name(ui, page == app.settings_page, false, page.label()).clicked() {
+                    app.settings_page = page;
                 }
             }
         });
-        ui.spacing_mut().interact_size.y = DENSE_ROW;
-        ui.spacing_mut().item_spacing.y = DENSE_GAP;
-        settings.retain(|setting| setting.section() == shown);
-        if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
-            draw_log_path(app, ui);
+        ScrollArea::vertical()
+            .id_salt(app.settings_page)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                card(ui, "", |ui| match app.settings_page {
+                    SettingsPage::Profiles => draw_profiles_page(app, ui),
+                    SettingsPage::Keymaps => draw_keymap(app, ui),
+                    SettingsPage::Application => draw_app_settings(app, ui),
+                });
+            });
+    });
+}
+
+/// Draws the profiles with the settings of the one in use, which are on the right of the list if
+/// there is room, and below it otherwise.
+fn draw_profiles_page(app: &mut App, ui: &mut Ui) {
+    let inside = ui.available_rect_before_wrap();
+    if inside.width() < WIDE_PROFILES {
+        ui.scope(|ui| draw_profiles(app, ui));
+        ui.add_space(CARD_MARGIN - ui.spacing().item_spacing.y);
+        draw_card_line(ui, inside.with_max_y(ui.cursor().top()));
+        draw_profile_settings(app, ui, 0.0);
+        return;
+    }
+    let line = inside.left() + PROFILE_LIST + CARD_MARGIN;
+    let column = |area| egui::UiBuilder::new().max_rect(area);
+    let mut list = ui.new_child(column(inside.with_max_x(line - CARD_MARGIN)));
+    draw_profiles(app, &mut list);
+    let mut settings = ui.new_child(column(inside.with_min_x(line + CARD_MARGIN)));
+    draw_profile_settings(app, &mut settings, CARD_MARGIN);
+    let bottom = list.min_rect().bottom().max(settings.min_rect().bottom());
+    ui.allocate_rect(inside.with_max_y(bottom), Sense::hover());
+    let height = inside.with_max_y(bottom).y_range().expand(CARD_MARGIN);
+    ui.painter().vline(line, height, (1.0, palette(ui).border));
+}
+
+/// Draws the settings of the profile in use, a section at a time, with their tabs `raise` above
+/// where the next row would be.
+fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
+    let mut settings = app.session.settings();
+    settings.retain(|setting| !is_elsewhere(setting));
+    let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
+    sections.dedup();
+    let shown = app.settings_section.unwrap_or(sections[0]);
+    draw_tab_row(ui, raise, |ui| {
+        for section in sections {
+            if tab_name(ui, section == shown, false, section).clicked() {
+                app.settings_section = Some(section);
+            }
         }
-        let notes = settings.iter().map(Setting::note).collect::<Vec<_>>();
-        for (i, setting) in settings.into_iter().enumerate() {
+    });
+    ui.spacing_mut().interact_size.y = DENSE_ROW;
+    ui.spacing_mut().item_spacing.y = DENSE_GAP;
+    settings.retain(|setting| setting.section() == shown);
+    if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
+        draw_log_path(app, ui);
+    }
+    let notes = settings.iter().map(Setting::note).collect::<Vec<_>>();
+    for (i, setting) in settings.into_iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.add_space(INDENT);
+            draw_setting(app, ui, setting);
+        });
+        // Settings in a row share a note, below the last of them.
+        if let Some(note) = notes[i].filter(|_| notes.get(i + 1) != Some(&notes[i])) {
             ui.horizontal(|ui| {
                 ui.add_space(INDENT);
-                draw_setting(app, ui, setting);
+                ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
             });
-            // Settings in a row share a note, below the last of them.
-            if let Some(note) = notes[i].filter(|_| notes.get(i + 1) != Some(&notes[i])) {
-                ui.horizontal(|ui| {
-                    ui.add_space(INDENT);
-                    ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
-                });
-            }
         }
-    });
+    }
 }
 
-/// Draws the settings of the application and the keymaps, both of which profiles share.
-fn draw_other_settings(app: &mut App, ui: &mut Ui) {
-    card(ui, "Application", |ui| {
-        let settings = app.session.config().app();
-        let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
-        ui.spacing_mut().interact_size.y = DENSE_ROW;
-        ui.horizontal(|ui| {
-            ui.label(AppSetting::Appearance(settings.appearance).label());
-            for appearance in Appearance::ALL {
-                let selected = settings.appearance == appearance;
-                if ui.add(Radio::new(selected, appearance.name())).clicked() && !selected {
-                    app.set_app(AppSetting::Appearance(appearance));
-                }
-            }
-        });
-        let keep_running = (
-            AppSetting::KeepRunning as fn(bool) -> _,
-            settings.keep_running,
-        );
-        for (setting, mut on) in [
-            (
-                AppSetting::AlwaysOnTop as fn(bool) -> _,
-                settings.always_on_top,
-            ),
-            (AppSetting::StartMinimized, settings.start_minimized),
-        ]
-        .into_iter()
-        .chain(app.has_tray.then_some(keep_running))
-        {
-            let label = setting(on).label();
-            if ui.checkbox(&mut on, label).changed() {
-                app.set_app(setting(on));
+/// Draws the settings of the application.
+fn draw_app_settings(app: &mut App, ui: &mut Ui) {
+    let settings = app.session.config().app();
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
+    ui.spacing_mut().interact_size.y = DENSE_ROW;
+    ui.horizontal(|ui| {
+        ui.label(AppSetting::Appearance(settings.appearance).label());
+        for appearance in Appearance::ALL {
+            let selected = settings.appearance == appearance;
+            if ui.add(Radio::new(selected, appearance.name())).clicked() && !selected {
+                app.set_app(AppSetting::Appearance(appearance));
             }
         }
-        ui.spacing_mut().item_spacing.y = gap;
-        draw_section(ui, "Configuration folder");
-        let dir = app.session.config().dir().display().to_string();
-        ui.horizontal_wrapped(|ui| {
-            ui.label("In use:");
-            ui.label(RichText::new(dir).strong());
-            let open = ui
-                .button("Open")
-                .on_hover_text("show it in the file manager");
-            if open.clicked() {
-                app.show_config_dir();
+    });
+    let keep_running = (
+        AppSetting::KeepRunning as fn(bool) -> _,
+        settings.keep_running,
+    );
+    for (setting, mut on) in [
+        (
+            AppSetting::AlwaysOnTop as fn(bool) -> _,
+            settings.always_on_top,
+        ),
+        (AppSetting::StartMinimized, settings.start_minimized),
+    ]
+    .into_iter()
+    .chain(app.has_tray.then_some(keep_running))
+    {
+        let label = setting(on).label();
+        if ui.checkbox(&mut on, label).changed() {
+            app.set_app(setting(on));
+        }
+    }
+    ui.spacing_mut().item_spacing.y = gap;
+    draw_section(ui, "Configuration folder");
+    let dir = app.session.config().dir().display().to_string();
+    ui.horizontal_wrapped(|ui| {
+        ui.label("In use:");
+        ui.label(RichText::new(dir).strong());
+        let open = ui
+            .button("Open")
+            .on_hover_text("show it in the file manager");
+        if open.clicked() {
+            app.show_config_dir();
+        }
+    });
+    ui.horizontal(|ui| {
+        let named = !app.config_dir.trim().is_empty();
+        let load = ui.add_enabled(named, egui::Button::new("Load"));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let choose = ui.button("Choose…");
+            if choose.on_hover_text("pick another folder to use").clicked() {
+                app.open_config_dir();
             }
-        });
-        ui.horizontal(|ui| {
-            let named = !app.config_dir.trim().is_empty();
-            let load = ui.add_enabled(named, egui::Button::new("Load"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let choose = ui.button("Choose…");
-                if choose.on_hover_text("pick another folder to use").clicked() {
-                    app.open_config_dir();
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let edit = TextEdit::singleline(&mut app.config_dir)
+                    .hint_text("path of another folder to use instead");
+                let (margin, width) = (field_margin(ui), ui.available_width());
+                let field = framed_field(ui, "configuration folder", edit, margin, width);
+                if load.clicked() || (named && entered(ui, &field)) {
+                    app.switch_config_dir();
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let edit = TextEdit::singleline(&mut app.config_dir)
-                        .hint_text("path of another folder to use instead");
-                    let (margin, width) = (field_margin(ui), ui.available_width());
-                    let field = framed_field(ui, "configuration folder", edit, margin, width);
-                    if load.clicked() || (named && entered(ui, &field)) {
-                        app.switch_config_dir();
-                    }
-                });
             });
         });
-        ui.add_space(6.0);
-        ui.weak(Args::VERSION);
     });
-    card(ui, "", |ui| draw_keymap(app, ui));
+    ui.add_space(6.0);
+    ui.weak(Args::VERSION);
 }
 
 /// Draws the heading of the keymap with a list of the systems, which tells the one of the profile.
