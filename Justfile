@@ -159,11 +159,11 @@ e2e *args:
     cargo nextest run --run-ignored only {{ args }}
 
 # Tests a plugged-in Uni v4 with the Javelin firmware, without touching it. Quit qlover first.
-test-uni-v4 *args:
+test-uni-v4-javelin *args:
     cargo nextest run -p qlover --test device --run-ignored only --ignore-default-filter -j 1 -E 'not test(by_hand)' {{ args }}
 
 # Tells you which keys of a Uni v4 with the Javelin firmware to press, and when to unplug it. Quit qlover first.
-test-uni-v4-by-hand *args:
+test-uni-v4-javelin-by-hand *args:
     cargo nextest run -p qlover --test device --run-ignored only --ignore-default-filter --no-capture -E 'test(by_hand)' {{ args }}
 
 # Runs the doctests.
