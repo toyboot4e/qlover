@@ -113,7 +113,7 @@ const NARROW_TABS: f32 = 400.0;
 const TAB_LINE: f32 = 2.0;
 
 /// Space above and below the name of a tab, which can be clicked too.
-const TAB_PADDING: f32 = 10.0;
+const TAB_PADDING: f32 = 14.0;
 
 /// Seconds that the name of a tab takes to light up or go dark.
 const TAB_FADE: f32 = 0.12;
@@ -424,7 +424,7 @@ fn tab_name<'a>(ui: &mut Ui, open: bool, text: impl egui::IntoAtoms<'a>) -> egui
         .fill(Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE);
     let name = ui.add(name);
-    let light = name.rect.shrink2(vec2(1.0, 5.0));
+    let light = name.rect.shrink2(vec2(1.0, 4.0));
     let fill = colors.key.gamma_multiply(hover);
     ui.painter()
         .set(behind, egui::Shape::rect_filled(light, 6.0, fill));
