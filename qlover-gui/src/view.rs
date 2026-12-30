@@ -107,7 +107,10 @@ const DICTIONARY_ROW: f32 = 32.0;
 const ROW_GAP: f32 = 2.0;
 
 /// Width of a card below which the names of the tabs get smaller, to stay on one line.
-const NARROW_TABS: f32 = 442.0;
+const NARROW_TABS: f32 = 390.0;
+
+/// Height of the line under the name of the open tab.
+const TAB_LINE: f32 = 2.0;
 
 /// Shortest that the log gets before the window scrolls.
 const MIN_LOG: f32 = 120.0;
@@ -376,6 +379,46 @@ fn profile_label(app: &App, name: &str) -> String {
 /// Draws one of the buttons to choose among, which looks like a button even if it is not selected.
 fn choice<'a>(ui: &mut Ui, selected: bool, text: impl egui::IntoAtoms<'a>) -> egui::Response {
     ui.add(egui::Button::selectable(selected, text).frame_when_inactive(true))
+}
+
+/// Draws the names of tabs with a line below, as wide as the card that they are in.
+fn draw_tab_row(ui: &mut Ui, names: impl FnOnce(&mut Ui)) {
+    let line = ui.max_rect().x_range().expand(CARD_MARGIN);
+    let row = ui.scope(|ui| {
+        let colors = palette(ui);
+        ui.visuals_mut().widgets.inactive.fg_stroke.color = colors.weak;
+        let spacing = ui.spacing_mut();
+        spacing.button_padding.x = 0.0;
+        spacing.item_spacing.x = 20.0;
+        ui.horizontal_wrapped(names);
+    });
+    let y = row.response.rect.bottom();
+    ui.painter().hline(line, y, (1.0, palette(ui).border));
+}
+
+/// Draws the name of a tab in [`draw_tab_row`], which is underlined if the tab is open.
+fn tab_name<'a>(ui: &mut Ui, open: bool, text: impl egui::IntoAtoms<'a>) -> egui::Response {
+    let accent = palette(ui).accent;
+    let name = egui::Button::selectable(open, text)
+        .fill(Color32::TRANSPARENT)
+        .stroke(egui::Stroke::NONE);
+    let name = ui.add(name);
+    if open {
+        let mut line = name.rect;
+        // Between two pixels, the line would look thinner under some names than under others.
+        line.set_bottom(
+            ui.painter().round_to_pixel_center(line.bottom()) - 0.5 / ui.pixels_per_point(),
+        );
+        line.set_top(line.bottom() - TAB_LINE);
+        ui.painter().rect_filled(line, 0.0, accent);
+    }
+    if name.has_focus() {
+        let outline = name.rect.expand2(vec2(4.0, -TAB_LINE));
+        let inside = egui::StrokeKind::Inside;
+        ui.painter()
+            .rect_stroke(outline, 4.0, (1.0, accent), inside);
+    }
+    name
 }
 
 /// Returns whether the list that a [`Ui`] is for was just opened. It is to be asked once a pass.
@@ -1225,12 +1268,11 @@ fn draw_entry_error(app: &App, ui: &mut Ui) {
 fn draw_tab_names(app: &mut App, ui: &mut Ui) {
     let bad = palette(ui).bad;
     if ui.available_width() < NARROW_TABS {
-        ui.spacing_mut().item_spacing.x = 3.0;
-        ui.spacing_mut().button_padding.x = 4.0;
+        ui.spacing_mut().item_spacing.x = 12.0;
         ui.style_mut().override_font_id = Some(FontId::proportional(13.0));
     }
     let mut tab = |app: &mut App, tab, text: RichText| {
-        let button = choice(ui, app.log_tab == tab, text);
+        let button = tab_name(ui, app.log_tab == tab, text);
         if button.clicked() {
             app.log_tab = tab;
             app.focus_lookup = tab == LogTab::Lookup;
@@ -1258,7 +1300,7 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
         app.unread_errors = 0;
     }
     card(ui, "", |ui| {
-        ui.horizontal(|ui| draw_tab_names(app, ui));
+        draw_tab_row(ui, |ui| draw_tab_names(app, ui));
         match app.log_tab {
             LogTab::Lookup => return draw_lookup(app, ui, bottom, scrolls),
             LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
@@ -1415,14 +1457,13 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
         let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
         sections.dedup();
         let shown = app.settings_section.unwrap_or(sections[0]);
-        ui.horizontal_wrapped(|ui| {
+        draw_tab_row(ui, |ui| {
             for section in sections {
-                if choice(ui, section == shown, section).clicked() {
+                if tab_name(ui, section == shown, section).clicked() {
                     app.settings_section = Some(section);
                 }
             }
         });
-        draw_section_line(ui);
         settings.retain(|setting| setting.section() == shown);
         if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
             draw_log_path(app, ui);
