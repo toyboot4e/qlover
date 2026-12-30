@@ -149,6 +149,25 @@ jobs:
           PATH="/usr/bin:$PATH" .github/with-ime.sh "$(command -v cargo)" nextest run -p qlover
           --run-ignored only --ignore-default-filter -E 'test(/^output::x11::ime::/)'
 
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm libxkbcommon-dev
+      - run: >-
+          cargo run -p qlover-app --no-default-features --
+          --config qlover/testdata/config.toml export table.bin
+      - run: qlover-firmware/emulator/run.sh table.bin thumbv6m-none-eabi
+      - run: qlover-firmware/emulator/run.sh table.bin thumbv7em-none-eabihf
+
   measure:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
