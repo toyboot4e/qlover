@@ -54,6 +54,9 @@ const STATUS_WIDTH: f32 = 130.0;
 /// Width of the dot that stands for the connection.
 const DOT: f32 = 10.0;
 
+/// Width of that dot without the name.
+const LONE_DOT: f32 = 14.0;
+
 /// Width of the button with that dot alone, which is to be easy to click.
 const DOT_BUTTON: f32 = 44.0;
 
@@ -1151,7 +1154,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             job.append(&text, DOT + DOT_GAP, TextFormat::simple(font, colors.text));
         }
         egui::Button::new(job)
-            .frame_when_inactive(!fits)
+            .frame_when_inactive(false)
             .min_size(vec2(if fits { 0.0 } else { DOT_BUTTON }, 0.0))
     };
     let color = match health {
@@ -1169,10 +1172,12 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
         });
         if !is_told {
             let mut center = response.rect.center();
+            // Alone, it is all that shows of the button.
+            let size = if fits { DOT } else { LONE_DOT };
             if fits {
                 center.x = response.rect.left() + ui.spacing().button_padding.x + DOT / 2.0;
             }
-            ui.painter().circle_filled(center, DOT / 2.0, color);
+            ui.painter().circle_filled(center, size / 2.0, color);
         }
         set_label(ui, &response, &text);
         response.on_hover_text(format!("{text}\nShow the devices"));
