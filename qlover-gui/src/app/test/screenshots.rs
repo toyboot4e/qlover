@@ -97,6 +97,7 @@ fn save(to: &Path, name: &str, start: impl Fn(&Path) -> Gui, open: Open) {
 
 /// Saves the pictures into the folder that `QLOVER_SCREENSHOTS` names.
 #[test]
+#[ignore = "`just screenshots` runs it"]
 fn screenshots() {
     let to = PathBuf::from(std::env::var_os("QLOVER_SCREENSHOTS").expect("a folder to save to"));
     fs::create_dir_all(&to).unwrap();

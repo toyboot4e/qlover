@@ -81,7 +81,7 @@ screenshots to="target/screenshots":
     mkdir -p "$home/qlover/plugins"
     cp -R qlover/testdata/plugins/test "$home/qlover/plugins/test"
     env -u QLOVER_PLUGINS XDG_DATA_HOME="$home" QLOVER_SCREENSHOTS="$to" \
-        cargo test --quiet -p qlover-gui --features screenshots screenshots
+        cargo test --quiet -p qlover-gui --features screenshots screenshots -- --ignored
     echo "saved to $to"
 
 # Runs the tests with nextest, then the doctests, which nextest cannot run.
