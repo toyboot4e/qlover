@@ -18,6 +18,8 @@ pub(crate) struct Palette {
     pub accent: Color32,
     /// Text on [`accent`](Self::accent).
     pub on_accent: Color32,
+    /// Tab that the pointer is on.
+    pub hover: Color32,
     /// Outline of what can be clicked or typed into.
     pub control_border: Color32,
     /// Key that is not pressed.
@@ -44,6 +46,7 @@ const DARK: Palette = Palette {
     control_border: Color32::from_rgb(0x55, 0x5e, 0x74),
     accent: Color32::from_rgb(0x5e, 0xd3, 0xb8),
     on_accent: Color32::from_rgb(0x0c, 0x24, 0x1e),
+    hover: Color32::from_rgb(0xb0, 0xa2, 0xfa),
     key: Color32::from_rgb(0x2f, 0x35, 0x43),
     key_edge: Color32::from_rgb(0x21, 0x25, 0x30),
     text: Color32::from_rgb(0xe4, 0xe7, 0xee),
@@ -61,6 +64,7 @@ const LIGHT: Palette = Palette {
     control_border: Color32::from_rgb(0xa9, 0xb3, 0xc3),
     accent: Color32::from_rgb(0x0c, 0x7d, 0x68),
     on_accent: Color32::from_rgb(0xff, 0xff, 0xff),
+    hover: Color32::from_rgb(0x7a, 0x62, 0xe0),
     key: Color32::from_rgb(0xe6, 0xea, 0xf0),
     key_edge: Color32::from_rgb(0xc9, 0xd0, 0xdb),
     text: Color32::from_rgb(0x1e, 0x24, 0x30),

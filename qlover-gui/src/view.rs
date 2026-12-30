@@ -115,8 +115,8 @@ const TAB_LINE: f32 = 2.0;
 /// Space above and below the name of a tab, which can be clicked too.
 const TAB_PADDING: f32 = 12.0;
 
-/// Opacity of the accent behind the name of the open tab, which is weaker than in a button as it
-/// fills more.
+/// Opacity of the color behind the name of a tab that is open or under the pointer. It is weaker
+/// than in a button, as it fills more.
 const TAB_FILL: f32 = 0.12;
 
 /// Seconds that the name of a tab takes to light up or go dark.
@@ -454,13 +454,11 @@ fn tab_name<'a>(
         ..egui::CornerRadius::ZERO
     };
     let selected = colors.accent.gamma_multiply(TAB_FILL);
-    let fill = colors
-        .key
-        .gamma_multiply(hover)
-        .lerp_to_gamma(selected, shown);
+    let hovered = colors.hover.gamma_multiply(TAB_FILL * hover);
+    let fill = hovered.lerp_to_gamma(selected, shown);
     painter.set(behind, egui::Shape::rect_filled(area, rounding, fill));
     let line = area.with_min_y(area.bottom() - TAB_LINE);
-    let hovered_line = colors.control_border.gamma_multiply(hover);
+    let hovered_line = colors.hover.gamma_multiply(hover);
     painter.rect_filled(line, 0.0, hovered_line.lerp_to_gamma(colors.accent, shown));
     if name.has_focus() {
         let inside = egui::StrokeKind::Inside;
