@@ -27,6 +27,8 @@
       ...
     }:
     let
+      plugins = import ./nix/plugins.nix { inherit (nixpkgs) lib; };
+
       forAllSystems = nixpkgs.lib.genAttrs [
         "x86_64-linux"
         "aarch64-linux"
@@ -121,22 +123,26 @@
 
       crateFor = forAllSystems (
         system: name: description: extraArgs:
-        craneLibFor.${system}.buildPackage (
-          commonArgsFor.${system}
-          // {
-            pname = name;
-            cargoArtifacts = cargoArtifactsFor.${system};
-            cargoExtraArgs = "--locked -p qlover-app --no-default-features";
-            doCheck = false;
+        let
+          package = craneLibFor.${system}.buildPackage (
+            commonArgsFor.${system}
+            // {
+              pname = name;
+              cargoArtifacts = cargoArtifactsFor.${system};
+              cargoExtraArgs = "--locked -p qlover-app --no-default-features";
+              doCheck = false;
+              passthru.withPlugins = plugins.withPlugins pkgsFor.${system} package;
 
-            meta = {
-              inherit description;
-              license = nixpkgs.lib.licenses.cc0;
-              mainProgram = "qlover";
-            };
-          }
-          // extraArgs
-        )
+              meta = {
+                inherit description;
+                license = nixpkgs.lib.licenses.cc0;
+                mainProgram = "qlover";
+              };
+            }
+            // extraArgs
+          );
+        in
+        package
       );
 
       qloverFor = forAllSystems (
@@ -173,6 +179,10 @@
           meta = self.packages.${system}.qlover.meta;
         };
       });
+
+      lib = { inherit (plugins) mkPlugin; };
+
+      homeModules.default = import ./nix/home-manager.nix { inherit self; };
 
       devShells = forAllSystems (
         system:
@@ -234,6 +244,19 @@
         {
           inherit (self.packages.${system}) qlover qlover-tui;
           treefmt = treefmtFor.${system}.config.build.check self;
+          plugins =
+            let
+              pkgs = pkgsFor.${system};
+              test = plugins.mkPlugin {
+                inherit pkgs;
+                name = "test";
+                src = ./qlover/testdata/plugins/test;
+              };
+              package = self.packages.${system}.qlover-tui.withPlugins { inherit test; };
+            in
+            pkgs.runCommand "plugins" { } ''
+              ${pkgs.lib.getExe package} --config ${./qlover/testdata}/config.toml doctor | tee $out
+            '';
           clippy = craneLib.cargoClippy (args // { cargoClippyExtraArgs = "--all-targets -- -D warnings"; });
           test = craneLib.cargoNextest (
             args

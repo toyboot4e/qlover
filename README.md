@@ -21,6 +21,8 @@ nix run github:toyboot4e/qlover        # GUI
 nix run github:toyboot4e/qlover -- tui # TUI
 ```
 
+See [docs/nix.md](docs/nix.md) to install it with plugins, also with Home Manager.
+
 ## Configuration
 
 qlover comes without steno systems. Install [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing and Pinchord, with `qlover`, which needs `git` for it:
