@@ -56,7 +56,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: >-
           nix build --no-link --keep-going --print-build-logs --impure
-          --expr 'builtins.attrValues (builtins.getFlake (toString ./.)).checks.aarch64-darwin'
+          --expr 'builtins.attrValues (builtins.getFlake ("git+file://" + toString ./. + "?shallow=1")).checks.aarch64-darwin'
 
   website:
     runs-on: ubuntu-24.04
