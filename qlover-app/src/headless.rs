@@ -161,7 +161,7 @@ impl Cli {
     }
 
     /// Connects to the devices that are there by now, and tells which, why others cannot be used,
-    /// and once that none can stroke, given what it told of that last.
+    /// and once that none is there, given what it told of that last.
     fn connect(&mut self, hid: &mut HidApi, last: &mut String) {
         for new in self.engine.connect(hid) {
             match new {
