@@ -156,6 +156,25 @@ fn a_log_that_cannot_be_written_stops() {
 }
 
 #[test]
+fn an_engine_tells_once_why_it_cannot_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("none/strokes.log");
+    let mut engine = engine("KAT", "cat");
+    engine.log.set_options(LogOptions {
+        path: path.clone(),
+        strokes: true,
+        translations: false,
+    });
+    assert_eq!(engine.take_log_error(), None);
+    for bits in [1 << plover_hid::key_bit("K-").unwrap(), 0] {
+        engine.update_keys(plover_hid::Bitmask(bits), std::time::Duration::ZERO);
+    }
+    let error = engine.take_log_error().unwrap();
+    assert!(error.contains(&path.display().to_string()), "{error}");
+    assert_eq!(engine.take_log_error(), None);
+}
+
+#[test]
 fn paper_tapes_are_saved_line_by_line() {
     let dir = tempfile::tempdir().unwrap();
     let path = save_paper_tape(dir.path(), ["  K", "T  "]).unwrap();

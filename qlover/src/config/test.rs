@@ -323,6 +323,21 @@ fn an_invalid_plugin_is_reported_once_and_leaves_the_others() {
     assert!(Setup::load(config, None).is_ok());
 }
 
+#[test]
+fn only_an_invalid_plugin_names_its_folder() {
+    let (dir, path) = write_config("");
+    let broken = dir.path().join("plugins/broken");
+    fs::create_dir_all(&broken).unwrap();
+    fs::write(broken.join("plugin.toml"), "format = 2\n").unwrap();
+    let problems = Config::load(Some(&path)).unwrap().check(None);
+    let dirs = problems.iter().filter_map(ConfigError::plugin_dir);
+    assert_eq!(dirs.collect::<Vec<_>>(), [broken]);
+
+    let missing = Config::load(Some(&dir.path().join("none.toml"))).unwrap_err();
+    assert!(matches!(missing, ConfigError::Read { .. }));
+    assert_eq!(missing.plugin_dir(), None);
+}
+
 #[proptest]
 fn a_system_of_a_plugin_names_only_files_in_it(
     of_plugin: bool,
@@ -1702,6 +1717,34 @@ fn a_moved_profile_keeps_its_comments_and_the_blank_lines_stay() {
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
         "default_profile = \"a b\" # daily\n\n# z\n[profiles.z]\n\n# b\n[profiles.\"a b\"]\nundo_levels = 7 # few\n"
+    );
+}
+
+#[test]
+fn a_profile_moved_to_the_top_takes_no_blank_line_there() {
+    let text = "default_profile = \"b\"\n# b\n[profiles.b]\n\n# z\n[profiles.z]\n";
+    let (_dir, path) = write_config(text);
+    let mut config = Config::load(Some(&path)).unwrap();
+    config.move_profile("z", 0).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "default_profile = \"b\"\n# z\n[profiles.z]\n\n# b\n[profiles.b]\n"
+    );
+}
+
+#[test]
+fn what_is_between_moved_profiles_stays_there() {
+    let profile = |name: &str| {
+        format!("[profiles.{name}]\n\n[[profiles.{name}.dictionaries]]\npath = \"{name}.json\"\n")
+    };
+    let (b, z) = (profile("b"), profile("z"));
+    let app = "[app]\nalways_on_top = true\n";
+    let (_dir, path) = write_config(&format!("default_profile = \"b\"\n\n{b}\n{app}\n{z}"));
+    let mut config = Config::load(Some(&path)).unwrap();
+    config.move_profile("z", 0).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        format!("default_profile = \"b\"\n\n{z}\n{app}\n{b}")
     );
 }
 

@@ -24,6 +24,7 @@ use crate::{
         formatting::{FormatOptions, OutputCommand},
         systems::test::english,
     },
+    output::{self, Key, Modifiers},
 };
 
 /// Dictionary of the tests: words, a suffix and the commands that switch output.
@@ -62,6 +63,50 @@ pub(crate) fn engine() -> Engine {
 fn stroke(engine: &mut Engine, steno: &str) -> Vec<OutputCommand> {
     let stroke = engine.system.keyboard().parse_stroke(steno).unwrap();
     engine.stroke(stroke).1
+}
+
+/// Backend that records the keys with the layout that types them, and knows only the layout `de`.
+#[derive(Default)]
+struct LayoutRecorder {
+    layout: Option<String>,
+    keys: Vec<(Option<String>, Key)>,
+}
+
+impl output::Output for LayoutRecorder {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
+        let keys = strokes.iter().map(|&(key, _)| (self.layout.clone(), key));
+        self.keys.extend(keys);
+        Ok(())
+    }
+
+    fn set_layout(&mut self, layout: Option<&str>) -> output::Result<()> {
+        if layout.is_some_and(|layout| layout != "de") {
+            return Err(output::PlatformError::Unsupported);
+        }
+        self.layout = layout.map(str::to_owned);
+        Ok(())
+    }
+}
+
+#[proptest]
+fn types_edits_by_the_layout_of_the_settings(
+    #[strategy("[a-z]{1,8}")] text: String,
+    #[strategy(prop::sample::select(vec![None, Some("de"), Some("missing")]))] layout: Option<
+        &'static str,
+    >,
+) {
+    let mut engine = engine();
+    engine.keyboard_layout = layout.map(str::to_owned);
+    let mut backend = LayoutRecorder::default();
+    let sent = engine.send(&mut backend, &[OutputCommand::Text(text.clone())]);
+    let known = layout != Some("missing");
+    prop_assert_eq!(sent.is_ok(), known);
+    let typed = if known { text.as_str() } else { "" };
+    let expected = typed
+        .chars()
+        .map(|c| (engine.keyboard_layout.clone(), Key::Char(c)))
+        .collect::<Vec<_>>();
+    prop_assert_eq!(backend.keys, expected);
 }
 
 #[test]
