@@ -2389,11 +2389,17 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
         app.close_window();
         return None;
     }
-    // A window that has just grown moves back onto the screen only when it is drawn again.
-    let screen = ctx.content_rect().expand(1.0);
-    let rect = shown.map(|window| window.response.rect);
-    if rect.is_some_and(|r| !screen.contains_rect(r) && screen.size().min(r.size()) == r.size()) {
-        ctx.request_repaint();
+    // A window that has just grown moves back onto the screen only when it is drawn again. It may
+    // stay a fraction of a point outside, as egui rounds its place.
+    let screen = ctx.content_rect();
+    if let Some(rect) = shown.map(|window| window.response.rect) {
+        let id = Id::unique("last place of the window");
+        let last = ctx.data(|d| d.get_temp::<egui::Rect>(id));
+        ctx.data_mut(|d| d.insert_temp(id, rect));
+        let fits = screen.size().min(rect.size()) == rect.size();
+        if last != Some(rect) && fits && !screen.contains_rect(rect) {
+            ctx.request_repaint();
+        }
     }
     app.window = Some(window);
     focus
