@@ -93,7 +93,9 @@ impl Palette {
         visuals.hyperlink_color = self.accent;
         visuals.error_fg_color = self.bad;
         visuals.warn_fg_color = self.waiting;
-        visuals.selection.bg_fill = self.accent.gamma_multiply(0.35);
+        // The accent is darker than a light card, and would weigh more on it.
+        let strength = if visuals.dark_mode { 0.35 } else { 0.18 };
+        visuals.selection.bg_fill = self.accent.gamma_multiply(strength);
         visuals.selection.stroke = Stroke::new(1.0, self.text);
         let widgets = &mut visuals.widgets;
         widgets.noninteractive.fg_stroke.color = self.text;
