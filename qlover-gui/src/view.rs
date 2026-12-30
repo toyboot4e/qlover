@@ -2196,7 +2196,9 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
                 finished = finished.or(draw_named_profile(ui, profile, loads).1);
             }
             _ => {
-                let add = ui.button("+");
+                // With a frame, it would look like a profile of that name.
+                let text = RichText::new("+ New").color(palette(ui).accent);
+                let add = ui.add(egui::Button::new(text).frame_when_inactive(false));
                 add_new = add
                     .on_hover_text("add a profile with the default settings")
                     .clicked();

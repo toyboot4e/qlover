@@ -2208,7 +2208,7 @@ fn a_new_profile_needs_a_name(
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
-    gui.click(if copy { "Clone…" } else { "+" });
+    gui.click(if copy { "Clone…" } else { "+ New" });
     gui.type_text(typed);
     gui.press(end);
     let taken = typed == "quiet" && end != Key::Escape;
@@ -2238,7 +2238,7 @@ fn a_click_on_another_profile_keeps_the_name(is_new: bool) {
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
     if is_new {
-        gui.click("+");
+        gui.click("+ New");
     } else {
         let button = gui.harness.get_by_role_and_label(Role::Button, "default");
         button.click_secondary();
