@@ -84,6 +84,19 @@ screenshots which="all" to="screenshots":
         cargo test --quiet -p qlover-gui --features screenshots {{ quote("screenshots::" + which) }} -- --ignored
     echo "saved to $to"
 
+# Takes the screenshots that differ by platform on GitHub, from the pushed `main`, and downloads them.
+screenshots-ci to="screenshots/ci":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    url=$(gh workflow run screenshots.yml --ref main)
+    echo "$url"
+    run=${url##*/}
+    gh run watch "$run" --compact --exit-status
+    # Pictures of an earlier run would stay next to the new ones.
+    rm -rf {{ quote(to) }}/screenshots-{linux,macos,windows}
+    gh run download "$run" --dir {{ quote(to) }}
+    echo "saved to {{ to }}"
+
 # Runs the tests with nextest, then the doctests, which nextest cannot run.
 test *args:
     cargo nextest run {{ args }}
