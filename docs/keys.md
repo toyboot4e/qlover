@@ -65,3 +65,20 @@ A packet has a chord in six bytes, with a key for each bit but the highest, whic
 | 6    | `#7`  | `#8`  | `#9`  | `#A`  | `#B`  | `#C`  | `-Z`  |
 
 Each key stands for the Plover HID key of the same name. Plover HID has no `Fn`, `pwr`, `res1` and `res2`, so no system can use them.
+
+## Plover HID
+
+A report has the keys held at the time in eight bytes, after the report ID `0x50`, with a key for each bit:
+
+| Byte | Bit 7 | Bit 6 | Bit 5 | Bit 4 | Bit 3 | Bit 2 | Bit 1 | Bit 0 |
+|------|-------|-------|-------|-------|-------|-------|-------|-------|
+| 1    | `S1-` | `T-`  | `K-`  | `P-`  | `W-`  | `H-`  | `R-`  | `A-`  |
+| 2    | `O-`  | `*1`  | `-E`  | `-U`  | `-F`  | `-R`  | `-P`  | `-B`  |
+| 3    | `-L`  | `-G`  | `-T`  | `-S`  | `-D`  | `-Z`  | `#1`  | `S2-` |
+| 4    | `*2`  | `*3`  | `*4`  | `#2`  | `#3`  | `#4`  | `#5`  | `#6`  |
+| 5    | `#7`  | `#8`  | `#9`  | `#A`  | `#B`  | `#C`  | `X1`  | `X2`  |
+| 6    | `X3`  | `X4`  | `X5`  | `X6`  | `X7`  | `X8`  | `X9`  | `X10` |
+| 7    | `X11` | `X12` | `X13` | `X14` | `X15` | `X16` | `X17` | `X18` |
+| 8    | `X19` | `X20` | `X21` | `X22` | `X23` | `X24` | `X25` | `X26` |
+
+qlover reads the bytes as one 64-bit number, the first byte highest, so `S1-` is bit 63 and `X26` is bit 0. `X1` to `X26` are for the keys that a device has beyond those of a steno machine. Only a Plover HID device can send them.
