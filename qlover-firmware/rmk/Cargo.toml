@@ -1,0 +1,18 @@
+[package]
+name = "qlover-rmk"
+version = "0.1.0"
+edition = "2024"
+license = "CC0-1.0"
+publish = false
+description = "Steno engine of qlover for keyboards with RMK"
+
+# RMK needs patches of Embassy that only the workspace of a firmware can have.
+[workspace]
+
+[features]
+# Types over Bluetooth too, on the chips where RMK does.
+ble = ["rmk/_ble"]
+
+[dependencies]
+qlover-core = { path = "../../qlover-core" }
+rmk = { version = "0.9", default-features = false, features = ["steno"] }

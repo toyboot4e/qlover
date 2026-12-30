@@ -4,6 +4,7 @@ target-ra
 **/*.rs.bk
 *.pdb
 **/mutants.out*/
+/qlover-firmware/rmk/Cargo.lock
 /.claude/worktrees/
 .idea/
 /.direnv
