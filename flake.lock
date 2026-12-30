@@ -64,11 +64,28 @@
         "type": "github"
       }
     },
+    "qlover-defaults": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798625224,
+        "narHash": "sha256-Y7LSsTWjPEv0Mw3qltFDY8AB0A7a9oyzNsVgDE+xpWI=",
+        "owner": "toyboot4e",
+        "repo": "qlover-defaults",
+        "rev": "ffca98dbdd0d2da98d5a0829a8c9c99f2f7711a8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "toyboot4e",
+        "repo": "qlover-defaults",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "crane": "crane",
         "nixpkgs": "nixpkgs",
         "plover": "plover",
+        "qlover-defaults": "qlover-defaults",
         "rust-overlay": "rust-overlay",
         "treefmt-nix": "treefmt-nix"
       }

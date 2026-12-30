@@ -12,7 +12,7 @@ qlover comes without steno systems. The packages of its flake take plugins that 
 }
 ```
 
-`nix run github:toyboot4e/qlover-defaults` runs qlover with that plugin, without any setup.
+`nix run github:toyboot4e/qlover#with-defaults` runs qlover with that plugin, without any setup. The package `tui-with-defaults` leaves out the GUI. Both have the version of the plugin in the `flake.lock` of qlover.
 
 ## Package
 

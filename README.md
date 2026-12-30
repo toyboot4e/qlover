@@ -17,11 +17,11 @@ cargo install --locked --git https://github.com/toyboot4e/qlover qlover-app
 Run with Nix:
 
 ```sh
-nix run github:toyboot4e/qlover        # GUI
-nix run github:toyboot4e/qlover -- tui # TUI
+nix run github:toyboot4e/qlover#with-defaults        # GUI
+nix run github:toyboot4e/qlover#with-defaults -- tui # TUI
 ```
 
-See [docs/nix.md](docs/nix.md) to install it with plugins, also with Home Manager.
+`with-defaults` has the steno systems of [qlover-defaults](https://github.com/toyboot4e/qlover-defaults). See [docs/nix.md](docs/nix.md) to install qlover with other plugins, also with Home Manager.
 
 ## Configuration
 

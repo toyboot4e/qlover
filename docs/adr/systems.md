@@ -119,8 +119,8 @@ yet. [plugins.md](plugins.md#programs) has a sketch of the interface.
 
 - Systems live in their own repositories, or in one shared repository of systems, and are released apart from
   qlover. The `format` field, not the crate version, decides whether qlover can load them.
-- [qlover-defaults](https://github.com/toyboot4e/qlover-defaults) knows qlover, and qlover does not know it: a system is
-  data that qlover reads at run time, under a license of its own.
+- [qlover-defaults](https://github.com/toyboot4e/qlover-defaults) is data that qlover reads at run time, under
+  licenses of its own. Of qlover, only the packages of the flake that end with `with-defaults` contain it.
 
 ## Setting up a system
 

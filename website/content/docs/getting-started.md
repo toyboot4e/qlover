@@ -32,8 +32,8 @@ them, or run them with Nix, with the systems of
 [qlover-defaults](https://github.com/toyboot4e/qlover-defaults):
 
 ```sh
-nix run github:toyboot4e/qlover-defaults # GUI
-nix run github:toyboot4e/qlover-defaults#qlover-tui # TUI only
+nix run github:toyboot4e/qlover#with-defaults # GUI
+nix run github:toyboot4e/qlover#tui-with-defaults # TUI only
 ```
 
 Pick another machine than Plover HID in the settings. In the terminal frontend, `e` opens them, `m` switches the chord mode and `q` quits.

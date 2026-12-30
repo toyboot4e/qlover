@@ -9,6 +9,11 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Only the packages with systems use it, so that the others stay without its licenses.
+    qlover-defaults = {
+      url = "github:toyboot4e/qlover-defaults";
+      flake = false;
+    };
     # Plover sources, the oracle of the differential tests.
     plover = {
       url = "github:openstenoproject/plover/d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3";
@@ -24,6 +29,7 @@
       crane,
       rust-overlay,
       plover,
+      qlover-defaults,
       ...
     }:
     let
@@ -162,6 +168,8 @@
         qlover = qloverFor.${system};
         qlover-tui = crateFor.${system} "qlover-tui" "A stenography engine in Rust, without the GUI" { };
         qlover-gui = self.packages.${system}.qlover;
+        with-defaults = self.packages.${system}.qlover.withPlugins { inherit qlover-defaults; };
+        tui-with-defaults = self.packages.${system}.qlover-tui.withPlugins { inherit qlover-defaults; };
         treefmt = treefmtFor.${system}.config.build.wrapper;
       });
 
