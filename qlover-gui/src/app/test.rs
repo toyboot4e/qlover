@@ -396,7 +396,7 @@ fn the_keymap_of_another_system_changes_without_using_it() {
     let other = systems.iter().find(|s| s.to_string().contains("other"));
     let other = other.unwrap().clone();
     gui.harness
-        .get_by_role_and_label(Role::ComboBox, "Keymap system")
+        .get_by_role_and_label(Role::ComboBox, "System keymap")
         .click();
     gui.run();
     assert!(gui.shows(&format!("{in_use} (in use)")));
@@ -3156,10 +3156,10 @@ fn the_buttons_of_the_profiles_stay_apart(#[strategy(420.0..1400.0f32)] width: f
     }
 }
 
-/// Checks that the list of the systems does not cover the tabs of the keymap, however long the
-/// name of the system is.
+/// Checks that the list of the systems stays in its card above the tabs of the keymap, however long
+/// the name of the system is.
 #[proptest(cases = 24)]
-fn the_system_stays_beside_the_tabs_of_the_keymap(
+fn the_system_stays_above_the_tabs_of_the_keymap(
     #[strategy(420.0..1400.0f32)] width: f32,
     #[strategy("[a-z]{1,60}")] name: String,
     #[strategy(1.0..1.15f32)] scale: f32,
@@ -3186,14 +3186,13 @@ fn the_system_stays_beside_the_tabs_of_the_keymap(
     let (first, last) = (tab("Gemini PR"), tab("Keyboard"));
     let list = gui
         .harness
-        .get_by_role_and_label(Role::ComboBox, "Keymap system")
+        .get_by_role_and_label(Role::ComboBox, "System keymap")
         .rect();
     prop_assert!((first.center().y - last.center().y).abs() < 1.0);
-    prop_assert!((first.center().y - list.center().y).abs() < 2.0);
-    let label = gui.harness.query_by_label("Keymap of").map(|l| l.rect());
-    let beside = label.unwrap_or(list);
-    prop_assert!(last.right() <= beside.left(), "{last} {beside}");
-    prop_assert!(beside == list || beside.right() <= list.left());
+    prop_assert!(list.bottom() <= first.top(), "{list} {first}");
+    // The next card is as wide.
+    let right = gui.harness.get_by_label("Choose…").rect().right();
+    prop_assert!(list.right() <= right + 0.5, "{list} {right}");
     prop_assert!(list.width() >= 60.0, "{list}");
 }
 

@@ -125,9 +125,6 @@ const LIST_HEADING_HEIGHT: f32 = 34.0;
 /// than in a button, as it fills more.
 const TAB_FILL: f32 = 0.12;
 
-/// Least width of the list of systems next to the tabs of the keymap, if there is room.
-const KEYMAP_SYSTEM_WIDTH: f32 = 100.0;
-
 /// Strength of the color of a tab under the pointer, next to that of the open one.
 const TAB_HOVER: f32 = 0.6;
 
@@ -428,11 +425,10 @@ fn choice<'a>(ui: &mut Ui, selected: bool, text: impl egui::IntoAtoms<'a>) -> eg
     ui.add(egui::Button::selectable(selected, text).frame_when_inactive(true))
 }
 
-/// Draws the names of tabs with a line below, `raise` above where the next row of a card would be,
-/// and returns the area of the row between the margins of the card.
+/// Draws the names of tabs with a line below, `raise` above where the next row of a card would be.
 ///
 /// The names have a padding to click on, and start at the edge of the card.
-fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui)) -> egui::Rect {
+fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui)) {
     let mut inside = ui.available_rect_before_wrap();
     let narrow = inside.width() < NARROW_TABS;
     let padding = if narrow { 8.0 } else { CARD_MARGIN };
@@ -446,7 +442,6 @@ fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui)) -> egui::R
     // The area itself would widen the card.
     ui.allocate_rect(inside, Sense::hover());
     draw_card_line(ui, inside);
-    inside.with_min_y(area.top())
 }
 
 /// Draws the name of a tab in [`draw_tab_row`], which is filled and underlined if the tab is open
@@ -1630,9 +1625,8 @@ fn draw_other_settings(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws a list of the systems, which tells the one of the profile, at the right of the area that
-/// the tabs of the keymap leave.
-fn draw_keymap_system(app: &mut App, ui: &mut Ui, area: egui::Rect) {
+/// Draws the heading of the keymap with a list of the systems, which tells the one of the profile.
+fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
     let in_use = app.session.system_name().clone();
     let shown = app.shown_keymaps().system().clone();
     let name = |system: &SystemSource| {
@@ -1643,35 +1637,24 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui, area: egui::Rect) {
         }
     };
     let mut picked = None;
-    let layout = Layout::right_to_left(Align::Center);
-    // The area goes over the margin of the card, which a scope would widen.
-    let mut beside = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(layout));
-    let list = egui::ComboBox::from_id_salt("keymap system")
-        .width(KEYMAP_SYSTEM_WIDTH.min(area.width()))
-        .selected_text(shown.to_string())
-        .truncate()
-        .show_ui(&mut beside, |ui| {
-            draw_items(ui, |ui, items| {
-                for system in app.session.systems() {
-                    if items.draw(ui, system == shown, name(&system)) {
-                        picked = Some(system);
+    draw_heading(ui, LIST_HEADING_HEIGHT, |ui| {
+        let label = ui.label(card_title(ui, "System keymap"));
+        egui::ComboBox::from_id_salt("keymap system")
+            .selected_text(name(&shown))
+            .truncate()
+            .show_ui(ui, |ui| {
+                draw_items(ui, |ui, items| {
+                    for system in app.session.systems() {
+                        if items.draw(ui, system == shown, name(&system)) {
+                            picked = Some(system);
+                        }
                     }
-                }
-            });
-        })
-        .response;
-    ui.ctx()
-        .accesskit_node_builder(list.id, |node| node.set_label("Keymap system"));
-    list.on_hover_text(name(&shown));
-    let label = egui::WidgetText::from("Keymap of").into_galley(
-        &beside,
-        Some(egui::TextWrapMode::Extend),
-        f32::INFINITY,
-        egui::TextStyle::Body,
-    );
-    if label.size().x <= beside.available_width() {
-        beside.weak("Keymap of");
-    }
+                });
+            })
+            .response
+            .labelled_by(label.id)
+            .on_hover_text(name(&shown));
+    });
     if let Some(system) = picked.filter(|system| *system != shown) {
         app.show_keymaps_of(&system);
     }
@@ -1683,18 +1666,16 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
         .keymap_machine
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
-    let mut tabs_end = 0.0;
-    let row = draw_tab_row(ui, CARD_MARGIN, |ui| {
-        for (i, other) in Machine::ALL.into_iter().enumerate() {
-            let tab = tab_name(ui, other == machine, i == 0, other.label());
-            tabs_end = tab.rect.right();
-            if tab.clicked() {
+    draw_keymap_system(app, ui);
+    // The tabs touch the line of the heading.
+    let raise = ui.spacing().item_spacing.y;
+    draw_tab_row(ui, raise, |ui| {
+        for other in Machine::ALL {
+            if tab_name(ui, other == machine, false, other.label()).clicked() {
                 app.keymap_machine = Some(other);
             }
         }
     });
-    let left = tabs_end + ui.spacing().item_spacing.x;
-    draw_keymap_system(app, ui, row.with_min_x(left));
     if app.other_keymaps.is_none() && !app.session.has_system() {
         ui.weak("needs the system of the profile");
         return;
