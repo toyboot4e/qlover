@@ -18,7 +18,7 @@ use jiff::{ZonedDateTime, civil::Time};
 use qlover::{
     EngineCommand, EngineRequest, EntryField,
     config::{
-        Args, ConfigError, DictionaryConfig, DictionarySource, PluginsDir, Setting,
+        Args, ConfigError, DictionaryConfig, DictionarySource, PluginsDir, Setting, SystemSource,
         app::{AppSetting, AppSettings, Appearance},
         plugin::PluginCommand,
     },
@@ -32,7 +32,7 @@ use qlover::{
     },
     output,
     permission::Permission,
-    session::{Change, EntryError, Session, Update},
+    session::{Change, EntryError, Session, SystemKeymaps, Update},
     state::AppState,
 };
 
@@ -298,6 +298,8 @@ pub(crate) struct App {
     pub settings_section: Option<&'static str>,
     /// Device whose keymap the settings show, or `None` for the one of the profile.
     pub keymap_machine: Option<Machine>,
+    /// Keymaps of the system that the settings show, or `None` for those of the profile.
+    pub other_keymaps: Option<SystemKeymaps>,
     /// Device of the last chord, and its keys by their bits.
     pub last_keys: Option<(Machine, u64)>,
     /// Whether strokes show as Plover's paper tape instead of steno notation.
@@ -544,6 +546,7 @@ impl App {
             suggestions: Vec::new(),
             settings_section: None,
             keymap_machine: None,
+            other_keymaps: None,
             last_keys: None,
             paper_tape: false,
             show_settings: false,
@@ -1173,33 +1176,91 @@ impl App {
         }
     }
 
-    /// Changes the steno key that a key of a device presses, by the bit of the key.
-    pub(crate) fn set_key(&mut self, machine: Machine, bit: usize, key: Option<LetterWithSide>) {
+    /// Returns the keymaps that the settings show.
+    pub(crate) fn shown_keymaps(&self) -> &SystemKeymaps {
+        let in_use = self.session.keymaps();
+        self.other_keymaps.as_ref().unwrap_or(in_use)
+    }
+
+    /// Shows the keymaps of a system in the settings.
+    pub(crate) fn show_keymaps_of(&mut self, system: &SystemSource) {
+        if system == self.session.system_name() {
+            self.other_keymaps = None;
+            return;
+        }
+        match self.session.keymaps_of(system) {
+            Ok(keymaps) => self.other_keymaps = Some(keymaps),
+            Err(e) => self.fail(&format!("cannot read the system {system}"), e),
+        }
+    }
+
+    /// Changes the keymaps of a system by a function, with a message on what it does.
+    fn change_keymaps(
+        &mut self,
+        system: SystemSource,
+        message: String,
+        change: impl FnOnce(&mut Session, &mut SystemKeymaps) -> Change + Send + 'static,
+    ) {
         // A change of the session under way would drop this one.
         if self.loading.is_some() {
-            let task = move |app: &mut Self, _: &egui::Context| app.set_key(machine, bit, key);
+            let task = move |app: &mut Self, _: &egui::Context| {
+                app.change_keymaps(system, message, change);
+            };
             self.deferred.push_back(Box::new(task));
             return;
         }
-        let name = machine.key_name(bit).unwrap_or_default();
-        let pressed = key.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
-        let message = format!("{} key {name} presses {pressed}", machine.label());
-        let change = self.session.set_key(machine, bit, key);
+        // Another system can show since the user made the change.
+        let keymaps = if *self.shown_keymaps().system() == system {
+            Ok(self.shown_keymaps().clone())
+        } else {
+            self.session.keymaps_of(&system)
+        };
+        let mut keymaps = match keymaps {
+            Ok(keymaps) => keymaps,
+            Err(e) => {
+                self.fail(&format!("not changed, {message}"), e);
+                return;
+            }
+        };
+        let change = change(&mut self.session, &mut keymaps);
+        if let Some(other) = &mut self.other_keymaps
+            && *other.system() == system
+        {
+            *other = keymaps;
+        }
+        let message = if system == *self.session.system_name() {
+            message
+        } else {
+            format!("{message} in {system}")
+        };
         self.follow(&change.update);
         self.apply(change, &message);
     }
 
-    /// Makes the keys of a device press what the system maps them to again.
+    /// Changes the steno key that a key of a device presses in a system, by the bit of the key.
+    pub(crate) fn set_key(
+        &mut self,
+        system: SystemSource,
+        machine: Machine,
+        bit: usize,
+        key: Option<LetterWithSide>,
+    ) {
+        let name = machine.key_name(bit).unwrap_or_default();
+        let pressed = key.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
+        let message = format!("{} key {name} presses {pressed}", machine.label());
+        self.change_keymaps(system, message, move |session, keymaps| {
+            session.set_key(keymaps, machine, bit, key)
+        });
+    }
+
+    /// Makes the keys of a device press what the system that shows maps them to again.
     pub(crate) fn reset_keymap(&mut self, machine: Machine) {
         self.resetting_keymap = None;
-        if self.loading.is_some() {
-            let task = move |app: &mut Self, _: &egui::Context| app.reset_keymap(machine);
-            self.deferred.push_back(Box::new(task));
-            return;
-        }
-        let change = self.session.reset_keymap(machine);
-        self.follow(&change.update);
-        self.apply(change, &format!("{} keymap reset", machine.label()));
+        let system = self.shown_keymaps().system().clone();
+        let message = format!("{} keymap reset", machine.label());
+        self.change_keymaps(system, message, move |session, keymaps| {
+            session.reset_keymap(keymaps, machine)
+        });
     }
 
     /// Changes a setting of the application and saves it.
@@ -1213,6 +1274,10 @@ impl App {
 
     /// Shows what an [`Update`] of the session changed.
     fn follow(&mut self, update: &Update) {
+        if matches!(update, Update::System(_) | Update::Reload(..)) {
+            // The file can have other keymaps now.
+            self.other_keymaps = None;
+        }
         if matches!(update, Update::System(_)) {
             self.window = None;
             self.set_focus(None);

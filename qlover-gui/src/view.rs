@@ -15,7 +15,7 @@ use qlover::{
     EngineRequest, EntryField,
     config::{
         Args, ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, DEFAULT_PROFILE, DictionarySource,
-        PluginsDir, Setting, SpacePlacement,
+        PluginsDir, Setting, SpacePlacement, SystemSource,
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
@@ -27,7 +27,7 @@ use qlover::{
         keys::LetterWithSide,
         suggestions::Suggestion,
     },
-    session::EntryError,
+    session::{EntryError, SystemKeymaps},
 };
 
 use crate::{
@@ -1447,8 +1447,7 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
 /// Draws the keymaps, which profiles share, and the settings of the application.
 fn draw_other_settings(app: &mut App, ui: &mut Ui) {
     card(ui, "", |ui| {
-        let system = app.session.system_name().to_string();
-        draw_title_of(ui, "Keymap of", &system);
+        draw_keymap_system(app, ui);
         draw_keymap(app, ui);
     });
     card(ui, "Application", |ui| {
@@ -1517,9 +1516,43 @@ fn draw_other_settings(app: &mut App, ui: &mut Ui) {
     });
 }
 
+/// Draws the title of the keymap with a list of the systems, which tells the one of the profile.
+fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
+    let in_use = app.session.system_name().clone();
+    let shown = app.shown_keymaps().system().clone();
+    let name = |system: &SystemSource| {
+        if *system == in_use {
+            format!("{system} (in use)")
+        } else {
+            system.to_string()
+        }
+    };
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        let label = ui.label(card_title(ui, "Keymap of"));
+        egui::ComboBox::from_id_salt("keymap system")
+            .selected_text(name(&shown))
+            .truncate()
+            .show_ui(ui, |ui| {
+                draw_items(ui, |ui, items| {
+                    for system in app.session.systems() {
+                        if items.draw(ui, system == shown, name(&system)) {
+                            picked = Some(system);
+                        }
+                    }
+                });
+            })
+            .response
+            .labelled_by(label.id);
+    });
+    if let Some(system) = picked.filter(|system| *system != shown) {
+        app.show_keymaps_of(&system);
+    }
+}
+
 /// Draws the keys of a device with the steno keys that they press, which a click changes.
 fn draw_keymap(app: &mut App, ui: &mut Ui) {
-    if !app.session.has_system() {
+    if app.other_keymaps.is_none() && !app.session.has_system() {
         ui.weak("needs the system of the profile");
         return;
     }
@@ -1527,6 +1560,7 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
         .keymap_machine
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
+    let keymaps = app.shown_keymaps().clone();
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
         for other in Machine::ALL {
@@ -1534,7 +1568,7 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
                 app.keymap_machine = Some(other);
             }
         }
-        let changed = app.session.has_keymap(machine);
+        let changed = keymaps.is_changed(machine);
         let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
         let reset = reset.on_hover_text("go back to the keys of the system");
         if reset.clicked() {
@@ -1556,7 +1590,7 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
     let (area, _) = ui.allocate_exact_size(size, Sense::hover());
     let left = area.center().x - unit * columns / 2.0;
     let held = app.last_keys.filter(|(of, _)| *of == machine);
-    let device_keys = app.session.device_keys(machine);
+    let device_keys = keymaps.device_keys(machine);
     let mut picked = None;
     for (bit, place) in places {
         let min = pos2(
@@ -1566,12 +1600,13 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
         let size = unit * vec2(keys(place.width), keys(place.height));
         let key_area = egui::Rect::from_min_size(min, size).shrink(unit * 0.06);
         let is_held = held.is_some_and(|(_, bits)| bits & (1 << bit) != 0);
-        if let Some(key) = draw_mapped_key(app, ui, &device_keys, bit, key_area, unit, is_held) {
+        if let Some(key) = draw_mapped_key(&keymaps, ui, &device_keys, bit, key_area, unit, is_held)
+        {
             picked = Some((bit, key));
         }
     }
     if let Some((bit, key)) = picked {
-        app.set_key(machine, bit, key);
+        app.set_key(keymaps.system().clone(), machine, bit, key);
     }
 }
 
@@ -1579,7 +1614,7 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
 /// not the one of the system, and returns another steno key, or none, if the user picks that from
 /// its menu.
 fn draw_mapped_key(
-    app: &App,
+    keymaps: &SystemKeymaps,
     ui: &mut Ui,
     device_keys: &DeviceKeys,
     bit: usize,
@@ -1592,7 +1627,7 @@ fn draw_mapped_key(
     let name = machine.key_name(bit)?;
     let current = device_keys.get(bit);
     let pressed = current.map(|key| key.to_string());
-    let of_system = app.session.system_keys(machine).get(bit);
+    let of_system = keymaps.system_keys(machine).get(bit);
     let instead = (of_system != current).then(|| {
         let key = of_system.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
         format!(" instead of {key}")
@@ -1641,7 +1676,7 @@ fn draw_mapped_key(
         ui.set_max_width(LIST_WIDTH * 2.0);
         ui.weak(format!("{name} presses{instead}"));
         ui.horizontal_wrapped(|ui| {
-            let steno_keys = app.session.layout().keys.iter().copied().map(Some);
+            let steno_keys = keymaps.layout().keys.iter().copied().map(Some);
             for key in steno_keys.chain([None]) {
                 let text = key.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
                 if choice(ui, key == current, text).clicked() {
@@ -1968,7 +2003,7 @@ fn draw_keymap_reset(app: &mut App, ctx: &egui::Context) {
     let modal = egui::Modal::new(egui::Id::unique("reset keymap")).show(ctx, |ui| {
         ui.set_width(300.0);
         ui.heading(format!("Reset the {} keymap?", machine.label()));
-        let system = app.session.system_name();
+        let system = app.shown_keymaps().system();
         ui.label(format!(
             "Your changes are lost, in every profile with the system {system}."
         ));

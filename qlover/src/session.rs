@@ -183,6 +183,62 @@ pub struct Change {
     pub saved: Result<(), ConfigError>,
 }
 
+/// What the keys of the devices press in a system.
+#[derive(Debug, Clone)]
+pub struct SystemKeymaps {
+    /// Name of the system.
+    system: SystemSource,
+    /// Steno keys of the system.
+    layout: StenoKeyboardLayout,
+    /// Keys of each kind of device, without the changes of the user.
+    of_system: [DeviceKeys; Machine::ALL.len()],
+    /// What the user changed.
+    changes: Keymaps,
+}
+
+impl SystemKeymaps {
+    /// Creates the [`SystemKeymaps`] of a system with a name, whose changes in the [`Config`] fit
+    /// it.
+    fn new(config: &Config, name: SystemSource, system: &DataSystem) -> Self {
+        Self {
+            layout: system.keyboard().clone(),
+            of_system: Machine::ALL.map(|machine| system.system_keys(machine)),
+            changes: config.keymaps(&name),
+            system: name,
+        }
+    }
+
+    /// Returns the name of the system.
+    pub fn system(&self) -> &SystemSource {
+        &self.system
+    }
+
+    /// Returns the steno keys of the system.
+    pub fn layout(&self) -> &StenoKeyboardLayout {
+        &self.layout
+    }
+
+    /// Returns what the keys of a [`Machine`] press without the changes of the user.
+    pub fn system_keys(&self, machine: Machine) -> &DeviceKeys {
+        let of_machine = self.of_system.iter().find(|k| k.machine() == machine);
+        of_machine.unwrap_or_else(|| unreachable!("every machine has keys"))
+    }
+
+    /// Returns what the keys of a [`Machine`] press.
+    pub fn device_keys(&self, machine: Machine) -> DeviceKeys {
+        let mut keys = self.system_keys(machine).clone();
+        if let Err(e) = keys.remap(self.changes.get(machine), &self.layout) {
+            log::error!("the keymap was valid when it was read: {e}");
+        }
+        keys
+    }
+
+    /// Returns whether the user changed what the keys of a [`Machine`] press.
+    pub fn is_changed(&self, machine: Machine) -> bool {
+        !self.changes.get(machine).is_empty()
+    }
+}
+
 /// Configuration, profile and dictionaries that a frontend runs.
 ///
 /// Changes that read files can take long. A frontend can make them to a clone in another thread,
@@ -199,8 +255,6 @@ pub struct Session {
     dictionaries: Vec<DictionaryConfig>,
     /// Whether a placeholder stands in for the system, as in [`Setup::start`].
     system_missing: bool,
-    /// Keys of the system in use.
-    layout: StenoKeyboardLayout,
     /// Where the files of the system in use are.
     files: SystemFiles,
     /// Systems to pick from.
@@ -211,10 +265,8 @@ pub struct Session {
     plugin_errors: Vec<Arc<ConfigError>>,
     /// Dictionary files in the folder of the system, and its default ones from elsewhere.
     system_files: Vec<DictionarySource>,
-    /// Keys of each kind of device in the system in use, without the changes of the user.
-    system_keys: [DeviceKeys; Machine::ALL.len()],
-    /// What the user changed in the keymaps of the system in use.
-    keymaps: Keymaps,
+    /// What the keys of the devices press in the system in use.
+    keymaps: SystemKeymaps,
     /// Changes of entries that [`undo_entry`](Self::undo_entry) takes back, the last one last.
     undo: Vec<EntryUndo>,
 }
@@ -253,14 +305,12 @@ impl Session {
         let session = Self {
             dictionaries: setup.profile.dictionary_sources(&setup.system),
             system_missing: setup.system_missing,
-            layout: setup.system.keyboard().clone(),
             files: setup.system.files().clone(),
             systems: setup.config.systems(),
             plugins: setup.config.plugins(),
             plugin_errors: plugin_errors(&setup.config),
             system_files: DictionarySource::of_system(&setup.system),
-            system_keys: Machine::ALL.map(|machine| setup.system.system_keys(machine)),
-            keymaps: setup.config.keymaps(&setup.profile.system),
+            keymaps: SystemKeymaps::new(&setup.config, setup.profile.system.clone(), &setup.system),
             undo: Vec::new(),
             config: setup.config,
             profile_name: setup.profile_name,
@@ -311,7 +361,7 @@ impl Session {
 
     /// Returns the keys of the system in use.
     pub fn layout(&self) -> &StenoKeyboardLayout {
-        &self.layout
+        &self.keymaps.layout
     }
 
     /// Returns the plugins as of when the configuration was last read, sorted by name.
@@ -353,38 +403,45 @@ impl Session {
     /// Returns the keys of the system in use as on the keyboard that the profile shows.
     pub fn board(&self) -> Board {
         let keymap = if self.system_missing {
-            DeviceKeymap::by_name(&self.layout)
+            DeviceKeymap::by_name(self.layout())
         } else {
             DeviceKeymap::of(
-                &self.layout,
+                self.layout(),
                 &self.device_keys(self.profile.board.machine()),
             )
         };
-        Board::new(&self.layout, &keymap, self.profile.board)
-    }
-
-    /// Returns what the keys of a [`Machine`] press in the system in use, without the changes of
-    /// the user.
-    pub fn system_keys(&self, machine: Machine) -> &DeviceKeys {
-        let of_machine = self.system_keys.iter().find(|k| k.machine() == machine);
-        of_machine.unwrap_or_else(|| unreachable!("every machine has keys"))
+        Board::new(self.layout(), &keymap, self.profile.board)
     }
 
     /// Returns what the keys of a [`Machine`] press in the system in use.
     pub fn device_keys(&self, machine: Machine) -> DeviceKeys {
-        let mut keys = self.system_keys(machine).clone();
         // A placeholder for the system has other steno keys than the keymap may name.
-        if !self.system_missing
-            && let Err(e) = keys.remap(self.keymaps.get(machine), &self.layout)
-        {
-            log::error!("the keymap was valid when it was read: {e}");
+        if self.system_missing {
+            return self.keymaps.system_keys(machine).clone();
         }
-        keys
+        self.keymaps.device_keys(machine)
     }
 
-    /// Returns whether the user changed what the keys of a [`Machine`] press.
-    pub fn has_keymap(&self, machine: Machine) -> bool {
-        !self.keymaps.get(machine).is_empty()
+    /// Returns what the keys of the devices press in the system in use.
+    pub fn keymaps(&self) -> &SystemKeymaps {
+        &self.keymaps
+    }
+
+    /// Reads what the keys of the devices press in one of the [`systems`](Self::systems).
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::load_system`] does.
+    pub fn keymaps_of(&self, system: &SystemSource) -> Result<SystemKeymaps, ConfigError> {
+        if *system == self.profile.system && !self.system_missing {
+            return Ok(self.keymaps.clone());
+        }
+        let profile = Profile {
+            system: system.clone(),
+            ..Profile::default()
+        };
+        let read = self.config.load_system(&profile)?;
+        Ok(SystemKeymaps::new(&self.config, system.clone(), &read))
     }
 
     /// Returns whether the steno keys are those of the system of the profile, which
@@ -393,26 +450,38 @@ impl Session {
         !self.system_missing
     }
 
-    /// Changes the steno key that a key of a [`Machine`] presses, by the bit of the key, and saves
-    /// it for every profile with the system. The translations survive.
-    pub fn set_key(&mut self, machine: Machine, bit: usize, key: Option<LetterWithSide>) -> Change {
-        let mut keys = self.device_keys(machine);
+    /// Changes the steno key that a key of a [`Machine`] presses in a system, by the bit of the
+    /// key, and saves it for every profile with the system. The translations survive.
+    pub fn set_key(
+        &mut self,
+        keymaps: &mut SystemKeymaps,
+        machine: Machine,
+        bit: usize,
+        key: Option<LetterWithSide>,
+    ) -> Change {
+        let mut keys = keymaps.device_keys(machine);
         keys.set(bit, key);
-        let keymap = keys.changes_from(self.system_keys(machine), &self.layout);
-        self.set_keymap(machine, keymap)
+        let keymap = keys.changes_from(keymaps.system_keys(machine), &keymaps.layout);
+        self.set_keymap(keymaps, machine, keymap)
     }
 
-    /// Makes the keys of a [`Machine`] press what the system maps them to again.
-    pub fn reset_keymap(&mut self, machine: Machine) -> Change {
-        self.set_keymap(machine, Keymap::new())
+    /// Makes the keys of a [`Machine`] press what a system maps them to again.
+    pub fn reset_keymap(&mut self, keymaps: &mut SystemKeymaps, machine: Machine) -> Change {
+        self.set_keymap(keymaps, machine, Keymap::new())
     }
 
-    /// Changes the [`Keymap`] of a [`Machine`], which fits the system, and saves it.
-    fn set_keymap(&mut self, machine: Machine, keymap: Keymap) -> Change {
-        let saved = self
-            .config
-            .save_keymap(&self.profile.system, machine, &keymap);
-        *self.keymaps.get_mut(machine) = keymap;
+    /// Changes the [`Keymap`] of a [`Machine`], which fits its system, and saves it.
+    fn set_keymap(
+        &mut self,
+        keymaps: &mut SystemKeymaps,
+        machine: Machine,
+        keymap: Keymap,
+    ) -> Change {
+        let saved = self.config.save_keymap(&keymaps.system, machine, &keymap);
+        *keymaps.changes.get_mut(machine) = keymap;
+        if keymaps.system == self.keymaps.system {
+            self.keymaps.changes = keymaps.changes.clone();
+        }
         Change {
             update: Update::Settings(Settings::of(self)),
             saved,
@@ -542,7 +611,7 @@ impl Session {
         let (session, start) = Self::new(setup);
         let same_system = !self.system_missing
             && session.profile.system == self.profile.system
-            && session.keymaps == self.keymaps;
+            && session.keymaps.changes == self.keymaps.changes;
         *self = session;
         if same_system {
             Update::Reload(start.dicts, start.settings)
@@ -567,7 +636,7 @@ impl Session {
 
     /// Reads dictionaries for the [`Engine`] to use instead of its own.
     fn load_dictionaries(&self, dictionaries: &[DictionaryConfig]) -> Result<Update, ConfigError> {
-        let stack = DictionaryConfig::load_all(dictionaries, &self.layout, &self.files)
+        let stack = DictionaryConfig::load_all(dictionaries, &self.keymaps.layout, &self.files)
             .into_iter()
             .collect::<Result<_, _>>()?;
         Ok(Update::Dictionaries(Dictionaries { stack }))
@@ -855,7 +924,7 @@ impl Session {
         if self.dictionaries.iter().any(|d| d.source == source) {
             return Err(ConfigError::DictionaryTwice(source));
         }
-        let dict = source.load(&self.layout, &self.files)?;
+        let dict = source.load(&self.keymaps.layout, &self.files)?;
         Ok((source, dict))
     }
 
@@ -906,7 +975,7 @@ impl Session {
 
     /// Reads the outline and the text of an entry typed by the user.
     fn parse_entry(&self, outline: &str, text: &str) -> Result<(Outline, Output), EntryError> {
-        let parsed = Outline::parse(outline, &self.layout)
+        let parsed = Outline::parse(outline, &self.keymaps.layout)
             .ok_or_else(|| EntryError::Outline(outline.to_owned()))?;
         let text = text.trim();
         if text.is_empty() {
@@ -972,7 +1041,7 @@ impl Session {
         let index = index.ok_or(EntryError::NoDictionary)?;
         let outlines = changes.iter().map(|c| c.0.to_string()).collect::<Vec<_>>();
         let message = format!("undid the change of {}", outlines.join(" and "));
-        config::edit_entries(&path, &changes, &self.layout).map_err(Box::new)?;
+        config::edit_entries(&path, &changes, &self.keymaps.layout).map_err(Box::new)?;
         self.undo.pop();
         Ok((message, Update::EditEntries(index, changes)))
     }
@@ -988,7 +1057,7 @@ impl Session {
         let dictionary = dictionary.ok_or(EntryError::NoDictionary)?;
         let path = dictionary.source.writable();
         let path = path.ok_or_else(|| EntryError::ReadOnly(dictionary.source.to_string()))?;
-        let undo = config::edit_entries(path, &changes, &self.layout).map_err(Box::new)?;
+        let undo = config::edit_entries(path, &changes, &self.keymaps.layout).map_err(Box::new)?;
         let path = path.to_owned();
         self.undo.push(EntryUndo {
             path,

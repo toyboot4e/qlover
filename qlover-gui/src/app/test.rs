@@ -40,7 +40,7 @@ use qlover::{
         translation::Diff,
     },
     permission::Permission,
-    session::Session,
+    session::{Session, SystemKeymaps},
     state::AppState,
 };
 
@@ -331,10 +331,10 @@ fn a_click_on_a_key_changes_what_it_presses() {
     gui.click("q presses S-");
     // Picking the same one changes nothing.
     gui.click("S-");
-    assert!(!gui.app().session.has_keymap(Machine::Keyboard));
+    assert!(!gui.app().session.keymaps().is_changed(Machine::Keyboard));
     gui.click("q presses S-");
     gui.click("#");
-    assert!(gui.app().session.has_keymap(Machine::Keyboard));
+    assert!(gui.app().session.keymaps().is_changed(Machine::Keyboard));
     for cancel in [
         |gui: &mut Gui| gui.click("Cancel"),
         |gui: &mut Gui| gui.press(Key::Escape),
@@ -370,7 +370,8 @@ fn the_keymap_follows_the_system() {
     let bit = Machine::Keyboard.key_bit("space").unwrap();
     let app = gui.harness.state_mut();
     app.keymap_machine = Some(Machine::Keyboard);
-    app.set_key(Machine::Keyboard, bit, s);
+    let system = app.session.system_name().clone();
+    app.set_key(system, Machine::Keyboard, bit, s);
     for (system, changed) in [("other", false), ("english", true)] {
         let app = gui.harness.state_mut();
         app.set(Setting::System(SystemSource(system.into())));
@@ -378,6 +379,44 @@ fn the_keymap_follows_the_system() {
         assert_eq!(gui.app().session.system_name().to_string(), system);
         assert_eq!(gui.shows("space presses S- instead of nothing"), changed);
     }
+}
+
+#[test]
+fn the_keymap_of_another_system_changes_without_using_it() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    let in_use = gui.app().session.system_name().clone();
+    let systems = gui.app().session.systems();
+    let other = systems.iter().find(|s| s.to_string().contains("other"));
+    let other = other.unwrap().clone();
+    gui.harness
+        .get_by_role_and_label(Role::ComboBox, "Keymap of")
+        .click();
+    gui.run();
+    assert!(gui.shows(&format!("{in_use} (in use)")));
+    gui.click_item(&other.to_string(), None);
+    assert_eq!(*gui.app().shown_keymaps().system(), other);
+    let bit = Machine::Keyboard.key_bit("space").unwrap();
+    let key = Some(gui.app().shown_keymaps().layout().keys[0]);
+    let set = |gui: &mut Gui| {
+        let app = gui.harness.state_mut();
+        app.set_key(other.clone(), Machine::Keyboard, bit, key);
+        gui.run();
+    };
+    set(&mut gui);
+    let presses = |keymaps: &SystemKeymaps| keymaps.device_keys(Machine::Keyboard).get(bit);
+    assert_eq!(presses(gui.app().shown_keymaps()), key);
+    assert_eq!(*gui.app().session.system_name(), in_use);
+    assert!(!gui.app().session.keymaps().is_changed(Machine::Keyboard));
+
+    // A change made for a system does not go to the one that shows by then.
+    gui.harness.state_mut().show_keymaps_of(&in_use);
+    set(&mut gui);
+    assert!(!gui.app().session.keymaps().is_changed(Machine::Keyboard));
+    gui.harness.state_mut().set(Setting::System(other.clone()));
+    gui.run();
+    assert_eq!(presses(gui.app().session.keymaps()), key);
 }
 
 #[test]

@@ -686,7 +686,10 @@ fn the_keymap_of_the_system_reaches_the_engine_and_the_board(
         for name in ["other", "english"] {
             let system = Setting::System(SystemSource(name.into()));
             apply(session.set(system).unwrap(), &mut engine);
-            prop_assert_eq!(session.has_keymap(Machine::PloverHid), name == "english");
+            prop_assert_eq!(
+                session.keymaps().is_changed(Machine::PloverHid),
+                name == "english"
+            );
         }
     }
     let bit = |name| 1 << key_bit(name).unwrap();
@@ -723,15 +726,16 @@ fn changed_keys_are_saved_for_their_machine(
     stroke(&mut engine, "KAT");
     for (edited, change) in edits {
         let keys = expected.iter_mut().find(|k| k.machine() == edited).unwrap();
+        let mut keymaps = session.keymaps().clone();
         let change = match change {
             Some((bit, key)) => {
                 let key = key.map(|i| session.layout().keys[i]);
                 keys.set(bit, key);
-                session.set_key(edited, bit, key)
+                session.set_key(&mut keymaps, edited, bit, key)
             }
             None => {
                 *keys = DeviceKeys::of(&*engine.system, edited);
-                session.reset_keymap(edited)
+                session.reset_keymap(&mut keymaps, edited)
             }
         };
         apply(change, &mut engine);
@@ -740,8 +744,8 @@ fn changed_keys_are_saved_for_their_machine(
             let machine = keys.machine();
             prop_assert_eq!(&session.device_keys(machine), keys);
             prop_assert_eq!(&restarted.device_keys(machine), keys);
-            let changed = *keys != *session.system_keys(machine);
-            prop_assert_eq!(session.has_keymap(machine), changed);
+            let changed = *keys != *session.keymaps().system_keys(machine);
+            prop_assert_eq!(session.keymaps().is_changed(machine), changed);
         }
         for keys in &expected {
             prop_assert_eq!(engine.device_keys(keys.machine()), keys);
@@ -751,10 +755,39 @@ fn changed_keys_are_saved_for_their_machine(
     }
     prop_assert!(!stroke(&mut engine, "*").is_empty(), "nothing to undo");
     for machine in Machine::ALL {
-        apply(session.reset_keymap(machine), &mut engine);
+        let mut keymaps = session.keymaps().clone();
+        apply(session.reset_keymap(&mut keymaps, machine), &mut engine);
     }
     let text = fs::read_to_string(dir.path().join("config.toml")).unwrap();
     prop_assert_eq!(text, config);
+}
+
+#[test]
+fn a_changed_key_of_another_system_waits_for_it() {
+    let dir = directory("[profiles.default]\ndictionaries = []\n", 0);
+    let (mut session, mut engine) = start(dir.path());
+    let mine = session.system_name().clone();
+    let systems = session.systems();
+    let other = systems.iter().find(|s| s.to_string().contains("other"));
+    let other = other.unwrap();
+    let mut keymaps = session.keymaps_of(other).unwrap();
+    let bit = Machine::Keyboard.key_bit("space").unwrap();
+    let key = Some(keymaps.layout().keys[0]);
+    let before = Machine::ALL.map(|m| engine.device_keys(m).clone());
+    let change = session.set_key(&mut keymaps, Machine::Keyboard, bit, key);
+    apply(change, &mut engine);
+    assert_eq!(keymaps.device_keys(Machine::Keyboard).get(bit), key);
+    assert_eq!(Machine::ALL.map(|m| engine.device_keys(m).clone()), before);
+    assert_eq!(*session.keymaps().system(), mine);
+    assert!(!session.keymaps().is_changed(Machine::Keyboard));
+
+    let read = session.keymaps_of(other).unwrap();
+    assert_eq!(read.device_keys(Machine::Keyboard).get(bit), key);
+    apply(
+        session.set(Setting::System(other.clone())).unwrap(),
+        &mut engine,
+    );
+    assert_eq!(engine.device_keys(Machine::Keyboard).get(bit), key);
 }
 
 #[test]
@@ -765,7 +798,9 @@ fn a_changed_key_is_written_as_one_would() {
     let s = LetterWithSide::parse("S-");
     let mut set = |name: &str, key| {
         let bit = Machine::Keyboard.key_bit(name).unwrap();
-        apply(session.set_key(Machine::Keyboard, bit, key), &mut engine);
+        let mut keymaps = session.keymaps().clone();
+        let change = session.set_key(&mut keymaps, Machine::Keyboard, bit, key);
+        apply(change, &mut engine);
     };
     set("space", s);
     set("a", None);
