@@ -2239,17 +2239,15 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
     }
     let config = app.session.config();
     let only = config.profile_names().len() == 1;
-    let name = app.session.profile_name().to_owned();
+    let name = app.shown_profile().to_owned();
     let is_default = config.profile_name(None) == name;
     ui.horizontal(|ui| {
-        if is_default {
-            ui.weak("This is the default");
-        } else {
-            let button = ui.button("Make default");
-            let button = button.on_hover_text("start qlover with this profile");
-            if button.clicked() {
-                app.save_default_profile();
-            }
+        let button = ui
+            .add_enabled(!is_default, egui::Button::new("Make default"))
+            .on_hover_text(format!("start qlover with {name}"))
+            .on_disabled_hover_text(format!("qlover already starts with {name}"));
+        if button.clicked() {
+            app.save_default_profile();
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let remove = ui.add_enabled(!only, egui::Button::new("Remove…"));

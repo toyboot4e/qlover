@@ -239,6 +239,12 @@ impl Gui {
         self.run();
     }
 
+    /// Returns whether a button is enabled.
+    fn can_click(&self, label: &str) -> bool {
+        let button = self.harness.get_by_role_and_label(Role::Button, label);
+        !button.accesskit_node().is_disabled()
+    }
+
     /// Returns whether a label shows that contains a text.
     fn shows(&self, text: &str) -> bool {
         self.harness
@@ -856,11 +862,7 @@ fn the_settings_are_in_the_middle(#[strategy(420.0..2400.0f32)] width: f32) {
     gui.open_settings();
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    let left = gui
-        .harness
-        .get_by_label("This is the default")
-        .rect()
-        .left();
+    let left = gui.harness.get_by_label("Make default").rect().left();
     let next = gui.harness.get_by_label("Application").rect().left();
     let right = gui.harness.get_by_label("Choose…").rect().right();
     prop_assert!((left - (width - right)).abs() < 2.0, "{left} {right}");
@@ -1992,8 +1994,10 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
     gui.harness.state_mut().load(what, read, |_, ()| ());
     gui.harness.run();
     prop_assert!(picked(&gui, &new) && !picked(&gui, &old));
+    prop_assert_eq!(gui.can_click("Make default"), profile);
     go.send(()).unwrap();
     gui.run();
+    prop_assert_eq!(gui.can_click("Make default"), profile && !fails);
     prop_assert_eq!(picked(&gui, &new), !fails);
     prop_assert_eq!(picked(&gui, &old), fails);
 }
@@ -2858,7 +2862,7 @@ fn the_default_profile_is_told_from_the_others(
     gui.run();
     prop_assert_eq!(gui.shows("quiet (default)"), default == "quiet");
     prop_assert!(!gui.shows("default (default)"));
-    prop_assert_eq!(gui.shows("This is the default"), default == current);
+    prop_assert_eq!(gui.can_click("Make default"), default != current);
 }
 
 /// Checks that Command-W closes the window as its button does on macOS, and that Command-Q ends the
@@ -3150,8 +3154,7 @@ fn the_buttons_of_the_profiles_stay_apart(#[strategy(420.0..1400.0f32)] width: f
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
     gui.click("Settings");
-    let rects =
-        ["This is the default", "Clone…", "Remove…"].map(|b| gui.harness.get_by_label(b).rect());
+    let rects = ["Make default", "Clone…", "Remove…"].map(|b| gui.harness.get_by_label(b).rect());
     for pair in rects.windows(2) {
         prop_assert!(pair[0].right() <= pair[1].left(), "{:?}", pair);
     }
