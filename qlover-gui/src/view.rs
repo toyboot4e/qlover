@@ -128,6 +128,9 @@ const TAB_FILL: f32 = 0.12;
 /// Least width of the list of systems next to the tabs of the keymap, if there is room.
 const KEYMAP_SYSTEM_WIDTH: f32 = 100.0;
 
+/// Strength of the color of a tab under the pointer, next to that of the open one.
+const TAB_HOVER: f32 = 0.6;
+
 /// Seconds that the name of a tab takes to light up or go dark.
 const TAB_FADE: f32 = 0.12;
 
@@ -479,11 +482,11 @@ fn tab_name<'a>(
         ..egui::CornerRadius::ZERO
     };
     let selected = colors.accent.gamma_multiply(TAB_FILL);
-    let hovered = colors.hover.gamma_multiply(TAB_FILL * hover);
+    let hovered_line = colors.hover.gamma_multiply(TAB_HOVER * hover);
+    let hovered = hovered_line.gamma_multiply(TAB_FILL);
     let fill = hovered.lerp_to_gamma(selected, shown);
     painter.set(behind, egui::Shape::rect_filled(area, rounding, fill));
     let line = area.with_min_y(area.bottom() - TAB_LINE);
-    let hovered_line = colors.hover.gamma_multiply(hover);
     painter.rect_filled(line, 0.0, hovered_line.lerp_to_gamma(colors.accent, shown));
     if name.has_focus() {
         let inside = egui::StrokeKind::Inside;
