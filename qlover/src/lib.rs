@@ -171,6 +171,8 @@ pub struct Engine {
     pub system: Box<dyn StenoSystem>,
     /// Time to wait after each key typed, for [`output::send`].
     pub key_delay: std::time::Duration,
+    /// Keyboard layout to type by, for [`Output::set_layout`](output::Output::set_layout).
+    pub keyboard_layout: Option<String>,
     /// Turns the key states of the device into chords.
     chords: ChordDetector,
     /// Logs strokes and translations to a file.
@@ -215,6 +217,7 @@ impl Engine {
             dicts: Dictionaries::default(),
             system,
             key_delay: std::time::Duration::ZERO,
+            keyboard_layout: None,
             chords: ChordDetector::new(mode),
             log: StrokeLog::default(),
             translator: Translator::new(),
@@ -237,6 +240,21 @@ impl Engine {
             #[cfg(not(target_family = "wasm"))]
             epoch: std::time::Instant::now(),
         }
+    }
+
+    /// Types edits with a backend, by the keyboard layout and with the delay of the settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`output::PlatformError`] if there is no such layout, or as [`output::send`]
+    /// does.
+    pub fn send(
+        &self,
+        backend: &mut dyn output::Output,
+        edits: &[OutputCommand],
+    ) -> output::Result<()> {
+        backend.set_layout(self.keyboard_layout.as_deref())?;
+        output::send(backend, edits, self.key_delay)
     }
 
     /// Returns whether translations are typed.

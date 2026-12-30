@@ -335,11 +335,11 @@ fn entries_go_to_the_first_enabled_file_and_translate_at_once() {
 
 #[test]
 fn settings_of_the_profile_reach_the_engine() {
-    let config =
-        "[profiles.default]\ndictionaries = [\"d0.json\"]\nkey_delay_ms = 7\nundo_levels = 2\n";
+    let config = "[profiles.default]\ndictionaries = [\"d0.json\"]\nkey_delay_ms = 7\nundo_levels = 2\nkeyboard_layout = \"de\"\n";
     let dir = directory(config, 1);
     let (mut session, mut engine) = start(dir.path());
     assert_eq!(engine.key_delay, Duration::from_millis(7));
+    assert_eq!(engine.keyboard_layout.as_deref(), Some("de"));
     for _ in 0..4 {
         stroke(&mut engine, "KAT");
     }

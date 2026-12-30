@@ -4,16 +4,16 @@
 //! to `/dev/uinput` needs permission, usually granted to the `input` group by a udev rule.
 //!
 //! The device sends evdev keycodes, so characters are looked up in the XKB keymap that
-//! `XKB_DEFAULT_LAYOUT` and the other `XKB_DEFAULT_*` variables name, US by default. It must match
-//! the layout of the session.
+//! the profile names, or else `XKB_DEFAULT_LAYOUT` and the other `XKB_DEFAULT_*` variables, US by
+//! default. It must match the layout of the session.
 
-use std::{collections::HashMap, io, thread, time::Duration};
+use std::{collections::HashMap, fs, io, path::Path, thread, time::Duration};
 
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, uinput::VirtualDevice};
 use thiserror::Error;
 use xkbcommon::xkb;
 
-use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
+use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError, layout};
 
 #[cfg(test)]
 mod e2e;
@@ -36,9 +36,9 @@ pub enum UinputError {
     #[error("uinput device error")]
     Device(#[from] io::Error),
 
-    /// The XKB keymap does not compile.
-    #[error("failed to compile the XKB keymap")]
-    Keymap,
+    /// XKB has no keymap for the layout of the profile, or that of the environment if `None`.
+    #[error("no keyboard layout {}", .0.as_deref().unwrap_or("as XKB_DEFAULT_LAYOUT names"))]
+    Layout(Option<String>),
 }
 
 impl From<UinputError> for PlatformError {
@@ -51,6 +51,8 @@ impl From<UinputError> for PlatformError {
 pub struct UinputOutput {
     /// Virtual keyboard.
     device: VirtualDevice,
+    /// Layout that the profile names, if any.
+    layout: Option<String>,
     /// Evdev keycode of each character, and whether it needs shift.
     char_to_keycode: HashMap<char, (u16, bool)>,
     /// Evdev keycode of [`Key::ImeOff`], or `None` if the keymap has none, as most but Japanese
@@ -67,7 +69,7 @@ impl UinputOutput {
     ///
     /// Returns a [`UinputError`] if the device cannot be created or the keymap does not compile.
     pub fn new() -> Result<Self, UinputError> {
-        let keymap = default_keymap()?;
+        let keymap = keymap_of(None)?;
 
         let mut keys = AttributeSet::<KeyCode>::new();
         for code in 1..=KeyCode::KEY_MICMUTE.code() {
@@ -81,18 +83,33 @@ impl UinputOutput {
 
         Ok(Self {
             device,
+            layout: None,
             char_to_keycode: char_to_keycode(&keymap),
             ime_off: ime_off(&keymap),
         })
     }
 }
 
-/// Compiles the default XKB keymap.
-fn default_keymap() -> Result<xkb::Keymap, UinputError> {
+/// Compiles the XKB keymap of a layout as [`layout::split`] reads it, or the default one.
+fn keymap_of(name: Option<&str>) -> Result<xkb::Keymap, UinputError> {
+    let unknown = || UinputError::Layout(name.map(str::to_owned));
+    // Empty names are read as the `XKB_DEFAULT_*` variables or the built-in defaults. A layout
+    // without a variant does not take that of the variables.
+    let (layout, variant) = match name {
+        Some(name) => layout::split(name).ok_or_else(unknown)?,
+        None => ("", ""),
+    };
     let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-    // Empty names are read as the `XKB_DEFAULT_*` variables or the built-in defaults.
-    xkb::Keymap::new_from_names(&context, "", "", "", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS)
-        .ok_or(UinputError::Keymap)
+    let flags = xkb::KEYMAP_COMPILE_NO_FLAGS;
+    xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, flags).ok_or_else(unknown)
+}
+
+/// Reads the list of the layouts that XKB has.
+pub(super) fn layout_list() -> Option<String> {
+    let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    context
+        .include_paths()
+        .find_map(|dir| fs::read_to_string(Path::new(dir).join("rules/evdev.lst")).ok())
 }
 
 /// Finds the evdev keycode of the key of [`Key::ImeOff`] in a keymap.
@@ -202,5 +219,16 @@ impl KeyEvents for UinputOutput {
 impl Output for UinputOutput {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
         Ok(output::tap_linux_keys(self, strokes)?)
+    }
+
+    fn set_layout(&mut self, layout: Option<&str>) -> output::Result<()> {
+        if self.layout.as_deref() == layout {
+            return Ok(());
+        }
+        let keymap = keymap_of(layout)?;
+        self.char_to_keycode = char_to_keycode(&keymap);
+        self.ime_off = ime_off(&keymap);
+        self.layout = layout.map(str::to_owned);
+        Ok(())
     }
 }

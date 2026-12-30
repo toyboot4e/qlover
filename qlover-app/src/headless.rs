@@ -125,7 +125,7 @@ impl Cli {
         match command {
             EngineCommand::Translated { stroke, output, .. } => {
                 println!("{stroke}  {}", output::summary(&output));
-                if let Err(e) = output::send(self.output.as_mut(), &output, self.engine.key_delay) {
+                if let Err(e) = self.engine.send(self.output.as_mut(), &output) {
                     log::error!("failed to type: {e}");
                 }
                 for request in output.iter().filter_map(EngineRequest::of) {

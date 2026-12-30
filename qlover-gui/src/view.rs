@@ -2128,6 +2128,12 @@ fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
                 ports.into_iter().map(Setting::SerialPort).collect()
             })
         }
+        Setting::KeyboardLayout(ref layout) => {
+            draw_list(app, ui, &setting, setting.label().into(), || {
+                let layouts = Setting::keyboard_layouts(layout.as_deref());
+                layouts.into_iter().map(Setting::KeyboardLayout).collect()
+            })
+        }
         // It heads the card of the board.
         Setting::Board(_) => {
             let title = card_title(ui, setting.label());

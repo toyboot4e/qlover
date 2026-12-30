@@ -29,6 +29,7 @@ start_capitalized = false
 start_attached = false
 undo_levels = 100 # strokes that undo can erase at least
 key_delay_ms = 0 # wait after each key, for applications that miss keys
+keyboard_layout = "us" # that of the session, as "de" or "de(neo)", only for uinput on Linux
 log_strokes = false
 log_translations = false
 log_file = "strokes.log" # for both, relative to this file

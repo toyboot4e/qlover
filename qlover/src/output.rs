@@ -17,6 +17,7 @@ pub use qlover_core::{
     key_combo,
 };
 
+pub mod layout;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(all(target_os = "linux", feature = "uinput"))]
@@ -131,6 +132,16 @@ pub trait Output {
     ///
     /// Returns a [`PlatformError`] if the backend fails to send a key.
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<()>;
+
+    /// Types by the keys of a keyboard layout, such as `de` or `de(neo)`, or `None` for that of the
+    /// environment. Backends that type whatever the layout ignore it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`PlatformError`] if there is no such layout, and changes nothing.
+    fn set_layout(&mut self, _layout: Option<&str>) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// Backend that presses and releases keys by their platform codes, driven by [`tap_keys`].

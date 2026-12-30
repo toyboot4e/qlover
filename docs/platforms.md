@@ -6,12 +6,12 @@ What types and reads strokes on each platform. The permissions that this takes a
 
 Output works on:
 
-| Platform       | Backend       | Needs                                                                                            |
-|----------------|---------------|--------------------------------------------------------------------------------------------------|
-| macOS          | Quartz events | [Accessibility permission](trouble_shooting.md#permissions)                                      |
-| Windows        | `SendInput`   |                                                                                                  |
-| Linux, X11     | XTEST         |                                                                                                  |
-| Linux, Wayland | uinput        | [write access to `/dev/uinput`](trouble_shooting.md#permissions), `XKB_DEFAULT_LAYOUT` if not US |
+| Platform       | Backend       | Needs                                                                                         |
+|----------------|---------------|-----------------------------------------------------------------------------------------------|
+| macOS          | Quartz events | [Accessibility permission](trouble_shooting.md#permissions)                                   |
+| Windows        | `SendInput`   |                                                                                               |
+| Linux, X11     | XTEST         |                                                                                               |
+| Linux, Wayland | uinput        | [write access to `/dev/uinput`](trouble_shooting.md#permissions), `keyboard_layout` if not US |
 
 ## Machines
 

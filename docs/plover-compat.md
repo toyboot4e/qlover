@@ -118,7 +118,6 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 Plover features that qlover lacks but does not drop:
 
 - Dictionaries: Plover's word list is not built in.
-- Settings: the keyboard layout of the output. Only uinput depends on it, and reads it from `XKB_DEFAULT_LAYOUT`.
 - Application: a tray icon on Linux, and translated messages.
 - Plugins: Python dictionaries, metas, macros, commands, extensions and the plugin manager, which wait for the choice of
   a scripting runtime.

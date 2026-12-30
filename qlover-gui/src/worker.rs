@@ -135,7 +135,7 @@ impl Worker {
         let mut events = Vec::new();
         if let EngineCommand::Translated { output, .. } = &command {
             if let Some(backend) = &mut self.output
-                && let Err(e) = output::send(backend.as_mut(), output, self.engine.key_delay)
+                && let Err(e) = self.engine.send(backend.as_mut(), output)
             {
                 events.push(Event::OutputFailed(format!("failed to type: {e}")));
             }

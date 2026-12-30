@@ -420,6 +420,15 @@ pub struct Profile {
     pub undo_levels: NonZeroUsize,
     /// Milliseconds to wait after each key typed.
     pub key_delay_ms: u64,
+    /// Keyboard layout of the session, such as `de` or `de(neo)`, or `None` for that of
+    /// `XKB_DEFAULT_LAYOUT`. Only output through uinput on Linux depends on it.
+    #[cfg_attr(
+        test,
+        schemars(
+            description = "Keyboard layout of the session, such as `de` or `de(neo)`, that of `XKB_DEFAULT_LAYOUT` if left out. Only output through uinput on Linux depends on it."
+        )
+    )]
+    pub keyboard_layout: Option<String>,
     /// Whether strokes are logged to the file.
     pub log_strokes: bool,
     /// Whether translations are logged to the file.
@@ -446,6 +455,7 @@ impl Default for Profile {
             start_attached: false,
             undo_levels: const { NonZeroUsize::new(UNDO_LEVELS).unwrap() },
             key_delay_ms: 0,
+            keyboard_layout: None,
             log_strokes: false,
             log_translations: false,
             log_file: "strokes.log".into(),
@@ -482,6 +492,8 @@ pub enum Setting {
     UndoLevels(NonZeroUsize),
     /// Milliseconds to wait after each key typed.
     KeyDelayMs(u64),
+    /// Keyboard layout to type by, or `None` for that of the environment.
+    KeyboardLayout(Option<String>),
     /// Whether strokes are logged to the file.
     LogStrokes(bool),
     /// Whether translations are logged to the file.
@@ -505,6 +517,7 @@ impl Setting {
             Self::RepeatIntervalMs(_) => "repeat_interval_ms",
             Self::UndoLevels(_) => "undo_levels",
             Self::KeyDelayMs(_) => "key_delay_ms",
+            Self::KeyboardLayout(_) => "keyboard_layout",
             Self::LogStrokes(_) => "log_strokes",
             Self::LogTranslations(_) => "log_translations",
         }
@@ -526,6 +539,7 @@ impl Setting {
             Self::RepeatIntervalMs(_) => "Time between repeats (ms)",
             Self::UndoLevels(_) => "Strokes to undo",
             Self::KeyDelayMs(_) => "Delay after each key (ms)",
+            Self::KeyboardLayout(_) => "Keyboard layout",
             Self::LogStrokes(_) => "Log strokes to a file",
             Self::LogTranslations(_) => "Log translations to a file",
         }
@@ -544,7 +558,8 @@ impl Setting {
             | Self::StartCapitalized(_)
             | Self::StartAttached(_)
             | Self::UndoLevels(_)
-            | Self::KeyDelayMs(_) => "Output",
+            | Self::KeyDelayMs(_)
+            | Self::KeyboardLayout(_) => "Output",
             Self::LogStrokes(_) | Self::LogTranslations(_) => "Log files",
         }
     }
@@ -555,6 +570,21 @@ impl Setting {
             .then(|| Self::SerialPort(Some(device.name.clone())));
         port.into_iter()
             .chain([Self::Machine(device.machine)])
+            .collect()
+    }
+
+    /// Returns the keyboard layouts to pick from: that of the environment, those of the system, and
+    /// the one in use if the system does not list it.
+    pub fn keyboard_layouts(current: Option<&str>) -> Vec<Option<String>> {
+        let mut layouts = crate::output::layout::installed();
+        if let Some(current) = current
+            && !layouts.iter().any(|layout| layout == current)
+        {
+            layouts.insert(0, current.to_owned());
+        }
+        [None]
+            .into_iter()
+            .chain(layouts.into_iter().map(Some))
             .collect()
     }
 
@@ -574,6 +604,7 @@ impl Setting {
             Self::RepeatIntervalMs(ms) => profile.repeat_interval_ms = ms,
             Self::UndoLevels(levels) => profile.undo_levels = levels,
             Self::KeyDelayMs(ms) => profile.key_delay_ms = ms,
+            Self::KeyboardLayout(layout) => profile.keyboard_layout = layout,
             Self::LogStrokes(on) => profile.log_strokes = on,
             Self::LogTranslations(on) => profile.log_translations = on,
         }
@@ -587,6 +618,7 @@ impl Setting {
             Self::System(ref source) => source.to_string().into(),
             Self::Machine(machine) => machine.name().into(),
             Self::SerialPort(ref port) => port.as_deref()?.into(),
+            Self::KeyboardLayout(ref layout) => layout.as_deref()?.into(),
             Self::Board(shape) => shape.name().into(),
             Self::ChordMode(mode) => mode.name().into(),
             Self::SpacePlacement(placement) => placement.name().into(),
@@ -607,6 +639,9 @@ impl fmt::Display for Setting {
             Self::System(source) => write!(f, "{source}"),
             Self::Machine(machine) => f.write_str(machine.label()),
             Self::SerialPort(port) => f.write_str(port.as_deref().unwrap_or("the only one")),
+            Self::KeyboardLayout(layout) => {
+                f.write_str(layout.as_deref().unwrap_or("of the environment"))
+            }
             Self::Board(shape) => f.write_str(shape.label()),
             Self::ChordMode(mode) => f.write_str(mode.name()),
             Self::SpacePlacement(placement) => write!(f, "{} words", placement.name()),
@@ -760,10 +795,13 @@ impl SpacePlacement {
 impl Profile {
     /// Returns the settings that a user interface changes, in the order that it lists them.
     ///
-    /// The serial port is among them only for a machine that has one.
+    /// The serial port is among them only for a machine that has one, and the keyboard layout only
+    /// where [`layout::is_used`](crate::output::layout::is_used).
     pub fn settings(&self) -> Vec<Setting> {
         let serial_port = (self.machine == Machine::GeminiPr)
             .then(|| Setting::SerialPort(self.serial_port.clone()));
+        let keyboard_layout = crate::output::layout::is_used()
+            .then(|| Setting::KeyboardLayout(self.keyboard_layout.clone()));
         [Setting::Machine(self.machine)]
             .into_iter()
             .chain(serial_port)
@@ -779,6 +817,9 @@ impl Profile {
                 Setting::StartAttached(self.start_attached),
                 Setting::UndoLevels(self.undo_levels),
                 Setting::KeyDelayMs(self.key_delay_ms),
+            ])
+            .chain(keyboard_layout)
+            .chain([
                 Setting::LogStrokes(self.log_strokes),
                 Setting::LogTranslations(self.log_translations),
             ])

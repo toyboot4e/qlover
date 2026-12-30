@@ -62,6 +62,9 @@ impl Setting {
         if key == "serial_port" {
             return Ok(Self::SerialPort(profile.serial_port));
         }
+        if key == "keyboard_layout" {
+            return Ok(Self::KeyboardLayout(profile.keyboard_layout));
+        }
         let setting = profile.settings().into_iter().find(|s| s.key() == key);
         setting.ok_or_else(|| invalid("not a setting that a command changes".to_owned()))
     }

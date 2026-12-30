@@ -326,6 +326,10 @@ fn choices(setting: &Setting, systems: &[SystemSource]) -> Vec<Setting> {
             let ports = gemini_pr::port_choices(port.as_deref());
             ports.into_iter().map(Setting::SerialPort).collect()
         }
+        Setting::KeyboardLayout(layout) => {
+            let layouts = Setting::keyboard_layouts(layout.as_deref());
+            layouts.into_iter().map(Setting::KeyboardLayout).collect()
+        }
         Setting::Board(_) => BoardShape::ALL.map(Setting::Board).to_vec(),
         Setting::ChordMode(_) => ChordMode::ALL.map(Setting::ChordMode).to_vec(),
         _ => Vec::new(),
@@ -347,6 +351,7 @@ fn step(setting: Setting, up: bool, systems: &[SystemSource]) -> Setting {
         Setting::System(_)
         | Setting::Machine(_)
         | Setting::SerialPort(_)
+        | Setting::KeyboardLayout(_)
         | Setting::Board(_)
         | Setting::ChordMode(_) => cycle(&choices(&setting, systems), &setting, up),
         Setting::SpacePlacement(placement) => Setting::SpacePlacement(match placement {
@@ -1516,7 +1521,7 @@ impl App {
                 ..
             } => {
                 if let Some(backend) = &mut self.output
-                    && let Err(e) = output::send(backend.as_mut(), &output, self.engine.key_delay)
+                    && let Err(e) = self.engine.send(backend.as_mut(), &output)
                 {
                     self.fail("failed to type", e);
                 }

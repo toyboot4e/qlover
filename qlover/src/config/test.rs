@@ -1365,9 +1365,19 @@ pub(super) fn setting() -> impl Strategy<Value = Setting> {
         ms.clone().prop_map(Setting::RepeatIntervalMs),
         (1..500usize).prop_map(|n| Setting::UndoLevels(n.try_into().unwrap())),
         ms.prop_map(Setting::KeyDelayMs),
+        prop::option::of("[a-z]{2}(\\([a-z]{1,5}\\))?").prop_map(Setting::KeyboardLayout),
         any::<bool>().prop_map(Setting::LogStrokes),
         any::<bool>().prop_map(Setting::LogTranslations),
     ]
+}
+
+#[proptest]
+fn the_keyboard_layouts_to_pick_have_the_one_in_use_once(
+    #[strategy(prop::option::of("[a-z]{2,8}"))] current: Option<String>,
+) {
+    let layouts = Setting::keyboard_layouts(current.as_deref());
+    prop_assert_eq!(&layouts[0], &None);
+    prop_assert_eq!(layouts.iter().filter(|l| **l == current).count(), 1);
 }
 
 #[proptest]
@@ -1382,10 +1392,12 @@ fn saved_settings_read_back_and_leave_the_rest(
         config.save_setting("a", setting.clone()).unwrap();
         setting.clone().apply(&mut expected);
         let has_port = expected.machine == Machine::GeminiPr;
-        prop_assert_eq!(
-            expected.settings().contains(setting),
-            has_port || !matches!(setting, Setting::SerialPort(_))
-        );
+        let is_shown = match setting {
+            Setting::SerialPort(_) => has_port,
+            Setting::KeyboardLayout(_) => crate::output::layout::is_used(),
+            _ => true,
+        };
+        prop_assert_eq!(expected.settings().contains(setting), is_shown);
     }
     let read = Config::load(Some(&path)).unwrap();
     prop_assert_eq!(read.profile("a").unwrap(), expected.clone());

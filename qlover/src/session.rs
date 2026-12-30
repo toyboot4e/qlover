@@ -57,6 +57,8 @@ pub struct Settings {
     pub undo_levels: usize,
     /// Time to wait after each key typed.
     pub key_delay: Duration,
+    /// Keyboard layout to type by, or `None` for that of the environment.
+    pub keyboard_layout: Option<String>,
     /// What to log and where.
     pub log: LogOptions,
 }
@@ -75,6 +77,7 @@ impl Settings {
             format: profile.format_options(),
             undo_levels: profile.undo_levels.get(),
             key_delay: Duration::from_millis(profile.key_delay_ms),
+            keyboard_layout: profile.keyboard_layout.clone(),
             log: profile.log_options(config.dir()),
         }
     }
@@ -88,6 +91,7 @@ impl Settings {
         engine.set_format_options(self.format);
         engine.set_undo_levels(self.undo_levels);
         engine.key_delay = self.key_delay;
+        engine.keyboard_layout = self.keyboard_layout;
         engine.log.set_options(self.log);
     }
 }

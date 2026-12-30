@@ -9,9 +9,9 @@ use evdev::{Device, EventType, KeyCode};
 
 use xkbcommon::xkb;
 
-use super::{UinputOutput, ime_off};
+use super::{UinputOutput, char_to_keycode, ime_off, keymap_of, layout_list};
 use crate::output::{
-    Output,
+    Output, layout,
     test::{E2E_STROKES, poll_until},
 };
 
@@ -92,4 +92,47 @@ fn only_a_japanese_layout_turns_input_methods_off() {
     };
     assert_eq!(ime_off("us"), None);
     assert_eq!(ime_off("jp"), Some(KeyCode::KEY_GRAVE.code()));
+}
+
+#[test]
+#[ignore = "creates a virtual keyboard and needs access to /dev/uinput"]
+fn types_by_the_layout_of_the_profile() {
+    let mut output = UinputOutput::new().unwrap();
+    let mut device = grab_device(&mut output);
+    let z = [(
+        crate::output::char_key('z'),
+        crate::output::Modifiers::empty(),
+    )];
+    let mut expected = Vec::new();
+    for (layout, code) in [
+        (Some("de"), KeyCode::KEY_Y),
+        (Some("us(dvorak)"), KeyCode::KEY_SLASH),
+        (None, KeyCode::KEY_Z),
+    ] {
+        output.set_layout(layout).unwrap();
+        assert!(output.set_layout(Some("no-such-layout")).is_err());
+        output.send_keys(&z).unwrap();
+        expected.extend(tap(code));
+    }
+    let mut keys = Vec::new();
+    poll_until(|| {
+        read_keys(&mut device, &mut keys);
+        keys.len() >= expected.len()
+    });
+    assert_eq!(keys, expected);
+}
+
+#[test]
+#[ignore = "reads the keyboard layouts of the system"]
+fn listed_layouts_compile() {
+    let names = layout::parse_list(&layout_list().expect("XKB has a list"));
+    for name in ["us", "de", "jp", "us(dvorak)"] {
+        assert!(
+            names.iter().any(|n| n == name),
+            "{name} is not in {names:?}"
+        );
+        assert!(!char_to_keycode(&keymap_of(Some(name)).unwrap()).is_empty());
+    }
+    let error = keymap_of(Some("xx(yy)")).err().unwrap();
+    assert_eq!(error.to_string(), "no keyboard layout xx(yy)");
 }
