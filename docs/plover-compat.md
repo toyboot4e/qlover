@@ -98,13 +98,13 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 
 ## Dropped
 
-| Feature | Plover | Reason |
-|---------|--------|--------|
-| Other machines | Passport, ProCAT, Stentura, TX Bolt, Treal | Devices made today speak Gemini PR or Plover HID. |
-| Digit rendering | `#S` rendered as `1` | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries. |
-| Feral number key | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
-| RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software | qlover reads Plover JSON dictionaries only. |
-| Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Undo does nothing when there is nothing to take back. |
+| Feature              | Plover                                                             | Reason                                                                                                         |
+|----------------------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------|
+| Other machines       | Passport, ProCAT, Stentura, TX Bolt, Treal                         | Devices made today speak Gemini PR or Plover HID.                                                              |
+| Digit rendering      | `#S` rendered as `1`                                               | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries.      |
+| Feral number key     | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE                | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
+| RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software               | qlover reads Plover JSON dictionaries only.                                                                    |
+| Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Undo does nothing when there is nothing to take back.                                                          |
 
 ## Not yet
 

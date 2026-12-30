@@ -55,14 +55,14 @@ The other letters and signs do nothing while strokes are typed, and no system ca
 
 A packet has a chord in six bytes, with a key for each bit but the highest, which only the first byte has set:
 
-| Byte | Bit 6 | Bit 5 | Bit 4 | Bit 3 | Bit 2 | Bit 1 | Bit 0 |
-|------|-------|-------|-------|-------|-------|-------|-------|
-| 1    | `Fn`  | `#1`  | `#2`  | `#3`  | `#4`  | `#5`  | `#6`  |
-| 2    | `S1-` | `S2-` | `T-`  | `K-`  | `P-`  | `W-`  | `H-`  |
+| Byte | Bit 6 | Bit 5 | Bit 4 | Bit 3 | Bit 2 | Bit 1  | Bit 0  |
+|------|-------|-------|-------|-------|-------|--------|--------|
+| 1    | `Fn`  | `#1`  | `#2`  | `#3`  | `#4`  | `#5`   | `#6`   |
+| 2    | `S1-` | `S2-` | `T-`  | `K-`  | `P-`  | `W-`   | `H-`   |
 | 3    | `R-`  | `A-`  | `O-`  | `*1`  | `*2`  | `res1` | `res2` |
-| 4    | `pwr` | `*3`  | `*4`  | `-E`  | `-U`  | `-F`  | `-R`  |
-| 5    | `-P`  | `-B`  | `-L`  | `-G`  | `-T`  | `-S`  | `-D`  |
-| 6    | `#7`  | `#8`  | `#9`  | `#A`  | `#B`  | `#C`  | `-Z`  |
+| 4    | `pwr` | `*3`  | `*4`  | `-E`  | `-U`  | `-F`   | `-R`   |
+| 5    | `-P`  | `-B`  | `-L`  | `-G`  | `-T`  | `-S`   | `-D`   |
+| 6    | `#7`  | `#8`  | `#9`  | `#A`  | `#B`  | `#C`   | `-Z`   |
 
 Each key stands for the Plover HID key of the same name. Plover HID has no `Fn`, `pwr`, `res1` and `res2`, so no system can use them.
 

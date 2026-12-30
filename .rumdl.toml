@@ -1,2 +1,7 @@
 [global]
 disable = ["MD013"]
+
+[MD060]
+# As the tables of `markdown-mode` in Emacs.
+enabled = true
+style = "aligned-no-space"

@@ -8,7 +8,7 @@ order: 2
 qlover reads `<config dir>/qlover/config.toml`, where the config directory is `$XDG_CONFIG_HOME` if it is set to an absolute path on Linux or macOS, or else:
 
 | Platform | Config directory                |
-| -------- | ------------------------------- |
+|----------|---------------------------------|
 | Linux    | `~/.config`                     |
 | macOS    | `~/Library/Application Support` |
 | Windows  | `%APPDATA%`                     |
@@ -51,7 +51,7 @@ qlover plugin update # later
 It goes into the folder of plugins:
 
 | OS      | Folder of plugins                              |
-| ------- | ---------------------------------------------- |
+|---------|------------------------------------------------|
 | Linux   | `~/.local/share/qlover/plugins`                |
 | macOS   | `~/Library/Application Support/qlover/plugins` |
 | Windows | `%APPDATA%\qlover\plugins`                     |
@@ -82,7 +82,7 @@ profile.
 ## Command line
 
 | Option             | Overrides              |
-| ------------------ | ---------------------- |
+|--------------------|------------------------|
 | `--config <FILE>`  | The configuration file |
 | `--profile <NAME>` | The default profile    |
 

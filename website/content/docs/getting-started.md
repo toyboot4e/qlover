@@ -15,7 +15,7 @@ dictionaries and types the result into the focused window.
 - One of the platforms below, with what its output backend needs.
 
 | Platform       | Backend       | Needs                                                         |
-| -------------- | ------------- | ------------------------------------------------------------- |
+|----------------|---------------|---------------------------------------------------------------|
 | macOS          | Quartz events | Accessibility permission                                      |
 | Windows        | `SendInput`   |                                                               |
 | Linux, X11     | XTEST         |                                                               |

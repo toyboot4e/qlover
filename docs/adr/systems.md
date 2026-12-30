@@ -19,11 +19,11 @@ Pinchord live in [qlover-defaults](https://github.com/toyboot4e/qlover-defaults)
 
 ## Three layers
 
-| Layer | Holds | Written as |
-|-------|-------|------------|
-| Data | Keys, keymaps, undo stroke, orthography rules, default dictionaries | `system.toml` and dictionary files |
+| Layer            | Holds                                                                      | Written as                          |
+|------------------|----------------------------------------------------------------------------|-------------------------------------|
+| Data             | Keys, keymaps, undo stroke, orthography rules, default dictionaries        | `system.toml` and dictionary files  |
 | Generic features | Logic that several systems share, such as bank dictionaries and affix keys | Rust in qlover, switched on by data |
-| Programs | Logic that only one system needs | WebAssembly modules |
+| Programs         | Logic that only one system needs                                           | WebAssembly modules                 |
 
 A system starts as data. Logic that a second system also needs becomes a generic feature. Logic that stays
 unique to one system goes to a program, instead of growing the data format into a programming language.

@@ -5,13 +5,13 @@ data cannot express. It informs [systems.md](systems.md). Surveyed in December 2
 
 ## Systems
 
-| System | What its Plover plugin contains | Expressible as rules? |
-|--------|---------------------------------|-----------------------|
-| English Stenotype | Keys, JSON dictionaries, regex orthography rules | Yes, already done |
-| Lapwing ([plover-lapwing-aio] 1.5.0) | English Stenotype keys, JSON dictionaries, Python dictionaries (Jeff's phrasing, Emily's symbols and modifiers, Abby's left-hand modifiers), `.modal` dictionaries | Yes, already done. The Python dictionaries take one stroke, or two for Abby's, so they are tabulated. `.modal` dictionaries need a mode rule. |
-| StenoBee ([plover-stenobee] 0.8.24) | Own 25 keys, JSON dictionaries, a single-stroke Python numbers dictionary, a `pluralize` meta built on Python's `inflect` library | Mostly. `pluralize` needs code. |
-| Pinchord ([plover-pinchord] 31.4) | Own 24 keys, JSON dictionaries, a single-stroke Python dictionary that spells initials, vowels and finals from per-bank tables, an extension that wraps lookups with affix keys | Yes, already done for Beta 31, with a bank rule and an affix rule |
-| Mejiro ([Plover_Mejiro]) | Japanese: verb conjugation, grammar, its own formatting and IME handling, a Rust engine of its own | No. It needs code, and its Rust engine fits the library route. |
+| System                               | What its Plover plugin contains                                                                                                                                                 | Expressible as rules?                                                                                                                         |
+|--------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| English Stenotype                    | Keys, JSON dictionaries, regex orthography rules                                                                                                                                | Yes, already done                                                                                                                             |
+| Lapwing ([plover-lapwing-aio] 1.5.0) | English Stenotype keys, JSON dictionaries, Python dictionaries (Jeff's phrasing, Emily's symbols and modifiers, Abby's left-hand modifiers), `.modal` dictionaries              | Yes, already done. The Python dictionaries take one stroke, or two for Abby's, so they are tabulated. `.modal` dictionaries need a mode rule. |
+| StenoBee ([plover-stenobee] 0.8.24)  | Own 25 keys, JSON dictionaries, a single-stroke Python numbers dictionary, a `pluralize` meta built on Python's `inflect` library                                               | Mostly. `pluralize` needs code.                                                                                                               |
+| Pinchord ([plover-pinchord] 31.4)    | Own 24 keys, JSON dictionaries, a single-stroke Python dictionary that spells initials, vowels and finals from per-bank tables, an extension that wraps lookups with affix keys | Yes, already done for Beta 31, with a bank rule and an affix rule                                                                             |
+| Mejiro ([Plover_Mejiro])             | Japanese: verb conjugation, grammar, its own formatting and IME handling, a Rust engine of its own                                                                              | No. It needs code, and its Rust engine fits the library route.                                                                                |
 
 ### Converting programs into rules
 
@@ -24,23 +24,23 @@ they need a bank rule instead.
 
 For logic that data cannot express.
 
-| | Rules (TOML) | Embedded JS/TS | Embedded Rhai | External Go | External Python | Library (Rust) |
-|---|---|---|---|---|---|---|
-| User installs | Nothing | Nothing | Nothing | Go toolchain | Python | Rust toolchain and an own build |
-| Compatibility checked before running | Fully | API version and exports, from parsing the module | Declared version only | By the compiler | Weakly | By the compiler |
-| Static checks | Full | Syntax and undefined names; types only with the author's `tsc` | Syntax only | Full types | Optional hints | Full types |
-| Sandbox | Inherent | Yes | Yes | Only through a wasm build | No | No |
-| Website demo | Yes | Native in the browser | Yes | Through a wasm build | Needs a bundled interpreter | Through a wasm build |
-| Binary size added | None | About 1.1 MB, plus a linter | About 3.9 MB | None | None | None |
-| Expressiveness | Fixed rule kinds | Any logic | Any logic | Any logic | Any logic | Any logic |
-| Plover compatibility | No | No | No | No | Runs Python dictionaries | No |
+|                                      | Rules (TOML)     | Embedded JS/TS                                                 | Embedded Rhai         | External Go               | External Python             | Library (Rust)                  |
+|--------------------------------------|------------------|----------------------------------------------------------------|-----------------------|---------------------------|-----------------------------|---------------------------------|
+| User installs                        | Nothing          | Nothing                                                        | Nothing               | Go toolchain              | Python                      | Rust toolchain and an own build |
+| Compatibility checked before running | Fully            | API version and exports, from parsing the module               | Declared version only | By the compiler           | Weakly                      | By the compiler                 |
+| Static checks                        | Full             | Syntax and undefined names; types only with the author's `tsc` | Syntax only           | Full types                | Optional hints              | Full types                      |
+| Sandbox                              | Inherent         | Yes                                                            | Yes                   | Only through a wasm build | No                          | No                              |
+| Website demo                         | Yes              | Native in the browser                                          | Yes                   | Through a wasm build      | Needs a bundled interpreter | Through a wasm build            |
+| Binary size added                    | None             | About 1.1 MB, plus a linter                                    | About 3.9 MB          | None                      | None                        | None                            |
+| Expressiveness                       | Fixed rule kinds | Any logic                                                      | Any logic             | Any logic                 | Any logic                   | Any logic                       |
+| Plover compatibility                 | No               | No                                                             | No                    | No                        | Runs Python dictionaries    | No                              |
 
 Measured on macOS, in release builds, with a Pinchord-style lookup of three tables:
 
-| Engine | Binary size added | Load | Per call |
-|--------|-------------------|------|----------|
-| Rhai 1.27, default features | 3.9 MB | 3 ms | 3 µs |
-| QuickJS through `rquickjs` | 1.1 MB | 1.7 ms | 0.8 µs |
+| Engine                      | Binary size added | Load   | Per call |
+|-----------------------------|-------------------|--------|----------|
+| Rhai 1.27, default features | 3.9 MB            | 3 ms   | 3 µs     |
+| QuickJS through `rquickjs`  | 1.1 MB            | 1.7 ms | 0.8 µs   |
 
 ### Notes
 
