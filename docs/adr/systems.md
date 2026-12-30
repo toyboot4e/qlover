@@ -135,10 +135,10 @@ system = "english"
 system = "pinchord"
 ```
 
-A profile changes the keymap of its system without a copy of the folder. It lists only the steno keys that differ:
+The user changes the keymap of a system without a copy of the folder. The changes belong to the system and not to a profile, as they name its steno keys, and profiles with the same system and device would repeat them. They list only the steno keys that differ:
 
 ```toml
-[profiles.default.keymap.plover-hid]
+[keymap.english.plover-hid]
 "*" = ["*1", "*2", "S2-"]
 ```
 

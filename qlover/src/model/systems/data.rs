@@ -377,7 +377,7 @@ impl DataSystem {
         })
     }
 
-    /// Changes the keymaps by those of a profile, leaving the steno keys that they do not list as
+    /// Changes the keymaps by those of the user, leaving the steno keys that they do not list as
     /// the system has them.
     ///
     /// [`hid_to_keys`](StenoSystem::hid_to_keys) follows that of Plover HID.

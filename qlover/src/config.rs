@@ -24,7 +24,7 @@
 //! log_translations = false
 //! log_file = "strokes.log"
 //!
-//! [profiles.main.keymap.keyboard]
+//! [keymap.english.keyboard]
 //! "*" = ["t", "g", "b"]
 //!
 //! [app]
@@ -52,8 +52,9 @@
 //! stroked, then pressed again and held past the delay, repeats at each interval. Strokes and
 //! translations are logged to `log_file` as Plover does.
 //!
-//! `keymap` changes which keys of `plover-hid`, `gemini-pr` or `keyboard` press the steno keys it
-//! lists, as in [`DeviceKeys::remap`](crate::model::keymap::DeviceKeys::remap).
+//! `keymap` has a table for each system, by its name as in a profile, which all profiles with the
+//! system share. It changes which keys of `plover-hid`, `gemini-pr` or `keyboard` press the steno
+//! keys it lists, as in [`DeviceKeys::remap`](crate::model::keymap::DeviceKeys::remap).
 //!
 //! `app` holds the [`AppSettings`], which all profiles share and only the GUI follows.
 
@@ -263,9 +264,15 @@ pub enum ConfigError {
         folder: PathBuf,
     },
 
-    /// The keymap of a profile does not fit its system.
-    #[error("invalid keymap of a profile")]
-    Keymap(#[source] SystemError),
+    /// What the user changed in the keymaps of a system does not fit it.
+    #[error("invalid keymap of the system {system}")]
+    Keymap {
+        /// System of the keymap.
+        system: SystemSource,
+        /// Error of the keymap.
+        #[source]
+        source: SystemError,
+    },
 
     /// A word list of an orthography is not valid.
     #[error("invalid word list {}", path.display())]
@@ -373,6 +380,10 @@ struct ConfigFile {
     /// Profiles by name, in the order of the file.
     #[serde(default)]
     profiles: IndexMap<String, Profile>,
+    /// Keys of each kind of device for the steno keys that differ from those of a system, by the
+    /// name of the system.
+    #[serde(default)]
+    keymap: IndexMap<String, Keymaps>,
 }
 
 /// Settings of one setup.
@@ -382,8 +393,6 @@ struct ConfigFile {
 pub struct Profile {
     /// Steno system.
     pub system: SystemSource,
-    /// Keys of each kind of device for the steno keys that differ from those of the system.
-    pub keymap: Keymaps,
     /// Kind of device that strokes come from.
     pub machine: Machine,
     /// Serial port of a Gemini PR device, or `None` for the only USB one.
@@ -441,7 +450,6 @@ impl Default for Profile {
     fn default() -> Self {
         Self {
             system: SystemSource::default(),
-            keymap: Keymaps::default(),
             machine: Machine::default(),
             serial_port: None,
             board: BoardShape::default(),
@@ -1688,10 +1696,17 @@ impl Config {
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if the system is not found, it, its program or its word list
-    /// cannot be read or is not valid, or the keymap of the profile does not fit it.
+    /// cannot be read or is not valid, or what the file changes in its keymaps does not fit
+    /// it.
     pub fn load_system(&self, profile: &Profile) -> Result<DataSystem, ConfigError> {
-        let mut system = self.find_system(&profile.system)?.read()?;
-        system.remap(&profile.keymap).map_err(ConfigError::Keymap)?;
+        let found = self.find_system(&profile.system)?;
+        let mut system = found.read()?;
+        system
+            .remap(&self.keymaps(&found.name))
+            .map_err(|source| ConfigError::Keymap {
+                system: found.name,
+                source,
+            })?;
         if let Some(name) = system.program_file() {
             let path = system.files().path(Path::new(name));
             let module = fs::read(&path).map_err(|source| ConfigError::Read {
@@ -1751,10 +1766,6 @@ impl Config {
             let seen = checked_systems.contains(&profile.system);
             let system = match self.load_system(&profile) {
                 Ok(system) => system,
-                Err(e @ ConfigError::Keymap(_)) => {
-                    problems.push(e);
-                    continue;
-                }
                 Err(e) => {
                     if !seen {
                         // An invalid plugin is reported already.
@@ -1805,51 +1816,84 @@ impl Config {
         Ok(())
     }
 
-    /// Writes the [`Keymap`] of a kind of device to a profile of the file, keeping the rest of it
-    /// as written. An empty one is left out.
+    /// Returns the name that the file has the [`Keymaps`] of a system by: its full name, or else
+    /// the first one that means the same system.
+    fn keymaps_name(&self, system: &SystemSource) -> Option<&str> {
+        let full = self.full_name(system);
+        let names = || self.file.keymap.keys().map(String::as_str);
+        let is_full = |name: &&str| full.0 == Path::new(name);
+        let is_same = |name: &&str| self.full_name(&SystemSource(name.into())) == full;
+        names().find(is_full).or_else(|| names().find(is_same))
+    }
+
+    /// Returns what the user changed in the keymaps of a system.
+    pub fn keymaps(&self, system: &SystemSource) -> Keymaps {
+        let name = self.keymaps_name(system);
+        name.map_or_else(Keymaps::default, |name| self.file.keymap[name].clone())
+    }
+
+    /// Writes the [`Keymap`] of a kind of device in a system to the file, keeping the rest of it as
+    /// written. An empty one is left out.
+    ///
+    /// Creates the file if it does not exist. The keymap holds even if it cannot be written.
     ///
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
     pub fn save_keymap(
         &mut self,
-        profile: &str,
+        system: &SystemSource,
         machine: Machine,
         keymap: &Keymap,
     ) -> Result<(), ConfigError> {
         const KEY: &str = "keymap";
-        self.edit_profile(profile, |table| {
+        let name = self.keymaps_name(system).map(str::to_owned);
+        let name = name.unwrap_or_else(|| self.full_name(system).to_string());
+        let keymaps = self.file.keymap.entry(name.clone()).or_default();
+        *keymaps.get_mut(machine) = keymap.clone();
+        if *keymaps == Keymaps::default() {
+            self.file.keymap.shift_remove(&name);
+        }
+        self.edit(|doc| {
+            let not_a_table = |key: &str| self.not_a_table(key);
             let new_table = || {
                 let mut table = toml_edit::Table::new();
                 table.set_implicit(true);
                 toml_edit::Item::Table(table)
             };
-            let keymaps = table.entry(KEY).or_insert_with(new_table);
-            let Some(keymaps) = keymaps.as_table_like_mut() else {
-                return;
-            };
-            let keys = keymaps.entry(machine.name()).or_insert_with(new_table);
-            if let Some(keys) = keys.as_table_like_mut() {
-                let written = keys.iter().map(|(key, _)| key.to_owned());
-                for key in written.collect::<Vec<_>>() {
-                    if !keymap.contains_key(&key) {
-                        keys.remove(&key);
-                    }
+            let systems = doc.entry(KEY).or_insert_with(new_table);
+            let systems = systems
+                .as_table_like_mut()
+                .ok_or_else(|| not_a_table(KEY))?;
+            let machines = systems.entry(&name).or_insert_with(new_table);
+            let machines = machines
+                .as_table_like_mut()
+                .ok_or_else(|| not_a_table(&format!("{KEY}.{name}")))?;
+            let keys = machines.entry(machine.name()).or_insert_with(new_table);
+            let keys = keys
+                .as_table_like_mut()
+                .ok_or_else(|| not_a_table(&format!("{KEY}.{name}.{}", machine.name())))?;
+            let written = keys.iter().map(|(key, _)| key.to_owned());
+            for key in written.collect::<Vec<_>>() {
+                if !keymap.contains_key(&key) {
+                    keys.remove(&key);
                 }
-                for (key, device_keys) in keymap {
-                    let value = device_keys.iter().collect::<toml_edit::Array>();
-                    set_value(keys, key, value.into());
-                }
+            }
+            for (key, device_keys) in keymap {
+                let value = device_keys.iter().collect::<toml_edit::Array>();
+                set_value(keys, key, value.into());
             }
             if keymap.is_empty() {
-                keymaps.remove(machine.name());
+                machines.remove(machine.name());
             }
-            if keymaps.is_empty() {
-                table.remove(KEY);
+            if machines.is_empty() {
+                systems.remove(&name);
             }
-        })?;
-        *self.profile_mut(profile).keymap.get_mut(machine) = keymap.clone();
-        Ok(())
+            if systems.is_empty() {
+                doc.remove(KEY);
+            }
+            Ok(())
+        })
     }
 
     /// Returns the settings of the application.

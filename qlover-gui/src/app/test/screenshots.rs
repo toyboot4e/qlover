@@ -96,7 +96,7 @@ const SCREENS: &[Screen] = &[
         start: Gui::new,
         open: |gui| {
             gui.click("Settings");
-            for label in ["Gemini PR", "Reset keymap"] {
+            for label in ["Gemini PR", "Reset keymap…"] {
                 gui.harness.get_by_label(label).scroll_to_me();
                 gui.harness.run_steps(32);
             }
@@ -105,6 +105,10 @@ const SCREENS: &[Screen] = &[
                 .get_by_label("space presses nothing")
                 .scroll_to_me();
             gui.harness.run_steps(32);
+            for (key, steno) in [("space presses nothing", "-Z"), ("w presses T-", "nothing")] {
+                gui.click(key);
+                gui.click(steno);
+            }
             gui.click("q presses S-");
         },
     },

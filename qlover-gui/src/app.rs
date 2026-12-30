@@ -261,6 +261,8 @@ pub(crate) struct App {
     pub renamed_profile: Option<RenamedProfile>,
     /// Whether the user is asked to confirm removing the profile in use.
     pub removing_profile: bool,
+    /// Device whose keymap the user is asked to confirm resetting.
+    pub resetting_keymap: Option<Machine>,
     /// Connected device, if any.
     pub device: Option<DeviceInfo>,
     /// Devices plugged in, or `None` until the engine thread lists them.
@@ -525,6 +527,7 @@ impl App {
             focus_new_profile: false,
             renamed_profile: None,
             removing_profile: false,
+            resetting_keymap: None,
             device: None,
             devices: None,
             waiting: None,
@@ -1195,6 +1198,7 @@ impl App {
 
     /// Makes the keys of a device press what the system maps them to again.
     pub(crate) fn reset_keymap(&mut self, machine: Machine) {
+        self.resetting_keymap = None;
         if self.loading.is_some() {
             let task = move |app: &mut Self, _: &egui::Context| app.reset_keymap(machine);
             self.deferred.push_back(Box::new(task));
@@ -1743,6 +1747,7 @@ impl App {
             Ok(update) => {
                 self.follow(&update);
                 self.removing_profile = false;
+                self.resetting_keymap = None;
                 self.send(Control::Update(update));
                 self.follow_dictionaries();
                 self.push(Entry::Message(format!("{what} loaded")));

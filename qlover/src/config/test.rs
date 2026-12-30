@@ -26,6 +26,7 @@ use crate::model::{
     board::BoardShape,
     dictionary::{Builtin, Outline, Output},
     formatting::FormatOptions,
+    keymap::Keymap,
     systems::{
         StenoSystem,
         test::{ENGLISH_TOML, english},
@@ -1820,16 +1821,52 @@ fn a_table_of_a_profile_is_copied_next_to_it() {
 }
 
 #[test]
-fn check_reports_the_keymap_of_each_profile() {
-    let bad = |name: &str| format!("[profiles.{name}.keymap.plover-hid]\n\"Q-\" = [\"T-\"]\n");
-    let (_dir, path) = write_config(&format!("[profiles.a]\n{}{}", bad("b"), bad("c")));
+fn check_reports_the_keymap_of_each_system_once() {
+    let bad = |name: &str| format!("[keymap.{name}.plover-hid]\n\"Q-\" = [\"T-\"]\n");
+    let profile = |name: &str, system: &str| format!("[profiles.{name}]\nsystem = \"{system}\"\n");
+    let profiles = profile("a", "english") + &profile("b", "test/english") + &profile("c", "other");
+    let (_dir, path) = write_config(&(profiles + &bad("english") + &bad("other")));
     let problems = Config::load(Some(&path)).unwrap().check(Some("a"));
-    assert!(
-        matches!(
-            problems.as_slice(),
-            [ConfigError::Keymap(_), ConfigError::Keymap(_)]
-        ),
-        "{problems:?}"
+    let systems = problems.iter().map(|p| match p {
+        ConfigError::Keymap { system, .. } => system.to_string(),
+        p => panic!("{p:?}"),
+    });
+    assert_eq!(systems.collect::<Vec<_>>(), ["test/english", "test/other"]);
+}
+
+/// Checks that a system has one keymap by any of its names, and that saving it goes to the table
+/// that the user wrote.
+#[proptest(cases = 32)]
+fn the_names_of_a_system_share_its_keymap(
+    #[strategy(prop::sample::select(vec!["english", "test/english"]))] written: &'static str,
+    #[strategy(prop::sample::select(vec!["english", "test/english"]))] used: &'static str,
+    exists: bool,
+) {
+    let table = format!("[keymap.\"{written}\".keyboard]\nS- = [\"q\"]\n");
+    let (_dir, path) = write_config(if exists { &table } else { "" });
+    let mut config = Config::load(Some(&path)).unwrap();
+    let source = |name: &str| SystemSource(name.into());
+    let keymap = |key: &str| Keymap::from([("S-".to_owned(), vec![key.to_owned()])]);
+    let saved = |config: &Config, name| config.keymaps(&source(name)).keyboard;
+    prop_assert_eq!(
+        saved(&config, used),
+        if exists { keymap("q") } else { Keymap::new() }
+    );
+    config
+        .save_keymap(&source(used), Machine::Keyboard, &keymap("a"))
+        .unwrap();
+    let read = Config::load(Some(&path)).unwrap();
+    for config in [&config, &read] {
+        for name in ["english", "test/english"] {
+            prop_assert_eq!(saved(config, name), keymap("a"));
+        }
+        prop_assert_eq!(saved(config, "other"), Keymap::new());
+    }
+    let name = if exists { written } else { "test/english" };
+    let text = fs::read_to_string(&path).unwrap();
+    prop_assert_eq!(
+        text.replace("[keymap.english.", "[keymap.\"english\"."),
+        format!("[keymap.\"{name}\".keyboard]\nS- = [\"a\"]\n")
     );
 }
 

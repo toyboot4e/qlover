@@ -30,7 +30,7 @@ use crate::{
         },
         entries::FoundEntry,
         formatting::FormatOptions,
-        keymap::{DeviceKeys, Keymap},
+        keymap::{DeviceKeys, Keymap, Keymaps},
         keys::{LetterWithSide, StenoKeyboardLayout},
         systems::{
             StenoSystem,
@@ -209,8 +209,10 @@ pub struct Session {
     plugin_errors: Vec<Arc<ConfigError>>,
     /// Dictionary files in the folder of the system, and its default ones from elsewhere.
     system_files: Vec<DictionarySource>,
-    /// Keys of each kind of device in the system in use, without the changes of the profile.
+    /// Keys of each kind of device in the system in use, without the changes of the user.
     system_keys: [DeviceKeys; Machine::ALL.len()],
+    /// What the user changed in the keymaps of the system in use.
+    keymaps: Keymaps,
     /// Changes of entries that [`undo_entry`](Self::undo_entry) takes back, the last one last.
     undo: Vec<EntryUndo>,
 }
@@ -256,6 +258,7 @@ impl Session {
             plugin_errors: plugin_errors(&setup.config),
             system_files: DictionarySource::of_system(&setup.system),
             system_keys: Machine::ALL.map(|machine| setup.system.system_keys(machine)),
+            keymaps: setup.config.keymaps(&setup.profile.system),
             undo: Vec::new(),
             config: setup.config,
             profile_name: setup.profile_name,
@@ -356,27 +359,27 @@ impl Session {
     }
 
     /// Returns what the keys of a [`Machine`] press in the system in use, without the changes of
-    /// the profile.
-    fn system_keys(&self, machine: Machine) -> &DeviceKeys {
+    /// the user.
+    pub fn system_keys(&self, machine: Machine) -> &DeviceKeys {
         let of_machine = self.system_keys.iter().find(|k| k.machine() == machine);
         of_machine.unwrap_or_else(|| unreachable!("every machine has keys"))
     }
 
-    /// Returns what the keys of a [`Machine`] press in the profile.
+    /// Returns what the keys of a [`Machine`] press in the system in use.
     pub fn device_keys(&self, machine: Machine) -> DeviceKeys {
         let mut keys = self.system_keys(machine).clone();
-        // A placeholder for the system has other steno keys than the profile may name.
+        // A placeholder for the system has other steno keys than the keymap may name.
         if !self.system_missing
-            && let Err(e) = keys.remap(self.profile.keymap.get(machine), &self.layout)
+            && let Err(e) = keys.remap(self.keymaps.get(machine), &self.layout)
         {
             log::error!("the keymap was valid when it was read: {e}");
         }
         keys
     }
 
-    /// Returns whether the profile changes what the keys of a [`Machine`] press.
+    /// Returns whether the user changed what the keys of a [`Machine`] press.
     pub fn has_keymap(&self, machine: Machine) -> bool {
-        !self.profile.keymap.get(machine).is_empty()
+        !self.keymaps.get(machine).is_empty()
     }
 
     /// Returns whether the steno keys are those of the system of the profile, which
@@ -386,7 +389,7 @@ impl Session {
     }
 
     /// Changes the steno key that a key of a [`Machine`] presses, by the bit of the key, and saves
-    /// it to the profile. The translations survive.
+    /// it for every profile with the system. The translations survive.
     pub fn set_key(&mut self, machine: Machine, bit: usize, key: Option<LetterWithSide>) -> Change {
         let mut keys = self.device_keys(machine);
         keys.set(bit, key);
@@ -403,8 +406,8 @@ impl Session {
     fn set_keymap(&mut self, machine: Machine, keymap: Keymap) -> Change {
         let saved = self
             .config
-            .save_keymap(&self.profile_name, machine, &keymap);
-        *self.profile.keymap.get_mut(machine) = keymap;
+            .save_keymap(&self.profile.system, machine, &keymap);
+        *self.keymaps.get_mut(machine) = keymap;
         Change {
             update: Update::Settings(Settings::of(self)),
             saved,
@@ -479,7 +482,7 @@ impl Session {
 
     /// Reads the configuration file again, as `{PLOVER:reload_config}`.
     ///
-    /// The translations survive, as in Plover, unless the profile has another system or keymap.
+    /// The translations survive, as in Plover, unless the system or its keymap is another.
     ///
     /// # Errors
     ///
@@ -514,7 +517,7 @@ impl Session {
 
     /// Reads the configuration file again and switches to one of its profiles, by name.
     ///
-    /// The translations survive unless the profile has another system or keymap.
+    /// The translations survive unless the system or its keymap is another.
     ///
     /// # Errors
     ///
@@ -523,12 +526,12 @@ impl Session {
         Ok(self.replace(Setup::reload(&self.config, profile)?))
     }
 
-    /// Runs another [`Setup`], keeping the translations unless it has another system or keymap.
+    /// Runs another [`Setup`], keeping the translations unless the system or its keymap is another.
     fn replace(&mut self, setup: Setup) -> Update {
         let (session, start) = Self::new(setup);
         let same_system = !self.system_missing
             && session.profile.system == self.profile.system
-            && session.profile.keymap == self.profile.keymap;
+            && session.keymaps == self.keymaps;
         *self = session;
         if same_system {
             Update::Reload(start.dicts, start.settings)
@@ -695,7 +698,6 @@ impl Session {
         let defaults = |config: &Config, source: &SystemSource| {
             let profile = Profile {
                 system: source.clone(),
-                keymap: self.profile.keymap.clone(),
                 ..Profile::default()
             };
             let system = config.load_system(&profile)?;

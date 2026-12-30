@@ -318,13 +318,10 @@ fn a_click_on_a_key_changes_what_it_presses() {
     gui.click("space presses nothing");
     gui.click("-Z");
     assert_eq!(presses(&gui).as_deref(), Some("-Z"));
-    assert!(gui.shows("space presses -Z"));
+    assert!(gui.shows("space presses -Z instead of nothing"));
     let saved = fs::read_to_string(dir.path().join("config.toml")).unwrap();
-    assert!(
-        saved.contains("[profiles.default.keymap.keyboard]"),
-        "{saved}"
-    );
-    gui.click("space presses -Z");
+    assert!(saved.contains("[keymap.english.keyboard]"), "{saved}");
+    gui.click("space presses -Z instead of nothing");
     gui.click("nothing");
     assert_eq!(presses(&gui), None);
     gui.click("q presses S-");
@@ -334,7 +331,19 @@ fn a_click_on_a_key_changes_what_it_presses() {
     gui.click("q presses S-");
     gui.click("#");
     assert!(gui.app().session.has_keymap(Machine::Keyboard));
-    gui.click("Reset keymap");
+    for cancel in [
+        |gui: &mut Gui| gui.click("Cancel"),
+        |gui: &mut Gui| gui.press(Key::Escape),
+    ] {
+        gui.click("Reset keymap…");
+        assert!(gui.shows("Reset the Keyboard keymap?"));
+        cancel(&mut gui);
+        assert!(!gui.shows("Reset the Keyboard keymap?"));
+        assert!(gui.shows("q presses # instead of S-"));
+    }
+    gui.click("Reset keymap…");
+    gui.click("Reset");
+    assert!(!gui.shows("Reset the Keyboard keymap?"));
     assert!(gui.shows("q presses S-"));
     let messages = gui.app().messages.iter().map(|m| m.1.clone());
     assert_eq!(

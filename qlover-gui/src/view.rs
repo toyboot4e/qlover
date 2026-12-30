@@ -501,6 +501,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     let window_focus = draw_window(app, &ui.ctx().clone());
     let mut lookup_focus = None;
     draw_profile_removal(app, &ui.ctx().clone());
+    draw_keymap_reset(app, &ui.ctx().clone());
     draw_plugin_replacement(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
     block_while_loading(app, ui.ctx());
@@ -1463,13 +1464,16 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
             }
         }
         let changed = app.session.has_keymap(machine);
-        let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap"));
+        let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
         let reset = reset.on_hover_text("go back to the keys of the system");
         if reset.clicked() {
-            app.reset_keymap(machine);
+            app.resetting_keymap = Some(machine);
         }
     });
-    ui.weak("Click a key to pick the steno key that it presses. The last stroke is lit.");
+    ui.weak(
+        "Click a key to pick the steno key that it presses. The last stroke is lit, and a dot marks \
+         the keys that you changed.",
+    );
     let places = key_places(machine);
     let edge = |of: fn(&Place) -> u16| places.iter().map(|(_, p)| of(p)).max().unwrap_or(0);
     let keys = |n: u16| f32::from(n) / f32::from(KEY);
@@ -1499,8 +1503,9 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws a key of a device with its name and the steno key that it presses, and returns another
-/// steno key, or none, if the user picks that from its menu.
+/// Draws a key of a device with its name and the steno key that it presses, with a dot if that is
+/// not the one of the system, and returns another steno key, or none, if the user picks that from
+/// its menu.
 fn draw_mapped_key(
     app: &App,
     ui: &mut Ui,
@@ -1515,7 +1520,17 @@ fn draw_mapped_key(
     let name = machine.key_name(bit)?;
     let current = device_keys.get(bit);
     let pressed = current.map(|key| key.to_string());
-    let label = format!("{name} presses {}", pressed.as_deref().unwrap_or("nothing"));
+    let of_system = app.session.system_keys(machine).get(bit);
+    let instead = (of_system != current).then(|| {
+        let key = of_system.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
+        format!(" instead of {key}")
+    });
+    let is_changed = instead.is_some();
+    let instead = instead.unwrap_or_default();
+    let label = format!(
+        "{name} presses {}{instead}",
+        pressed.as_deref().unwrap_or("nothing")
+    );
     let key = ui.interact(area, ui.scope_id().with((machine, bit)), Sense::click());
     key.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let face = paint_key(ui, area, unit, f32::from(u8::from(lit)));
@@ -1530,6 +1545,11 @@ fn draw_mapped_key(
     } else {
         (colors.weak, ui.visuals().strong_text_color())
     };
+    if is_changed {
+        let dot = if lit { colors.on_accent } else { colors.accent };
+        let center = face.right_top() + vec2(-unit * 0.17, unit * 0.17);
+        ui.painter().circle_filled(center, unit * 0.08, dot);
+    }
     ui.painter().text(
         face.min + vec2(unit * 0.1, unit * 0.04),
         Align2::LEFT_TOP,
@@ -1547,7 +1567,7 @@ fn draw_mapped_key(
     let mut picked = None;
     egui::Popup::menu(&key).show(|ui| {
         ui.set_max_width(LIST_WIDTH * 2.0);
-        ui.weak(format!("{name} presses"));
+        ui.weak(format!("{name} presses{instead}"));
         ui.horizontal_wrapped(|ui| {
             let steno_keys = app.session.layout().keys.iter().copied().map(Some);
             for key in steno_keys.chain([None]) {
@@ -1855,6 +1875,31 @@ fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
         app.remove_profile();
     } else if cancel || modal.should_close() {
         app.removing_profile = false;
+    }
+}
+
+/// Asks whether to give up the changes of a keymap, over the rest of the window.
+fn draw_keymap_reset(app: &mut App, ctx: &egui::Context) {
+    let Some(machine) = app.resetting_keymap else {
+        return;
+    };
+    let modal = egui::Modal::new(egui::Id::unique("reset keymap")).show(ctx, |ui| {
+        ui.set_width(300.0);
+        ui.heading(format!("Reset the {} keymap?", machine.label()));
+        ui.label("Your changes are lost, in every profile with this system.");
+        ui.add_space(8.0);
+        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            let reset = RichText::new("Reset").color(palette(ui).bad);
+            let reset = ui.button(reset).clicked();
+            (reset, ui.button("Cancel").clicked())
+        })
+        .inner
+    });
+    let (reset, cancel) = modal.inner;
+    if reset {
+        app.reset_keymap(machine);
+    } else if cancel || modal.should_close() {
+        app.resetting_keymap = None;
     }
 }
 

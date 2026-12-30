@@ -679,15 +679,15 @@ fn entries_change_and_undo_in_the_file_and_the_engine() {
     ));
 }
 
+/// Checks that a keymap reaches the engine and the board, for its system alone.
 #[proptest]
-fn the_keymap_of_the_profile_reaches_the_engine_and_the_board(
+fn the_keymap_of_the_system_reaches_the_engine_and_the_board(
     #[strategy(prop::sample::select(vec!["S2-", "*1", "X1"]))] device_key: &'static str,
     at_start: bool,
     other_system: bool,
 ) {
     let config = "[profiles.default]\ndictionaries = [\"d0.json\"]\n";
-    let remapped =
-        format!("{config}[profiles.default.keymap.plover-hid]\n\"-Z\" = [{device_key:?}]\n");
+    let remapped = format!("{config}[keymap.english.plover-hid]\n\"-Z\" = [{device_key:?}]\n");
     let dir = directory(if at_start { &remapped } else { config }, 1);
     let (mut session, mut engine) = start(dir.path());
     if !at_start {
@@ -697,8 +697,11 @@ fn the_keymap_of_the_profile_reaches_the_engine_and_the_board(
         prop_assert!(stroke(&mut engine, "*").is_empty());
     }
     if other_system {
-        let other = Setting::System(SystemSource("other".into()));
-        apply(session.set(other).unwrap(), &mut engine);
+        for name in ["other", "english"] {
+            let system = Setting::System(SystemSource(name.into()));
+            apply(session.set(system).unwrap(), &mut engine);
+            prop_assert_eq!(session.has_keymap(Machine::PloverHid), name == "english");
+        }
     }
     let bit = |name| 1 << key_bit(name).unwrap();
     let z = LetterWithSide::parse("-Z").unwrap();
@@ -782,7 +785,7 @@ fn a_changed_key_is_written_as_one_would() {
     set("a", None);
     assert_eq!(
         fs::read_to_string(dir.path().join("config.toml")).unwrap(),
-        "[profiles.default]\ndictionaries = []\n\n[profiles.default.keymap.keyboard]\nS- = [\"q\", \"space\"]\n\n[profiles.other]\n"
+        "[profiles.default]\ndictionaries = []\n\n[profiles.other]\n\n[keymap.\"test/english\".keyboard]\nS- = [\"q\", \"space\"]\n"
     );
 }
 
@@ -810,9 +813,9 @@ fn a_keymap_that_does_not_fit_the_system_changes_nothing() {
     let dir = directory(config, 1);
     let (mut session, _) = start(dir.path());
     let before = session.board();
-    let bad = format!("{config}[profiles.default.keymap.plover-hid]\n\"Q-\" = [\"T-\"]\n");
+    let bad = format!("{config}[keymap.english.plover-hid]\n\"Q-\" = [\"T-\"]\n");
     fs::write(dir.path().join("config.toml"), bad).unwrap();
-    assert!(matches!(session.reload(), Err(ConfigError::Keymap(_))));
+    assert!(matches!(session.reload(), Err(ConfigError::Keymap { .. })));
     assert_eq!(session.board(), before);
 }
 
