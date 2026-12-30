@@ -951,7 +951,7 @@ fn the_plugins_show_with_their_systems() {
             view::draw_plugins(ui, &plugins, &[], &[], false);
         });
         let shows = |label: &str| harness.query_by_label(label).is_some();
-        assert_eq!(shows("no plugins"), plugins.is_empty());
+        assert_eq!(shows("No plugins"), plugins.is_empty());
         assert_eq!(shows("test"), !plugins.is_empty());
         assert_eq!(shows("affixes, english, other"), !plugins.is_empty());
     }
@@ -1587,7 +1587,7 @@ fn devices_turn_on_and_off_in_their_list() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Plover HID");
-    assert!(gui.shows("looking for devices"));
+    assert!(gui.shows("Looking for devices"));
     let port = DeviceInfo {
         name: "Arduino Uno".to_owned(),
         ..DeviceInfo::serial_port("/dev/ttyACM0")
@@ -2418,7 +2418,7 @@ fn an_entry_is_found_changed_and_removed() {
     let mut gui = Gui::new(dir.path());
     let [before, _] = main_entries(&gui);
     gui.click("Lookup");
-    assert!(gui.shows("type how a text or an outline starts"));
+    assert!(gui.shows("Type how a text or an outline starts"));
     gui.type_text("dog");
     assert!(gui.shows("1 entry"));
     assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"cat\"");
@@ -2556,7 +2556,7 @@ fn a_dictionary_shows_its_own_entries_to_read() {
     let none = DictionaryAction::View(0);
     gui.harness.state_mut().change_dictionaries(none);
     gui.run();
-    assert!(gui.shows("no entries to list"));
+    assert!(gui.shows("No entries to list"));
 }
 
 /// Checks that the window of entries has its size before they are listed, however many there are.
@@ -2571,11 +2571,11 @@ fn a_window_of_entries_keeps_its_size(#[strategy(0..60usize)] count: usize) {
     gui.harness.state_mut().change_dictionaries(view);
     gui.harness.run();
     let title = |gui: &Gui| gui.harness.get_by_label("Entries of user.json").rect();
-    let (before, reading) = (title(&gui), gui.harness.get_by_label("reading…").rect());
+    let (before, reading) = (title(&gui), gui.harness.get_by_label("Reading…").rect());
     gui.run();
     prop_assert_eq!(title(&gui), before);
     let below = match count {
-        0 => "no entries to list".to_owned(),
+        0 => "No entries to list".to_owned(),
         1 => "1 entry".to_owned(),
         _ => format!("{count} entries"),
     };
@@ -3085,7 +3085,7 @@ fn controls_stay_where_they_are(
             "Keyboard display",
             "Dictionaries",
             "Strokes",
-            "paper tape",
+            "Paper tape",
             "Save",
         ];
         labels.map(|label| {

@@ -854,7 +854,7 @@ fn draw_welcome(app: &mut App, ui: &mut Ui) {
             ui.label(card_title(ui, "Welcome to qlover"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let dismiss = ui.button("Dismiss");
-                let hint = "the Plugins tab can install it later";
+                let hint = "The Plugins tab can install it later";
                 if dismiss.on_hover_text(hint).clicked() {
                     app.dismiss_welcome();
                 }
@@ -1097,7 +1097,7 @@ fn draw_output_switch(app: &mut App, ui: &mut Ui) {
     };
     let switch = ui
         .checkbox(&mut output, label)
-        .on_hover_text("on: your strokes type text; off: they only show in this window");
+        .on_hover_text("On: your strokes type text. Off: they only show in this window.");
     if switch.changed() {
         app.set_output(output);
     }
@@ -1116,7 +1116,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
     };
     if !app.missing_permissions().is_empty() && app.shown_permissions().is_empty() {
         let missing = ui.add(button("Permission missing", colors.bad));
-        if missing.on_hover_text("show how to grant it").clicked() {
+        if missing.on_hover_text("Show how to grant it").clicked() {
             app.toggle_permissions();
         }
     }
@@ -1140,7 +1140,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             draw_devices(app, ui);
         });
-        response.on_hover_text("show the devices");
+        response.on_hover_text("Show the devices");
     });
 }
 
@@ -1162,6 +1162,13 @@ fn draw_permissions(app: &mut App, ctx: &egui::Context) {
         });
 }
 
+/// Returns a text with its first letter in upper case, for those that the TUI shows in lower case.
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    let first = chars.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(chars.clone()).collect()
+}
+
 /// Draws a card for each permission that qlover lacks.
 fn draw_permission_list(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
@@ -1172,8 +1179,8 @@ fn draw_permission_list(app: &mut App, ui: &mut Ui) {
             .inner_margin(Margin::symmetric(10, 6))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(permission.to_string()).color(colors.bad));
-                ui.label(permission.advice());
+                ui.label(RichText::new(capitalized(&permission.to_string())).color(colors.bad));
+                ui.label(capitalized(permission.advice()));
                 if let Some(command) = permission.command() {
                     ui.label(RichText::new(&command).monospace());
                     if ui.button("Copy command").clicked() {
@@ -1217,7 +1224,7 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
     // Only a screen reader needs to be told what the names are.
     let set_label = |node: &mut egui::accesskit::Node| node.set_label("Profile");
     ui.ctx().accesskit_node_builder(list.id, set_label);
-    list.on_hover_text("profile in use");
+    list.on_hover_text("Profile in use");
     if picked != current {
         app.switch_profile(&picked);
     }
@@ -1238,7 +1245,7 @@ fn is_elsewhere(setting: &Setting) -> bool {
 /// picks those at serial ports.
 fn draw_devices(app: &mut App, ui: &mut Ui) {
     if app.devices.is_empty() {
-        ui.weak("looking for devices");
+        ui.weak("Looking for devices");
         return;
     }
     ui.spacing_mut().interact_size.y = DENSE_ROW;
@@ -1352,7 +1359,7 @@ fn draw_board(app: &mut App, ui: &mut Ui) {
 /// Draws the last stroke with its translation in the center.
 fn draw_last_stroke(app: &App, ui: &mut Ui) {
     let Some((stroke, translation)) = &app.last_stroke else {
-        ui.weak("stroke something");
+        ui.weak("Stroke something");
         return;
     };
     let mut text = LayoutJob::default();
@@ -1432,7 +1439,7 @@ fn draw_suggestion_list(
 /// Draws the outlines of the last words.
 fn draw_suggestions(app: &App, ui: &mut Ui) {
     draw_section(ui, "Suggestions");
-    let hint = "outlines of your last words show here";
+    let hint = "Outlines of your last words show here";
     let row = ui.text_style_height(&egui::TextStyle::Body);
     let height = SUGGESTION_ROWS * (row + SUGGESTION_GAP) - SUGGESTION_GAP;
     draw_suggestion_list(ui, "suggestions", &app.suggestions, hint, height);
@@ -1471,9 +1478,9 @@ fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option
         .show(&mut child, |ui| draw_found_entries(app, ui));
     let (found, count) = &app.found_entries;
     ui.weak(if app.lookup.is_blank() {
-        "type how a text or an outline starts".to_owned()
+        "Type how a text or an outline starts".to_owned()
     } else if found.len() < *count {
-        format!("first {} of {count} entries", found.len())
+        format!("First {} of {count} entries", found.len())
     } else if *count == 1 {
         "1 entry".to_owned()
     } else {
@@ -1548,9 +1555,9 @@ fn draw_strokes(app: &mut App, ui: &mut Ui, bottom: f32) {
     let colors = palette(ui);
     ui.horizontal(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
-        ui.checkbox(&mut app.paper_tape, "paper tape");
+        ui.checkbox(&mut app.paper_tape, "Paper tape");
         let save = ui.add_enabled(app.strokes > 0, egui::Button::new("Save"));
-        if save.on_hover_text("save the strokes to a file").clicked() {
+        if save.on_hover_text("Save the strokes to a file").clicked() {
             app.save_paper_tape();
         }
         let count = RichText::new(format!("{} strokes", app.strokes));
@@ -1764,7 +1771,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         ui.label(RichText::new(dir).strong());
         let open = ui
             .button("Open")
-            .on_hover_text("show it in the file manager");
+            .on_hover_text("Show it in the file manager");
         if open.clicked() {
             app.show_config_dir();
         }
@@ -1774,12 +1781,12 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         let load = ui.add_enabled(named, egui::Button::new("Load"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let choose = ui.button("Choose…");
-            if choose.on_hover_text("pick another folder to use").clicked() {
+            if choose.on_hover_text("Pick another folder to use").clicked() {
                 app.open_config_dir();
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let edit = TextEdit::singleline(&mut app.config_dir)
-                    .hint_text("path of another folder to use instead");
+                    .hint_text("Path of another folder to use instead");
                 let (margin, width) = (field_margin(ui), ui.available_width());
                 let field = framed_field(ui, "configuration folder", edit, margin, width);
                 if load.clicked() || (named && entered(ui, &field)) {
@@ -1844,7 +1851,7 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
         }
     });
     if app.other_keymaps.is_none() && !app.session.has_system() {
-        ui.weak("needs the system of the profile");
+        ui.weak("Needs the system of the profile");
         return;
     }
     let keymaps = app.shown_keymaps().clone();
@@ -1854,7 +1861,7 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
             ui.label("Profiles with this system share the keymap.");
             let changed = keymaps.is_changed(machine);
             let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
-            let reset = reset.on_hover_text("go back to the keys of the system");
+            let reset = reset.on_hover_text("Go back to the keys of the system");
             if reset.clicked() {
                 app.resetting_keymap = Some(machine);
             }
@@ -2076,13 +2083,13 @@ fn draw_plugin_row<'a>(
             if can_update(plugin, dirs) {
                 let reinstall = ui
                     .add_enabled(!installing, egui::Button::new("Reinstall…"))
-                    .on_hover_text("replace it with a new copy, if it does not update");
+                    .on_hover_text("Replace it with a new copy, if it does not update");
                 if reinstall.clicked() {
                     action = Some(PluginsAction::Reinstall(plugin));
                 }
                 let update = ui
                     .add_enabled(!installing, egui::Button::new("Update"))
-                    .on_hover_text("as `qlover plugin update` does");
+                    .on_hover_text("As `qlover plugin update` does");
                 if update.clicked() {
                     action = Some(PluginsAction::Update(Some(plugin)));
                 }
@@ -2104,7 +2111,7 @@ fn draw_plugin_row<'a>(
         });
     });
     let dir = plugin.display();
-    row.response.on_hover_text(format!("loaded from {dir}"));
+    row.response.on_hover_text(format!("Loaded from {dir}"));
     action
 }
 
@@ -2126,7 +2133,7 @@ pub(crate) fn draw_plugins<'a>(
         ui.label(section_title(ui, "Installed"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let reload = ui.button("Reload");
-            if reload.on_hover_text("read the plugins again").clicked() {
+            if reload.on_hover_text("Read the plugins again").clicked() {
                 action = Some(PluginsAction::Reload);
             }
             let has_user_dir = dirs
@@ -2134,8 +2141,8 @@ pub(crate) fn draw_plugins<'a>(
                 .any(|dir| matches!(dir, PluginsDir::User(path) if path.is_dir()));
             let update = ui
                 .add_enabled(has_user_dir && !installing, egui::Button::new("Update all"))
-                .on_hover_text("update the plugins in the default folder")
-                .on_disabled_hover_text("no plugins to update, or busy with some");
+                .on_hover_text("Update the plugins in the default folder")
+                .on_disabled_hover_text("No plugins to update, or busy with some");
             if update.clicked() {
                 action = Some(PluginsAction::Update(None));
             }
@@ -2143,7 +2150,7 @@ pub(crate) fn draw_plugins<'a>(
     });
     draw_section_line(ui);
     if plugins.is_empty() && errors.is_empty() {
-        ui.weak("no plugins");
+        ui.weak("No plugins");
     }
     for error in errors {
         if let Some(dir) = error.plugin_dir() {
@@ -2174,10 +2181,10 @@ pub(crate) fn draw_plugin_folders<'a>(
     for (i, dir) in dirs.iter().enumerate() {
         let exists = dir.path().is_dir();
         let (origin, hint) = match dir {
-            PluginsDir::Variable(_) => ("QLOVER_PLUGINS", "set by the environment variable"),
+            PluginsDir::Variable(_) => ("QLOVER_PLUGINS", "Set by the environment variable"),
             PluginsDir::User(_) => ("Default", "`qlover plugin install` puts plugins here"),
             PluginsDir::Program(_) if !exists => continue,
-            PluginsDir::Program(_) => ("Built in", "comes with qlover"),
+            PluginsDir::Program(_) => ("Built in", "Comes with qlover"),
         };
         // Opening the one of the user creates it.
         let can_open = exists || matches!(dir, PluginsDir::User(_));
@@ -2185,8 +2192,8 @@ pub(crate) fn draw_plugin_folders<'a>(
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let open = ui
                     .add_enabled(can_open, egui::Button::new("Open"))
-                    .on_hover_text("show it in the file manager")
-                    .on_disabled_hover_text("it does not exist");
+                    .on_hover_text("Show it in the file manager")
+                    .on_disabled_hover_text("It does not exist");
                 if open.clicked() {
                     action = Some(PluginsAction::Open(dir));
                 }
@@ -2223,7 +2230,7 @@ fn draw_plugin_install(
             };
             let install = ui
                 .add_enabled(ready, egui::Button::new(text))
-                .on_hover_text("as `qlover plugin install` does, into the default folder");
+                .on_hover_text("As `qlover plugin install` does, into the default folder");
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let edit = TextEdit::singleline(url)
                     .hint_text("URL of its git repository")
@@ -2415,20 +2422,20 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
             let text = |text| RichText::new(text).size(13.0);
             add_new = ui
                 .button(text("+ New").color(palette(ui).accent))
-                .on_hover_text("add a profile with the default settings")
+                .on_hover_text("Add a profile with the default settings")
                 .clicked();
             add_copy = ui
                 .button(text("Clone…"))
-                .on_hover_text(format!("add a clone of {shown}"))
+                .on_hover_text(format!("Add a clone of {shown}"))
                 .clicked();
             remove = ui
                 .add_enabled(names.len() > 1, egui::Button::new(text("Remove…")))
-                .on_hover_text(format!("remove {shown}"))
+                .on_hover_text(format!("Remove {shown}"))
                 .clicked();
             save = ui
                 .add_enabled(shown != default, egui::Button::new(text("Make default")))
-                .on_hover_text(format!("start qlover with {shown}"))
-                .on_disabled_hover_text(format!("qlover already starts with {shown}"))
+                .on_hover_text(format!("Start qlover with {shown}"))
+                .on_disabled_hover_text(format!("Already the default: {shown}"))
                 .clicked();
         });
     });
@@ -2491,7 +2498,7 @@ fn draw_named_profile(
     profile: &mut NamedProfile,
     loads: bool,
 ) -> (egui::Response, Option<NamingEnd>) {
-    let edit = TextEdit::singleline(&mut profile.typed).hint_text("profile name");
+    let edit = TextEdit::singleline(&mut profile.typed).hint_text("Profile name");
     let (margin, width) = (field_margin(ui), ui.available_width());
     let field = framed_field(ui, "named profile", edit, margin, width);
     if loads {
@@ -2535,7 +2542,7 @@ fn draw_profile_button(ui: &mut Ui, index: usize, label: String, selected: bool)
             .show(ui.ctx(), |ui| ui.add(Radio::new(selected, label)));
     }
     button.on_hover_text(
-        "double-click it or press F2 to rename it; drag it, or press Alt and up or down, to move it",
+        "Double-click it or press F2 to rename it; drag it, or press Alt and up or down, to move it",
     )
 }
 
@@ -2607,7 +2614,7 @@ fn draw_log_path(app: &mut App, ui: &mut Ui) {
         ui.add_space(INDENT);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let open = ui.button("Open folder");
-            if open.on_hover_text("show it in the file manager").clicked() {
+            if open.on_hover_text("Show it in the file manager").clicked() {
                 app.show_log_dir();
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -2712,7 +2719,7 @@ fn entered(ui: &Ui, field: &egui::Response) -> bool {
 fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     let height = height_left(ui, bottom);
     let draw = |app: &mut App, ui: &mut Ui| {
-        ui.weak("the first one with an outline wins");
+        ui.weak("The first one with an outline wins");
         draw_dictionary_list(app, ui);
         draw_new_dictionary(app, ui);
     };
@@ -2755,7 +2762,7 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
         .map(|d| app.session.config().source_name(&d.source))
         .collect::<Vec<_>>();
     if names.is_empty() {
-        ui.weak("no dictionaries");
+        ui.weak("No dictionaries");
         return;
     }
     let list = ui.scope_id();
@@ -2936,12 +2943,12 @@ fn draw_dictionary(
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.add_space(4.0);
         let remove = ui.button("×");
-        if remove.on_hover_text("remove, keeping the file").clicked() {
+        if remove.on_hover_text("Remove, keeping the file").clicked() {
             action = Some(DictionaryAction::Remove(index));
         }
         action = action.take().or(draw_replacements(app, ui, index));
         let view = ui.button("View");
-        if view.on_hover_text("list its entries").clicked() {
+        if view.on_hover_text("List its entries").clicked() {
             action = Some(DictionaryAction::View(index));
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -3010,7 +3017,7 @@ fn draw_replacements(app: &App, ui: &mut Ui, index: usize) -> Option<DictionaryA
     let list = egui::ComboBox::from_id_salt("replacement")
         .width(0.0)
         .show_ui(ui, |ui| draw_candidates(app, ui));
-    let hint = "put another dictionary in its place";
+    let hint = "Put another dictionary in its place";
     list.response.on_hover_text(hint);
     Some(replacement(index, list.inner??))
 }
@@ -3068,7 +3075,7 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
         ui.menu_button("Add builtin", |ui| {
             let unused = app.session.unused_builtins();
             if unused.is_empty() {
-                ui.weak("the profile has all of them");
+                ui.weak("The profile has all of them");
             }
             draw_items(ui, |ui, items| {
                 for name in unused {
@@ -3079,7 +3086,7 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
             });
         });
         let open = ui.button("Open…");
-        if open.on_hover_text("pick dictionary files").clicked() {
+        if open.on_hover_text("Pick dictionary files").clicked() {
             app.open_dictionaries();
         }
         for (label, shortcut, redo) in [
@@ -3097,7 +3104,7 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
         let named = !app.new_dictionary.trim().is_empty();
         let add = ui.add_enabled(named, egui::Button::new("Add"));
         let edit =
-            TextEdit::singleline(&mut app.new_dictionary).hint_text("path, or drop files here");
+            TextEdit::singleline(&mut app.new_dictionary).hint_text("Path, or drop files here");
         let (margin, width) = (field_margin(ui), ui.available_width());
         let field = framed_field(ui, "new dictionary", edit, margin, width);
         if add.clicked() || (named && entered(ui, &field)) {
@@ -3195,7 +3202,7 @@ fn draw_edited_entry(app: &mut App, ui: &mut Ui, mut edited: EditedEntry) -> Opt
     } = &mut edited;
     let (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
     let source = &app.session.dictionaries()[entry.dictionary].source;
-    ui.weak(format!("in {}", app.session.short_name(source)));
+    ui.weak(format!("In {}", app.session.short_name(source)));
     let done = ui.horizontal(|ui| {
         let save = ui.button("Save").clicked() || enter;
         let back = ui.button("Back").clicked();
@@ -3279,8 +3286,8 @@ fn draw_view(
             }
         });
     ui.weak(match entries.len() {
-        _ if app.viewed.is_none() => "reading…".to_owned(),
-        0 if filter.is_blank() => "no entries to list".to_owned(),
+        _ if app.viewed.is_none() => "Reading…".to_owned(),
+        0 if filter.is_blank() => "No entries to list".to_owned(),
         1 => "1 entry".to_owned(),
         count => format!("{count} entries"),
     });
@@ -3300,7 +3307,7 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
             let width = ui.available_width() * ENTRY_SOURCE;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let removes = ui.add_enabled(writable, egui::Button::new("×"));
-                if removes.on_hover_text("remove from the file").clicked() {
+                if removes.on_hover_text("Remove from the file").clicked() {
                     remove = Some(entry.clone());
                 }
                 if ui
