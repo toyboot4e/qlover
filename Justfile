@@ -159,7 +159,7 @@ e2e *args:
     cargo nextest run --run-ignored only {{ args }}
 
 # Tests a plugged-in keyboard with the Javelin firmware, such as a Uni v4, without touching it. Quit qlover first.
-javelin *args:
+test-javelin *args:
     cargo nextest run -p qlover --test javelin --run-ignored only --ignore-default-filter -j 1 {{ args }}
 
 # Runs the doctests.
