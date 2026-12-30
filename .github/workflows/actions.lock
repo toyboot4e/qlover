@@ -18,6 +18,10 @@ workflows:
         - 'oven-sh/setup-bun@v2.2.0'
         - 'swatinem/rust-cache@v2.9.3'
         - 'taiki-e/install-action@v2.91.6'
+    '.github/workflows/screenshots.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'taiki-e/install-action@v2.91.6'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
