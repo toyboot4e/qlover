@@ -17,6 +17,9 @@ alias w := watch
 # Recipes of the website, as in `just website dev`.
 mod website
 
+# Serves the website and rebuilds it on change.
+serve: website::dev
+
 # Lists the recipes.
 [private]
 default:
