@@ -9,6 +9,17 @@
 }
 
 .nav {
+  @media (width >= 40rem) {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 100vh;
+    overflow-y: auto;
+    /* Keeps the first link level with the title, and clear of the edge when stuck. */
+    margin-top: -2rem;
+    padding: 2rem 0;
+  }
+
   & ul {
     margin: 0;
     padding: 0;
