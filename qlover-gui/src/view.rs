@@ -198,7 +198,10 @@ fn draw_heading(ui: &mut Ui, height: f32, contents: impl FnOnce(&mut Ui)) {
 /// Draws a line from edge to edge of a card, below an area between its margins.
 fn draw_card_line(ui: &Ui, area: egui::Rect) {
     let line = area.x_range().expand(CARD_MARGIN);
+    // What scrolls in a card is clipped at its margins.
+    let clip = ui.clip_rect().expand2(vec2(CARD_MARGIN, 0.0));
     ui.painter()
+        .with_clip_rect(clip)
         .hline(line, area.bottom(), (1.0, palette(ui).border));
 }
 
@@ -1473,7 +1476,8 @@ fn draw_section(ui: &mut Ui, title: &str) {
 /// Draws the line under the heading of a section, closer to it than other rows are.
 fn draw_section_line(ui: &mut Ui) {
     ui.add_space(-6.0);
-    ui.separator();
+    let (space, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
+    draw_card_line(ui, space.with_max_y(space.center().y));
 }
 
 /// Returns the heading of a section of a card as it shows.
