@@ -21,6 +21,8 @@ use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
 
 #[cfg(test)]
 mod e2e;
+#[cfg(test)]
+mod ime;
 
 /// Alias for [`std::result::Result`] with [`X11Error`] as the error type.
 pub type Result<T> = std::result::Result<T, X11Error>;

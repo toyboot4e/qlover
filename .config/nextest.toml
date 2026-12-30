@@ -1,0 +1,3 @@
+[profile.default]
+# It needs an input method, which only the `ime` job of CI sets up.
+default-filter = "not test(/^output::x11::ime::/)"

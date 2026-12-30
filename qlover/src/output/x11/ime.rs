@@ -1,0 +1,151 @@
+//! End-to-end test that types into a text field with a Japanese input method.
+//!
+//! It needs `IBus` with Mozc and a Japanese keyboard layout, as `.github/with-ime.sh` sets up. The
+//! field is of GTK in Python, and takes the input focus.
+
+use std::{
+    io::{BufRead, BufReader},
+    process::{Child, Command, Stdio},
+    sync::mpsc::{self, Receiver},
+    thread,
+    time::Duration,
+};
+
+use x11rb::{
+    CURRENT_TIME,
+    protocol::xproto::{ConnectionExt as _, InputFocus},
+};
+
+use super::X11Output;
+use crate::{
+    model::formatting::OutputCommand,
+    output::{send, test::poll_until},
+};
+
+/// Text field that prints its text and what the input method composes, as in `はな|せ`.
+struct Field {
+    /// Process of the field.
+    process: Child,
+    /// Lines that it prints.
+    lines: Receiver<String>,
+    /// Last line.
+    last: String,
+}
+
+impl Field {
+    /// Opens the field and gives it the input focus.
+    fn open(output: &X11Output) -> Self {
+        let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/output/x11/ime.py");
+        let mut process = Command::new("python3")
+            .arg(script)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = BufReader::new(process.stdout.take().unwrap());
+        let (sender, lines) = mpsc::channel();
+        thread::spawn(move || {
+            for line in stdout.lines().map_while(Result::ok) {
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let window = lines.recv_timeout(Duration::from_secs(20)).unwrap();
+        let mut field = Self {
+            process,
+            lines,
+            last: String::new(),
+        };
+        // The window is not visible at once, and cannot have the focus before.
+        let focus = || {
+            let window = window.parse::<u32>().unwrap();
+            let request = output
+                .conn
+                .set_input_focus(InputFocus::PARENT, window, CURRENT_TIME);
+            request.unwrap().check().is_ok()
+        };
+        assert!(poll_until(focus), "the field gets no focus");
+        field.expect("|");
+        field
+    }
+
+    /// Waits until the field shows a text, and returns whether it does.
+    fn shows(&mut self, expected: &str) -> bool {
+        poll_until(|| {
+            while self.last != expected
+                && let Ok(line) = self.lines.try_recv()
+            {
+                self.last = line;
+            }
+            self.last == expected
+        })
+    }
+
+    /// Checks that the field comes to show a text.
+    fn expect(&mut self, expected: &str) {
+        self.shows(expected);
+        assert_eq!(self.last, expected);
+    }
+
+    /// Waits until the input method reads the keys, which it does some time after the field has the
+    /// focus, and leaves it off.
+    fn wait_for_input_method(&mut self, output: &mut X11Output) {
+        let on = [
+            OutputCommand::KeyCombo("ime_on".to_owned()),
+            OutputCommand::Type("a".to_owned()),
+        ];
+        for _ in 0..10 {
+            send(output, &on, Duration::ZERO).unwrap();
+            let composes = self.shows("|あ");
+            send(output, &[OutputCommand::Backspace(1)], Duration::ZERO).unwrap();
+            self.expect("|");
+            if composes {
+                let off = OutputCommand::KeyCombo("ime_off".to_owned());
+                send(output, &[off], Duration::ZERO).unwrap();
+                return;
+            }
+        }
+        panic!("no input method reads the keys");
+    }
+}
+
+impl Drop for Field {
+    fn drop(&mut self) {
+        // It may have ended by itself.
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+#[test]
+#[ignore = "types into an input method, which it needs"]
+fn an_input_method_reads_the_keys() {
+    let mut output = X11Output::new().unwrap();
+    let mut field = Field::open(&output);
+    field.wait_for_input_method(&mut output);
+    let typed = |text: &str| OutputCommand::Type(text.to_owned());
+    let pressed = |combo: &str| OutputCommand::KeyCombo(combo.to_owned());
+    // Each part ends in a state of its own, as the field may be read before the last key.
+    for (command, expected) in [
+        (typed("a"), "a|"),
+        (pressed("ime_on"), "a|"),
+        (typed("hanasu"), "a|はなす"),
+        // A stroke of Mejiro erases by kana, whatever romaji they are of.
+        (OutputCommand::Backspace(1), "a|はな"),
+        (typed("shite"), "a|はなして"),
+        (OutputCommand::Backspace(2), "a|はな"),
+        (typed("kyatta"), "a|はなきゃった"),
+        (OutputCommand::Backspace(4), "a|はな"),
+        (pressed("Return"), "aはな|"),
+        (pressed("ime_off"), "aはな|"),
+        (typed("ka"), "aはなka|"),
+        // Turning it off again leaves it off.
+        (pressed("ime_off"), "aはなka|"),
+        (typed("b"), "aはなkab|"),
+        (pressed("ime_on ime_on"), "aはなkab|"),
+        (typed("ka"), "aはなkab|か"),
+    ] {
+        send(&mut output, &[command], Duration::ZERO).unwrap();
+        field.expect(expected);
+    }
+}
