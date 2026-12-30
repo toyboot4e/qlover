@@ -52,7 +52,10 @@ const WIDE: f32 = 752.0;
 const STATUS_WIDTH: f32 = 130.0;
 
 /// Width of the dot that stands for the connection.
-const DOT: f32 = 8.0;
+const DOT: f32 = 10.0;
+
+/// Width of the button with that dot alone, which is to be easy to click.
+const DOT_BUTTON: f32 = 44.0;
 
 /// Space between that dot and the name of what is connected.
 const DOT_GAP: f32 = 6.0;
@@ -970,11 +973,10 @@ fn draw_bar(app: &mut App, ui: &mut Ui) {
     let start = if buttons > 0.0 { buttons + gap } else { 0.0 };
     let line = ui.available_width();
     let rest = line - start - output - settings - 3.0 * gap;
-    let dot = dot_width(ui);
     let least = if hides_permission(app) {
         PERMISSION_WIDTH
     } else {
-        dot
+        DOT_BUTTON
     };
     // A long name takes what the others leave, but does not hide the connection.
     let widest = (rest - STATUS_WIDTH).max(LIST_WIDTH.min(rest - least));
@@ -1106,12 +1108,7 @@ fn status_width(ui: &Ui, text: &str) -> f32 {
     let wrap = Some(egui::TextWrapMode::Extend);
     let text = egui::WidgetText::from(text);
     let text = text.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
-    (dot_width(ui) + DOT_GAP + text.size().x).ceil()
-}
-
-/// Returns the width of a button in the bar with a dot alone.
-fn dot_width(ui: &Ui) -> f32 {
-    DOT + 2.0 * ui.spacing().button_padding.x
+    (DOT + DOT_GAP + text.size().x + 2.0 * ui.spacing().button_padding.x).ceil()
 }
 
 /// Draws what is missing or connected, which opens the list of the devices. A dot stands for what
@@ -1126,17 +1123,16 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             .fill(colors.bad.gamma_multiply(0.15))
             .truncate()
     };
-    let dot = dot_width(ui);
     if hides_permission(app) {
         let name = "Permission missing";
-        let whole = status_width(ui, name) + ui.spacing().item_spacing.x + dot;
+        let whole = status_width(ui, name) + ui.spacing().item_spacing.x + DOT_BUTTON;
         let fits = whole <= ui.available_width();
         let missing = ui.add(problem(if fits { name } else { "Allow…" }));
         set_label(ui, &missing, name);
         if missing.on_hover_text("Show how to grant it").clicked() {
             app.toggle_permissions();
         }
-        if ui.available_width() < dot {
+        if ui.available_width() < DOT_BUTTON {
             return;
         }
     }
@@ -1145,7 +1141,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
         None => app.connection(),
     };
     let fits = status_width(ui, &text) <= ui.available_width();
-    let is_told = app.failure.is_some() && ui.available_width() > 2.0 * dot;
+    let is_told = app.failure.is_some() && ui.available_width() > 2.0 * DOT_BUTTON;
     let button = if is_told {
         problem(&text)
     } else {
@@ -1155,8 +1151,8 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             job.append(&text, DOT + DOT_GAP, TextFormat::simple(font, colors.text));
         }
         egui::Button::new(job)
-            .frame_when_inactive(false)
-            .min_size(vec2(dot, 0.0))
+            .frame_when_inactive(!fits)
+            .min_size(vec2(if fits { 0.0 } else { DOT_BUTTON }, 0.0))
     };
     let color = match health {
         Health::Connected => colors.good,
@@ -1172,8 +1168,10 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             draw_devices(app, ui);
         });
         if !is_told {
-            let left = response.rect.left() + ui.spacing().button_padding.x;
-            let center = pos2(left + DOT / 2.0, response.rect.center().y);
+            let mut center = response.rect.center();
+            if fits {
+                center.x = response.rect.left() + ui.spacing().button_padding.x + DOT / 2.0;
+            }
             ui.painter().circle_filled(center, DOT / 2.0, color);
         }
         set_label(ui, &response, &text);

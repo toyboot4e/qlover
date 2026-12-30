@@ -2210,6 +2210,9 @@ fn the_bar_stays_on_one_line(
     let closed = rects(&gui, &parts);
     check(&closed)?;
     prop_assert!(closed[0].width() >= 59.0);
+    if let Some(devices) = gui.harness.query_by_label("Plover HID") {
+        prop_assert!(devices.rect().width() >= 44.0 && devices.rect().height() >= 28.0);
+    }
     let problem = gui.harness.query_by_label("Permission missing");
     prop_assert_eq!(problem.is_some(), hides_permission);
     prop_assert_eq!(
