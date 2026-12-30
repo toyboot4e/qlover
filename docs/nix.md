@@ -7,7 +7,7 @@ qlover comes without steno systems. The packages of its flake take plugins that 
   inputs.qlover.url = "github:toyboot4e/qlover";
   inputs.qlover-defaults = {
     url = "github:toyboot4e/qlover-defaults";
-    inputs.qlover.follows = "qlover";
+    flake = false;
   };
 }
 ```
@@ -20,7 +20,7 @@ qlover comes without steno systems. The packages of its flake take plugins that 
 
 ```nix
 inputs.qlover.packages.${system}.default.withPlugins {
-  qlover-defaults = inputs.qlover-defaults.packages.${system}.plugin;
+  inherit (inputs) qlover-defaults;
 }
 ```
 
@@ -34,7 +34,7 @@ It sets `$QLOVER_PLUGINS`, unless that is set already. Plugins in the folder of 
 
   programs.qlover = {
     enable = true;
-    plugins.qlover-defaults = inputs.qlover-defaults.packages.${system}.plugin;
+    plugins = { inherit (inputs) qlover-defaults; };
   };
 }
 ```
@@ -43,12 +43,4 @@ It sets `$QLOVER_PLUGINS`, unless that is set already. Plugins in the folder of 
 
 ## Other plugins
 
-A plugin without `[sources]` is only a folder, such as `./my-plugin` or a flake input with `flake = false`. `mkPlugin` gets the sources of one that has them:
-
-```nix
-inputs.qlover.lib.mkPlugin {
-  inherit pkgs;
-  name = "my-plugin";
-  src = ./my-plugin;
-}
-```
+A plugin is any folder with a `plugin.toml`, such as `./my-plugin` or a flake input as above, and needs no Nix code of its own. Nix fetches the commits in its `[sources]`. A package of a plugin works too, but has to come with its sources.

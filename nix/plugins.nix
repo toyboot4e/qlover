@@ -1,12 +1,8 @@
 { lib }:
-{
+let
   # Builds the folder of a plugin with the sources that its `plugin.toml` pins, as `qlover plugin fetch` gets them.
-  mkPlugin =
-    {
-      pkgs,
-      name,
-      src,
-    }:
+  withSources =
+    pkgs: name: src:
     let
       sources = (fromTOML (builtins.readFile "${src}/plugin.toml")).sources or { };
       fetch =
@@ -27,10 +23,16 @@
         lib.mapAttrsToList (name: source: "ln -s ${fetch source} $out/sources/${name}\n") sources
       )}
     '';
-
-  # Wraps a package of qlover to find plugins, given by their names.
+in
+{
+  # Wraps a package of qlover to find plugins, given by their names: folders, or packages that have the sources already.
   withPlugins =
     pkgs: package: plugins:
+    let
+      folders = lib.mapAttrs (
+        name: plugin: if lib.isDerivation plugin then plugin else withSources pkgs name plugin
+      ) plugins;
+    in
     pkgs.runCommand "${package.pname}-with-plugins"
       {
         nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -38,6 +40,6 @@
       }
       ''
         makeWrapper ${lib.getExe package} $out/bin/qlover \
-          --set-default QLOVER_PLUGINS ${pkgs.linkFarm "qlover-plugins" plugins}
+          --set-default QLOVER_PLUGINS ${pkgs.linkFarm "qlover-plugins" folders}
       '';
 }
