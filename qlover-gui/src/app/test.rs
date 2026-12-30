@@ -982,7 +982,7 @@ fn the_plugin_folders_show_and_open(
     });
     let dirs = dirs.collect::<Vec<_>>();
     let draw = |ui: &mut eframe::egui::Ui, opened: &mut Vec<PathBuf>| {
-        if let Some(PluginsAction::Open(dir)) = view::draw_plugin_folders(ui, &dirs, false) {
+        if let Some(PluginsAction::Open(dir)) = view::draw_plugin_folders(ui, &dirs) {
             opened.push(dir.path().to_owned());
         }
     };
@@ -1156,19 +1156,17 @@ fn the_checkouts_of_the_user_update(
     } else {
         PluginsDir::Variable(plugins_dir)
     }];
-    let draw = |ui: &mut eframe::egui::Ui, asked: &mut Vec<String>| {
-        let plugin = view::draw_plugins(ui, &plugins, &errors, &dirs, installing);
-        let all = view::draw_plugin_folders(ui, &dirs, installing);
-        match plugin.or(all) {
-            Some(PluginsAction::Update(Some(dir))) => {
-                asked.push(format!("update {}", dir.file_name().unwrap().display()));
-            }
-            Some(PluginsAction::Update(None)) => asked.push("update".to_owned()),
-            Some(PluginsAction::Reinstall(dir)) => {
-                asked.push(format!("reinstall {}", dir.file_name().unwrap().display()));
-            }
-            _ => {}
+    let draw = |ui: &mut eframe::egui::Ui, asked: &mut Vec<String>| match view::draw_plugins(
+        ui, &plugins, &errors, &dirs, installing,
+    ) {
+        Some(PluginsAction::Update(Some(dir))) => {
+            asked.push(format!("update {}", dir.file_name().unwrap().display()));
         }
+        Some(PluginsAction::Update(None)) => asked.push("update".to_owned()),
+        Some(PluginsAction::Reinstall(dir)) => {
+            asked.push(format!("reinstall {}", dir.file_name().unwrap().display()));
+        }
+        _ => {}
     };
     let mut harness = Harness::new_ui_state(draw, Vec::new());
     harness.set_size(vec2(800.0, 800.0));

@@ -2007,7 +2007,7 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         if !installing && !app.session.has_default_plugin() {
             draw_defaults_url(ui, &mut app.plugin_url);
         }
-        let folder = draw_plugin_folders(ui, &dirs, installing);
+        let folder = draw_plugin_folders(ui, &dirs);
         install.or(action).or(folder)
     };
     let action = if scrolls {
@@ -2109,40 +2109,10 @@ pub(crate) fn draw_plugins<'a>(
     dirs: &'a [PluginsDir],
     installing: bool,
 ) -> Option<PluginsAction<'a>> {
-    if plugins.is_empty() && errors.is_empty() {
-        ui.weak("no plugins");
-    }
     let mut action = None;
-    for error in errors {
-        if let Some(dir) = error.plugin_dir() {
-            action = draw_plugin_row(ui, dir, None, "", dirs, installing).or(action);
-        }
-        let error = anyhow::Chain::new(&**error);
-        let error = error.map(ToString::to_string).collect::<Vec<_>>();
-        draw_error(ui, &error.join(": "));
-    }
-    for plugin in plugins {
-        let systems = plugin.system_names().collect::<Vec<_>>().join(", ");
-        action =
-            draw_plugin_row(ui, plugin.dir(), plugin.page(), &systems, dirs, installing).or(action);
-    }
-    action
-}
-
-/// Draws the folders that plugins are looked for in, with the buttons for all plugins. Folders of
-/// the program show only if they exist.
-///
-/// Returns what the user asks for, if anything.
-pub(crate) fn draw_plugin_folders<'a>(
-    ui: &mut Ui,
-    dirs: &'a [PluginsDir],
-    installing: bool,
-) -> Option<PluginsAction<'a>> {
-    let mut action = None;
-    ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
-        ui.label(section_title(ui, "Plugin folders"));
+        ui.label(section_title(ui, "Installed"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let reload = ui.button("Reload");
             if reload.on_hover_text("read the plugins again").clicked() {
@@ -2161,6 +2131,35 @@ pub(crate) fn draw_plugin_folders<'a>(
         });
     });
     draw_section_line(ui);
+    if plugins.is_empty() && errors.is_empty() {
+        ui.weak("no plugins");
+    }
+    for error in errors {
+        if let Some(dir) = error.plugin_dir() {
+            action = draw_plugin_row(ui, dir, None, "", dirs, installing).or(action);
+        }
+        let error = anyhow::Chain::new(&**error);
+        let error = error.map(ToString::to_string).collect::<Vec<_>>();
+        draw_error(ui, &error.join(": "));
+    }
+    for plugin in plugins {
+        let systems = plugin.system_names().collect::<Vec<_>>().join(", ");
+        action =
+            draw_plugin_row(ui, plugin.dir(), plugin.page(), &systems, dirs, installing).or(action);
+    }
+    action
+}
+
+/// Draws the folders that plugins are looked for in. Folders of the program show only if they
+/// exist.
+///
+/// Returns what the user asks for, if anything.
+pub(crate) fn draw_plugin_folders<'a>(
+    ui: &mut Ui,
+    dirs: &'a [PluginsDir],
+) -> Option<PluginsAction<'a>> {
+    let mut action = None;
+    draw_section(ui, "Plugin folders");
     for (i, dir) in dirs.iter().enumerate() {
         let exists = dir.path().is_dir();
         let (origin, hint) = match dir {
