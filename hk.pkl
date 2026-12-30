@@ -2,12 +2,10 @@ amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
 steps {
-    // Formats as `treefmt.toml` tells. It cannot check without formatting, so a check does too.
+    // Formats as `treefmt.toml` tells. It has no check, as treefmt cannot check without formatting.
     ["treefmt"] {
         glob = List("**/*.rs", "**/*.nix", "**/*.md", "treefmt.toml", "tombi.toml", "qlover/testdata/**/*.toml")
-        check = "treefmt --fail-on-change --quiet {{files}}"
         fix = "treefmt --quiet {{files}}"
-        check_first = false
         exclusive = true
     }
     ["cargo_clippy"] {
@@ -74,10 +72,11 @@ hooks {
         stash = "git"
     }
     ["pre-push"] {
+        fix = true
         steps {
-            // A commit made here would not be in the push, so this has no fix.
+            // The push does not include the commit that this makes, so it fails for the user to push again.
             ["qlover_defaults"] {
-                check = "scripts/check-defaults.sh"
+                fix = "scripts/bump-defaults.sh"
             }
         }
     }

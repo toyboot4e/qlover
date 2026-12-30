@@ -130,9 +130,9 @@ docs-list:
 comments-list *paths:
     scripts/list-comments.ts {{ paths }}
 
-# Formats the code and wraps the comments. Pass `--check` to only check.
-fmt *args:
-    cargo fmt {{ args }}
+# Formats all files that `treefmt.toml` lists, or the given ones.
+fmt *paths:
+    treefmt {{ paths }}
 
 # Reviews and fixes the docstrings with Claude Code.
 docs-fix:
@@ -142,7 +142,7 @@ docs-fix:
 docs-fix-comments *paths:
     claude "/docs-fix comments {{ paths }}"
 
-# Runs every linter of the commit hook on all files, then lints for the other platforms.
+# Runs every linter of the commit hook on all files, then lints for the other platforms. `just fix` formats.
 check:
     hk check --all
     just check-targets
