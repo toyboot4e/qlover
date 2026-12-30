@@ -1980,7 +1980,10 @@ fn the_settings_of_a_section_are_listed_together(
     let settings = profile.settings();
     let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
     sections.dedup();
-    prop_assert_eq!(sections, ["Device", "Strokes", "Output", "Log files"]);
+    prop_assert_eq!(
+        sections,
+        ["Protocols and devices", "Strokes", "Output", "Log files"]
+    );
 }
 
 #[proptest]

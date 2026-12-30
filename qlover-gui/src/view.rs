@@ -126,7 +126,7 @@ fn palette(ui: &Ui) -> Palette {
     Palette::of(ui.visuals())
 }
 
-/// Widest that the settings get, in the middle of the window.
+/// Widest that a column of the settings gets, in the middle of the window.
 const MAX_SETTINGS: f32 = 640.0;
 
 /// Space between the edge of a card and its contents.
@@ -535,16 +535,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
         if app.show_settings {
-            ScrollArea::vertical()
-                .id_salt("settings")
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    let mut area = ui.available_rect_before_wrap();
-                    let side = (area.width() - MAX_SETTINGS).max(0.0) / 2.0;
-                    area = area.shrink2(vec2(side, 0.0));
-                    let centered = egui::UiBuilder::new().max_rect(area);
-                    ui.scope_builder(centered, |ui| draw_settings(app, ui));
-                });
+            draw_settings(app, ui);
             return;
         }
         if app.shows_welcome() {
@@ -1383,23 +1374,61 @@ fn section_title(ui: &Ui, title: &str) -> RichText {
 
 /// Draws the profiles, the settings of the one in use, and those of the application.
 fn draw_settings(app: &mut App, ui: &mut Ui) {
+    let two = ui.available_width() >= WIDE;
+    let widest = if two {
+        2.0 * MAX_SETTINGS + ui.spacing().item_spacing.x
+    } else {
+        MAX_SETTINGS
+    };
+    let area = ui.available_rect_before_wrap();
+    let side = (area.width() - widest).max(0.0) / 2.0;
+    let centered = egui::UiBuilder::new().max_rect(area.shrink2(vec2(side, 0.0)));
+    let scroll = |id: &str| {
+        ScrollArea::vertical()
+            .id_salt(id)
+            .auto_shrink([false, true])
+    };
+    ui.scope_builder(centered, |ui| {
+        if two {
+            ui.columns(2, |columns| {
+                scroll("settings").show(&mut columns[0], |ui| draw_profile_settings(app, ui));
+                scroll("other settings").show(&mut columns[1], |ui| draw_other_settings(app, ui));
+            });
+        } else {
+            scroll("settings").show(ui, |ui| {
+                draw_profile_settings(app, ui);
+                draw_other_settings(app, ui);
+            });
+        }
+    });
+}
+
+/// Draws the profiles and the settings of the one in use, a section at a time.
+fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
     card(ui, "Profile", |ui| draw_profiles(app, ui));
     card(ui, "", |ui| {
         let profile = profile_label(app, app.session.profile_name());
         draw_title_of(ui, "Settings of", &profile);
         ui.spacing_mut().interact_size.y = ROW;
-        let mut section = "";
         let mut settings = app.session.settings();
         settings.retain(|setting| !is_elsewhere(setting));
-        let notes = settings.iter().map(Setting::note).collect::<Vec<_>>();
-        for (i, setting) in settings.into_iter().enumerate() {
-            if section != setting.section() {
-                section = setting.section();
-                draw_section(ui, section);
-                if matches!(setting, Setting::LogStrokes(_)) {
-                    draw_log_path(app, ui);
+        let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
+        sections.dedup();
+        let shown = app.settings_section.unwrap_or(sections[0]);
+        ui.horizontal_wrapped(|ui| {
+            for section in sections {
+                if choice(ui, section == shown, section).clicked() {
+                    app.settings_section = Some(section);
                 }
             }
+        });
+        draw_section_line(ui);
+        settings.retain(|setting| setting.section() == shown);
+        if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
+            draw_log_path(app, ui);
+        }
+        let notes = settings.iter().map(Setting::note).collect::<Vec<_>>();
+        for (i, setting) in settings.into_iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.add_space(INDENT);
                 draw_setting(app, ui, setting);
@@ -1413,6 +1442,10 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             }
         }
     });
+}
+
+/// Draws the keymaps, which profiles share, and the settings of the application.
+fn draw_other_settings(app: &mut App, ui: &mut Ui) {
     card(ui, "", |ui| {
         let system = app.session.system_name().to_string();
         draw_title_of(ui, "Keymap of", &system);

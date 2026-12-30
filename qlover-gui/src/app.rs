@@ -294,6 +294,8 @@ pub(crate) struct App {
     pub last_stroke: Option<(String, String)>,
     /// Outlines of the last words.
     pub suggestions: Vec<Suggestion>,
+    /// Section of the settings of the profile that shows, or `None` for the first one.
+    pub settings_section: Option<&'static str>,
     /// Device whose keymap the settings show, or `None` for the one of the profile.
     pub keymap_machine: Option<Machine>,
     /// Device of the last chord, and its keys by their bits.
@@ -540,6 +542,7 @@ impl App {
             paper: String::new(),
             last_stroke: None,
             suggestions: Vec::new(),
+            settings_section: None,
             keymap_machine: None,
             last_keys: None,
             paper_tape: false,

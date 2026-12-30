@@ -578,7 +578,9 @@ impl Setting {
     /// Returns the title of the settings that a user interface shows this one with.
     pub fn section(&self) -> &'static str {
         match self {
-            Self::PloverHid(_) | Self::GeminiPr(_) | Self::Keyboard(_) | Self::Board(_) => "Device",
+            Self::PloverHid(_) | Self::GeminiPr(_) | Self::Keyboard(_) | Self::Board(_) => {
+                "Protocols and devices"
+            }
             Self::System(_)
             | Self::ChordMode(_)
             | Self::DoubleTapRepeat(_)

@@ -611,6 +611,7 @@ fn settings_change_by_their_controls_and_stay_changed() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
+    gui.click("Output");
     gui.click("after words");
     gui.click("Capitalize the first word");
     assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"Cat \"");
@@ -786,12 +787,19 @@ fn the_systems_wrap_in_the_settings(
     }
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
+    gui.click("Strokes");
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
     let (label, first) = (rect("System"), rect("affixes"));
     prop_assert!((label.center().y - first.center().y).abs() < 1.5);
-    let right = rect("Choose…").right();
+    // The application is in the next column if there are two.
+    let next = rect("Application").left();
+    let right = if next > first.left() {
+        next
+    } else {
+        rect("Choose…").right()
+    };
     let mut last = first;
     for name in &names {
         let button = rect(&format!("z{name}"));
@@ -810,10 +818,15 @@ fn the_settings_are_in_the_middle(#[strategy(420.0..2400.0f32)] width: f32) {
     gui.open_settings();
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    let left = gui.harness.get_by_label("Application").rect().left();
+    let left = gui.harness.get_by_label("Settings of").rect().left();
+    let next = gui.harness.get_by_label("Application").rect().left();
     let right = gui.harness.get_by_label("Choose…").rect().right();
     prop_assert!((left - (width - right)).abs() < 2.0, "{left} {right}");
-    prop_assert!(right - left <= 640.0);
+    let two = next > left + 1.0;
+    let widest = if two { 1300.0 } else { 640.0 };
+    prop_assert!(right - left <= widest);
+    prop_assert!(two || width < 800.0);
+    prop_assert!(!two || width > 700.0);
 }
 
 #[test]
@@ -1372,6 +1385,7 @@ fn a_board_is_picked_without_the_settings() {
     let uni = gui.app().board.clone();
     assert_ne!(uni, before);
     gui.click("Settings");
+    gui.click("Strokes");
     gui.click("other");
     assert_ne!(gui.app().board, uni);
     assert_eq!(gui.worker.engine.system.name(), "Other Steno");
@@ -1540,15 +1554,36 @@ fn devices_turn_on_and_off_in_their_list() {
 }
 
 #[test]
+fn the_settings_show_a_section_at_a_time() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    let sections = [
+        ("Output", "Capitalize the first word"),
+        ("Strokes", "Chord mode"),
+        ("Log files", "Log strokes to a file"),
+    ];
+    for (section, _) in sections {
+        gui.click(section);
+        for (other, label) in sections {
+            assert_eq!(gui.shows(label), other == section, "{label} in {section}");
+        }
+    }
+}
+
+#[test]
 fn settings_tell_which_devices_they_are_not_for() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    let notes = gui.app().session.settings().into_iter();
-    let mut notes = notes.filter_map(|s| s.note()).collect::<Vec<_>>();
+    let settings = gui.app().session.settings().into_iter();
+    let mut notes = settings
+        .filter_map(|s| Some((s.section(), s.note()?)))
+        .collect::<Vec<_>>();
     notes.dedup();
     assert_eq!(notes.len(), 2);
-    for note in notes {
+    for (section, note) in notes {
+        gui.click(section);
         assert_eq!(gui.harness.query_all_by_label(note).count(), 1, "{note}");
     }
 }
@@ -1756,6 +1791,7 @@ fn the_settings_tell_where_the_log_is() {
     let mut gui = Gui::new(dir.path());
     gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
     gui.open_settings();
+    gui.click("Log files");
     let log = dir.path().join("logs/mine.log");
     assert!(gui.shows(log.to_str().unwrap()));
     gui.click("Open folder");
@@ -1849,6 +1885,7 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     fs::write(&path, format!("{config}chord_mode = \"all-keys-up\"\n")).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
+    gui.click("Strokes");
     let picked = |gui: &Gui| {
         ChordMode::ALL.map(|mode| {
             let label = Setting::ChordMode(mode).to_string();
@@ -1869,6 +1906,7 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
+    gui.click("Strokes");
     let app = gui.app();
     let (old, new, what) = if profile {
         let what = Reading::Profile("quiet".to_owned());
