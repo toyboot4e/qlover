@@ -2,7 +2,9 @@
 
 #![cfg(test)]
 
-use std::{fs, process::Command};
+use std::{fs, path::Path, process::Command};
+
+use qlover::config::PLUGINS_VAR;
 
 #[test]
 fn doctor_reports_an_invalid_file_and_fails() {
@@ -12,11 +14,15 @@ fn doctor_reports_an_invalid_file_and_fails() {
     let path = dir.path().join("qlover").join("config.toml");
     fs::create_dir(path.parent().unwrap()).unwrap();
     fs::write(&path, "default_profile = 1\n").unwrap();
+    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../qlover/testdata/plugins");
     let output = Command::new(env!("CARGO_BIN_EXE_qlover"))
         .arg("doctor")
         .arg("--config")
         .arg(&path)
         .env("XDG_CONFIG_HOME", dir.path())
+        // The default system is one of the plugins, whatever the computer has installed.
+        .env("XDG_DATA_HOME", dir.path())
+        .env(PLUGINS_VAR, plugins)
         .output()
         .unwrap();
     assert!(!output.status.success());
