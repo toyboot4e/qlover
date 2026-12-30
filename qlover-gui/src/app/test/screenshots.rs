@@ -146,6 +146,8 @@ const SCREENS: &[Screen] = &[
             install_defaults(gui);
         },
     },
+    // Windows asks for none.
+    #[cfg(not(windows))]
     Screen {
         name: "permission",
         differs: Some("advice to grant it, with arrows in a font of the system"),
