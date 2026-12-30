@@ -2953,6 +2953,19 @@ fn a_profile_without_dictionary_files_tells_that_they_are_read_only() {
     assert!(gui.shows("builtin dictionaries and those of the system are read-only"));
 }
 
+#[test]
+fn a_dictionary_next_to_the_configuration_shows_its_folder() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(1600.0, 1000.0));
+    gui.run();
+    gui.click("Dictionaries");
+    let folder = gui.app().session.config().dir().display().to_string();
+    let folders = gui.harness.query_all_by_label(&folder).count();
+    let files = gui.dictionaries().len();
+    assert_eq!(folders, files);
+}
+
 /// Checks that a dictionary of the system shows without its prefix, unless a file has the same
 /// name, and tells its system and its path under the pointer.
 #[test]

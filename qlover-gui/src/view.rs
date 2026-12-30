@@ -2480,7 +2480,10 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
 }
 
 /// Returns what tells where a dictionary of the system in use is, or `None` for others.
-fn system_file_hint(app: &App, source: &DictionarySource) -> Option<String> {
+fn file_hint(app: &App, source: &DictionarySource) -> Option<String> {
+    if let DictionarySource::File(path) = source {
+        return (*source != EMPTY).then(|| path.display().to_string());
+    }
     let path = app.session.system_path(source)?;
     let (name, system) = (app.session.short_name(source), app.session.system_name());
     Some(format!("{name} of {system}\n{}", path.display()))
@@ -2608,10 +2611,24 @@ fn draw_dictionary(
             let label = LongText {
                 selectable: false,
                 group: Some("dictionaries"),
-                hint: system_file_hint(app, &source),
+                hint: file_hint(app, &source),
                 ..LongText::new(ui, ("dictionary", ids[index]), text)
             };
             check.labelled_by(label.show(ui).id);
+            // The name of a file elsewhere is its path.
+            if let DictionarySource::File(path) = &source
+                && let Some(dir) = path.parent()
+                && dir.starts_with(app.session.config().dir())
+            {
+                let dir = RichText::new(dir.display().to_string()).color(colors.weak);
+                LongText {
+                    selectable: false,
+                    from_end: true,
+                    hint: file_hint(app, &source),
+                    ..LongText::new(ui, ("folder", ids[index]), dir)
+                }
+                .show(ui);
+            }
         });
     });
     action
@@ -2949,7 +2966,7 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                     width,
                     from_end: true,
                     group: Some("sources"),
-                    hint: system_file_hint(app, &dictionary.source),
+                    hint: file_hint(app, &dictionary.source),
                     ..LongText::new(ui, ("source", entry), RichText::new(name).weak())
                 }
                 .show(ui);
