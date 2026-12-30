@@ -543,6 +543,7 @@ fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui)) {
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
     row.spacing_mut().button_padding = vec2(padding, 0.0);
     row.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    row.spacing_mut().interact_size.y = TAB_HEIGHT;
     row.horizontal_wrapped(names);
     inside.set_bottom(row.min_rect().bottom());
     // The area itself would widen the card.
@@ -550,8 +551,8 @@ fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui)) {
     draw_card_line(ui, inside);
 }
 
-/// Draws the name of a tab in [`draw_tab_row`], which is filled and underlined if the tab is open
-/// and lights up under the pointer. The `first` one is in the corner of the card.
+/// Draws the name of a tab as high as the row of its [`Ui`], which is filled and underlined if the
+/// tab is open and lights up under the pointer. The `first` one is in the corner of the card.
 fn tab_name<'a>(
     ui: &mut Ui,
     open: bool,
@@ -569,7 +570,7 @@ fn tab_name<'a>(
     visuals.widgets.hovered.fg_stroke.color = color;
     let behind = ui.painter().add(egui::Shape::Noop);
     let name = egui::Button::selectable(open, text)
-        .min_size(vec2(0.0, TAB_HEIGHT))
+        .min_size(vec2(0.0, ui.spacing().interact_size.y))
         .fill(Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE);
     let name = ui.add(name);
@@ -718,6 +719,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     }
     let window_focus = draw_window(app, &ui.ctx().clone());
     let mut lookup_focus = None;
+    let mut pages_in_bar = false;
     draw_profile_removal(app, &ui.ctx().clone());
     draw_keymap_reset(app, &ui.ctx().clone());
     draw_plugin_replacement(app, &ui.ctx().clone());
@@ -737,7 +739,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
                 };
                 Frame::new()
                     .inner_margin(margin)
-                    .show(ui, |ui| draw_bar(app, ui));
+                    .show(ui, |ui| pages_in_bar = draw_bar(app, ui));
             });
             if is_macos(ui.ctx()) {
                 act_as_title_bar(ui.ctx(), &bar.response);
@@ -753,7 +755,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
         if app.show_settings {
-            draw_settings(app, ui);
+            draw_settings(app, ui, !pages_in_bar);
             return;
         }
         if app.shows_welcome() {
@@ -977,7 +979,10 @@ fn bar_lines(widths: [f32; 3], line: f32, taken: f32, gap: f32) -> Vec<Vec<BarPa
 
 /// Draws what the user most often changes, and the connection. The parts that do not fit go to the
 /// next line one by one, from the last, while the button of the settings stays on the first.
-fn draw_bar(app: &mut App, ui: &mut Ui) {
+///
+/// Returns whether the pages of the settings have room beside that button, where they show while
+/// the settings do.
+fn draw_bar(app: &mut App, ui: &mut Ui) -> bool {
     ui.spacing_mut().interact_size.y = ROW;
     let id = ui.scope_id().with("widths");
     // As the last pass drew them: the parts, then the button of the settings.
@@ -987,12 +992,12 @@ fn draw_bar(app: &mut App, ui: &mut Ui) {
     let gap = ui.spacing().item_spacing.x;
     let buttons = window_buttons(ui.ctx());
     let start = if buttons > 0.0 { buttons + gap } else { 0.0 };
-    let lines = bar_lines(
-        [profile, output, STATUS_WIDTH],
-        ui.available_width(),
-        start + settings + gap,
-        gap,
-    );
+    let line = ui.available_width();
+    let split = |taken| bar_lines([profile, output, STATUS_WIDTH], line, taken, gap);
+    let taken = start + settings + gap;
+    let pages = page_tabs_width(ui);
+    let pages_fit = split(taken + pages + gap).len() == 1;
+    let lines = split(taken);
     for (i, parts) in lines.into_iter().enumerate() {
         ui.horizontal(|ui| {
             if i == 0 && buttons > 0.0 {
@@ -1009,6 +1014,14 @@ fn draw_bar(app: &mut App, ui: &mut Ui) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if i == 0 {
                     widths[3] = draw_settings_button(app, ui).rect.width();
+                    if pages_fit && app.show_settings {
+                        let layout = Layout::left_to_right(Align::Center);
+                        ui.allocate_ui_with_layout(vec2(pages, ROW), layout, |ui| {
+                            ui.spacing_mut().button_padding = vec2(CARD_MARGIN, 0.0);
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            draw_page_tabs(app, ui);
+                        });
+                    }
                 }
                 if parts.contains(&BarPart::Status) {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -1022,6 +1035,27 @@ fn draw_bar(app: &mut App, ui: &mut Ui) {
         ui.data_mut(|d| d.insert_temp(id, widths));
         ui.ctx()
             .request_discard("the bar was laid out for other widths");
+    }
+    pages_fit
+}
+
+/// Returns the width of the tabs of the settings in the bar.
+fn page_tabs_width(ui: &Ui) -> f32 {
+    let width = |page: SettingsPage| {
+        let wrap = Some(egui::TextWrapMode::Extend);
+        let name = egui::WidgetText::from(page.label());
+        let name = name.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
+        name.size().x + 2.0 * CARD_MARGIN
+    };
+    SettingsPage::ALL.map(width).iter().sum::<f32>().ceil()
+}
+
+/// Draws the names of the pages of the settings.
+fn draw_page_tabs(app: &mut App, ui: &mut Ui) {
+    for page in SettingsPage::ALL {
+        if tab_name(ui, page == app.settings_page, false, page.label()).clicked() {
+            app.settings_page = page;
+        }
     }
 }
 
@@ -1589,27 +1623,27 @@ fn section_title(ui: &Ui, title: &str) -> RichText {
     RichText::new(title).size(15.0).color(palette(ui).accent)
 }
 
-/// Draws the settings, a page at a time.
-fn draw_settings(app: &mut App, ui: &mut Ui) {
+/// Draws the settings, a page at a time, with the tabs of the pages if they are not in the bar.
+fn draw_settings(app: &mut App, ui: &mut Ui, has_tabs: bool) {
     let area = ui.available_rect_before_wrap();
     let side = (area.width() - MAX_SETTINGS).max(0.0) / 2.0;
     let centered = egui::UiBuilder::new().max_rect(area.shrink2(vec2(side, 0.0)));
     ui.scope_builder(centered, |ui| {
-        draw_tab_row(ui, 0.0, |ui| {
-            for page in SettingsPage::ALL {
-                if tab_name(ui, page == app.settings_page, false, page.label()).clicked() {
-                    app.settings_page = page;
-                }
-            }
-        });
         ScrollArea::vertical()
             .id_salt(app.settings_page)
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                card(ui, "", |ui| match app.settings_page {
-                    SettingsPage::Profiles => draw_profiles_page(app, ui),
-                    SettingsPage::Keymaps => draw_keymap(app, ui),
-                    SettingsPage::Application => draw_app_settings(app, ui),
+                card(ui, "", |ui| {
+                    if has_tabs {
+                        draw_tab_row(ui, CARD_MARGIN, |ui| draw_page_tabs(app, ui));
+                        // The page starts as far below the line as below the top of a card.
+                        ui.add_space(CARD_MARGIN - ui.spacing().item_spacing.y);
+                    }
+                    match app.settings_page {
+                        SettingsPage::Profiles => draw_profiles_page(app, ui),
+                        SettingsPage::Keymaps => draw_keymap(app, ui),
+                        SettingsPage::Application => draw_app_settings(app, ui),
+                    }
                 });
             });
     });

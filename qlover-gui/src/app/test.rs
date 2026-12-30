@@ -2195,6 +2195,52 @@ fn the_bar_wraps_its_parts_one_by_one(
     prop_assert!(last < 4);
 }
 
+/// Checks that the pages of the settings are on the line of their button if there is room, and
+/// below the bar otherwise, and that opening them moves nothing in the bar.
+#[proptest(cases = 32)]
+fn the_pages_of_the_settings_are_in_the_bar_if_they_fit(
+    #[strategy(system())] os: OperatingSystem,
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy("[a-z]{1,30}")] name: String,
+) {
+    let dir = directory();
+    let mut config = Config::load_dir(dir.path()).unwrap();
+    config
+        .rename_profile("default", &format!("z{name}"))
+        .unwrap();
+    let mut gui = Gui::on(os, dir.path());
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    let bar = |gui: &Gui| {
+        let list = gui.harness.get_by_role_and_label(Role::ComboBox, "Profile");
+        let others = ["Enable steno", "Plover HID", "Settings"];
+        let [output, status, settings] = others.map(|l| gui.harness.get_by_label(l).rect());
+        [list.rect(), output, status, settings]
+    };
+    let before = bar(&gui);
+    gui.click("Settings");
+    let [list, output, status, settings] = bar(&gui);
+    prop_assert_eq!(before, [list, output, status, settings]);
+    let pages = SettingsPage::ALL.map(|p| gui.harness.get_by_label(p.label()).rect());
+    for pair in pages.windows(2) {
+        prop_assert!(pair[0].right() <= pair[1].left() + 0.5);
+        prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
+    }
+    if (pages[0].center().y - settings.center().y).abs() < 1.0 {
+        prop_assert!(status.right() <= pages[0].left(), "{status} {}", pages[0]);
+        prop_assert!(
+            pages[2].right() <= settings.left(),
+            "{} {settings}",
+            pages[2]
+        );
+    } else {
+        prop_assert!(width < 1200.0);
+        for part in [list, output, status, settings] {
+            prop_assert!(part.bottom() <= pages[0].top());
+        }
+    }
+}
+
 #[test]
 fn the_settings_tell_the_version() {
     let dir = directory();
