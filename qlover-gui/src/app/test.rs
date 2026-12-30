@@ -21,7 +21,7 @@ use egui_kittest::{
 };
 use proptest::prelude::*;
 use qlover::{
-    Engine, EngineCommand,
+    Engine, EngineCommand, EngineRequest,
     config::{
         Config, PluginsDir, Setting, Setup, SystemSource,
         app::{AppSetting, AppSettings, Appearance},
@@ -337,6 +337,20 @@ fn a_page_of_the_settings_shows_alone(
         gui.click(SettingsPage::ALL[page].label());
         let shown = ["+ New", "System keymap", "Appearance"].map(|label| gui.shows(label));
         prop_assert_eq!(shown, [0, 1, 2].map(|i| i == page));
+    }
+}
+
+#[test]
+fn configuring_shows_the_settings_of_the_profile() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    for page in SettingsPage::ALL {
+        gui.harness.state_mut().settings_page = page;
+        gui.harness.state_mut().show_settings = false;
+        let request = Event::Request(EngineRequest::Configure);
+        gui.events.send(request).unwrap();
+        gui.run();
+        assert!(gui.shows("Protocols and devices"));
     }
 }
 

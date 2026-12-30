@@ -943,6 +943,7 @@ impl App {
             EngineRequest::Configure => {
                 self.show(ctx);
                 self.show_settings = true;
+                self.settings_page = SettingsPage::Profiles;
             }
             // The suggestions always show.
             EngineRequest::Suggestions | EngineRequest::Focus => self.show(ctx),
