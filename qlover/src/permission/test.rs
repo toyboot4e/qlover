@@ -29,7 +29,7 @@ fn every_permission_has_one_way_to_grant_it(#[strategy(permissions())] permissio
 /// Checks that the documentation has the section that a permission links to, and the udev rule.
 #[proptest]
 fn every_permission_is_documented(#[strategy(permissions())] permission: Permission) {
-    let docs = include_str!("../../../docs/platforms.md");
+    let docs = include_str!("../../../docs/trouble_shooting.md");
     let guide = permission.guide();
     let (_, section) = guide.split_once('#').unwrap();
     let anchor = |line: &str| {

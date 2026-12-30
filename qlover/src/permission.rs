@@ -21,7 +21,7 @@ use std::{
 const FAKE_MISSING: &str = "QLOVER_FAKE_MISSING_PERMISSION";
 
 /// Documentation of the permissions, without the section of the platform.
-const GUIDE: &str = "https://github.com/toyboot4e/qlover/blob/main/docs/platforms.md";
+const GUIDE: &str = "https://github.com/toyboot4e/qlover/blob/main/docs/trouble_shooting.md";
 
 /// Time between checks of a [`PermissionWatch`].
 const CHECK_INTERVAL: Duration = Duration::from_secs(1);

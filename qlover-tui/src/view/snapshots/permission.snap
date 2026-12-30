@@ -8,7 +8,7 @@ source: qlover-tui/src/view/test.rs
 "ee /etc/udev/rules.d/70-qlover-feed-0001.rules && sudo udevadm control --reload && sudo udevadm trig"
 "ger --subsystem-match=hidraw                                                                        "
 "documentation:                                                                                      "
-"https://github.com/toyboot4e/qlover/blob/main/docs/platforms.md#permissions-on-linux                "
+"https://github.com/toyboot4e/qlover/blob/main/docs/trouble_shooting.md#permissions-on-linux         "
 "press g to hide this                                                                                "
 "╭ Steno machine ──────────────────────────╮╭ Strokes  Messages (1) ────────── [ ] paper tape  Save ╮"
 "│                    #                    ││                                                       │"
