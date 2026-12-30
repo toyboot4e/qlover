@@ -243,6 +243,8 @@ fn permission_lines(app: &App, width: usize) -> Vec<Item> {
         if let Some(command) = permission.command() {
             lines.extend(split(&command, width).map(Stylize::bold));
         }
+        lines.push(Line::from("what this does:"));
+        lines.extend(split(&permission.guide(), width));
     }
     let mut lines = lines.into_iter().map(|l| (l, None)).collect::<Vec<_>>();
     if !lines.is_empty() {

@@ -924,6 +924,8 @@ fn draw_permission_list(app: &mut App, ui: &mut Ui) {
                     if ui.button("Hide").clicked() {
                         app.toggle_permissions();
                     }
+                    let guide = ui.hyperlink_to("What this does", permission.guide());
+                    guide.on_hover_text(permission.guide());
                 });
             });
     }

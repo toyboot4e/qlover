@@ -48,6 +48,7 @@ fn warn_of(permission: &Permission) {
     if let Some(command) = permission.command() {
         eprintln!("{command}");
     }
+    eprintln!("what this does: {}", permission.guide());
 }
 
 /// Applies an update that was read again to the engine, or logs why there is none.

@@ -20,6 +20,9 @@ use std::{
 /// Environment variable that makes debug builds act as if typing lacked its [`Permission`].
 const FAKE_MISSING: &str = "QLOVER_FAKE_MISSING_PERMISSION";
 
+/// Documentation of the permissions, without the section of the platform.
+const GUIDE: &str = "https://github.com/toyboot4e/qlover/blob/main/docs/platforms.md";
+
 /// Time between checks of a [`PermissionWatch`].
 const CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -95,6 +98,16 @@ impl Permission {
             }
             Self::SerialPort { group, .. } => Some(join_group(group)),
         }
+    }
+
+    /// Returns the URL of the documentation that tells what granting the permission does, and how
+    /// to undo it.
+    pub fn guide(&self) -> String {
+        let section = match self {
+            Self::Accessibility => "permissions-on-macos",
+            _ => "permissions-on-linux",
+        };
+        format!("{GUIDE}#{section}")
     }
 
     /// Returns whether [`open_settings`](Self::open_settings) has settings to open.

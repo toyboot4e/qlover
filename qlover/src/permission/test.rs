@@ -26,6 +26,23 @@ fn every_permission_has_one_way_to_grant_it(#[strategy(permissions())] permissio
     );
 }
 
+/// Checks that the documentation has the section that a permission links to, and the udev rule.
+#[proptest]
+fn every_permission_is_documented(#[strategy(permissions())] permission: Permission) {
+    let docs = include_str!("../../../docs/platforms.md");
+    let guide = permission.guide();
+    let (_, section) = guide.split_once('#').unwrap();
+    let anchor = |line: &str| {
+        let title = line.strip_prefix("### ")?;
+        Some(title.to_lowercase().replace(' ', "-"))
+    };
+    prop_assert!(docs.lines().filter_map(anchor).any(|a| a == section));
+    if permission == Permission::Uinput {
+        let command = permission.command().unwrap();
+        prop_assert!(docs.contains(command.split('\'').nth(1).unwrap()));
+    }
+}
+
 #[proptest]
 fn a_rule_is_quoted_and_names_the_device(vendor: u16, product: u16) {
     let command = Permission::Hidraw { vendor, product }.command().unwrap();
