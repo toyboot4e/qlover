@@ -77,6 +77,8 @@ pub(crate) enum LogTab {
     Lookup,
     /// Dictionaries of the profile.
     Dictionaries,
+    /// Plugins with their folders.
+    Plugins,
     /// Chords, as strokes or not.
     Strokes,
     /// What changed and what failed.
@@ -1346,6 +1348,13 @@ impl App {
     pub(crate) fn show_config_dir(&mut self) {
         let path = self.session.config().path().to_owned();
         self.show_folder_of(&path, "configuration");
+    }
+
+    /// Shows the directory of plugins in the file manager.
+    pub(crate) fn show_plugins_dir(&mut self, dir: &Path) {
+        if let Err(e) = (self.show_folder)(dir) {
+            self.fail("plugin folder not opened", e);
+        }
     }
 
     /// Shows the directory of the log of strokes in the file manager.

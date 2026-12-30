@@ -1,6 +1,6 @@
 //! Drawing of the GUI.
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Layout, Margin,
@@ -14,7 +14,7 @@ use eframe::egui::{
 use qlover::{
     EngineRequest, EntryField,
     config::{
-        Args, DEFAULT_PROFILE, DictionarySource, Setting, SpacePlacement,
+        Args, Config, DEFAULT_PROFILE, DictionarySource, Setting, SpacePlacement,
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
@@ -100,8 +100,8 @@ const DICTIONARY_ROW: f32 = 32.0;
 /// Space between the rows of the dictionaries.
 const ROW_GAP: f32 = 2.0;
 
-/// Width of a card below which the names of the tabs move closer together, to stay on one line.
-const NARROW_TABS: f32 = 400.0;
+/// Width of a card below which the names of the tabs get smaller, to stay on one line.
+const NARROW_TABS: f32 = 442.0;
 
 /// Shortest that the log gets before the window scrolls.
 const MIN_LOG: f32 = 120.0;
@@ -1064,8 +1064,9 @@ fn draw_entry_error(app: &App, ui: &mut Ui) {
 fn draw_tab_names(app: &mut App, ui: &mut Ui) {
     let bad = palette(ui).bad;
     if ui.available_width() < NARROW_TABS {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        ui.spacing_mut().button_padding.x = 7.0;
+        ui.spacing_mut().item_spacing.x = 3.0;
+        ui.spacing_mut().button_padding.x = 4.0;
+        ui.style_mut().override_font_id = Some(FontId::proportional(13.0));
     }
     let mut tab = |app: &mut App, tab, text: RichText| {
         let button = choice(ui, app.log_tab == tab, text);
@@ -1076,6 +1077,7 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui) {
     };
     tab(app, LogTab::Lookup, "Lookup".into());
     tab(app, LogTab::Dictionaries, "Dictionaries".into());
+    tab(app, LogTab::Plugins, "Plugins".into());
     tab(app, LogTab::Strokes, "Strokes".into());
     let errors = app.unread_errors;
     let messages = match errors {
@@ -1087,7 +1089,7 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui) {
 }
 
 /// Draws the open tab with the names of all, down to a height of the window. In a window that
-/// scrolls as a whole, the dictionaries do not scroll by themselves.
+/// scrolls as a whole, the dictionaries and plugins do not scroll by themselves.
 ///
 /// Returns the field of the lookup with the focus.
 fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<EntryField> {
@@ -1099,6 +1101,7 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
         match app.log_tab {
             LogTab::Lookup => return draw_lookup(app, ui, bottom, scrolls),
             LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
+            LogTab::Plugins => draw_plugins_tab(app, ui, bottom, scrolls),
             LogTab::Strokes => draw_strokes(app, ui, bottom),
             LogTab::Messages => draw_messages(app, ui, bottom),
         }
@@ -1221,7 +1224,6 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             });
         }
     });
-    card(ui, "Plugins", |ui| draw_plugins(ui, app.session.plugins()));
     card(ui, "Application", |ui| {
         let settings = app.session.config().app();
         ui.horizontal(|ui| {
@@ -1288,17 +1290,52 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws the plugins with their systems, and how to install one.
-pub(crate) fn draw_plugins(ui: &mut Ui, plugins: &[Arc<Plugin>]) {
+/// Draws the plugins down to a height of the window. They scroll by themselves unless the window
+/// does.
+fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
+    let height = height_left(ui, bottom);
+    let dir = Config::default_plugins_dir();
+    let draw = |ui: &mut Ui| draw_plugins(ui, app.session.plugins(), dir.as_deref());
+    let open = if scrolls {
+        ScrollArea::vertical()
+            .id_salt(LogTab::Plugins)
+            .auto_shrink(false)
+            .show(&mut fixed_area(ui, height), draw)
+            .inner
+    } else {
+        ui.set_min_height(height);
+        draw(ui)
+    };
+    if let Some(dir) = dir.filter(|_| open) {
+        app.show_plugins_dir(&dir);
+    }
+}
+
+/// Draws the plugins with their systems and folders, the folder that the user installs them into,
+/// and how to install one.
+///
+/// Returns whether the user opens the folder.
+pub(crate) fn draw_plugins(ui: &mut Ui, plugins: &[Arc<Plugin>], dir: Option<&Path>) -> bool {
     if plugins.is_empty() {
         ui.weak("no plugins");
     }
     for plugin in plugins {
         ui.horizontal_wrapped(|ui| {
-            let name = ui.label(RichText::new(plugin.name()).strong());
-            name.on_hover_text(plugin.dir().display().to_string());
-            ui.weak(plugin.system_names().collect::<Vec<_>>().join(", "));
+            ui.label(RichText::new(plugin.name()).strong());
+            ui.label(plugin.system_names().collect::<Vec<_>>().join(", "));
         });
+        ui.weak(plugin.dir().display().to_string());
+        ui.add_space(6.0);
+    }
+    let mut open = false;
+    if let Some(dir) = dir {
+        draw_section(ui, "Plugin folder");
+        ui.label(dir.display().to_string());
+        let button = ui.add_enabled(dir.is_dir(), egui::Button::new("Open"));
+        open = button
+            .on_hover_text("show it in the file manager")
+            .on_disabled_hover_text("the first plugin installed creates it")
+            .clicked();
     }
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
@@ -1306,6 +1343,7 @@ pub(crate) fn draw_plugins(ui: &mut Ui, plugins: &[Arc<Plugin>]) {
         ui.monospace("qlover plugin install <URL>");
         ui.weak("and start qlover again.");
     });
+    open
 }
 
 /// Draws the title of the settings, with the profile looking as it does selected among the others.

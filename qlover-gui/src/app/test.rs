@@ -143,8 +143,7 @@ impl Gui {
         self.run();
     }
 
-    /// Opens the settings in a window that shows them all, with the plugins of the computer,
-    /// however many.
+    /// Opens the settings in a window that shows them all.
     fn open_settings(&mut self) {
         self.harness.set_size(vec2(1000.0, 2400.0));
         self.run();
@@ -673,21 +672,77 @@ fn the_configuration_folder_in_use_opens() {
 }
 
 #[test]
-fn the_settings_list_the_plugins_with_their_systems() {
+fn the_plugins_show_with_their_systems_and_folders() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../qlover/testdata/plugins/test");
-    let plugin = Arc::new(Plugin::read("test".to_owned(), dir).unwrap());
+    let plugin = Arc::new(Plugin::read("test".to_owned(), dir.clone()).unwrap());
     for plugins in [vec![], vec![plugin]] {
-        let harness = Harness::new_ui(|ui| view::draw_plugins(ui, &plugins));
+        let harness = Harness::new_ui(|ui| {
+            view::draw_plugins(ui, &plugins, None);
+        });
         let shows = |label| harness.query_by_label(label).is_some();
         assert_eq!(shows("no plugins"), plugins.is_empty());
         assert_eq!(shows("test"), !plugins.is_empty());
         assert_eq!(shows("affixes, english, other"), !plugins.is_empty());
+        assert_eq!(shows(dir.to_str().unwrap()), !plugins.is_empty());
         assert!(shows("qlover plugin install <URL>"));
     }
+}
+
+#[test]
+fn the_plugin_folder_opens_if_it_exists() {
+    let dir = directory();
+    let missing = dir.path().join("missing");
+    for (dir, exists) in [(dir.path(), true), (&missing, false)] {
+        let draw = |ui: &mut eframe::egui::Ui, open: &mut bool| {
+            *open |= view::draw_plugins(ui, &[], Some(dir));
+        };
+        let mut harness = Harness::new_ui_state(draw, false);
+        assert!(harness.query_by_label(dir.to_str().unwrap()).is_some());
+        harness.get_by_label("Open").click();
+        harness.run();
+        assert_eq!(*harness.state(), exists);
+    }
+    let mut gui = Gui::new(dir.path());
+    let app = gui.harness.state_mut();
+    app.show_folder = |dir| fs::write(dir.join("shown"), "");
+    app.show_plugins_dir(dir.path());
+    assert!(dir.path().join("shown").exists());
+    assert_eq!(app.unread_errors, 0);
+    app.show_folder = |_| Err(io::Error::other("no file manager"));
+    app.show_plugins_dir(dir.path());
+    assert!(app.unread_errors > 0);
+}
+
+/// Checks that the names of the tabs stay on one line within the window, however many errors
+/// there are.
+#[proptest(cases = 24)]
+fn the_tabs_fit_on_one_line(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(prop::sample::select(vec![0, 1, 99, 100]))] errors: usize,
+) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.click("Settings");
-    assert!(gui.shows("Plugins"));
+    gui.harness.state_mut().unread_errors = errors;
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    let messages = match errors {
+        0 => "Messages".to_owned(),
+        1..100 => format!("Messages ({errors})"),
+        _ => "Messages (99+)".to_owned(),
+    };
+    let tabs = ["Lookup", "Dictionaries", "Plugins", "Strokes", &messages];
+    let tabs = tabs.map(|tab| gui.harness.get_by_label(tab).rect());
+    for pair in tabs.windows(2) {
+        prop_assert!(pair[0].right() <= pair[1].left());
+        prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
+    }
+    // The margins of the window and of the card are the same on both sides.
+    let margin = if width < 700.0 { tabs[0].left() } else { 37.0 };
+    prop_assert!(
+        tabs[4].right() <= width - margin + 0.5,
+        "{}",
+        tabs[4].right()
+    );
 }
 
 #[test]
@@ -1726,6 +1781,7 @@ fn each_line_of_the_log_goes_to_its_tab(
         LogStep::Error,
         LogStep::Open(LogTab::Lookup),
         LogStep::Open(LogTab::Dictionaries),
+        LogStep::Open(LogTab::Plugins),
         LogStep::Open(LogTab::Strokes),
         LogStep::Open(LogTab::Messages),
     ]), 0..12))]
@@ -1753,7 +1809,9 @@ fn each_line_of_the_log_goes_to_its_tab(
                 unread += 1;
                 Event::OutputFailed(i.to_string())
             }
-            LogStep::Open(tab @ (LogTab::Lookup | LogTab::Dictionaries | LogTab::Strokes)) => {
+            LogStep::Open(
+                tab @ (LogTab::Lookup | LogTab::Dictionaries | LogTab::Plugins | LogTab::Strokes),
+            ) => {
                 gui.click(&format!("{tab:?}"));
                 continue;
             }
