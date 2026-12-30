@@ -1519,35 +1519,46 @@ fn can_update(plugin: &Path, dirs: &[PluginsDir]) -> bool {
     is_of_user && plugin.join(".git").exists()
 }
 
-/// Draws the buttons to update the plugin of a folder, if qlover can.
+/// Draws the name of the plugin of a folder with its systems, and on the right the buttons to
+/// update it, if qlover can.
 ///
 /// Returns what the user asks for, if anything.
-fn draw_plugin_buttons<'a>(
+fn draw_plugin_row<'a>(
     ui: &mut Ui,
     plugin: &'a Path,
+    systems: &str,
     dirs: &[PluginsDir],
     installing: bool,
 ) -> Option<PluginsAction<'a>> {
-    if !can_update(plugin, dirs) {
-        return None;
-    }
-    ui.horizontal(|ui| {
-        ui.add_space(INDENT);
-        let update = ui
-            .add_enabled(!installing, egui::Button::new("Update"))
-            .on_hover_text("as `qlover plugin update` does");
-        let reinstall = ui
-            .add_enabled(!installing, egui::Button::new("Reinstall…"))
-            .on_hover_text("replace it with a new copy, if it does not update");
-        if update.clicked() {
-            Some(PluginsAction::Update(Some(plugin)))
-        } else {
-            reinstall
-                .clicked()
-                .then_some(PluginsAction::Reinstall(plugin))
-        }
-    })
-    .inner
+    let mut action = None;
+    let row = ui.horizontal(|ui| {
+        ui.set_min_height(ROW);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if can_update(plugin, dirs) {
+                let reinstall = ui
+                    .add_enabled(!installing, egui::Button::new("Reinstall…"))
+                    .on_hover_text("replace it with a new copy, if it does not update");
+                if reinstall.clicked() {
+                    action = Some(PluginsAction::Reinstall(plugin));
+                }
+                let update = ui
+                    .add_enabled(!installing, egui::Button::new("Update"))
+                    .on_hover_text("as `qlover plugin update` does");
+                if update.clicked() {
+                    action = Some(PluginsAction::Update(Some(plugin)));
+                }
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let name = RichText::new(folder_name(plugin)).strong();
+                LongText::new(ui, ("plugin", plugin), name).show(ui);
+                let systems = RichText::new(systems).weak();
+                LongText::new(ui, ("systems", plugin), systems).show(ui);
+            });
+        });
+    });
+    let dir = plugin.display();
+    row.response.on_hover_text(format!("loaded from {dir}"));
+    action
 }
 
 /// Draws the plugins with their systems, those that are not valid with their errors, and the
@@ -1568,25 +1579,16 @@ pub(crate) fn draw_plugins<'a>(
     }
     let mut action = None;
     for error in errors {
-        let dir = error.plugin_dir();
-        if let Some(dir) = dir {
-            ui.label(RichText::new(folder_name(dir)).strong());
+        if let Some(dir) = error.plugin_dir() {
+            action = draw_plugin_row(ui, dir, "", dirs, installing).or(action);
         }
         let error = anyhow::Chain::new(&**error);
         let error = error.map(ToString::to_string).collect::<Vec<_>>();
         draw_error(ui, &error.join(": "));
-        if let Some(dir) = dir {
-            action = draw_plugin_buttons(ui, dir, dirs, installing).or(action);
-        }
     }
     for plugin in plugins {
-        let row = ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(plugin.name()).strong());
-            ui.weak(plugin.system_names().collect::<Vec<_>>().join(", "));
-        });
-        let dir = plugin.dir().display();
-        row.response.on_hover_text(format!("loaded from {dir}"));
-        action = draw_plugin_buttons(ui, plugin.dir(), dirs, installing).or(action);
+        let systems = plugin.system_names().collect::<Vec<_>>().join(", ");
+        action = draw_plugin_row(ui, plugin.dir(), &systems, dirs, installing).or(action);
     }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
