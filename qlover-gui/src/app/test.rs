@@ -1989,9 +1989,11 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
     gui.harness.run();
     prop_assert!(picked(&gui, &new) && !picked(&gui, &old));
     prop_assert_eq!(gui.can_click("Make default"), profile);
+    prop_assert_eq!(gui.shows("Profile settings: quiet"), profile);
     go.send(()).unwrap();
     gui.run();
     prop_assert_eq!(gui.can_click("Make default"), profile && !fails);
+    prop_assert_eq!(gui.shows("Profile settings: quiet"), profile && !fails);
     prop_assert_eq!(picked(&gui, &new), !fails);
     prop_assert_eq!(picked(&gui, &old), fails);
 }

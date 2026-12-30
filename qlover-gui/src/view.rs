@@ -428,16 +428,16 @@ fn choice<'a>(ui: &mut Ui, selected: bool, text: impl egui::IntoAtoms<'a>) -> eg
     ui.add(egui::Button::selectable(selected, text).frame_when_inactive(true))
 }
 
-/// Draws the names of tabs at the top of a card with a line below, and returns the area of the row
-/// between the margins of the card.
+/// Draws the names of tabs with a line below, `raise` above where the next row of a card would be,
+/// and returns the area of the row between the margins of the card.
 ///
 /// The names have a padding to click on, and start at the edge of the card.
-fn draw_tab_row(ui: &mut Ui, names: impl FnOnce(&mut Ui)) -> egui::Rect {
+fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui)) -> egui::Rect {
     let mut inside = ui.available_rect_before_wrap();
     let narrow = inside.width() < NARROW_TABS;
     let padding = if narrow { 8.0 } else { CARD_MARGIN };
     let mut area = inside.expand2(vec2(CARD_MARGIN, 0.0));
-    area.set_top(inside.top() - CARD_MARGIN);
+    area.set_top(inside.top() - raise);
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
     row.spacing_mut().button_padding = vec2(padding, 0.0);
     row.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -1372,7 +1372,7 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
     }
     card(ui, "", |ui| {
         let narrow = ui.available_width() < NARROW_TABS;
-        draw_tab_row(ui, |ui| draw_tab_names(app, ui, narrow));
+        draw_tab_row(ui, CARD_MARGIN, |ui| draw_tab_names(app, ui, narrow));
         match app.log_tab {
             LogTab::Lookup => return draw_lookup(app, ui, bottom, scrolls),
             LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
@@ -1526,9 +1526,15 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
         let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
         sections.dedup();
         let shown = app.settings_section.unwrap_or(sections[0]);
-        draw_tab_row(ui, |ui| {
-            for (i, section) in sections.into_iter().enumerate() {
-                if tab_name(ui, section == shown, i == 0, section).clicked() {
+        let title = format!("Profile settings: {}", app.shown_profile());
+        draw_heading(ui, HEADING_HEIGHT, |ui| {
+            ui.add(egui::Label::new(card_title(ui, &title)).truncate());
+        });
+        // The tabs touch the line of the heading.
+        let raise = ui.spacing().item_spacing.y;
+        draw_tab_row(ui, raise, |ui| {
+            for section in sections {
+                if tab_name(ui, section == shown, false, section).clicked() {
                     app.settings_section = Some(section);
                 }
             }
@@ -1678,7 +1684,7 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
     let mut tabs_end = 0.0;
-    let row = draw_tab_row(ui, |ui| {
+    let row = draw_tab_row(ui, CARD_MARGIN, |ui| {
         for (i, other) in Machine::ALL.into_iter().enumerate() {
             let tab = tab_name(ui, other == machine, i == 0, other.label());
             tabs_end = tab.rect.right();
