@@ -5,7 +5,7 @@ they live, and how a user picks one.
 
 Built so far: `system.toml` with keys, the Plover HID keymap, the undo stroke, suffix keys, affix keys, orthography
 and default dictionaries, read by `DataSystem`. Profiles pick a system and fall back to its default dictionaries.
-[Plugins](plugins.md) bring systems, but no programs yet. No system is part of qlover: English Stenotype, Lapwing and
+[Plugins](plugins.md) bring systems and their programs. No system is part of qlover: English Stenotype, Lapwing and
 Pinchord live in [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), and the tests use small ones in
 `qlover/testdata/plugins/test`.
 
@@ -64,8 +64,8 @@ word_list = "american_english_words.txt"  # optional
 default = ["commands.json", "main.json", "builtin:numbers"]
 ```
 
-- `format` is the version of the file format. qlover refuses a format it does not know, naming the format it
-  supports. `version` is the version of the system itself, for users and package tools.
+- `format` is the version of the file format, 1 or, for a system with a [program](#programs), 2. qlover refuses a format
+  it does not know, naming the formats it supports. `version` is the version of the system itself, for users and package tools.
 - Paths are relative to the folder of the system file. A profile names a dictionary there as `system:main.json`. It
   takes no new entries, so that a new version of the system replaces it safely.
 - Orthography rules use the syntax of the `regex` crate, which has no lookbehind, and `${1}` for groups. They match
@@ -112,8 +112,8 @@ feature.
 
 ## Programs
 
-A program is a WebAssembly module that a system file names, for logic such as the grammar of Mejiro. None is supported
-yet. [plugins.md](plugins.md#programs) has a sketch of the interface.
+A program is a WebAssembly module that a system file names, for logic such as the grammar of Mejiro.
+[plugins.md](plugins.md#programs) has its interface.
 
 ## Where systems live
 

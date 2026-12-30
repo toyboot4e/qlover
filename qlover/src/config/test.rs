@@ -311,7 +311,12 @@ fn an_invalid_plugin_is_reported_once_and_leaves_the_others() {
 }
 
 #[proptest]
-fn a_system_of_a_plugin_names_only_files_in_it(of_plugin: bool, word_list: bool, out: bool) {
+fn a_system_of_a_plugin_names_only_files_in_it(
+    of_plugin: bool,
+    #[strategy(prop::sample::select(vec!["american_english_words.txt", "words.json", "a.wasm"]))]
+    from: &'static str,
+    out: bool,
+) {
     let (dir, path) = write_config("[profiles.default]\nsystem = \"mine\"\n");
     let system = if of_plugin {
         write_plugin(&dir.path().join("plugins/p"))
@@ -320,18 +325,43 @@ fn a_system_of_a_plugin_names_only_files_in_it(of_plugin: bool, word_list: bool,
         write_system(&path, "Mine");
         path
     };
-    let from = if word_list {
-        "american_english_words.txt"
-    } else {
-        "words.json"
-    };
     let to = if out { "../../shared" } else { "../shared" };
-    let toml = fs::read_to_string(&system).unwrap().replace(from, to);
-    fs::write(&system, toml).unwrap();
+    let toml = fs::read_to_string(&system).unwrap();
+    let toml = if from == "a.wasm" {
+        toml.replacen("format = 1", "format = 2\nprogram = \"a.wasm\"", 1)
+    } else {
+        toml
+    };
+    fs::write(&system, toml.replace(from, to)).unwrap();
 
     let config = Config::load(Some(&path)).unwrap();
-    let read = config.load_system(&config.profile(DEFAULT_PROFILE).unwrap());
+    let source = config.profile(DEFAULT_PROFILE).unwrap().system;
+    let read = config.find_system(&source).unwrap().read();
     prop_assert_eq!(read.is_err(), of_plugin && out);
+}
+
+#[test]
+fn a_system_comes_with_its_program() {
+    let (dir, path) = write_config("[profiles.default]\nsystem = \"mine\"\n");
+    let system = write_plugin(&dir.path().join("plugins/p"));
+    let toml = fs::read_to_string(&system).unwrap();
+    let toml = toml.replacen("format = 1", "format = 2\nprogram = \"a.wasm\"", 1);
+    fs::write(&system, toml).unwrap();
+    let config = Config::load(Some(&path)).unwrap();
+    let load = || config.load_system(&config.profile(DEFAULT_PROFILE).unwrap());
+
+    let module = system.with_file_name("a.wasm");
+    assert!(matches!(load(), Err(ConfigError::Read { path, .. }) if path == module));
+    fs::write(&module, "not a module").unwrap();
+    assert!(matches!(load(), Err(ConfigError::Program { path, .. }) if path == module));
+    assert_eq!(config.check(None).len(), 1);
+    let program = r#"(module
+        (memory (export "memory") 1)
+        (func (export "qlover_abi") (result i32) (i32.const 1))
+        (func (export "qlover_alloc") (param i32) (result i32) (i32.const 0))
+        (func (export "qlover_translate") (param i32 i32) (result i64) (i64.const 0)))"#;
+    fs::write(&module, wat::parse_str(program).unwrap()).unwrap();
+    assert!(load().unwrap().program().is_some());
 }
 
 #[test]

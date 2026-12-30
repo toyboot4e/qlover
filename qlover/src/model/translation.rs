@@ -7,10 +7,13 @@ mod test;
 
 use std::fmt;
 
+use serde_json::Value;
+
 use crate::model::{
     dictionary::{Dictionaries, Outline, Output},
     formatting::Printed,
     keys::Stroke,
+    program::StrokeRequest,
     systems::StenoSystem,
 };
 
@@ -31,6 +34,8 @@ pub struct Translation {
     replaced: Vec<Translation>,
     /// Whether a macro made the translation from the last ones, which such macros leave alone.
     rewrites: bool,
+    /// State of the program of the system that made the translation, or `None` for others.
+    state: Option<Value>,
     /// What formatting did, or `None` before it.
     pub printed: Option<Printed>,
 }
@@ -145,6 +150,10 @@ pub struct Translator {
     history: History,
     /// Number of strokes kept for undo, at least.
     pub undo_levels: usize,
+    /// Mode that the program of the system last set, or `null`, which undo leaves alone.
+    pub(crate) mode: Value,
+    /// Tells the outputs of the program to translate to, or `None` for all.
+    pub(crate) accepts: Option<fn(&Output) -> bool>,
 }
 
 impl Default for Translator {
@@ -159,14 +168,19 @@ impl Translator {
         Self {
             history: History::default(),
             undo_levels: UNDO_LEVELS,
+            mode: Value::Null,
+            accepts: None,
         }
     }
 
-    /// Takes the translations out, leaving a translator with none that keeps as many strokes.
+    /// Takes the translations out, leaving a translator with none that has the same settings and
+    /// mode.
     pub fn take(&mut self) -> Self {
         Self {
             history: std::mem::take(&mut self.history),
             undo_levels: self.undo_levels,
+            mode: self.mode.clone(),
+            accepts: self.accepts,
         }
     }
 
@@ -188,9 +202,10 @@ impl Translator {
     /// Translates a [`Stroke`] of a [`StenoSystem`] with [`Dictionaries`].
     ///
     /// The longest outline that ends with the stroke wins, replacing recent translations. If
-    /// there is none, it is looked up again with a suffix key folded off the stroke. The undo
-    /// stroke takes back the last translation unless a dictionary maps it. A stroke that nothing
-    /// translates becomes an untranslated [`Translation`].
+    /// there is none, it is looked up again with a suffix key folded off the stroke, and then left
+    /// to the program of the system. The undo stroke takes back the last translation unless a
+    /// dictionary maps it. A stroke that nothing translates becomes an untranslated
+    /// [`Translation`].
     pub fn translate(
         &mut self,
         stroke: Stroke,
@@ -231,10 +246,56 @@ impl Translator {
                 let suffixes = lookup.suffixes(stroke);
                 (!suffixes.is_empty()).then(|| longest(0, &suffixes))?
             });
+        if found.is_none() && self.run_program(lookup, stroke) {
+            return;
+        }
+        let past = self.translations();
         let (n, output) = found.map_or((0, None), |(n, output)| (n, Some(output)));
         let strokes = strokes_of(&past[past.len() - n..], stroke);
         let translation = lookup.translation(strokes, output);
         self.history.replace_last(n, translation);
+    }
+
+    /// Translates a [`Stroke`] with the program of the system, and returns whether it did.
+    fn run_program(&mut self, lookup: &Lookup, stroke: Stroke) -> bool {
+        let Some(program) = lookup.system.program() else {
+            return false;
+        };
+        let past = self.translations();
+        let mut states = past.iter().rev().filter_map(|t| t.state.as_ref());
+        let request = StrokeRequest {
+            stroke: lookup.system.keyboard().canoncial_from_stroke(stroke),
+            state: states.next().cloned().unwrap_or_default(),
+            continues: past.last().is_some_and(|t| t.state.is_some()),
+            undoable: past.iter().any(Translation::has_undo),
+            mode: self.mode.clone(),
+        };
+        let Some(reply) = program.translate(&request) else {
+            return false;
+        };
+        let output = reply.output.map(Output::String);
+        if let Some(accepts) = self.accepts
+            && !output.as_ref().is_some_and(accepts)
+        {
+            return false;
+        }
+        if let Some(mode) = reply.mode {
+            self.mode = mode;
+        }
+        match Macro::of(output.as_ref(), stroke, lookup.system) {
+            // The program may answer the stroke that these make in the same way, without end.
+            Some(m @ (Macro::RepeatLastStroke | Macro::ToggleAsterisk)) => {
+                log::warn!("skipping {m:?} of the program of the system");
+            }
+            Some(m) if output.is_some() => self.run_macro(lookup, m, stroke),
+            _ if output.is_some() => {
+                let mut translation = lookup.translation(vec![stroke], output);
+                translation.state = Some(reply.state);
+                self.history.replace_last(0, translation);
+            }
+            _ => {}
+        }
+        true
     }
 
     /// Runs a [`Macro`] that a [`Stroke`] maps to.
@@ -398,6 +459,7 @@ impl Lookup<'_> {
             output,
             replaced: Vec::new(),
             rewrites: false,
+            state: None,
             printed: None,
         }
     }

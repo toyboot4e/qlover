@@ -6,6 +6,7 @@ pub mod entries;
 pub mod formatting;
 pub mod keys;
 pub mod orthography;
+pub mod program;
 pub mod suggestions;
 pub mod systems;
 pub mod translation;

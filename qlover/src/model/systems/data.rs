@@ -19,7 +19,9 @@
 //! default = ["words.json", "builtin:numbers"]
 //! ```
 //!
-//! `format` is the version of the file format, which qlover checks before reading the rest.
+//! `format` is the version of the file format, which qlover checks before reading the rest. A
+//! system with a [`Program`] needs format 2, as `program = "logic.wasm"`, and `program_options` has
+//! any values for the program.
 //! `[affix_keys]` has the texts that wrap the translation of a stroke without these keys, as
 //! `prefixes = { "" = "", "+" = "{^}" }` and `suffixes = { "-s" = "{^}s" }`.
 //! Keymaps map each steno key to the device keys that press it; device keys left out press
@@ -36,6 +38,7 @@ use std::{
 };
 
 use serde::Deserialize;
+use serde_json::{Map, Value};
 use thiserror::Error;
 
 use crate::{
@@ -44,12 +47,19 @@ use crate::{
         dictionary::Builtin,
         keys::{self, LetterWithSide, StenoKeyboardLayout, StenoKeyboardLayoutError, Stroke},
         orthography::{Orthography, OrthographyError},
+        program::{
+            Program,
+            wasm::{ProgramError, WasmProgram},
+        },
         systems::{AffixKeys, StenoSystem},
     },
 };
 
-/// Version of the `system.toml` format that qlover reads.
-pub const FORMAT: u32 = 1;
+/// Last version of the `system.toml` format, which qlover reads as well as the ones before.
+pub const FORMAT: u32 = 2;
+
+/// First version of the `system.toml` format with a program.
+const PROGRAM_FORMAT: u32 = 2;
 
 /// Error of reading a `system.toml` file.
 #[derive(Debug, Error)]
@@ -58,7 +68,7 @@ pub enum SystemError {
     #[error("invalid system file")]
     Parse(#[from] toml::de::Error),
     /// The file is in a format that qlover does not read.
-    #[error("system format {found} is not supported; qlover reads format {FORMAT}")]
+    #[error("system format {found} is not supported; qlover reads formats 1 to {FORMAT}")]
     Format {
         /// Format that the file declares.
         found: u32,
@@ -87,6 +97,9 @@ pub enum SystemError {
     /// A default dictionary names a builtin dictionary that qlover does not have.
     #[error("unknown builtin dictionary {0:?}")]
     Dictionary(String),
+    /// A system with a program is in a format without programs.
+    #[error("a program needs `format = {PROGRAM_FORMAT}`")]
+    ProgramFormat,
     /// A file that the system names is out of the folder of its plugin.
     #[error("{0:?} is outside of the plugin")]
     Outside(String),
@@ -107,7 +120,7 @@ struct Header {
 pub(crate) struct SystemFile {
     /// Version of the file format, checked by [`Header`].
     #[expect(dead_code, reason = "checked before the file is read")]
-    #[cfg_attr(test, schemars(description = "Version of the file format.", extend("const" = FORMAT)))]
+    #[cfg_attr(test, schemars(description = "Version of the file format."))]
     format: u32,
     /// Name of the system.
     name: String,
@@ -134,6 +147,11 @@ pub(crate) struct SystemFile {
     /// Dictionaries of the system.
     #[serde(default)]
     dictionaries: DictionariesSection,
+    /// WebAssembly module that translates the strokes that no dictionary does.
+    program: Option<String>,
+    /// Values for the program.
+    #[serde(default)]
+    program_options: Map<String, Value>,
 }
 
 /// [`AffixKeys`] of `system.toml`, by the notation of their chords.
@@ -268,6 +286,12 @@ pub struct DataSystem {
     affix_keys: AffixKeys,
     /// Dictionaries that a profile uses when it lists none, as written in the file.
     default_dictionaries: Vec<String>,
+    /// File of the program, as written in the file.
+    program_file: Option<String>,
+    /// Values for the program.
+    program_options: Map<String, Value>,
+    /// Program that translates the strokes that no dictionary does, once loaded.
+    program: Option<Arc<dyn Program>>,
 }
 
 /// System with the keys of a steno machine, which no device presses, and no dictionaries.
@@ -294,12 +318,16 @@ impl DataSystem {
     /// invalid system.
     pub fn from_toml(text: &str) -> Result<Self, SystemError> {
         let header: Header = toml::from_str(text)?;
-        if header.format != FORMAT {
+        if !(1..=FORMAT).contains(&header.format) {
             return Err(SystemError::Format {
                 found: header.format,
             });
         }
         let file: SystemFile = toml::from_str(text)?;
+        let has_program = file.program.is_some() || !file.program_options.is_empty();
+        if has_program && header.format < PROGRAM_FORMAT {
+            return Err(SystemError::ProgramFormat);
+        }
 
         let parse_keys = |s: &str| keys::parse_keys(s).ok_or_else(|| SystemError::Key(s.into()));
         let keys = parse_keys(&file.keys)?;
@@ -365,6 +393,9 @@ impl DataSystem {
             suffixes,
             affix_keys,
             default_dictionaries: file.dictionaries.default,
+            program_file: file.program,
+            program_options: file.program_options,
+            program: None,
         })
     }
 
@@ -402,6 +433,29 @@ impl DataSystem {
     pub fn load_word_list(&mut self, text: &str) -> Result<(), OrthographyError> {
         let orthography = self.orthography.as_ref().clone().with_words(text)?;
         self.orthography = Arc::new(orthography);
+        Ok(())
+    }
+
+    /// Returns the system with a program.
+    #[cfg(test)]
+    pub(crate) fn with_program(mut self, program: Arc<dyn Program>) -> Self {
+        self.program = Some(program);
+        self
+    }
+
+    /// Returns the file of the program, as written in the file.
+    pub fn program_file(&self) -> Option<&str> {
+        self.program_file.as_deref()
+    }
+
+    /// Loads the WebAssembly module of the program.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ProgramError`] if it is not a program that qlover can run.
+    pub fn load_program(&mut self, module: &[u8]) -> Result<(), ProgramError> {
+        let program = WasmProgram::new(module, self.program_options.clone())?;
+        self.program = Some(Arc::new(program));
         Ok(())
     }
 
@@ -454,5 +508,9 @@ impl StenoSystem for DataSystem {
 
     fn orthography(&self) -> &Arc<Orthography> {
         &self.orthography
+    }
+
+    fn program(&self) -> Option<&dyn Program> {
+        self.program.as_deref()
     }
 }

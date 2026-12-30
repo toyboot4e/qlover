@@ -97,6 +97,7 @@ use crate::{
         formatting::FormatOptions,
         keys::StenoKeyboardLayout,
         orthography::OrthographyError,
+        program::wasm::ProgramError,
         systems::{
             StenoSystem,
             data::{DataSystem, Keymap, SystemError, SystemFiles},
@@ -197,6 +198,16 @@ pub enum ConfigError {
         /// Error of the system.
         #[source]
         source: SystemError,
+    },
+
+    /// The program of a system cannot run.
+    #[error("invalid program {}", path.display())]
+    Program {
+        /// WebAssembly module.
+        path: PathBuf,
+        /// Error of the program.
+        #[source]
+        source: ProgramError,
     },
 
     /// A `plugin.toml` file does not define a valid plugin.
@@ -869,6 +880,7 @@ impl FoundSystem {
         for file in dictionaries
             .filter(|name| !name.starts_with("builtin:"))
             .chain(system.word_list())
+            .chain(system.program_file())
         {
             let in_source = system.files.in_source(file);
             let leaves = match in_source {
@@ -1602,11 +1614,21 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if the system is not found, it or its word list cannot be read or
-    /// is not valid, or the keymap of the profile does not fit it.
+    /// Returns a [`ConfigError`] if the system is not found, it, its program or its word list
+    /// cannot be read or is not valid, or the keymap of the profile does not fit it.
     pub fn load_system(&self, profile: &Profile) -> Result<DataSystem, ConfigError> {
         let mut system = self.find_system(&profile.system)?.read()?;
         system.remap(&profile.keymap).map_err(ConfigError::Keymap)?;
+        if let Some(name) = system.program_file() {
+            let path = system.files().path(Path::new(name));
+            let module = fs::read(&path).map_err(|source| ConfigError::Read {
+                path: path.clone(),
+                source,
+            })?;
+            system
+                .load_program(&module)
+                .map_err(|source| ConfigError::Program { path, source })?;
+        }
         let Some(name) = system.word_list() else {
             return Ok(system);
         };

@@ -10,10 +10,7 @@ use test_strategy::proptest;
 use super::{CONFIG_LINE, split_line};
 use crate::{
     config::{Config, ConfigFile, DictionaryConfig, DictionarySource, plugin::PluginFile},
-    model::systems::{
-        data::{FORMAT, SystemFile},
-        test::ENGLISH_TOML,
-    },
+    model::systems::{data::SystemFile, test::ENGLISH_TOML},
 };
 
 /// Folder of the schemas in their public URLs.
@@ -62,22 +59,23 @@ impl JsonSchema for DictionaryConfig {
 }
 
 /// File format with a schema.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Kind {
     Config,
     Plugin,
-    System,
+    /// System in the format of this version.
+    System(u32),
 }
 
 impl Kind {
-    const ALL: [Self; 3] = [Self::Config, Self::Plugin, Self::System];
+    const ALL: [Self; 4] = [Self::Config, Self::Plugin, Self::System(1), Self::System(2)];
 
     /// Returns the name of the schema file.
     fn file(self) -> String {
         match self {
             Self::Config => "config.json".to_owned(),
             Self::Plugin => format!("plugin-{}.json", crate::config::plugin::FORMAT),
-            Self::System => format!("system-{FORMAT}.json"),
+            Self::System(format) => format!("system-{format}.json"),
         }
     }
 
@@ -94,13 +92,20 @@ impl Kind {
                 "qlover plugin",
                 generator.into_root_schema_for::<PluginFile>(),
             ),
-            Self::System => (
+            Self::System(_) => (
                 "qlover steno system",
                 generator.into_root_schema_for::<SystemFile>(),
             ),
         };
         let mut schema = schema.to_value();
         clean(&mut schema);
+        if let Self::System(format) = self {
+            let fields = schema["properties"].as_object_mut().unwrap();
+            fields["format"]["const"] = json!(format);
+            if format == 1 {
+                fields.retain(|name, _| !name.starts_with("program"));
+            }
+        }
         schema["$id"] = json!(format!("{URL}/{}", self.file()));
         schema["title"] = json!(title);
         schema
@@ -111,7 +116,12 @@ impl Kind {
         match self {
             Self::Config => toml::from_str::<ConfigFile>(text).is_ok(),
             Self::Plugin => PluginFile::from_toml(text).is_ok(),
-            Self::System => toml::from_str::<SystemFile>(text).is_ok(),
+            Self::System(format) => {
+                let has_program =
+                    |table: toml::Table| table.keys().any(|k| k.starts_with("program"));
+                toml::from_str::<SystemFile>(text).is_ok()
+                    && (format > 1 || toml::from_str(text).is_ok_and(|table| !has_program(table)))
+            }
         }
     }
 
@@ -123,9 +133,16 @@ impl Kind {
                 .into_iter()
                 .find(|text| text.contains("[sources."))
                 .unwrap(),
-            Self::System => format!(
-                "{ENGLISH_TOML}\n[affix_keys]\nprefixes = {{ \"\" = \"\" }}\nsuffixes = {{ \"-S\" = \"{{^}}s\" }}\n"
-            ),
+            Self::System(format) => {
+                let program = match format {
+                    1 => "",
+                    _ => "program = \"a.wasm\"\nprogram_options = { mode = \"a\" }\n",
+                };
+                let affixes =
+                    "[affix_keys]\nprefixes = { \"\" = \"\" }\nsuffixes = { \"-S\" = \"{^}s\" }\n";
+                let system = ENGLISH_TOML.replacen("format = 1", &format!("format = {format}"), 1);
+                format!("{program}{system}\n{affixes}")
+            }
         };
         toml::from_str(&text).unwrap()
     }
@@ -274,17 +291,24 @@ fn schemas_agree_with_the_readers(
     #[strategy(prop::option::weighted(0.8, values()))] new: Option<toml::Value>,
 ) {
     thread_local! {
-        static VALIDATORS: [Validator; 3] =
+        static VALIDATORS: [Validator; 4] =
             Kind::ALL.map(|kind| jsonschema::validator_for(&kind.schema()).unwrap());
     }
     let mut file = kind.example();
     mutate(&mut file, &path, new);
     let text = toml::to_string(&file).unwrap();
     let json = serde_json::to_value(&file).unwrap();
-    let accepts = VALIDATORS.with(|validators| validators[kind as usize].is_valid(&json));
-    let format = i64::from(FORMAT);
+    let accepts = VALIDATORS.with(|validators| {
+        let index = Kind::ALL.iter().position(|k| *k == kind).unwrap();
+        validators[index].is_valid(&json)
+    });
+    let format = match kind {
+        Kind::Config => None,
+        Kind::Plugin => Some(crate::config::plugin::FORMAT),
+        Kind::System(format) => Some(format),
+    };
     let reads = kind.reads(&text)
-        && (matches!(kind, Kind::Config) || file["format"].as_integer() == Some(format));
+        && format.is_none_or(|format| file["format"].as_integer() == Some(i64::from(format)));
     prop_assert_eq!(accepts, reads, "{}", text);
 }
 

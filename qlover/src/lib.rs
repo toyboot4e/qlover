@@ -32,6 +32,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+use serde_json::Value;
+
 use crate::{
     input::{
         MachineConfig,
@@ -42,6 +44,7 @@ use crate::{
         dictionary::{Dictionaries, EntryChange, Outline, Output, StenoDictionary},
         formatting::{FormatOptions, Formatter, OutputCommand},
         keys::Stroke,
+        program::Typist,
         suggestions::{self, Suggestion},
         systems::StenoSystem,
         translation::{Diff, Translator},
@@ -145,6 +148,8 @@ struct SetAside {
     translator: Translator,
     /// Formatter of the text typed before.
     formatter: Formatter,
+    /// Text of the field before that was formatted but not typed.
+    typist: Typist,
     /// Dictionaries, if the field filtered them.
     dicts: Option<Dictionaries>,
 }
@@ -179,6 +184,8 @@ pub struct Engine {
     pub(crate) translator: Translator,
     /// Turns translations into text edits.
     pub formatter: Formatter,
+    /// Turns the edits into keys if the system has a program.
+    typist: Typist,
     /// Translator and formatter of the text typed before output was suspended, or `None` while
     /// output is enabled.
     suspended: Option<(Translator, Formatter)>,
@@ -214,6 +221,7 @@ impl Engine {
             log: StrokeLog::default(),
             translator: Translator::new(),
             formatter,
+            typist: Typist::default(),
             suspended: None,
             set_aside: None,
             machine: MachineConfig::default(),
@@ -345,6 +353,7 @@ impl Engine {
         if let Some(set_aside) = self.set_aside.take() {
             self.translator = set_aside.translator;
             self.formatter = set_aside.formatter;
+            self.typist = set_aside.typist;
             if let Some(dicts) = set_aside.dicts {
                 self.dicts = dicts;
             }
@@ -363,9 +372,13 @@ impl Engine {
             }
             EntryField::Text => None,
         };
+        let translator = self.translator.take();
+        self.translator.accepts =
+            (field == EntryField::Outline).then_some(outline_field_translates);
         self.set_aside = Some(SetAside {
-            translator: self.translator.take(),
+            translator,
             formatter: std::mem::replace(&mut self.formatter, formatter),
+            typist: std::mem::take(&mut self.typist),
             dicts,
         });
     }
@@ -412,6 +425,7 @@ impl Engine {
             .map(ToString::to_string)
             .collect::<Vec<_>>();
         found.sort();
+        found.extend(self.program_outlines(text).iter().map(ToString::to_string));
         let text_info = if found.is_empty() {
             format!("{text} is not in the dictionary")
         } else {
@@ -425,7 +439,15 @@ impl Engine {
     pub fn look_up(&self, field: EntryField, typed: &str) -> Vec<Suggestion> {
         let dicts = self.dictionaries();
         if field == EntryField::Text {
-            return suggestions::find(dicts, typed);
+            let mut found = suggestions::find(dicts, typed);
+            let outlines = self.program_outlines(typed);
+            if !outlines.is_empty() {
+                found.push(Suggestion {
+                    text: typed.trim().to_owned(),
+                    outlines,
+                });
+            }
+            return found;
         }
         let written = self.parse_outline(typed).and_then(|outline| {
             let Output::String(text) = dicts.get(&outline)?.into_owned();
@@ -435,6 +457,15 @@ impl Engine {
             })
         });
         written.into_iter().collect()
+    }
+
+    /// Finds the outlines that write a text with the program of the system, if it has one.
+    fn program_outlines(&self, text: &str) -> Vec<Outline> {
+        let text = text.trim();
+        match self.system.program() {
+            Some(program) if !text.is_empty() => program.look_up(text),
+            _ => Vec::new(),
+        }
     }
 
     /// Reads an outline typed in an add-translation window, with strokes separated by `/` or
@@ -593,6 +624,11 @@ impl Engine {
         self.dicts = dicts;
         self.chords.reset();
         self.forget_text();
+        // It means nothing to the program of another system.
+        self.translator.mode = Value::Null;
+        if let Some((translator, _)) = &mut self.suspended {
+            translator.mode = Value::Null;
+        }
     }
 
     /// Connects to the [`machine`](Self::machine), dropping the translations that undo could erase.
@@ -628,6 +664,7 @@ impl Engine {
     fn forget_text(&mut self) {
         self.translator.clear();
         self.formatter.clear();
+        self.typist = Typist::default();
         if let Some((translator, formatter)) = &mut self.suspended {
             translator.clear();
             formatter.clear();
@@ -681,6 +718,10 @@ impl Engine {
         }
         if !was_enabled {
             output.clear();
+        } else if let Some(program) = self.system.program()
+            && self.translator.accepts.is_none()
+        {
+            output = self.typist.render(program, &self.translator.mode, output);
         }
         output.extend(quit);
         self.set_output(enabled);

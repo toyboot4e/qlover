@@ -1,8 +1,8 @@
 # Plugins
 
-Design of how qlover finds and reads plugins: folders that add steno systems, and later programs, to it.
+Design of how qlover finds and reads plugins: folders that add steno systems, and their programs, to it.
 
-Built so far: plugins with systems, as data only, and their [sources](#sources). [Programs](#programs) come next.
+Built so far: plugins with systems, their [sources](#sources) and their [programs](#programs).
 
 ## Goals
 
@@ -10,7 +10,7 @@ Built so far: plugins with systems, as data only, and their [sources](#sources).
 - [qlover-defaults](https://github.com/toyboot4e/qlover-defaults) is a plugin like any other.
 - One plugin can hold several systems that share files, and plugins can use the same names for their systems.
 - A plugin can wrap files of another project without a copy of them.
-- Programs fit in later without moving any folder.
+- A system can bring logic of its own, which cannot harm the computer.
 
 ## Layout
 
@@ -49,7 +49,7 @@ pinchord = "pinchord/system.toml"
 
 The first line is optional, and has editors complete and check the fields. The one of a system file is
 `#:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/system-1.json`.
-The number in the name of a schema is the `format`.
+The number in the name of a schema is the `format`, 2 for a system with a [program](#programs).
 
 A system of one's own needs no plugin: it is `my-steno.toml` or `my-steno/system.toml` in `systems` next to the
 configuration file. Having both is an error.
@@ -157,28 +157,43 @@ mejiro/
   plugin.toml
   Cargo.toml, src/
   mejiro.wasm
-  two-hand.toml    # program = "mejiro.wasm"
-  one-hand.toml    # program = "mejiro.wasm"
+  romaji.toml
+  kana.toml
 ```
 
-Only a system with a program declares the next `format` of system files, so that an older qlover refuses it with a
-clear error. qlover builds nothing: a plugin ships its compiled module.
-
-A sketch of the interface, to be settled with Mejiro as the first program:
-
-```text
-translate(stroke, previous state) -> (text to replace, output, next state) or nothing
+```toml
+format = 2
+program = "mejiro.wasm"
+program_options = { output = "romaji" }
 ```
 
-- The state is bytes that only the program understands. qlover keeps them with each translation, so undo restores them.
-- The output is in the syntax of Plover dictionaries. Undo, repeat and switching the input method are commands that
-  qlover runs.
-- Dictionaries come first, so that users can override a program. When neither has a translation, the stroke is
-  untranslated.
-- A program has no access to files or the network.
+A system with a program needs format 2 of system files, so that an older qlover refuses it with a clear error. qlover
+builds nothing: a plugin ships its compiled module. `program_options` has any values, which the program gets with each
+request.
+
+### Interface
+
+qlover asks the program to translate a stroke when no dictionary has a translation, so that users can override it. The
+answer has:
+
+- `output`, in the syntax of dictionaries. `{:erase:<n>}` rewrites the text before, and `=undo` and
+  `=repeat_last_translation` run as from a dictionary. Without an output, the stroke only changes the mode.
+- `state`, which qlover keeps with the translation, so that undo restores the one before.
+- `mode`, which undo leaves alone, such as whether to type romaji.
+
+The program also learns whether its own text is right before the cursor. It keeps nothing itself, and the same request
+has to have the same answer.
+
+Two more functions are optional. One turns the text to type into keys, as an input method for Japanese reads keys and not
+text, and can hold back the end of it until more follows. The other finds the outlines of a text.
+
+- Requests and replies are JSON. The documentation of `qlover::model::program::wasm` lists the functions and fields.
 - The interface has a version, which the program declares.
+- A program imports nothing, so it has no access to files or the network. A call that runs for too long is stopped, and
+  the stroke is untranslated then.
 
 ## Open questions
 
 - Whether the GUI and the TUI can install and update plugins too.
+- Whether suggestions and the search for entries ask programs too, which can take a while for each stroke.
 - What else a plugin can provide, such as dictionaries without a system.

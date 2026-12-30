@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::model::{
     keys::{LetterWithSide, StenoKeyboardLayout, Stroke},
     orthography::Orthography,
+    program::Program,
 };
 
 pub mod data;
@@ -56,4 +57,7 @@ pub trait StenoSystem {
 
     /// Returns the [`Orthography`] that adds suffixes to words.
     fn orthography(&self) -> &Arc<Orthography>;
+
+    /// Returns the [`Program`] that translates the strokes that no dictionary does, if any.
+    fn program(&self) -> Option<&dyn Program>;
 }
