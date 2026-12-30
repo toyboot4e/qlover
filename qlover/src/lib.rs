@@ -37,7 +37,7 @@ use serde_json::Value;
 
 use crate::{
     input::{
-        MachineConfig,
+        Inputs, Machine,
         chord::{ChordDetector, ChordMode, Repeat},
         keyboard, plover_hid,
     },
@@ -76,9 +76,9 @@ pub enum EngineCommand {
     },
     /// A chord did not form a valid stroke, with a message.
     NotTranslated(String),
-    /// The device disconnected, and [`Engine::connect`] must run again.
+    /// A device disconnected, which [`Engine::connect`] connects to once it is there again.
     #[cfg(not(target_family = "wasm"))]
-    Disconnected,
+    Disconnected(input::DeviceInfo),
 }
 
 /// Request of a `{PLOVER:…}` command for the frontend, as Plover's engine hooks.
@@ -163,7 +163,30 @@ fn outline_field_translates(Output::String(text): &Output) -> bool {
     text == "=undo" || escaped.contains("{#") || escaped.contains("{PLOVER:")
 }
 
-/// Steno engine that turns the chords of a device into [`EngineCommand`]s.
+/// Device that an [`Engine`] reads.
+#[cfg(not(target_family = "wasm"))]
+struct Connection {
+    /// Receives the events of the thread that reads the device.
+    link: input::DeviceLink,
+    /// Turns the key states of the device into chords.
+    chords: ChordDetector,
+    /// Whether a stroke came.
+    heard: bool,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Connection {
+    /// Returns what is known of the device.
+    fn state(&self) -> input::DeviceState {
+        if self.link.device().machine == Machine::GeminiPr && !self.heard {
+            input::DeviceState::Silent
+        } else {
+            input::DeviceState::Connected
+        }
+    }
+}
+
+/// Steno engine that turns the chords of devices into [`EngineCommand`]s.
 pub struct Engine {
     /// Dictionaries that translate outlines.
     pub dicts: Dictionaries,
@@ -173,7 +196,8 @@ pub struct Engine {
     pub key_delay: std::time::Duration,
     /// Keyboard layout to type by, for [`Output::set_layout`](output::Output::set_layout).
     pub keyboard_layout: Option<String>,
-    /// Turns the key states of the device into chords.
+    /// Turns the key states of [`Engine::update_keys`] into chords. Each device read by the engine
+    /// has its own, with the same settings.
     chords: ChordDetector,
     /// Logs strokes and translations to a file.
     pub log: StrokeLog,
@@ -188,21 +212,23 @@ pub struct Engine {
     suspended: Option<(Translator, Formatter)>,
     /// State from before an [`EntryField`] took the focus, or `None` while none has it.
     set_aside: Option<SetAside>,
-    /// Device that [`Engine::connect`] connects to.
-    machine: MachineConfig,
-    /// Steno keys that the keys of the device press.
-    device_keys: DeviceKeys,
+    /// Devices that [`Engine::connect`] connects to besides those of Plover HID.
+    inputs: Inputs,
+    /// Steno keys that the keys of each kind of device press.
+    device_keys: [DeviceKeys; Machine::ALL.len()],
     /// Device keys of the last chord.
-    last_keys: u64,
-    /// How the thread that reads a keyboard as the device treats its keys.
+    last_keys: Option<(Machine, u64)>,
+    /// How the thread that reads the keyboard treats its keys.
     keyboard: Arc<keyboard::Modes>,
-    /// Receives the events of the thread that reads the device, or `None` before one is connected.
+    /// Devices that are read.
     #[cfg(not(target_family = "wasm"))]
-    rx: Option<input::DeviceLink>,
-    /// Whether another device was picked while one was connected, which [`Engine::poll`] has yet
-    /// to report.
+    connections: Vec<Connection>,
+    /// Devices found by the last [`Engine::connect`], with what became of them since.
     #[cfg(not(target_family = "wasm"))]
-    dropped: bool,
+    devices: Vec<input::DeviceStatus>,
+    /// Devices that the engine dropped, which [`Engine::poll`] has yet to report.
+    #[cfg(not(target_family = "wasm"))]
+    dropped: Vec<input::DeviceInfo>,
     /// Time that [`Engine::poll`] measures key changes from.
     #[cfg(not(target_family = "wasm"))]
     epoch: std::time::Instant,
@@ -211,8 +237,8 @@ pub struct Engine {
 impl Engine {
     /// Creates an [`Engine`] for a [`StenoSystem`], with no dictionaries and no device.
     pub fn new(system: Box<dyn StenoSystem>, mode: ChordMode) -> Self {
-        let machine = MachineConfig::default();
-        let device_keys = DeviceKeys::of(&*system, machine.machine);
+        let device_keys = Machine::ALL.map(|machine| DeviceKeys::of(&*system, machine));
+        let steno = device_keys[Machine::Keyboard as usize].mask();
         Self {
             dicts: Dictionaries::default(),
             system,
@@ -225,18 +251,20 @@ impl Engine {
             typist: Typist::default(),
             suspended: None,
             set_aside: None,
-            machine,
-            last_keys: 0,
+            inputs: Inputs::default(),
+            last_keys: None,
             keyboard: Arc::new(keyboard::Modes {
-                suppress: AtomicBool::new(device_keys.mask() != 0),
+                suppress: AtomicBool::new(steno != 0),
                 arpeggiate: AtomicBool::new(mode == ChordMode::Arpeggiate),
-                steno: AtomicU64::new(device_keys.mask()),
+                steno: AtomicU64::new(steno),
             }),
             device_keys,
             #[cfg(not(target_family = "wasm"))]
-            rx: None,
+            connections: Vec::new(),
             #[cfg(not(target_family = "wasm"))]
-            dropped: false,
+            devices: Vec::new(),
+            #[cfg(not(target_family = "wasm"))]
+            dropped: Vec::new(),
             #[cfg(not(target_family = "wasm"))]
             epoch: std::time::Instant::now(),
         }
@@ -289,7 +317,7 @@ impl Engine {
     ///
     /// Without a key that presses a steno key, capturing it would only keep the user from typing.
     fn update_suppress(&self) {
-        let suppress = self.output_enabled() && self.device_keys.mask() != 0;
+        let suppress = self.output_enabled() && self.device_keys(Machine::Keyboard).mask() != 0;
         self.keyboard.suppress.store(suppress, Ordering::Relaxed);
     }
 
@@ -306,57 +334,71 @@ impl Engine {
     /// Changes when chords are reported, dropping the chord in progress.
     pub fn set_chord_mode(&mut self, mode: ChordMode) {
         self.chords.set_mode(mode);
+        #[cfg(not(target_family = "wasm"))]
+        for connection in &mut self.connections {
+            connection.chords.set_mode(mode);
+        }
         let arpeggiate = mode == ChordMode::Arpeggiate;
         self.keyboard
             .arpeggiate
             .store(arpeggiate, Ordering::Relaxed);
     }
 
-    /// Returns the device that [`Engine::connect`] connects to.
-    pub fn machine(&self) -> &MachineConfig {
-        &self.machine
+    /// Returns the devices that [`Engine::connect`] connects to besides those of Plover HID.
+    pub fn inputs(&self) -> &Inputs {
+        &self.inputs
     }
 
-    /// Changes the device that [`Engine::connect`] connects to, dropping the connected one if it is
-    /// another, which [`Engine::poll`] reports as [`EngineCommand::Disconnected`].
-    ///
-    /// The keys of another device press what the system maps them to.
-    pub fn set_machine(&mut self, machine: MachineConfig) {
-        if self.machine == machine {
-            return;
-        }
-        self.machine = machine;
-        self.set_device_keys(DeviceKeys::of(&*self.system, self.machine.machine));
+    /// Changes the devices that [`Engine::connect`] connects to, dropping those that are not among
+    /// them anymore, which [`Engine::poll`] reports as [`EngineCommand::Disconnected`].
+    pub fn set_inputs(&mut self, inputs: Inputs) {
+        self.inputs = inputs;
         #[cfg(not(target_family = "wasm"))]
         {
-            self.dropped |= self.rx.is_some();
-            self.disconnect();
+            let inputs = &self.inputs;
+            self.connections.retain(|connection| {
+                let device = connection.link.device();
+                let keep = inputs.has(device);
+                if !keep {
+                    self.dropped.push(device.clone());
+                }
+                keep
+            });
+            for status in &mut self.devices {
+                if !inputs.has(&status.device) {
+                    status.state = input::DeviceState::Off;
+                }
+            }
         }
     }
 
-    /// Changes what the keys of the device press, unless they are those of another [`Machine`](input::Machine).
+    /// Changes what the keys of a kind of device press.
     pub fn set_device_keys(&mut self, keys: DeviceKeys) {
-        if keys.machine() != self.machine.machine {
-            return;
+        if keys.machine() == Machine::Keyboard {
+            self.keyboard.steno.store(keys.mask(), Ordering::Relaxed);
         }
-        self.keyboard.steno.store(keys.mask(), Ordering::Relaxed);
-        self.device_keys = keys;
+        let machine = keys.machine();
+        self.device_keys[machine as usize] = keys;
         self.update_suppress();
     }
 
-    /// Returns what the keys of the device press.
-    pub fn device_keys(&self) -> &DeviceKeys {
-        &self.device_keys
+    /// Returns what the keys of a kind of device press.
+    pub fn device_keys(&self, machine: Machine) -> &DeviceKeys {
+        &self.device_keys[machine as usize]
     }
 
     /// Returns the device keys of the last chord, with their bits.
-    pub fn last_keys(&self) -> u64 {
+    pub fn last_keys(&self) -> Option<(Machine, u64)> {
         self.last_keys
     }
 
     /// Turns double-tap repeat on with a [`Repeat`], or off with `None`.
     pub fn set_repeat(&mut self, repeat: Option<Repeat>) {
         self.chords.set_repeat(repeat);
+        #[cfg(not(target_family = "wasm"))]
+        for connection in &mut self.connections {
+            connection.chords.set_repeat(repeat);
+        }
     }
 
     /// Returns why the strokes or translations could not be logged, once.
@@ -644,24 +686,38 @@ impl Engine {
         }
     }
 
-    /// Drops the device, so that [`Engine::poll`] reports nothing until [`Engine::connect`] runs
-    /// again, and the chord in progress.
+    /// Drops the devices and the chords in progress, which [`Engine::poll`] reports as
+    /// [`EngineCommand::Disconnected`]. [`Engine::connect`] connects to them again.
     #[cfg(not(target_family = "wasm"))]
     pub fn disconnect(&mut self) {
-        self.rx = None;
         self.chords.reset();
+        let dropped = self.connections.drain(..);
+        self.dropped
+            .extend(dropped.map(|connection| connection.link.device().clone()));
+        self.devices.clear();
     }
 
-    /// Switches to a [`StenoSystem`] and its [`Dictionaries`], keeping the device connected.
+    /// Forgets the chords in progress.
+    fn reset_chords(&mut self) {
+        self.chords.reset();
+        #[cfg(not(target_family = "wasm"))]
+        for connection in &mut self.connections {
+            connection.chords.reset();
+        }
+    }
+
+    /// Switches to a [`StenoSystem`] and its [`Dictionaries`], keeping the devices connected.
     ///
-    /// The chord in progress and the translations that undo could erase are dropped, as on
-    /// [`Engine::connect`], and an [`EntryField`] loses the focus.
+    /// The chord in progress and the translations that undo could erase are dropped, and an
+    /// [`EntryField`] loses the focus.
     pub fn set_system(&mut self, system: Box<dyn StenoSystem>, dicts: Dictionaries) {
         self.focus_entry(None);
         self.system = system;
-        self.set_device_keys(DeviceKeys::of(&*self.system, self.machine.machine));
+        for machine in Machine::ALL {
+            self.set_device_keys(DeviceKeys::of(&*self.system, machine));
+        }
         self.dicts = dicts;
-        self.chords.reset();
+        self.reset_chords();
         self.forget_text();
         // It means nothing to the program of another system.
         self.translator.mode = Value::Null;
@@ -670,33 +726,121 @@ impl Engine {
         }
     }
 
-    /// Connects to the [`machine`](Self::machine), dropping the translations that undo could erase.
+    /// Connects to the devices that are plugged in and not connected yet: any of Plover HID, and
+    /// those of [`inputs`](Self::inputs).
     ///
-    /// # Errors
-    ///
-    /// Returns an [`input::ConnectError`] if the device is not found or cannot be used.
+    /// Returns those that connected, and why others cannot be used, once for each reason. The
+    /// translations and the devices already connected stay, so that it can run every now and then.
     #[cfg(not(target_family = "wasm"))]
-    pub fn connect(&mut self, hid: &mut hidapi::HidApi) -> Result<(), input::ConnectError> {
-        // Two links to one device would compete for it.
-        self.rx = None;
-        let link = input::connect(&self.machine, hid, &self.keyboard)?;
-        self.attach(link);
-        Ok(())
+    pub fn connect(
+        &mut self,
+        hid: &mut hidapi::HidApi,
+    ) -> Vec<Result<input::DeviceInfo, input::ConnectError>> {
+        let plugged = input::devices(hid);
+        let keyboard = Arc::clone(&self.keyboard);
+        self.connect_among(plugged, |device| input::open(device, hid, &keyboard))
     }
 
-    /// Returns the connected device, if any.
+    /// Connects to devices as [`Engine::connect`] does, given those plugged in and how to open one.
     #[cfg(not(target_family = "wasm"))]
-    pub fn device(&self) -> Option<&input::DeviceInfo> {
-        self.rx.as_ref().map(input::DeviceLink::device)
+    fn connect_among(
+        &mut self,
+        mut found: Vec<input::DeviceInfo>,
+        mut open: impl FnMut(&input::DeviceInfo) -> Result<input::DeviceLink, input::ConnectError>,
+    ) -> Vec<Result<input::DeviceInfo, input::ConnectError>> {
+        use input::{ConnectError, DeviceInfo, DeviceState, DeviceStatus};
+
+        // Ports of other buses than USB are not among those found, and neither is a device that
+        // was unplugged before its thread noticed.
+        let others = [DeviceInfo::keyboard()]
+            .into_iter()
+            .chain(self.connections.iter().map(|c| c.link.device().clone()))
+            .chain(
+                self.inputs
+                    .serial_ports
+                    .iter()
+                    .map(|p| DeviceInfo::serial_port(p)),
+            );
+        for device in others {
+            if !found.iter().any(|d| d.is_same(&device)) {
+                found.push(device);
+            }
+        }
+        found.sort_by_key(|device| match device.machine {
+            Machine::PloverHid => 0,
+            Machine::Keyboard => 1,
+            Machine::GeminiPr => 2,
+        });
+
+        let mut news = Vec::new();
+        let mut devices = Vec::<DeviceStatus>::new();
+        for device in found {
+            if devices.iter().any(|d| d.device.is_same(&device)) {
+                continue;
+            }
+            let state = if let Some(connection) = self.connection(&device) {
+                connection.state()
+            } else if !self.inputs.has(&device) {
+                DeviceState::Off
+            } else {
+                match open(&device) {
+                    Ok(link) => {
+                        news.push(Ok(device.clone()));
+                        self.attach(link)
+                    }
+                    Err(ConnectError::NotFound) => DeviceState::Missing,
+                    Err(e) => {
+                        let last = self.devices.iter().find(|d| d.device.is_same(&device));
+                        if last.and_then(DeviceStatus::error) != Some(&e) {
+                            news.push(Err(e.clone()));
+                        }
+                        DeviceState::Failed(e)
+                    }
+                }
+            };
+            devices.push(DeviceStatus { device, state });
+        }
+        self.devices = devices;
+        news
     }
 
-    /// Reads the events of a [`input::DeviceLink`] from now on.
+    /// Returns the connection to a device, if there is one.
     #[cfg(not(target_family = "wasm"))]
-    fn attach(&mut self, link: input::DeviceLink) {
-        self.chords.reset();
-        self.forget_text();
-        self.dropped = false;
-        self.rx = Some(link);
+    fn connection(&self, device: &input::DeviceInfo) -> Option<&Connection> {
+        self.connections
+            .iter()
+            .find(|connection| connection.link.device().is_same(device))
+    }
+
+    /// Returns the devices that are plugged in or to be read, as of the last [`Engine::connect`],
+    /// with what [`Engine::poll`] learnt since.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn devices(&self) -> &[input::DeviceStatus] {
+        &self.devices
+    }
+
+    /// Reads the events of a [`input::DeviceLink`] from now on, and returns the state of the
+    /// device.
+    #[cfg(not(target_family = "wasm"))]
+    fn attach(&mut self, link: input::DeviceLink) -> input::DeviceState {
+        let mut chords = ChordDetector::new(self.chords.mode());
+        chords.set_repeat(self.chords.repeat());
+        let connection = Connection {
+            link,
+            chords,
+            heard: false,
+        };
+        let state = connection.state();
+        self.connections.push(connection);
+        state
+    }
+
+    /// Records what became of a device.
+    #[cfg(not(target_family = "wasm"))]
+    fn set_state(&mut self, device: &input::DeviceInfo, state: input::DeviceState) {
+        if let Some(status) = self.devices.iter_mut().find(|d| d.device.is_same(device)) {
+            status.state = state;
+        }
     }
 
     /// Forgets the translations and the text typed before, so that undo cannot erase them.
@@ -810,9 +954,10 @@ impl Engine {
         found
     }
 
-    /// Takes the keys held on the device at a time, as a duration since any fixed point, and
-    /// reports the stroke of a complete chord.
+    /// Takes the keys held on a Plover HID device at a time, as a duration since any fixed point,
+    /// and reports the stroke of a complete chord.
     ///
+    /// It is for a caller that reads the device itself, besides those of [`Engine::connect`].
     /// Returns `None` while a chord is still in progress.
     pub fn update_keys(
         &mut self,
@@ -820,20 +965,20 @@ impl Engine {
         now: std::time::Duration,
     ) -> Option<EngineCommand> {
         let bits = self.chords.update(held.0, now)?;
-        Some(self.chord(bits))
+        Some(self.chord(Machine::PloverHid, bits))
     }
 
     /// Reports the held chord again if double-tap repeat makes it due at a time, measured as in
     /// [`Engine::update_keys`].
     pub fn update_repeat(&mut self, now: std::time::Duration) -> Option<EngineCommand> {
         let bits = self.chords.update_repeat(now)?;
-        Some(self.chord(bits))
+        Some(self.chord(Machine::PloverHid, bits))
     }
 
-    /// Strokes the keys of a chord.
-    fn chord(&mut self, bits: u64) -> EngineCommand {
-        self.last_keys = bits;
-        let keys = self.device_keys.pressed(bits);
+    /// Strokes the keys of a chord on a kind of device.
+    fn chord(&mut self, machine: Machine, bits: u64) -> EngineCommand {
+        self.last_keys = Some((machine, bits));
+        let keys = self.device_keys(machine).pressed(bits);
         let kbd = self.system.keyboard();
         let Some(stroke) = kbd.stroke_from_keys(&keys).filter(|s| !s.is_empty()) else {
             return EngineCommand::NotTranslated(format!("no stroke for keys {keys:?}"));
@@ -858,35 +1003,52 @@ impl Engine {
         }
     }
 
-    /// Drains the pending events of the device into [`EngineCommand`]s.
+    /// Drains the pending events of the devices into [`EngineCommand`]s.
     ///
     /// Returns no commands before a device is connected.
     #[cfg(not(target_family = "wasm"))]
     pub fn poll(&mut self) -> Vec<EngineCommand> {
-        if std::mem::take(&mut self.dropped) {
-            return vec![EngineCommand::Disconnected];
-        }
-        let events = match &self.rx {
-            Some(rx) => rx.try_iter().collect::<Vec<_>>(),
-            None => return Vec::new(),
-        };
+        use input::{DeviceEvent, DeviceState};
 
-        let mut commands = Vec::new();
+        let dropped = std::mem::take(&mut self.dropped).into_iter();
+        let mut commands = dropped.map(EngineCommand::Disconnected).collect::<Vec<_>>();
         let now = self.epoch.elapsed();
-
-        for event in events {
-            match event {
-                input::DeviceEvent::Keys(held) => commands.extend(self.update_keys(held, now)),
-                input::DeviceEvent::Chord(keys) => commands.push(self.chord(keys.0)),
-                input::DeviceEvent::Disconnected => {
-                    self.rx = None;
-                    commands.push(EngineCommand::Disconnected);
-                    return commands;
+        let mut i = 0;
+        while let Some(connection) = self.connections.get_mut(i) {
+            let device = connection.link.device().clone();
+            let mut connected = true;
+            let mut chords = Vec::new();
+            for event in connection.link.try_iter() {
+                match event {
+                    DeviceEvent::Keys(held) => chords.extend(connection.chords.update(held.0, now)),
+                    DeviceEvent::Chord(keys) => chords.push(keys.0),
+                    DeviceEvent::Disconnected => {
+                        connected = false;
+                        break;
+                    }
                 }
             }
+            if connected {
+                chords.extend(connection.chords.update_repeat(now));
+            }
+            if !chords.is_empty() && !connection.heard {
+                connection.heard = true;
+                let state = connection.state();
+                self.set_state(&device, state);
+            }
+            commands.extend(
+                chords
+                    .into_iter()
+                    .map(|bits| self.chord(device.machine, bits)),
+            );
+            if connected {
+                i += 1;
+            } else {
+                self.connections.remove(i);
+                self.set_state(&device, DeviceState::Missing);
+                commands.push(EngineCommand::Disconnected(device));
+            }
         }
-        commands.extend(self.update_repeat(now));
-
         commands
     }
 }

@@ -2,14 +2,13 @@
 
 use std::{
     collections::BTreeMap,
-    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
 
 use qlover::{
     hidapi::HidApi,
-    input::{DeviceEvent, DeviceLink, Machine, MachineConfig, connect, keyboard},
+    input::{DeviceEvent, DeviceLink, Machine},
     model::board::{BoardKey, KEY},
 };
 
@@ -65,9 +64,8 @@ fn pressed(link: &DeviceLink) -> u64 {
 /// Connects to the keyboard, which switches to Plover HID, once it is plugged in.
 fn plugged_in(hid: &mut HidApi) -> (Box<dyn TestKeyboard>, DeviceLink) {
     let start = Instant::now();
-    let modes = Arc::new(keyboard::Modes::default());
     let link = loop {
-        match connect(&MachineConfig::default(), hid, &modes) {
+        match crate::connect(hid) {
             Ok(link) => break link,
             Err(e) => assert!(start.elapsed() < PATIENCE, "{e}"),
         }

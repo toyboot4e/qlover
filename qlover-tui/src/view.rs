@@ -7,7 +7,7 @@ use jiff::civil::Time;
 use qlover::{
     EntryField,
     config::{DEFAULT_PROFILE, DictionaryConfig, Setting},
-    input::{DeviceInfo, Machine},
+    input::{DeviceStatus, Health},
     model::{
         board::{BoardKey, KEY},
         entries::FoundEntry,
@@ -25,6 +25,9 @@ use ratatui::{
 };
 
 use crate::app::{App, Entry, EntryList, Input, LogTab, Target, Window};
+
+/// Longest line of a note on a setting.
+const NOTE_WIDTH: usize = 60;
 
 /// Color of what is active. The terminal picks its shade, so that it suits the background.
 const ACCENT: Color = Color::Cyan;
@@ -85,7 +88,7 @@ const KEYS: &[(char, &str, &str)] = &[
         "Profiles",
         "switch, add, rename, move and remove profiles",
     ),
-    ('i', "Devices", "list the devices plugged in, to pick one"),
+    ('i', "Devices", "list the devices, and turn them on and off"),
     ('e', "Settings", "change the settings of the profile"),
     ('s', "Suggestions", "show the outlines of the last words"),
     ('o', "Enable steno", "enable or disable steno, also ctrl+o"),
@@ -254,6 +257,21 @@ fn permission_lines(app: &App, width: usize) -> Vec<Item> {
     lines
 }
 
+/// Splits a text into lines of at most a number of characters, between words.
+fn words(text: &str, width: usize) -> Vec<String> {
+    let mut lines = Vec::<String>::new();
+    for word in text.split(' ').filter(|word| !word.is_empty()) {
+        match lines.last_mut() {
+            Some(line) if line.chars().count() + 1 + word.chars().count() <= width => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    lines
+}
+
 /// Splits a text into lines of a number of characters.
 fn split(text: &str, width: usize) -> impl Iterator<Item = Line<'static>> {
     let chars = text.chars().collect::<Vec<_>>();
@@ -287,14 +305,12 @@ fn switch(on: bool, label: &str) -> Line<'static> {
     Line::from(vec![mark, format!(" {label}").into()])
 }
 
-/// Returns the profile, the protocol, whether steno is enabled and the connection.
+/// Returns the profile, whether steno is enabled and the connection.
 fn header_items(app: &App) -> Vec<Item> {
-    let connection = if app.connected {
-        format!("● {}", app.device()).green()
-    } else {
-        let (reason, failed) = app.connection();
-        let color = if failed { Color::Red } else { Color::Yellow };
-        format!("○ {reason}").fg(color)
+    let connection = match app.connection() {
+        (devices, Health::Connected) => format!("● {devices}").green(),
+        (reason, Health::Waiting) => format!("○ {reason}").yellow(),
+        (reason, Health::Failed) => format!("○ {reason}").red(),
     };
     let named = |label: &'static str, value: &str| {
         Line::from(vec![label.dim(), " ".into(), value.to_owned().bold()])
@@ -304,10 +320,6 @@ fn header_items(app: &App) -> Vec<Item> {
         (
             named("Profile", app.session.profile_name()),
             Some(Target::Profile),
-        ),
-        (
-            named("Protocol", app.session.machine().label()),
-            Some(Target::Protocol),
         ),
         (
             switch(app.engine.output_enabled(), "Enable steno"),
@@ -749,7 +761,7 @@ fn window_content(app: &App, window: &Window) -> Content {
             };
             let mut lines = KEYS.iter().map(line).collect::<Vec<_>>();
             lines.push(text_line("tab and the arrows select, enter acts"));
-            if app.session.machine() == Machine::Keyboard {
+            if app.session.inputs().keyboard {
                 let hint = "Hold shift for these, as other letters are strokes until ctrl+o.";
                 lines.push((Line::from(hint).yellow(), None));
             }
@@ -851,9 +863,15 @@ fn window_content(app: &App, window: &Window) -> Content {
             };
             let profile = app.session.profile_name().to_owned();
             let profile = Line::from(vec![format!("{:<34}", "Profile").dim(), profile.bold()]);
+            let settings = app.session.settings();
+            let note = settings.get(*selected).and_then(Setting::note);
+            // It keeps its place without a note, so that the window does not move.
+            let mut notes = words(note.unwrap_or_default(), NOTE_WIDTH);
+            notes.resize(2, String::new());
             let lines = [(profile, Some(Target::Profile)), text_line("")]
                 .into_iter()
-                .chain(app.session.settings().into_iter().enumerate().map(line));
+                .chain(settings.into_iter().enumerate().map(line))
+                .chain(notes.iter().map(|note| text_line(note)));
             let hints = vec![
                 ("↑", "up", Target::Key(KeyCode::Up)),
                 ("↓", "down", Target::Key(KeyCode::Down)),
@@ -937,22 +955,33 @@ fn window_content(app: &App, window: &Window) -> Content {
             ];
             ("Remove profile", lines, vec![enter("remove"), BACK])
         }
-        Window::Devices { found, selected } => {
-            let line = |(i, device): (usize, &DeviceInfo)| {
-                let in_use = app.engine.device() == Some(device);
-                let mark = if in_use { "● ".green() } else { "  ".into() };
-                let line = Line::from(vec![mark, device.to_string().into()]);
+        Window::Devices { selected } => {
+            let inputs = app.session.inputs();
+            let line = |(i, status): (usize, &DeviceStatus)| {
+                let name = status.device.to_string();
+                let mut line = if status.is_optional() {
+                    switch(inputs.has(&status.device), &name)
+                } else {
+                    Line::from(vec![" ●  ".green(), name.into()])
+                };
+                if let Some(note) = status.note() {
+                    line.push_span(format!("  {note}").dim());
+                }
                 (highlight(line, i == *selected), Some(Target::Row(i)))
             };
-            let lines = match found.as_deref() {
-                None => vec![text_line("looking for devices")],
-                Some([]) => {
-                    let none = "no Plover HID device or USB serial port is plugged in";
-                    vec![text_line(none)]
-                }
-                Some(found) => found.iter().enumerate().map(line).collect(),
-            };
-            ("Devices", lines, vec![enter("use"), CLOSE])
+            let mut lines = app.devices.iter().enumerate().map(line).collect::<Vec<_>>();
+            if lines.is_empty() {
+                lines.push(text_line("looking for devices"));
+            }
+            lines.push(text_line(""));
+            lines.push(text_line(
+                "Any Plover HID keyboard is read once it is plugged in.",
+            ));
+            (
+                "Devices",
+                lines,
+                vec![letter("space", ' ', "on/off"), CLOSE],
+            )
         }
         Window::AddDictionary(input) => {
             let mut lines = vec![

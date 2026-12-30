@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     time::Duration,
@@ -19,7 +20,7 @@ use super::{
     xdg_dir,
 };
 use crate::input::{
-    DeviceInfo, Machine, MachineConfig,
+    DeviceInfo, Machine,
     chord::{ChordMode, Repeat},
 };
 use crate::model::{
@@ -1354,8 +1355,8 @@ pub(super) fn setting() -> impl Strategy<Value = Setting> {
     let ms = 0..5000u64;
     prop_oneof![
         "[a-z/]{1,9}".prop_map(|s| Setting::System(SystemSource(s.into()))),
-        prop::sample::select(&Machine::ALL).prop_map(Setting::Machine),
-        prop::option::of("[a-z/\"]{1,9}").prop_map(Setting::SerialPort),
+        any::<bool>().prop_map(Setting::Keyboard),
+        prop::collection::vec("[a-z/\"]{1,9}", 0..3).prop_map(Setting::SerialPorts),
         prop::sample::select(&BoardShape::ALL).prop_map(Setting::Board),
         prop::sample::select(&ChordMode::ALL).prop_map(Setting::ChordMode),
         prop::sample::select(&SpacePlacement::ALL).prop_map(Setting::SpacePlacement),
@@ -1392,9 +1393,7 @@ fn saved_settings_read_back_and_leave_the_rest(
     for setting in &settings {
         config.save_setting("a", setting.clone()).unwrap();
         setting.clone().apply(&mut expected);
-        let has_port = expected.machine == Machine::GeminiPr;
         let is_shown = match setting {
-            Setting::SerialPort(_) => has_port,
             Setting::KeyboardLayout(_) => crate::output::layout::is_used(),
             _ => true,
         };
@@ -1453,17 +1452,15 @@ fn modal_dictionaries_load_but_take_no_entries() {
 
 #[test]
 fn a_user_interface_names_each_setting_and_its_value() {
-    let profile = Profile {
-        machine: Machine::GeminiPr,
-        ..Profile::default()
-    };
-    let shown = profile.settings();
+    let shown = Profile::default().settings();
     let shown = shown.iter().map(|s| format!("{}: {s}", s.label()));
+    // Whether there is a keyboard layout to set depends on the session of the tests.
+    let shown = shown.filter(|text| !text.starts_with("Keyboard layout: "));
     assert_eq!(
         shown.collect::<Vec<_>>(),
         [
-            "Protocol: Gemini PR",
-            "Serial port: the only one",
+            "Use this computer's keyboard: off",
+            "Gemini PR serial ports: none",
             "Keyboard display: Steno machine",
             "System: english",
             "Chord mode: first-up",
@@ -1481,19 +1478,17 @@ fn a_user_interface_names_each_setting_and_its_value() {
     );
     let folder = Setting::System(SystemSource("systems/mine".into()));
     assert_eq!(folder.to_string(), "systems/mine");
-    let port = Setting::SerialPort(Some("/dev/ttyACM0".to_owned()));
-    assert_eq!(port.to_string(), "/dev/ttyACM0");
+    let ports = Setting::SerialPorts(vec!["/dev/ttyACM0".to_owned(), "COM3".to_owned()]);
+    assert_eq!(ports.to_string(), "/dev/ttyACM0, COM3");
 }
 
 #[test]
 fn a_user_interface_names_every_choice() {
-    let machines = Machine::ALL.map(Setting::Machine);
     let boards = BoardShape::ALL.map(Setting::Board);
     let names = |settings: &[Setting]| {
         let names = settings.iter().map(ToString::to_string);
         names.collect::<Vec<_>>()
     };
-    assert_eq!(names(&machines), ["Plover HID", "Gemini PR", "Keyboard"]);
     assert_eq!(
         names(&boards),
         [
@@ -1694,29 +1689,50 @@ fn profiles_grow_from_a_missing_file() {
     assert_eq!(read.profile_name(None), "work");
 }
 
-#[test]
-fn a_device_is_picked_by_its_settings() {
-    let picked = |device: &DeviceInfo| {
-        let mut profile = Profile::default();
-        for setting in Setting::of_device(device) {
+/// Checks that turning devices on and off reads those turned on last, and leaves the others.
+#[proptest]
+fn devices_turn_on_and_off_by_their_settings(
+    #[strategy(prop::collection::vec((0..4usize, any::<bool>()), 0..12))] steps: Vec<(usize, bool)>,
+) {
+    let hid = DeviceInfo {
+        machine: Machine::PloverHid,
+        name: "Javelin".to_owned(),
+        path: "a".to_owned(),
+    };
+    let devices = [
+        hid,
+        DeviceInfo::keyboard(),
+        DeviceInfo::serial_port("/dev/ttyACM0"),
+        DeviceInfo::serial_port("COM3"),
+    ];
+    let mut profile = Profile::default();
+    let mut expected = [true, false, false, false];
+    for (i, on) in steps {
+        let setting = Setting::of_device(&devices[i], on, profile.inputs());
+        prop_assert_eq!(setting.is_none(), i == 0);
+        if let Some(setting) = setting {
             setting.apply(&mut profile);
+            expected[i] = on;
         }
-        profile.machine_config()
-    };
-    let gemini = DeviceInfo {
-        machine: Machine::GeminiPr,
-        name: "/dev/ttyACM0".to_owned(),
-    };
-    assert_eq!(gemini.to_string(), "/dev/ttyACM0 (Gemini PR)");
-    let expected = MachineConfig {
-        machine: Machine::GeminiPr,
-        serial_port: Some("/dev/ttyACM0".to_owned()),
-    };
-    assert_eq!(picked(&gemini), expected);
-    let keyboard = DeviceInfo::keyboard();
-    assert_eq!(keyboard.to_string(), "Keyboard");
-    assert_eq!(picked(&keyboard).serial_port, None);
-    assert_eq!(picked(&keyboard).machine, Machine::Keyboard);
+        let inputs = profile.inputs();
+        prop_assert_eq!(devices.each_ref().map(|d| inputs.has(d)), expected);
+        let distinct = inputs.serial_ports.iter().collect::<HashSet<_>>().len();
+        prop_assert_eq!(distinct, inputs.serial_ports.len());
+    }
+}
+
+#[test]
+fn a_device_shows_by_its_name() {
+    let mut port = DeviceInfo::serial_port("COM3");
+    assert_eq!(port.to_string(), "COM3");
+    port.name = "Arduino Uno".to_owned();
+    assert_eq!(port.to_string(), "Arduino Uno (COM3)");
+    port.name = "USB Serial Device (COM3)".to_owned();
+    assert_eq!(port.to_string(), "USB Serial Device (COM3)");
+    assert_eq!(
+        DeviceInfo::keyboard().to_string(),
+        "This computer's keyboard"
+    );
 }
 
 #[proptest]

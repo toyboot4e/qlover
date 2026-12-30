@@ -2,12 +2,10 @@ use proptest::prelude::*;
 use test_strategy::proptest;
 
 use super::CommandError;
-use crate::{
-    config::{Setting, SpacePlacement, SystemSource, test::setting},
-    input::Machine,
-};
+use crate::config::{Setting, SpacePlacement, SystemSource, test::setting};
 
-/// Writes a setting as an option of a command, or `None` for one without a value.
+/// Writes a setting as an option of a command, or `None` for one without a value, or with a list,
+/// which commands cannot write.
 fn option(setting: &Setting) -> Option<String> {
     let value = match setting.to_toml()? {
         toml_edit::Value::String(s) => {
@@ -17,6 +15,7 @@ fn option(setting: &Setting) -> Option<String> {
         toml_edit::Value::Boolean(b) if *b.value() => "True".to_owned(),
         toml_edit::Value::Boolean(_) => "False".to_owned(),
         toml_edit::Value::Integer(n) => n.value().to_string(),
+        toml_edit::Value::Array(_) => return None,
         value => unreachable!("{value}"),
     };
     Some(format!("'{}':{value}", setting.key()))
@@ -69,7 +68,7 @@ fn options_of_plover_have_their_names_and_values() {
     );
     assert_eq!(
         read("'machine_type':'Gemini PR','machine_type':'Keyboard','machine_type':'Plover HID'"),
-        [Machine::GeminiPr, Machine::Keyboard, Machine::PloverHid].map(Setting::Machine)
+        [false, true, false].map(Setting::Keyboard)
     );
     assert_eq!(
         read("'system_name':'Test Steno','system':'mine'"),

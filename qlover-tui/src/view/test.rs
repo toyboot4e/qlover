@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use qlover::{
     EntryField,
-    input::{ConnectError, Machine},
+    input::{ConnectError, DeviceState, Machine},
     model::{
         board::{Board, BoardShape, DeviceKeymap},
         systems::{StenoSystem, data::DataSystem},
@@ -57,7 +57,10 @@ fn a_missing_permission_shows_in_full() {
         vendor: 0xfeed,
         product: 0x1,
     };
-    app.connection_changed(Err(ConnectError::Denied(permission)));
+    let mut devices = devices();
+    devices.truncate(1);
+    devices[0].state = DeviceState::Failed(ConnectError::Denied(permission));
+    app.devices_changed(devices, Vec::new());
     assert_screen!("permission", &app, 100, 24);
     press(&mut app, KeyCode::Char('g'));
     assert_screen!("permission_hidden", &app, 100, 24);
@@ -124,16 +127,11 @@ fn screens_match_their_golden_files() {
     assert_screen!("settings", &app, 100, 24);
     press(&mut app, KeyCode::Esc);
 
-    app.activate(Target::Protocol);
-    assert_screen!("protocol", &app, 100, 24);
-    press(&mut app, KeyCode::Esc);
-
-    app.window = Some(Window::Devices {
-        found: Some(devices()),
-        selected: 1,
-    });
+    app.devices = devices();
+    app.window = Some(Window::Devices { selected: 1 });
     assert_screen!("devices", &app, 100, 24);
     press(&mut app, KeyCode::Esc);
+    app.devices.clear();
 
     press(&mut app, KeyCode::Char('l'));
     type_text(&mut app, "dog");

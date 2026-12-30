@@ -8,11 +8,15 @@ pub mod chord;
 pub mod gemini_pr;
 pub mod keyboard;
 #[cfg(not(target_family = "wasm"))]
-mod link;
+pub(crate) mod link;
 pub mod plover_hid;
+#[cfg(not(target_family = "wasm"))]
+mod status;
 
 #[cfg(not(target_family = "wasm"))]
-pub use link::{ConnectError, DeviceEvent, DeviceLink, connect, devices};
+pub use link::{ConnectError, DeviceEvent, DeviceLink, devices, open};
+#[cfg(not(target_family = "wasm"))]
+pub use status::{DeviceState, DeviceStatus, Health, summary};
 
 use std::fmt;
 
@@ -84,15 +88,6 @@ impl Machine {
         }
     }
 
-    /// Returns what messages call a device of the machine.
-    pub fn device(self) -> &'static str {
-        match self {
-            Self::PloverHid => "Plover HID device",
-            Self::GeminiPr => "Gemini PR device",
-            Self::Keyboard => "keyboard",
-        }
-    }
-
     /// Returns what a user interface calls the machine.
     pub fn label(self) -> &'static str {
         match self {
@@ -103,22 +98,38 @@ impl Machine {
     }
 }
 
-/// [`Machine`] with how to reach it.
+/// Devices to read besides those of Plover HID, which are always read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
-pub struct MachineConfig {
-    /// Kind of device.
-    pub machine: Machine,
-    /// Serial port of a [`Machine::GeminiPr`], or `None` for the only USB one.
-    pub serial_port: Option<String>,
+pub struct Inputs {
+    /// Whether to read the keyboard of the computer.
+    pub keyboard: bool,
+    /// Serial ports to read as Gemini PR, by their names.
+    pub serial_ports: Vec<String>,
+}
+
+impl Inputs {
+    /// Returns whether to read a device.
+    pub fn has(&self, device: &DeviceInfo) -> bool {
+        match device.machine {
+            Machine::PloverHid => true,
+            Machine::GeminiPr => self.serial_ports.contains(&device.path),
+            Machine::Keyboard => self.keyboard,
+        }
+    }
 }
 
 /// Device plugged in, as a user recognizes it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeviceInfo {
     /// Kind of device.
+    ///
+    /// Any serial port counts as a [`Machine::GeminiPr`], as only strokes tell whether it is one.
     pub machine: Machine,
-    /// Product name, or the port of a serial device.
+    /// Product name, or the port of a serial device without one.
     pub name: String,
+    /// What the system calls it, which no other device of the kind shares, such as the serial
+    /// port.
+    pub path: String,
 }
 
 impl DeviceInfo {
@@ -126,18 +137,38 @@ impl DeviceInfo {
     pub fn keyboard() -> Self {
         Self {
             machine: Machine::Keyboard,
-            name: Machine::Keyboard.label().to_owned(),
+            name: "This computer's keyboard".to_owned(),
+            path: String::new(),
         }
+    }
+
+    /// Returns the device at a serial port, by the name of the port.
+    pub fn serial_port(port: &str) -> Self {
+        Self {
+            machine: Machine::GeminiPr,
+            name: port.to_owned(),
+            path: port.to_owned(),
+        }
+    }
+
+    /// Returns whether both are the same device, whatever its name.
+    pub fn is_same(&self, other: &Self) -> bool {
+        (self.machine, &self.path) == (other.machine, &other.path)
     }
 }
 
 impl fmt::Display for DeviceInfo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let label = self.machine.label();
-        if self.name == label {
-            f.write_str(label)
-        } else {
-            write!(f, "{} ({label})", self.name)
+        let Self {
+            machine,
+            name,
+            path,
+        } = self;
+        match machine {
+            Machine::PloverHid => write!(f, "{name} ({})", machine.label()),
+            // Windows has the port in the name.
+            Machine::GeminiPr if !name.contains(path) => write!(f, "{name} ({path})"),
+            Machine::GeminiPr | Machine::Keyboard => f.write_str(name),
         }
     }
 }

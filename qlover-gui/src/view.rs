@@ -5,7 +5,7 @@ use std::{path::Path, sync::Arc};
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Layout, Margin,
     Modifiers, RichText, ScrollArea, Sense, TextEdit, Ui,
-    containers::menu::MenuButton,
+    containers::menu::{MenuButton, MenuConfig},
     pos2,
     scroll_area::{ScrollBarVisibility, ScrollSource},
     text::{CCursorRange, LayoutJob, TextFormat},
@@ -19,7 +19,7 @@ use qlover::{
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
-    input::{Machine, chord::ChordMode, gemini_pr},
+    input::{DeviceStatus, Health, Machine, chord::ChordMode},
     model::{
         board::{BoardShape, KEY, Place, key_places},
         entries::{EntryFilter, FoundEntry},
@@ -741,8 +741,6 @@ fn window_buttons(ctx: &egui::Context) -> f32 {
 enum BarPart {
     /// List of the profiles.
     Profile,
-    /// List of the protocols.
-    Protocol,
     /// Switch of the output.
     Output,
     /// Connection, which fills the rest of its line.
@@ -751,12 +749,12 @@ enum BarPart {
 
 impl BarPart {
     /// Every part, in order.
-    const ALL: [Self; 4] = [Self::Profile, Self::Protocol, Self::Output, Self::Status];
+    const ALL: [Self; 3] = [Self::Profile, Self::Output, Self::Status];
 }
 
 /// Splits the parts of the bar into lines, given the width of each, that of a line, how much of the
 /// first line is taken, and the gap between parts.
-fn bar_lines(widths: [f32; 4], line: f32, taken: f32, gap: f32) -> Vec<Vec<BarPart>> {
+fn bar_lines(widths: [f32; 3], line: f32, taken: f32, gap: f32) -> Vec<Vec<BarPart>> {
     let mut lines = vec![Vec::new()];
     let mut used = taken;
     for (part, width) in BarPart::ALL.into_iter().zip(widths) {
@@ -776,14 +774,14 @@ fn draw_bar(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = ROW;
     let id = ui.scope_id().with("widths");
     // As the last pass drew them: the parts, then the button of the settings.
-    let last = ui.data(|d| d.get_temp::<[f32; 5]>(id)).unwrap_or_default();
-    let [profile, protocol, output, _, settings] = last;
+    let last = ui.data(|d| d.get_temp::<[f32; 4]>(id)).unwrap_or_default();
+    let [profile, output, _, settings] = last;
     let mut widths = last;
     let gap = ui.spacing().item_spacing.x;
     let buttons = window_buttons(ui.ctx());
     let start = if buttons > 0.0 { buttons + gap } else { 0.0 };
     let lines = bar_lines(
-        [profile, protocol, output, STATUS_WIDTH],
+        [profile, output, STATUS_WIDTH],
         ui.available_width(),
         start + settings + gap,
         gap,
@@ -796,9 +794,6 @@ fn draw_bar(app: &mut App, ui: &mut Ui) {
             for &part in parts.iter().filter(|&&part| part != BarPart::Status) {
                 let drawn = ui.horizontal(|ui| match part {
                     BarPart::Profile => draw_profile_list(app, ui),
-                    BarPart::Protocol => {
-                        draw_setting(app, ui, Setting::Machine(app.session.machine()));
-                    }
                     BarPart::Output => draw_output_switch(app, ui),
                     BarPart::Status => {}
                 });
@@ -806,7 +801,7 @@ fn draw_bar(app: &mut App, ui: &mut Ui) {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if i == 0 {
-                    widths[4] = draw_settings_button(app, ui).rect.width();
+                    widths[3] = draw_settings_button(app, ui).rect.width();
                 }
                 if parts.contains(&BarPart::Status) {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -870,22 +865,25 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
     }
     let (text, color) = if let Some(failure) = &app.failure {
         (failure.clone(), colors.bad)
-    } else if let Some(device) = &app.device {
-        (device.to_string(), colors.good)
     } else {
-        let color = match &app.waiting {
-            Some(e) if e.is_failure() => colors.bad,
-            _ => colors.waiting,
+        let (text, health) = app.connection();
+        let color = match health {
+            Health::Connected => colors.good,
+            Health::Waiting => colors.waiting,
+            Health::Failed => colors.bad,
         };
-        (app.connection(), color)
+        (text, color)
     };
     // The list stays open whatever shows before it.
     ui.push_id("devices", |ui| {
-        let menu = MenuButton::from_button(button(&text, color));
-        let (response, _) = menu.ui(ui, |ui| draw_devices(app, ui));
-        if response.on_hover_text("pick a device").clicked() {
-            app.list_devices();
-        }
+        let stays = egui::PopupCloseBehavior::CloseOnClickOutside;
+        let menu = MenuButton::from_button(button(&text, color))
+            .config(MenuConfig::new().close_behavior(stays));
+        let (response, _) = menu.ui(ui, |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            draw_devices(app, ui);
+        });
+        response.on_hover_text("show the devices");
     });
 }
 
@@ -969,32 +967,49 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Returns whether a setting shows without opening the settings.
-fn is_in_setup(setting: &Setting) -> bool {
-    matches!(setting, Setting::Machine(_) | Setting::Board(_))
+/// Returns whether a setting shows without opening the settings, or with another one there.
+fn is_elsewhere(setting: &Setting) -> bool {
+    matches!(setting, Setting::SerialPorts(_) | Setting::Board(_))
 }
 
-/// Draws the devices plugged in, to pick one.
+/// Draws the devices with whether each is read. Those of Plover HID always are, and the user turns
+/// the others on and off.
 fn draw_devices(app: &mut App, ui: &mut Ui) {
-    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-    let Some(devices) = &app.devices else {
+    if app.devices.is_empty() {
         ui.weak("looking for devices");
         return;
-    };
-    if devices.is_empty() {
-        ui.weak("no Plover HID device or USB serial port is plugged in");
     }
-    let mut picked = None;
-    draw_items(ui, |ui, items| {
-        for device in devices {
-            let in_use = app.device.as_ref() == Some(device);
-            if items.draw(ui, in_use, device.to_string()) {
-                picked = Some(device.clone());
+    if app.devices.iter().all(DeviceStatus::is_optional) {
+        ui.weak("Plug in a Plover HID keyboard, or tick what you stroke on:");
+    }
+    let inputs = app.session.inputs();
+    let mut turned = None;
+    for status in &app.devices {
+        let device = &status.device;
+        ui.horizontal(|ui| {
+            if status.is_optional() {
+                let mut on = inputs.has(device);
+                if ui.checkbox(&mut on, device.to_string()).changed() {
+                    turned = Some((device.clone(), on));
+                }
+            } else {
+                let color = match status.error() {
+                    Some(_) => palette(ui).bad,
+                    None => palette(ui).good,
+                };
+                // As wide as the box of the others.
+                let size = egui::Vec2::splat(ui.spacing().icon_width);
+                let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+                ui.painter().circle_filled(area.center(), 4.0, color);
+                ui.label(device.to_string());
             }
-        }
-    });
-    if let Some(device) = picked {
-        app.use_device(&device);
+            if let Some(note) = status.note() {
+                ui.weak(note);
+            }
+        });
+    }
+    if let Some((device, on)) = turned {
+        app.turn_device(&device, on);
     }
 }
 
@@ -1365,9 +1380,9 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
         let profile = profile_label(app, app.session.profile_name());
         draw_title_of(ui, "Settings of", &profile);
         ui.spacing_mut().interact_size.y = ROW;
-        let mut section = "";
+        let (mut section, mut last_note) = ("", None);
         for setting in app.session.settings() {
-            if is_in_setup(&setting) {
+            if is_elsewhere(&setting) {
                 continue;
             }
             if section != setting.section() {
@@ -1377,10 +1392,18 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
                     draw_log_path(app, ui);
                 }
             }
+            let note = setting.note().filter(|note| last_note != Some(*note));
             ui.horizontal(|ui| {
                 ui.add_space(INDENT);
                 draw_setting(app, ui, setting);
             });
+            if let Some(note) = note {
+                last_note = Some(note);
+                ui.horizontal(|ui| {
+                    ui.add_space(INDENT);
+                    ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
+                });
+            }
         }
     });
     card(ui, "", |ui| {
@@ -1460,7 +1483,10 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
         ui.weak("needs the system of the profile");
         return;
     }
-    let machine = app.keymap_machine.unwrap_or(app.session.machine());
+    let machine = app
+        .keymap_machine
+        .or(app.last_keys.map(|(machine, _)| machine))
+        .unwrap_or_default();
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
         for other in Machine::ALL {
@@ -1475,9 +1501,10 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
             app.resetting_keymap = Some(machine);
         }
     });
+    ui.label("Shared by all profiles that use this system.");
     ui.weak(
         "Click a key to pick the steno key that it presses. The last stroke is lit, and a dot marks \
-         the keys that you changed. Every profile with this system has the same keymap.",
+         the keys that you changed.",
     );
     let places = key_places(machine);
     let edge = |of: fn(&Place) -> u16| places.iter().map(|(_, p)| of(p)).max().unwrap_or(0);
@@ -2172,14 +2199,8 @@ fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
             let choices = systems.map(Setting::System).collect::<Vec<_>>();
             draw_choices(app, ui, setting, &choices);
         }
-        Setting::Machine(_) => draw_list(app, ui, &setting, setting.label().into(), || {
-            Machine::ALL.map(Setting::Machine).to_vec()
-        }),
-        Setting::SerialPort(ref port) => {
-            draw_list(app, ui, &setting, setting.label().into(), || {
-                let ports = gemini_pr::port_choices(port.as_deref());
-                ports.into_iter().map(Setting::SerialPort).collect()
-            })
+        Setting::Keyboard(_) | Setting::SerialPorts(_) => {
+            ui.vertical(|ui| draw_devices(app, ui));
         }
         Setting::KeyboardLayout(ref layout) => {
             draw_list(app, ui, &setting, setting.label().into(), || {

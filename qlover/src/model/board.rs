@@ -104,6 +104,17 @@ impl BoardShape {
         }
     }
 
+    /// Returns the kind of device that the drawn keyboard is, whose keymap its keys show.
+    pub fn machine(self) -> Machine {
+        match self {
+            Self::StenoMachine | Self::UniV4 | Self::Polyglot | Self::Asterisk => {
+                Machine::PloverHid
+            }
+            Self::Mejiro31 => Machine::GeminiPr,
+            Self::Keyboard => Machine::Keyboard,
+        }
+    }
+
     /// Returns what a user interface calls the shape.
     pub fn label(self) -> &'static str {
         match self {

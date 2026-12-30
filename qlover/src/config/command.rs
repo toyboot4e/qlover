@@ -59,9 +59,6 @@ impl Setting {
         let table = Table::from_iter([(key.to_owned(), value)]);
         let profile = Profile::deserialize(Value::Table(table))
             .map_err(|e| invalid(e.message().to_owned()))?;
-        if key == "serial_port" {
-            return Ok(Self::SerialPort(profile.serial_port));
-        }
         if key == "keyboard_layout" {
             return Ok(Self::KeyboardLayout(profile.keyboard_layout));
         }
@@ -73,25 +70,24 @@ impl Setting {
 /// Returns an option of Plover as the configuration file has it, or any other one as it is.
 fn from_plover(name: &str, value: Value) -> (&str, Value) {
     let value_of = |text: &str| -> Option<Value> {
-        let name = match (name, text) {
-            ("space_placement", "Before Output") => "before",
-            ("space_placement", "After Output") => "after",
+        match (name, text) {
+            ("space_placement", "Before Output") => Some("before".into()),
+            ("space_placement", "After Output") => Some("after".into()),
+            // Every other machine is read whether or not the keyboard is.
             ("machine_type", _) => {
                 let mut machines = Machine::ALL.into_iter();
-                machines
-                    .find(|m| m.label().eq_ignore_ascii_case(text))?
-                    .name()
+                let machine = machines.find(|m| m.label().eq_ignore_ascii_case(text))?;
+                Some((machine == Machine::Keyboard).into())
             }
-            _ => return None,
-        };
-        Some(name.into())
+            _ => None,
+        }
     };
     let value = value.as_str().and_then(value_of).unwrap_or(value);
     let key = match name {
         "time_between_key_presses" => "key_delay_ms",
         "enable_stroke_logging" => "log_strokes",
         "enable_translation_logging" => "log_translations",
-        "machine_type" => "machine",
+        "machine_type" => "keyboard",
         "system_name" => "system",
         name => name,
     };

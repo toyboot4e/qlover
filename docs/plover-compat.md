@@ -58,12 +58,13 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   does. The words match Plover's on random dictionaries and strokes.
 - Dictionaries can be enabled, added, removed and moved in the TUI and the GUI, which save them to the profile.
 - Profiles, which Plover lacks, can be switched, added, copied, renamed, moved and removed in the TUI (`p`) and the
-  GUI, which also list the devices plugged in.
+  GUI, which also list the devices.
 - `{PLOVER:suggestions}` shows the suggestions, `{PLOVER:configure}` opens the settings of the profile, and `{PLOVER:focus}` brings the
   GUI to the front.
 - `{PLOVER:set_config:…}` changes settings of the profile, all of them or none if one is not valid. It takes the names
   of the configuration file, and Plover's `space_placement`, `time_between_key_presses`, `enable_stroke_logging`,
   `enable_translation_logging`, `machine_type` and `system_name` with their values. Other options of Plover are errors.
+  The `machine_type` `Keyboard` turns the keyboard on, and any other turns it off, as the rest is read either way.
 - `qlover send-command <command>` runs an engine command in the running qlover, as `plover_send_command` does. Plover
   runs once per user; qlover listens once per configuration directory.
 - Orthography: suffixes such as `{^ing}` join the previous word by the rules of the system, as in `cat` to
@@ -80,12 +81,13 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Double-tap repeat: `double_tap_repeat`, `repeat_delay_ms` and `repeat_interval_ms` in a profile, as Plover HID's
   machine options. A chord stroked, then pressed again and held past the delay, repeats at each interval, and chords
   and repeats match Plover's machine loop on random key reports in both chord modes. One difference: in all-keys-up
-  mode Plover strokes a repeated chord once more when it is released, against its own comment; qlover does not.
+  mode Plover strokes a repeated chord once more when it is released, against its own comment; qlover does not. The
+  keyboard repeats too, and Gemini PR does not.
 - Output settings: `space_placement = "before"` or `"after"`, `start_capitalized` and `start_attached` in a profile,
   as Plover's output settings.
 - Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as
   Plover writes an untranslated number stroke. A profile lists it among its dictionaries, or leaves it out.
-- Machines: Plover HID, Gemini PR and the keyboard. The chart of Gemini PR and the keymaps of Gemini PR and the keyboard
+- Machines: Plover HID, Gemini PR and the keyboard, all at once, where Plover has one machine at a time. The chart of Gemini PR and the keymaps of Gemini PR and the keyboard
   match Plover's; all three go through the Plover HID keymap of the system. The keyboard is captured only as long as
   typing is on, and keys held with a modifier pass. `chord_mode = "arpeggiate"` strokes the keys pressed one after
   another once the space bar follows.

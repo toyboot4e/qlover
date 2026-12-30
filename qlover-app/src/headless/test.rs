@@ -2,7 +2,6 @@ use std::{cell::RefCell, fs, path::Path, rc::Rc};
 
 use proptest::prelude::*;
 use qlover::{
-    EngineCommand,
     config::{Config, Setting, Setup},
     output::{self, Key, Modifiers, Output},
     session::Session,
@@ -127,14 +126,4 @@ fn a_stroke_reads_the_files_again(
     let count = keys(&mut cli, &typed, "KAT").len();
     prop_assert_eq!(count, if reloads { " kitty" } else { " cat" }.len());
     prop_assert_eq!(cli.reconnect, command == "reconnect_machine");
-}
-
-#[test]
-fn a_lost_device_is_connected_again() {
-    let dir = directory("cat", "lookup");
-    let (mut cli, _) = start(dir.path());
-    cli.command(EngineCommand::NotTranslated("?".to_owned()));
-    assert!(!cli.reconnect);
-    cli.command(EngineCommand::Disconnected);
-    assert!(cli.reconnect);
 }

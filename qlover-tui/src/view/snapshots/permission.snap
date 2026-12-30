@@ -1,7 +1,7 @@
 ---
 source: qlover-tui/src/view/test.rs
 ---
-" qlover   Profile default  Protocol Plover HID  [x] Enable steno  ○ cannot use the Plover HID device"
+" qlover   Profile default  [x] Enable steno  ○ cannot use Uni v4 (Plover HID)                       "
 "no access to the HID device feed:0001                                                               "
 "a possible solution, which may not suit your system, is to add a udev rule:                         "
 "echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="feed", ATTRS{idProduct}=="0001", TAG+="uaccess"' | sudo t"
@@ -10,7 +10,7 @@ source: qlover-tui/src/view/test.rs
 "documentation:                                                                                      "
 "https://github.com/toyboot4e/qlover/blob/main/docs/trouble_shooting.md#permissions-on-linux         "
 "press g to hide this                                                                                "
-"╭ Steno machine ──────────────────────────╮╭ Strokes  Messages (1) ────────── [ ] paper tape  Save ╮"
+"╭ Steno machine ──────────────────────────╮╭ Strokes  Messages ─── 0 strokes  [ ] paper tape  Save ╮"
 "│                    #                    ││                                                       │"
 "│ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ││                                                       │"
 "│      T   P   H       F   P   L   T   D  ││                                                       │"

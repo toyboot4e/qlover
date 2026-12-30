@@ -28,6 +28,7 @@ pub fn describe(info: &hidapi::DeviceInfo) -> DeviceInfo {
             || format!("{:04x}:{:04x}", info.vendor_id(), info.product_id()),
             str::to_owned,
         ),
+        path: info.path().to_string_lossy().into_owned(),
     }
 }
 

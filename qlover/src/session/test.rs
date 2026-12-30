@@ -12,7 +12,7 @@ use crate::{
         test::app_setting,
     },
     input::{
-        ConnectError, Machine, MachineConfig,
+        Inputs, Machine,
         chord::ChordMode,
         plover_hid::{Bitmask, key_bit},
     },
@@ -382,26 +382,26 @@ fn another_profile_of_the_system_keeps_the_translations() {
 }
 
 #[test]
-fn a_machine_and_a_board_reach_the_engine_and_the_frontend() {
+fn devices_and_a_board_reach_the_engine_and_the_frontend() {
     let dir = directory("[profiles.default]\ndictionaries = []\n", 0);
     let (mut session, mut engine) = start(dir.path());
     let before = session.board();
-    let port = Some("/dev/ttyACM0".to_owned());
+    let serial_ports = vec!["/dev/ttyACM0".to_owned()];
     for setting in [
-        Setting::Machine(Machine::GeminiPr),
-        Setting::SerialPort(port.clone()),
+        Setting::Keyboard(true),
+        Setting::SerialPorts(serial_ports.clone()),
         Setting::Board(BoardShape::UniV4),
     ] {
         apply(session.set(setting).unwrap(), &mut engine);
     }
-    let expected = MachineConfig {
-        machine: Machine::GeminiPr,
-        serial_port: port,
+    let expected = Inputs {
+        keyboard: true,
+        serial_ports,
     };
-    assert_eq!(engine.machine(), &expected);
+    assert_eq!(engine.inputs(), &expected);
     assert_ne!(session.board(), before);
     let (restarted, engine) = start(dir.path());
-    assert_eq!(engine.machine(), &expected);
+    assert_eq!(engine.inputs(), &expected);
     assert_eq!(restarted.board(), session.board());
 }
 
@@ -520,26 +520,6 @@ fn unused_builtins_are_those_to_add() {
     let change = session.add_dictionary("builtin:numbers").unwrap();
     apply(change, &mut engine);
     assert_eq!(session.unused_builtins().len(), unused.len() - 1);
-}
-
-#[test]
-fn messages_name_the_machine() {
-    let dir = directory("[profiles.default]\ndictionaries = []\n", 0);
-    let (mut session, _) = start(dir.path());
-    let mut names = Vec::new();
-    for machine in Machine::ALL {
-        let _ = session.set(Setting::Machine(machine)).unwrap();
-        assert_eq!(session.machine(), machine);
-        let missing = ConnectError::NotFound(machine).status(machine);
-        assert_eq!(missing, format!("no {} found", machine.device()));
-        let failed = ConnectError::Failed("no permission".to_owned());
-        assert_eq!(
-            failed.status(machine),
-            format!("cannot use the {}", machine.device())
-        );
-        names.push(machine.device());
-    }
-    assert_eq!(names, ["Plover HID device", "Gemini PR device", "keyboard"]);
 }
 
 #[test]
@@ -726,11 +706,10 @@ fn key_edit() -> impl Strategy<Value = KeyEdit> {
 #[proptest(cases = 64)]
 fn changed_keys_are_saved_for_their_machine(
     #[strategy(prop::collection::vec(key_edit(), 1..8))] edits: Vec<KeyEdit>,
-    #[strategy(prop::sample::select(&Machine::ALL))] machine: Machine,
+    keyboard: bool,
 ) {
     let config = format!(
-        "# Mine.\n[profiles.default]\nmachine = \"{}\" # this one\ndictionaries = [\"d0.json\"]\n\n[app]\n",
-        machine.name()
+        "# Mine.\n[profiles.default]\nkeyboard = {keyboard} # this one\ndictionaries = [\"d0.json\"]\n\n[app]\n"
     );
     let dir = directory(&config, 1);
     let (mut session, mut engine) = start(dir.path());
@@ -758,9 +737,10 @@ fn changed_keys_are_saved_for_their_machine(
             let changed = *keys != *session.system_keys(machine);
             prop_assert_eq!(session.has_keymap(machine), changed);
         }
-        let used = expected.iter().find(|k| k.machine() == machine).unwrap();
-        prop_assert_eq!(engine.device_keys(), used);
-        prop_assert_eq!(restarted_engine.device_keys(), used);
+        for keys in &expected {
+            prop_assert_eq!(engine.device_keys(keys.machine()), keys);
+            prop_assert_eq!(restarted_engine.device_keys(keys.machine()), keys);
+        }
         prop_assert_eq!(session.board(), restarted.board());
     }
     prop_assert!(!stroke(&mut engine, "*").is_empty(), "nothing to undo");
@@ -787,24 +767,6 @@ fn a_changed_key_is_written_as_one_would() {
         fs::read_to_string(dir.path().join("config.toml")).unwrap(),
         "[profiles.default]\ndictionaries = []\n\n[profiles.other]\n\n[keymap.\"test/english\".keyboard]\nS- = [\"q\", \"space\"]\n"
     );
-}
-
-#[test]
-fn another_machine_presses_its_own_keys() {
-    let dir = directory("[profiles.default]\ndictionaries = []\n", 0);
-    let (mut session, mut engine) = start(dir.path());
-    let bit = Machine::Keyboard.key_bit("b").unwrap();
-    let e = LetterWithSide::parse("-E");
-    apply(session.set_key(Machine::Keyboard, bit, e), &mut engine);
-    assert_eq!(
-        engine.device_keys(),
-        &session.device_keys(Machine::PloverHid)
-    );
-    apply(
-        session.set(Setting::Machine(Machine::Keyboard)).unwrap(),
-        &mut engine,
-    );
-    assert_eq!(engine.device_keys().get(bit), e);
 }
 
 #[test]

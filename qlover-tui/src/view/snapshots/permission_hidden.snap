@@ -1,9 +1,9 @@
 ---
 source: qlover-tui/src/view/test.rs
 ---
-" qlover   Profile default  Protocol Plover HID  [x] Enable steno  Permission missing (g)            "
-"○ cannot use the Plover HID device                                                                  "
-"╭ Steno machine ──────────────────────────╮╭ Strokes  Messages (1) ────────── [ ] paper tape  Save ╮"
+" qlover   Profile default  [x] Enable steno  Permission missing (g)                                 "
+"○ cannot use Uni v4 (Plover HID)                                                                    "
+"╭ Steno machine ──────────────────────────╮╭ Strokes  Messages ─── 0 strokes  [ ] paper tape  Save ╮"
 "│                    #                    ││                                                       │"
 "│ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ││                                                       │"
 "│      T   P   H       F   P   L   T   D  ││                                                       │"

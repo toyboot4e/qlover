@@ -8,7 +8,7 @@ use std::{io, path::Path, time::Duration};
 use serialport::{SerialPort, SerialPortType};
 
 use super::PacketReader;
-use crate::input::{ConnectError, DeviceEvent, DeviceInfo, DeviceLink, Machine, link::EventSender};
+use crate::input::{ConnectError, DeviceEvent, DeviceInfo, DeviceLink, link::EventSender};
 
 /// Speed that devices are opened at, as Plover's default.
 ///
@@ -18,8 +18,8 @@ const BAUD_RATE: u32 = 9600;
 /// Longest wait for a byte before the thread checks whether its [`DeviceLink`] is gone.
 const READ_TIMEOUT: Duration = Duration::from_millis(500);
 
-/// Returns the names of the USB serial ports.
-pub fn ports() -> Vec<String> {
+/// Returns the devices at the USB serial ports, whatever they are.
+pub fn ports() -> Vec<DeviceInfo> {
     // `serialport` panics without the directory, as in a container.
     if cfg!(target_os = "linux") && !Path::new("/sys/class/tty").is_dir() {
         return Vec::new();
@@ -30,68 +30,45 @@ pub fn ports() -> Vec<String> {
     });
     ports
         .into_iter()
-        .filter(|p| matches!(p.port_type, SerialPortType::UsbPort(_)))
-        .map(|p| p.port_name)
         // macOS lists each port twice, and opening this one waits for a carrier.
-        .filter(|name| !name.starts_with("/dev/tty."))
+        .filter(|p| !p.port_name.starts_with("/dev/tty."))
+        .filter_map(|p| match p.port_type {
+            SerialPortType::UsbPort(usb) => Some(describe(p.port_name, usb.product)),
+            _ => None,
+        })
         .collect()
 }
 
-/// Returns what a user can pick as the port: `None` for the only one, each of [`ports`], and the
-/// current one even if it is not plugged in.
-pub fn port_choices(current: Option<&str>) -> Vec<Option<String>> {
-    choices_among(ports(), current)
-}
-
-/// Returns the [`port_choices`] when some ports are plugged in.
-fn choices_among(mut ports: Vec<String>, current: Option<&str>) -> Vec<Option<String>> {
-    if let Some(current) = current
-        && ports.iter().all(|p| p != current)
-    {
-        ports.push(current.to_owned());
+/// Returns the device at a serial port, by its product name if it has one.
+fn describe(port: String, product: Option<String>) -> DeviceInfo {
+    let mut device = DeviceInfo::serial_port(&port);
+    // macOS writes the spaces of a name as underscores.
+    let product = product.map(|name| name.replace('_', " ").trim().to_owned());
+    if let Some(name) = product.filter(|name| !name.is_empty()) {
+        device.name = name;
     }
-    std::iter::once(None)
-        .chain(ports.into_iter().map(Some))
-        .collect()
+    device
 }
 
-/// Opens a serial port by its name, or the only USB one if `None`, and spawns a thread that reads
-/// it.
+/// Opens the serial port of a device, and spawns a thread that reads it.
 ///
 /// # Errors
 ///
-/// Returns a [`ConnectError`] if there is no port, more than one to choose from, or opening it
-/// fails.
-pub fn open(port: Option<&str>) -> Result<DeviceLink, ConnectError> {
-    let name = match port {
-        Some(name) => name.to_owned(),
-        None => match ports().as_slice() {
-            [] => return Err(ConnectError::NotFound(Machine::GeminiPr)),
-            [name] => name.clone(),
-            names => {
-                return Err(ConnectError::Failed(format!(
-                    "several serial ports, pick one in the settings: {}",
-                    names.join(", ")
-                )));
-            }
-        },
-    };
-    open_at(&name, BAUD_RATE)
+/// Returns a [`ConnectError`] if there is no such port, or opening it fails.
+pub fn open(device: &DeviceInfo) -> Result<DeviceLink, ConnectError> {
+    open_at(device, BAUD_RATE)
 }
 
-/// Opens a serial port by its name at a speed, and spawns a thread that reads it.
-fn open_at(name: &str, baud_rate: u32) -> Result<DeviceLink, ConnectError> {
+/// Opens the serial port of a device at a speed, and spawns a thread that reads it.
+fn open_at(device: &DeviceInfo, baud_rate: u32) -> Result<DeviceLink, ConnectError> {
+    let name = &device.path;
     let mut port = serialport::new(name, baud_rate)
         .timeout(READ_TIMEOUT)
         .open()
         .map_err(|e| match e.kind {
-            serialport::ErrorKind::Io(io::ErrorKind::NotFound) => {
-                ConnectError::NotFound(Machine::GeminiPr)
-            }
+            serialport::ErrorKind::Io(io::ErrorKind::NotFound) => ConnectError::NotFound,
             // Elsewhere, this means that another program uses the port.
-            serialport::ErrorKind::NoDevice if cfg!(windows) => {
-                ConnectError::NotFound(Machine::GeminiPr)
-            }
+            serialport::ErrorKind::NoDevice if cfg!(windows) => ConnectError::NotFound,
             #[cfg(target_os = "linux")]
             serialport::ErrorKind::Io(io::ErrorKind::PermissionDenied) => {
                 ConnectError::Denied(crate::permission::serial_port(name))
@@ -102,11 +79,7 @@ fn open_at(name: &str, baud_rate: u32) -> Result<DeviceLink, ConnectError> {
     if let Err(e) = port.write_data_terminal_ready(true) {
         log::warn!("failed to signal {name}: {e}");
     }
-    let device = DeviceInfo {
-        machine: Machine::GeminiPr,
-        name: name.to_owned(),
-    };
-    Ok(DeviceLink::spawn(device, move |events| {
+    Ok(DeviceLink::spawn(device.clone(), move |events| {
         read_loop(port.as_mut(), events)
     }))
 }

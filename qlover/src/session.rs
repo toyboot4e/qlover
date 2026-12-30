@@ -20,7 +20,7 @@ use crate::{
         Setting, Setup, SystemSource, app::AppSetting, expand_home, plugin::Plugin,
     },
     input::{
-        Machine, MachineConfig,
+        Inputs, Machine,
         chord::{ChordMode, Repeat},
     },
     model::{
@@ -43,10 +43,10 @@ use crate::{
 /// Settings of a [`Profile`] that an [`Engine`] takes at any time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    /// Device to connect to.
-    pub machine: MachineConfig,
-    /// What the keys of the device press.
-    pub device_keys: DeviceKeys,
+    /// Devices to connect to besides those of Plover HID.
+    pub inputs: Inputs,
+    /// What the keys of each kind of device press.
+    pub device_keys: [DeviceKeys; Machine::ALL.len()],
     /// When chords are reported.
     pub chord_mode: ChordMode,
     /// Double-tap repeat, or `None` if off.
@@ -70,8 +70,8 @@ impl Settings {
             profile, config, ..
         } = session;
         Self {
-            machine: profile.machine_config(),
-            device_keys: session.device_keys(profile.machine),
+            inputs: profile.inputs(),
+            device_keys: Machine::ALL.map(|machine| session.device_keys(machine)),
             chord_mode: profile.chord_mode,
             repeat: profile.repeat(),
             format: profile.format_options(),
@@ -84,8 +84,10 @@ impl Settings {
 
     /// Applies the settings to an [`Engine`].
     fn apply(self, engine: &mut Engine) {
-        engine.set_machine(self.machine);
-        engine.set_device_keys(self.device_keys);
+        engine.set_inputs(self.inputs);
+        for keys in self.device_keys {
+            engine.set_device_keys(keys);
+        }
         engine.set_chord_mode(self.chord_mode);
         engine.set_repeat(self.repeat);
         engine.set_format_options(self.format);
@@ -287,9 +289,9 @@ impl Session {
         &self.dictionaries
     }
 
-    /// Returns the kind of device in use.
-    pub fn machine(&self) -> Machine {
-        self.profile.machine
+    /// Returns the devices in use besides those of Plover HID.
+    pub fn inputs(&self) -> Inputs {
+        self.profile.inputs()
     }
 
     /// Returns the keyboard that the profile shows.
@@ -353,7 +355,10 @@ impl Session {
         let keymap = if self.system_missing {
             DeviceKeymap::by_name(&self.layout)
         } else {
-            DeviceKeymap::of(&self.layout, &self.device_keys(self.profile.machine))
+            DeviceKeymap::of(
+                &self.layout,
+                &self.device_keys(self.profile.board.machine()),
+            )
         };
         Board::new(&self.layout, &keymap, self.profile.board)
     }

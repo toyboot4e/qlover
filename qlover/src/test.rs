@@ -14,9 +14,10 @@ use test_strategy::proptest;
 use crate::{
     Engine, EngineCommand, EngineRequest, EntryField,
     input::{
-        chord::{ChordMode, Repeat},
+        chord::{ChordDetector, ChordMode, Repeat},
+        link::EventSender,
         plover_hid::{Bitmask, key_bit, key_name},
-        {DeviceEvent, DeviceInfo, DeviceLink, Machine, MachineConfig},
+        {ConnectError, DeviceEvent, DeviceInfo, DeviceLink, DeviceState, Inputs, Machine},
     },
     model::{
         dictionary::{Dictionaries, Outline, Output, StenoDictionary},
@@ -826,7 +827,7 @@ fn polled(engine: &mut Engine) -> Vec<String> {
         .map(|command| match command {
             EngineCommand::Translated { stroke, .. } => stroke,
             EngineCommand::NotTranslated(_) => "?".to_owned(),
-            EngineCommand::Disconnected => "disconnected".to_owned(),
+            EngineCommand::Disconnected(device) => format!("disconnected {}", device.path),
         })
         .collect()
 }
@@ -839,10 +840,9 @@ fn keys(names: &[&str]) -> Bitmask {
 #[test]
 fn polls_key_states_and_whole_chords() {
     let mut engine = engine();
-    let (events, link) = DeviceLink::new(DeviceInfo::keyboard());
+    let (events, link) = DeviceLink::new(hid("a"));
     assert!(polled(&mut engine).is_empty());
     engine.attach(link);
-    assert_eq!(engine.device(), Some(&DeviceInfo::keyboard()));
     events.send(DeviceEvent::Keys(keys(&["K-", "A-"])));
     assert!(polled(&mut engine).is_empty());
     events.send(DeviceEvent::Keys(keys(&["K-"])));
@@ -852,40 +852,220 @@ fn polls_key_states_and_whole_chords() {
 
     events.send(DeviceEvent::Disconnected);
     events.send(DeviceEvent::Chord(keys(&["K-"])));
-    assert_eq!(polled(&mut engine), ["disconnected"]);
+    assert_eq!(polled(&mut engine), ["disconnected a"]);
     assert!(polled(&mut engine).is_empty());
     assert!(!events.is_alive());
-    assert_eq!(engine.device(), None);
+}
+
+/// Returns a Plover HID device by its path.
+fn hid(path: &str) -> DeviceInfo {
+    DeviceInfo {
+        machine: Machine::PloverHid,
+        name: "same name".to_owned(),
+        path: path.to_owned(),
+    }
+}
+
+/// Checks that chords in progress on several devices do not mix, whatever the order of their
+/// events.
+#[proptest]
+fn each_device_has_its_own_chords(
+    #[strategy(prop::sample::select(&ChordMode::ALL))] mode: ChordMode,
+    #[strategy(prop::collection::vec((0..3usize, 0..64u64), 0..40))] steps: Vec<(usize, u64)>,
+) {
+    let mut engine = engine();
+    engine.set_chord_mode(mode);
+    let senders = [hid("a"), hid("b"), DeviceInfo::keyboard()].map(|device| {
+        let (events, link) = DeviceLink::new(device.clone());
+        engine.attach(link);
+        (device.machine, events)
+    });
+    let mut alone = [(); 3].map(|()| ChordDetector::new(mode));
+    for (i, bits) in steps {
+        let (machine, events) = &senders[i];
+        // Every bit is a steno key.
+        let held = (0..64)
+            .filter(|&bit| engine.device_keys(*machine).get(bit).is_some())
+            .enumerate()
+            .filter(|(n, _)| *n < 6 && bits & (1 << n) != 0)
+            .fold(0, |held, (_, bit)| held | 1 << bit);
+        events.send(DeviceEvent::Keys(Bitmask(held)));
+        let chord = alone[i].update(held, Duration::ZERO);
+        prop_assert_eq!(polled(&mut engine).len(), usize::from(chord.is_some()));
+        if let Some(chord) = chord {
+            prop_assert_eq!(engine.last_keys(), Some((*machine, chord)));
+        }
+    }
+}
+
+/// Something that happens to the devices of [`every_device_to_read_is_connected`].
+#[derive(Debug, Clone)]
+enum DeviceStep {
+    /// A device is plugged in, or unplugged.
+    Plug(usize),
+    /// A device cannot be opened anymore, or can again.
+    Break(usize),
+    /// The user picks which devices to read: the keyboard, and each serial port.
+    Pick(bool, [bool; 2]),
+    /// The engine looks for devices.
+    Connect,
+    /// The engine drops its devices.
+    Disconnect,
+}
+
+/// Checks that the engine reads the devices that are plugged in and to be read, each once, and that
+/// it reports each change once.
+#[proptest]
+fn every_device_to_read_is_connected(
+    #[strategy(prop::collection::vec(prop_oneof![
+        (0..5usize).prop_map(DeviceStep::Plug),
+        (0..5usize).prop_map(DeviceStep::Break),
+        any::<(bool, [bool; 2])>().prop_map(|(keyboard, ports)| DeviceStep::Pick(keyboard, ports)),
+        Just(DeviceStep::Connect),
+        Just(DeviceStep::Connect),
+        Just(DeviceStep::Disconnect),
+    ], 0..40))]
+    steps: Vec<DeviceStep>,
+) {
+    let all = [
+        hid("a"),
+        hid("b"),
+        DeviceInfo::keyboard(),
+        DeviceInfo::serial_port("c"),
+        DeviceInfo::serial_port("d"),
+    ];
+    let mut engine = engine();
+    let mut plugged = [false, false, true, false, false];
+    let mut broken = [false; 5];
+    let mut senders = [(); 5].map(|()| None::<EventSender>);
+    for step in steps.into_iter().chain([DeviceStep::Connect]) {
+        let read = |engine: &Engine, i: usize| engine.inputs().has(&all[i]);
+        match step {
+            // The keyboard is always there.
+            DeviceStep::Plug(2) => {}
+            DeviceStep::Plug(i) => {
+                plugged[i] = !plugged[i];
+                if !plugged[i]
+                    && let Some(events) = senders[i].take()
+                {
+                    events.send(DeviceEvent::Disconnected);
+                    let gone = format!("disconnected {}", all[i].path);
+                    prop_assert_eq!(polled(&mut engine), [gone]);
+                }
+            }
+            DeviceStep::Break(i) => broken[i] = !broken[i],
+            DeviceStep::Pick(keyboard, ports) => {
+                let ports = ["c", "d"].into_iter().zip(ports).filter(|(_, on)| *on);
+                engine.set_inputs(Inputs {
+                    keyboard,
+                    serial_ports: ports.map(|(port, _)| port.to_owned()).collect(),
+                });
+                let mut gone = Vec::new();
+                for (i, sender) in senders.iter_mut().enumerate() {
+                    if sender.is_some() && !read(&engine, i) {
+                        *sender = None;
+                        gone.push(format!("disconnected {}", all[i].path));
+                    }
+                }
+                let mut reported = polled(&mut engine);
+                reported.sort_unstable();
+                gone.sort_unstable();
+                prop_assert_eq!(reported, gone);
+            }
+            DeviceStep::Connect => {
+                let index = |device: &DeviceInfo| all.iter().position(|d| d == device).unwrap();
+                let refused = |device: &DeviceInfo| match index(device) {
+                    i if !plugged[i] => Some(ConnectError::NotFound),
+                    i if broken[i] => Some(ConnectError::Failed(device.path.clone())),
+                    _ => None,
+                };
+                let found = || {
+                    let found = (0..5).filter(|&i| plugged[i]).map(|i| all[i].clone());
+                    found.collect::<Vec<_>>()
+                };
+                let mut opened = Vec::new();
+                let news = engine.connect_among(found(), |device| {
+                    if let Some(e) = refused(device) {
+                        return Err(e);
+                    }
+                    let (events, link) = DeviceLink::new(device.clone());
+                    let sender = senders[index(device)].replace(events);
+                    assert!(sender.is_none(), "{device} opened twice");
+                    opened.push(device.clone());
+                    Ok(link)
+                });
+                let connected = news.into_iter().filter_map(Result::ok).collect::<Vec<_>>();
+                prop_assert_eq!(connected, opened);
+                for (i, device) in all.iter().enumerate() {
+                    let mut states = engine.devices().iter().filter(|d| d.device == *device);
+                    let state = states.next().map(|d| &d.state);
+                    prop_assert!(states.next().is_none(), "listed twice");
+                    let expected = match (read(&engine, i), senders[i].is_some()) {
+                        (_, true) if i > 2 => Some(DeviceState::Silent),
+                        (_, true) => Some(DeviceState::Connected),
+                        (false, false) => plugged[i].then_some(DeviceState::Off),
+                        (true, false) if plugged[i] => Some(DeviceState::Failed(
+                            ConnectError::Failed(device.path.clone()),
+                        )),
+                        (true, false) => (i > 2).then_some(DeviceState::Missing),
+                    };
+                    prop_assert_eq!(state, expected.as_ref(), "{}", device);
+                }
+                let again = engine.connect_among(found(), |device| match refused(device) {
+                    Some(e) => Err(e),
+                    None => panic!("{device} opened twice"),
+                });
+                prop_assert_eq!(again, [], "reported twice");
+            }
+            DeviceStep::Disconnect => {
+                engine.disconnect();
+                let gone = senders.iter_mut().filter_map(Option::take).count();
+                prop_assert_eq!(polled(&mut engine).len(), gone);
+                prop_assert_eq!(engine.devices(), []);
+            }
+        }
+    }
 }
 
 #[test]
-fn another_machine_drops_the_device() {
-    let config = |machine| MachineConfig {
-        machine,
-        serial_port: None,
-    };
+fn a_serial_port_counts_as_a_keyboard_once_it_strokes() {
     let mut engine = engine();
-    engine.set_machine(config(Machine::Keyboard));
-    assert!(polled(&mut engine).is_empty());
+    let port = DeviceInfo::serial_port("a");
+    engine.set_inputs(Inputs {
+        serial_ports: vec!["a".to_owned()],
+        ..Inputs::default()
+    });
+    let (events, link) = DeviceLink::new(port.clone());
+    let mut link = Some(link);
+    let news = engine.connect_among(vec![port.clone()], |_| Ok(link.take().unwrap()));
+    assert_eq!(news, [Ok(port)]);
+    let state = |engine: &Engine| engine.devices().last().unwrap().state.clone();
+    assert_eq!(state(&engine), DeviceState::Silent);
+    let k = Machine::GeminiPr.key_bit("K-").unwrap();
+    events.send(DeviceEvent::Chord(Bitmask(1 << k)));
+    assert_eq!(polled(&mut engine), ["K"]);
+    assert_eq!(state(&engine), DeviceState::Connected);
+}
 
-    let (events, link) = DeviceLink::new(DeviceInfo::keyboard());
-    engine.attach(link);
-    engine.set_machine(config(Machine::Keyboard));
-    assert!(events.is_alive());
-    assert!(polled(&mut engine).is_empty());
-
-    engine.set_machine(config(Machine::GeminiPr));
-    assert_eq!(engine.machine().machine, Machine::GeminiPr);
-    assert!(!events.is_alive());
-    assert_eq!(polled(&mut engine), ["disconnected"]);
-    assert!(polled(&mut engine).is_empty());
-
-    let (_events, link) = DeviceLink::new(DeviceInfo::keyboard());
-    engine.attach(link);
-    engine.set_machine(config(Machine::PloverHid));
-    let (_events, link) = DeviceLink::new(DeviceInfo::keyboard());
-    engine.attach(link);
-    assert!(polled(&mut engine).is_empty());
+#[test]
+fn a_device_that_connects_leaves_the_text_and_the_other_devices() {
+    let mut engine = engine();
+    let connect = |engine: &mut Engine, path| {
+        let (events, link) = DeviceLink::new(hid(path));
+        engine.attach(link);
+        events
+    };
+    let a = connect(&mut engine, "a");
+    a.send(DeviceEvent::Chord(keys(&["K-", "A-", "-T"])));
+    a.send(DeviceEvent::Keys(keys(&["K-"])));
+    assert_eq!(polled(&mut engine), ["KAT"]);
+    let b = connect(&mut engine, "b");
+    b.send(DeviceEvent::Chord(keys(&["*1"])));
+    b.send(DeviceEvent::Disconnected);
+    a.send(DeviceEvent::Keys(keys(&[])));
+    assert_eq!(polled(&mut engine), ["K", "*", "disconnected b"]);
+    let undone = engine.translator.translations().len();
+    assert_eq!(undone, 1, "`*` erased `K` and left `KAT`");
 }
 
 #[test]

@@ -27,7 +27,10 @@ use qlover::{
         app::{AppSetting, AppSettings, Appearance},
         plugin::Plugin,
     },
-    input::{ConnectError, DeviceInfo, Machine, chord::ChordMode, plover_hid::Bitmask},
+    input::{
+        ConnectError, DeviceInfo, DeviceState, DeviceStatus, Machine, chord::ChordMode,
+        plover_hid::Bitmask,
+    },
     model::{
         board::BoardShape,
         dictionary::{Outline, Output},
@@ -297,7 +300,7 @@ fn strokes_show_with_the_outlines_of_the_last_words() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Strokes");
-    assert!(gui.shows("no Plover HID device found"));
+    assert!(gui.shows("no steno keyboard"));
     gui.stroke("KAT");
     gui.stroke("TKOG");
     assert!(gui.shows("KAT/TKOG"));
@@ -1342,18 +1345,14 @@ fn the_log_drops_its_oldest_lines() {
 }
 
 #[test]
-fn a_protocol_and_a_board_are_picked_without_the_settings() {
+fn a_board_is_picked_without_the_settings() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     let before = gui.app().board.clone();
-    gui.pick("Protocol", "Gemini PR");
-    assert!(gui.shows("no Gemini PR device found"));
-    assert_eq!(gui.worker.engine.machine().machine, Machine::GeminiPr);
     gui.pick("Keyboard display", "Uni v4");
     let uni = gui.app().board.clone();
     assert_ne!(uni, before);
     gui.click("Settings");
-    assert!(gui.shows("Serial port"));
     gui.click("other");
     assert_ne!(gui.app().board, uni);
     assert_eq!(gui.worker.engine.system.name(), "Other Steno");
@@ -1385,8 +1384,9 @@ fn a_missing_permission_shows_once_until_it_is_granted() {
         gui.run();
     };
     send(&mut gui, Event::OutputPermission(Some(missing.clone())));
-    let denied = ConnectError::Denied(missing.clone());
-    send(&mut gui, Event::NotConnected(denied));
+    let denied = DeviceState::Failed(ConnectError::Denied(missing.clone()));
+    let keyboard = |state| Event::Devices(vec![status(DeviceInfo::keyboard(), state)]);
+    send(&mut gui, keyboard(denied));
     assert_eq!(
         gui.app().missing_permissions(),
         std::slice::from_ref(&missing)
@@ -1398,8 +1398,7 @@ fn a_missing_permission_shows_once_until_it_is_granted() {
 
     send(&mut gui, Event::OutputPermission(None));
     assert!(gui.shows("System Settings →"), "the device still lacks it");
-    let device = DeviceInfo::keyboard();
-    send(&mut gui, Event::Connected(device));
+    send(&mut gui, keyboard(DeviceState::Connected));
     assert!(!gui.shows("System Settings →"));
 }
 
@@ -1453,51 +1452,78 @@ fn the_command_that_grants_a_permission_is_copied() {
 fn a_failure_to_connect_shows_with_its_reason() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    let send = |gui: &mut Gui, event| {
+        gui.events.send(event).unwrap();
+        gui.run();
+    };
     let error = ConnectError::Failed("no permission".to_owned());
-    gui.events.send(Event::NotConnected(error)).unwrap();
-    gui.run();
-    assert!(gui.shows("cannot use the Plover HID device"));
+    let devices = |state| Event::Devices(vec![status(hid("Uni v4".to_owned()), state)]);
+    send(&mut gui, Event::NotConnected(error.clone()));
+    send(&mut gui, devices(DeviceState::Failed(error)));
+    assert!(gui.shows("cannot use Uni v4 (Plover HID)"));
     gui.click("Messages (1)");
     let (time, _) = gui.app().messages.back().unwrap();
     assert!(gui.shows(&time.strftime("%H:%M:%S").to_string()));
     assert!(gui.shows("no permission"));
-    let device = DeviceInfo {
-        machine: Machine::PloverHid,
-        name: "Uni v4".to_owned(),
-    };
-    gui.events.send(Event::Connected(device)).unwrap();
-    gui.run();
+    send(&mut gui, devices(DeviceState::Connected));
     assert!(!gui.shows("cannot use"));
     assert!(gui.shows("Uni v4 (Plover HID)"));
 }
 
 #[test]
-fn a_device_is_picked_among_those_plugged_in() {
+fn devices_turn_on_and_off_in_their_list() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.click("no Plover HID device found");
+    gui.click("no steno keyboard");
     assert!(gui.shows("looking for devices"));
-    gui.harness.state_mut().list_devices();
-    assert!(matches!(gui.controls.try_recv(), Ok(Control::Devices)));
-    gui.events.send(Event::Devices(Vec::new())).unwrap();
-    gui.run();
-    assert!(gui.shows("is plugged in"));
-    let device = |machine, name: &str| DeviceInfo {
-        machine,
-        name: name.to_owned(),
+    let port = DeviceInfo {
+        name: "Arduino Uno".to_owned(),
+        ..DeviceInfo::serial_port("/dev/ttyACM0")
     };
-    let devices = vec![
-        device(Machine::PloverHid, "Javelin"),
-        device(Machine::GeminiPr, "/dev/ttyACM0"),
-    ];
-    gui.events.send(Event::Devices(devices)).unwrap();
-    gui.run();
-    assert!(gui.shows("Javelin (Plover HID)"));
-    gui.click("/dev/ttyACM0 (Gemini PR)");
-    let machine = gui.worker.engine.machine();
-    assert_eq!(machine.machine, Machine::GeminiPr);
-    assert_eq!(machine.serial_port.as_deref(), Some("/dev/ttyACM0"));
-    assert!(!gui.shows("Javelin"));
+    let send = |gui: &mut Gui, hid: Option<DeviceInfo>, state| {
+        let hid = hid.map(|hid| status(hid, DeviceState::Connected));
+        let others = [
+            status(DeviceInfo::keyboard(), DeviceState::Off),
+            status(port.clone(), state),
+        ];
+        let devices = hid.into_iter().chain(others).collect();
+        gui.events.send(Event::Devices(devices)).unwrap();
+        gui.run();
+    };
+    send(&mut gui, None, DeviceState::Off);
+    assert!(gui.shows("Plug in a Plover HID keyboard"));
+    gui.click("Arduino Uno (/dev/ttyACM0)");
+    assert_eq!(gui.worker.engine.inputs().serial_ports, ["/dev/ttyACM0"]);
+    // The list stays open.
+    gui.click("This computer's keyboard");
+    assert!(gui.worker.engine.inputs().keyboard);
+    gui.click("This computer's keyboard");
+    assert!(!gui.worker.engine.inputs().keyboard);
+    send(&mut gui, None, DeviceState::Silent);
+    assert!(gui.shows("no strokes yet from Arduino Uno"));
+    send(
+        &mut gui,
+        Some(hid("Javelin".to_owned())),
+        DeviceState::Missing,
+    );
+    assert!(gui.shows("not plugged in"));
+    assert!(!gui.shows("Plug in a Plover HID keyboard"));
+    let javelin = gui.harness.query_all_by_label("Javelin (Plover HID)");
+    assert_eq!(javelin.count(), 2, "in the bar and in the list");
+}
+
+#[test]
+fn settings_tell_which_devices_they_are_not_for() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    let notes = gui.app().session.settings().into_iter();
+    let mut notes = notes.filter_map(|s| s.note()).collect::<Vec<_>>();
+    notes.dedup();
+    assert_eq!(notes.len(), 2);
+    for note in notes {
+        assert_eq!(gui.harness.query_all_by_label(note).count(), 1, "{note}");
+    }
 }
 
 #[test]
@@ -1964,13 +1990,7 @@ fn a_narrow_window_shows_the_setup_and_the_dictionaries() {
     gui.harness.set_size(vec2(420.0, 320.0));
     gui.harness.state_mut().log_tab = LogTab::Dictionaries;
     gui.run();
-    for label in [
-        "Protocol",
-        "Profile",
-        "Keyboard display",
-        "main.json",
-        "Lookup",
-    ] {
+    for label in ["Profile", "Keyboard display", "main.json", "Lookup"] {
         assert!(gui.shows(label), "{label}");
     }
 }
@@ -1984,7 +2004,7 @@ fn the_bar_wraps_its_parts_one_by_one(
 ) {
     let dir = directory();
     let mut gui = Gui::on(os, dir.path());
-    let mut last = 4;
+    let mut last = 3;
     for step in 0..=58 {
         let width = 1000.0 + offset - 10.0 * step as f32;
         gui.harness.set_size(vec2(width, 1100.0));
@@ -1992,11 +2012,8 @@ fn the_bar_wraps_its_parts_one_by_one(
         let list = |label| gui.harness.get_by_role_and_label(Role::ComboBox, label);
         let parts = [
             list("Profile").rect(),
-            list("Protocol").rect(),
             gui.harness.get_by_label("Enable steno").rect(),
-            gui.harness
-                .get_by_label("no Plover HID device found")
-                .rect(),
+            gui.harness.get_by_label("no steno keyboard").rect(),
         ];
         let settings = gui.harness.get_by_label("Settings").rect();
         let is_first = |rect: &Rect| (rect.center().y - settings.center().y).abs() < 3.0;
@@ -2384,8 +2401,9 @@ fn each_line_of_the_log_goes_to_its_tab(
                 Event::OutputEnabled(true)
             }
             LogStep::Disconnection => {
-                messages.push(Entry::Message("disconnected".to_owned()));
-                Event::Command(EngineCommand::Disconnected)
+                let device = DeviceInfo::keyboard();
+                messages.push(Entry::Message(format!("disconnected {device}")));
+                Event::Command(EngineCommand::Disconnected(device))
             }
             LogStep::Error => {
                 messages.push(Entry::Error(i.to_string()));
@@ -2704,19 +2722,35 @@ fn system() -> impl Strategy<Value = OperatingSystem> {
     ])
 }
 
+/// Returns a Plover HID device by its name.
+fn hid(name: String) -> DeviceInfo {
+    DeviceInfo {
+        machine: Machine::PloverHid,
+        path: name.clone(),
+        name,
+    }
+}
+
+/// Returns a device with its state.
+fn status(device: DeviceInfo, state: DeviceState) -> DeviceStatus {
+    DeviceStatus { device, state }
+}
+
 /// Something that happens while the user does not touch the GUI.
 fn happening() -> impl Strategy<Value = Event> {
-    let device = |name| DeviceInfo {
-        machine: Machine::PloverHid,
-        name,
+    let devices = |states: Vec<(String, DeviceState)>| {
+        let status = |(name, state)| status(hid(name), state);
+        Event::Devices(states.into_iter().map(status).collect())
     };
+    let failed = DeviceState::Failed(ConnectError::Failed("why".to_owned()));
+    let state = prop::sample::select(vec![DeviceState::Connected, DeviceState::Silent, failed]);
     prop_oneof![
-        "[a-z][a-z ]{0,119}".prop_map(move |name| Event::Connected(device(name))),
+        "[a-z][a-z ]{0,119}".prop_map(|name| Event::Connected(hid(name))),
+        prop::collection::vec(("[a-z][a-z ]{0,119}", state), 0..4).prop_map(devices),
         "[a-z][a-z ]{0,119}".prop_map(|why| Event::NotConnected(ConnectError::Failed(why))),
-        Just(Event::NotConnected(ConnectError::NotFound(
-            Machine::PloverHid
+        Just(Event::Command(EngineCommand::Disconnected(
+            DeviceInfo::keyboard()
         ))),
-        Just(Event::Command(EngineCommand::Disconnected)),
         "[a-z][a-z ]{0,119}".prop_map(Event::Failed),
         "[a-z][a-z ]{0,119}".prop_map(Event::OutputFailed),
         any::<bool>().prop_map(Event::OutputEnabled),
@@ -2782,7 +2816,6 @@ fn controls_stay_where_they_are(
             "Lookup",
             "Settings",
             "Profile",
-            "Protocol",
             "Keyboard display",
             "Dictionaries",
             "Strokes",

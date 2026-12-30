@@ -1,8 +1,8 @@
 ---
 source: qlover-tui/src/view/test.rs
 ---
-" qlover   Profile default  Protocol Plover HID              "
-"[x] Enable steno  ○ no Plover HID device found              "
+" qlover   Profile default  [x] Enable steno                 "
+"○ no steno keyboard                                         "
 "╭ Dictionaries ────────────────────────────────────────────╮"
 "│ ● user.json  0 entries                                   │"
 "│ ● main.json  7 entries                                   │"

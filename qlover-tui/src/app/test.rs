@@ -8,7 +8,9 @@ use proptest::prelude::*;
 use qlover::{
     EntryField,
     config::{Config, DictionarySource, Setting, Setup, SystemSource},
-    input::{ConnectError, DeviceInfo, Machine, chord::ChordMode},
+    input::{
+        ConnectError, DeviceInfo, DeviceState, DeviceStatus, Health, Machine, chord::ChordMode,
+    },
     model::dictionary::{Outline, Output},
     output,
     permission::Permission,
@@ -649,6 +651,11 @@ fn every_setting_steps_there_and_back_by_each_key() {
     let before = app.session.settings();
     let systems = app.session.systems();
     for i in 0..before.len() {
+        // The list of the devices changes them.
+        if matches!(before[i], Setting::SerialPorts(_)) {
+            press(&mut app, KeyCode::Down);
+            continue;
+        }
         if !super::choices(&before[i], &systems).is_empty() {
             for key in [KeyCode::Left, KeyCode::Right] {
                 press(&mut app, key);
@@ -670,7 +677,8 @@ fn every_setting_steps_there_and_back_by_each_key() {
         }
         // A switch goes around either way.
         let values = match before[i] {
-            Setting::SpacePlacement(_)
+            Setting::Keyboard(_)
+            | Setting::SpacePlacement(_)
             | Setting::StartCapitalized(_)
             | Setting::StartAttached(_)
             | Setting::DoubleTapRepeat(_)
@@ -707,6 +715,7 @@ fn a_board_and_a_system_show_at_once() {
     stroke(&mut app, "KAT");
     let before = app.board.clone();
     press(&mut app, KeyCode::Char('e'));
+    press(&mut app, KeyCode::Down);
     let next = |app: &mut App| {
         for key in [KeyCode::Down, KeyCode::Enter, KeyCode::Down, KeyCode::Enter] {
             press(app, key);
@@ -720,7 +729,7 @@ fn a_board_and_a_system_show_at_once() {
     next(&mut app);
     assert_ne!(app.board, english);
     assert_eq!(app.paper, "");
-    assert_eq!(app.window, Some(Window::Settings { selected: 2 }));
+    assert_eq!(app.window, Some(Window::Settings { selected: 3 }));
 }
 
 #[test]
@@ -752,38 +761,42 @@ fn a_captured_keyboard_leaves_the_shifted_keys() {
 }
 
 #[test]
-fn a_failure_to_connect_is_logged_once() {
+fn devices_that_connect_or_fail_are_logged() {
     let dir = directory();
     let mut app = app(dir.path());
-    let waiting = |app: &App| app.connection();
-    let missing = ConnectError::NotFound(Machine::PloverHid);
-    assert_eq!(waiting(&app), (missing.to_string(), false));
-    app.connection_changed(Err(missing));
-    assert!(app.messages.is_empty());
-    for _ in 0..2 {
-        app.connection_changed(Err(ConnectError::Failed("no permission".to_owned())));
-        assert_eq!(messages(&app), [&Entry::Error("no permission".to_owned())]);
-        let status = "cannot use the Plover HID device".to_owned();
-        assert_eq!(waiting(&app), (status, true));
-    }
-    app.connection_changed(Ok(()));
-    assert!(app.connected);
-    assert_eq!(app.messages.len(), 2);
-    let connected = Entry::Message("connected to a device".to_owned());
-    assert_eq!(last(&app), Some(&connected));
+    assert_eq!(app.connection().1, Health::Waiting);
+    let failed = ConnectError::Failed("no permission".to_owned());
+    let device = devices().remove(0);
+    let mut change = |state: DeviceState, news| {
+        let device = device.device.clone();
+        app.devices_changed(vec![DeviceStatus { device, state }], vec![news]);
+        (app.connection().1, last(&app).cloned().unwrap())
+    };
+    assert_eq!(
+        change(DeviceState::Failed(failed.clone()), Err(failed)),
+        (Health::Failed, Entry::Error("no permission".to_owned()))
+    );
+    let connected = Entry::Message("connected to Uni v4 (Plover HID)".to_owned());
+    assert_eq!(
+        change(DeviceState::Connected, Ok(device.device.clone())),
+        (Health::Connected, connected)
+    );
 }
 
 #[test]
-fn a_permission_that_the_device_lacks_is_missing_until_it_connects() {
+fn a_permission_that_a_device_lacks_is_missing_until_it_connects() {
     let dir = directory();
     let mut app = app(dir.path());
     assert_eq!(app.missing_permissions(), []);
-    app.connection_changed(Err(ConnectError::Denied(Permission::InputDevices)));
+    let mut devices = devices();
+    let denied = ConnectError::Denied(Permission::InputDevices);
+    devices[1].state = DeviceState::Failed(denied.clone());
+    app.devices_changed(devices.clone(), vec![Err(denied)]);
     assert_eq!(app.missing_permissions(), [Permission::InputDevices]);
     let reason = Permission::InputDevices.to_string();
     assert_eq!(messages(&app), [&Entry::Error(reason)]);
-    assert!(app.connection().1);
-    app.connection_changed(Ok(()));
+    devices[1].state = DeviceState::Connected;
+    app.devices_changed(devices, Vec::new());
     assert_eq!(app.missing_permissions(), []);
 }
 
@@ -866,54 +879,51 @@ fn profiles_are_renamed_and_moved_by_keys() {
     assert_eq!(names(), ["default", "quieter"]);
 }
 
-#[test]
-fn a_device_is_picked_among_those_plugged_in() {
+/// Checks that the keys turn on and off the devices that they select, but for one of Plover HID.
+#[proptest(cases = 32)]
+fn devices_turn_on_and_off_in_their_window(
+    #[strategy(prop::collection::vec(prop::sample::select(vec![
+        KeyCode::Up,
+        KeyCode::Down,
+        KeyCode::Enter,
+        KeyCode::Char(' '),
+    ]), 0..12))]
+    keys: Vec<KeyCode>,
+) {
     let dir = directory();
     let mut app = app(dir.path());
+    app.devices = devices();
     press(&mut app, KeyCode::Char('i'));
-    let looking = Some(Window::Devices {
-        found: None,
-        selected: 0,
-    });
-    assert_eq!(app.window, looking);
-    press(&mut app, KeyCode::Down);
-    press(&mut app, KeyCode::Enter);
-    assert_eq!(app.window, looking);
-
-    app.window = Some(Window::Devices {
-        found: Some(devices()),
-        selected: 0,
-    });
-    for (key, expected) in [
-        (KeyCode::Down, 1),
-        (KeyCode::Up, 0),
-        (KeyCode::Up, 0),
-        (KeyCode::Down, 1),
-        (KeyCode::Down, 1),
-    ] {
+    let (mut row, mut on) = (0, [true, false, false]);
+    for key in keys {
         press(&mut app, key);
-        let Some(Window::Devices { selected, .. }) = app.window else {
-            panic!("{:?}", app.window);
-        };
-        assert_eq!(selected, expected);
+        match key {
+            KeyCode::Up => row = usize::saturating_sub(row, 1),
+            KeyCode::Down => row = (row + 1).min(2),
+            _ if row > 0 => on[row] = !on[row],
+            _ => {}
+        }
+        prop_assert_eq!(&app.window, &Some(Window::Devices { selected: row }));
+        for inputs in [&app.session.inputs(), app.engine.inputs()] {
+            let read = app.devices.iter().map(|d| inputs.has(&d.device));
+            prop_assert_eq!(read.collect::<Vec<_>>(), on);
+        }
     }
-    press(&mut app, KeyCode::Enter);
-    assert_eq!(app.window, None);
-    let machine = app.engine.machine();
-    assert_eq!(machine.machine, Machine::GeminiPr);
-    assert_eq!(machine.serial_port.as_deref(), Some("/dev/ttyACM0"));
 }
 
-/// Returns a device of each protocol.
-pub(crate) fn devices() -> Vec<DeviceInfo> {
+/// Returns a device of each kind.
+pub(crate) fn devices() -> Vec<DeviceStatus> {
+    let hid = DeviceInfo {
+        machine: Machine::PloverHid,
+        name: "Uni v4".to_owned(),
+        path: "a".to_owned(),
+    };
     [
-        (Machine::PloverHid, "Uni v4"),
-        (Machine::GeminiPr, "/dev/ttyACM0"),
+        (hid, DeviceState::Connected),
+        (DeviceInfo::keyboard(), DeviceState::Off),
+        (DeviceInfo::serial_port("/dev/ttyACM0"), DeviceState::Off),
     ]
-    .map(|(machine, name)| DeviceInfo {
-        machine,
-        name: name.to_owned(),
-    })
+    .map(|(device, state)| DeviceStatus { device, state })
     .to_vec()
 }
 
@@ -1221,27 +1231,6 @@ fn errors_are_counted_until_the_messages_show() {
     assert_eq!((app.log_tab, app.unread_errors), (LogTab::Messages, 0));
 }
 
-#[test]
-fn the_protocol_is_picked_from_a_menu() {
-    let dir = directory();
-    let mut app = app(dir.path());
-    click(&mut app, Target::Protocol);
-    assert_eq!(app.selected(), Some(0));
-    press(&mut app, KeyCode::Down);
-    press(&mut app, KeyCode::Down);
-    // Nothing changes before a protocol is picked.
-    assert_eq!(app.session.machine(), Machine::PloverHid);
-    press(&mut app, KeyCode::Esc);
-    assert_eq!(app.window, None);
-
-    click(&mut app, Target::Protocol);
-    click(&mut app, Target::Row(2));
-    click(&mut app, Target::Row(2));
-    assert_eq!(app.window, None);
-    assert_eq!(app.session.machine(), Machine::ALL[2]);
-    assert_eq!(self::app(dir.path()).session.machine(), Machine::ALL[2]);
-}
-
 /// Checks that each setting with a list takes the value picked, and goes back to its row.
 #[proptest(cases = 48)]
 fn any_choice_is_set_from_the_settings(
@@ -1255,6 +1244,10 @@ fn any_choice_is_set_from_the_settings(
     let row = row.index(before.len());
     app.open(Window::Settings { selected: row });
     press(&mut app, KeyCode::Enter);
+    if matches!(before[row], Setting::SerialPorts(_)) {
+        prop_assert_eq!(app.window, Some(Window::Devices { selected: 0 }));
+        return Ok(());
+    }
     let Some(Window::Choices { choices, .. }) = app.window.clone() else {
         prop_assert_eq!(app.window, Some(Window::Settings { selected: row }));
         prop_assert_ne!(app.session.settings(), before);

@@ -14,7 +14,7 @@ use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
     config::{Args, ConfigError, Setting, Setup, SpacePlacement, SystemSource},
     hidapi::HidApi,
-    input::{self, ConnectError, DeviceInfo, Machine, chord::ChordMode, gemini_pr},
+    input::{self, ConnectError, DeviceInfo, DeviceStatus, Health, chord::ChordMode},
     model::{
         board::{Board, BoardShape},
         entries::{EntryFilter, FoundEntry},
@@ -83,8 +83,6 @@ pub(crate) enum Target {
     Command(char),
     /// Lists the profiles.
     Profile,
-    /// Lists the protocols.
-    Protocol,
     /// Enables or disables steno.
     Steno,
     /// Lists the devices.
@@ -283,10 +281,8 @@ pub(crate) enum Window {
     },
     /// Asks to confirm removing a profile, by its name.
     RemoveProfile(String),
-    /// Lists the devices plugged in to pick one.
+    /// Lists the devices, to turn them on and off.
     Devices {
-        /// Devices found, or `None` until [`App::update`] looks for them.
-        found: Option<Vec<DeviceInfo>>,
         /// Position of the selected device.
         selected: usize,
     },
@@ -321,11 +317,6 @@ fn choices(setting: &Setting, systems: &[SystemSource]) -> Vec<Setting> {
             let systems = systems.iter().cloned();
             systems.map(Setting::System).collect()
         }
-        Setting::Machine(_) => Machine::ALL.map(Setting::Machine).to_vec(),
-        Setting::SerialPort(port) => {
-            let ports = gemini_pr::port_choices(port.as_deref());
-            ports.into_iter().map(Setting::SerialPort).collect()
-        }
         Setting::KeyboardLayout(layout) => {
             let layouts = Setting::keyboard_layouts(layout.as_deref());
             layouts.into_iter().map(Setting::KeyboardLayout).collect()
@@ -349,8 +340,6 @@ fn step(setting: Setting, up: bool, systems: &[SystemSource]) -> Setting {
     };
     match setting {
         Setting::System(_)
-        | Setting::Machine(_)
-        | Setting::SerialPort(_)
         | Setting::KeyboardLayout(_)
         | Setting::Board(_)
         | Setting::ChordMode(_) => cycle(&choices(&setting, systems), &setting, up),
@@ -358,6 +347,9 @@ fn step(setting: Setting, up: bool, systems: &[SystemSource]) -> Setting {
             SpacePlacement::Before => SpacePlacement::After,
             SpacePlacement::After => SpacePlacement::Before,
         }),
+        // The list of the devices changes them.
+        Setting::SerialPorts(_) => setting,
+        Setting::Keyboard(on) => Setting::Keyboard(!on),
         Setting::StartCapitalized(on) => Setting::StartCapitalized(!on),
         Setting::StartAttached(on) => Setting::StartAttached(!on),
         Setting::DoubleTapRepeat(on) => Setting::DoubleTapRepeat(!on),
@@ -389,12 +381,10 @@ pub(crate) struct App {
     hidden_permissions: Vec<Permission>,
     /// Commands sent from outside, or `None` if none can be.
     pub remote: Option<Remote>,
-    /// Whether a device is connected.
-    pub connected: bool,
-    /// Why no device is connected, once connecting failed.
-    waiting: Option<ConnectError>,
-    /// Time of the last attempt to connect, or `None` before the first.
-    last_attempt: Option<Instant>,
+    /// Devices that are plugged in or to be read, which none are before the engine looks for them.
+    pub devices: Vec<DeviceStatus>,
+    /// Time when the engine last looked for devices, or `None` for it to do so at once.
+    last_search: Option<Instant>,
     /// Chords made, oldest first.
     pub chords: VecDeque<Entry>,
     /// Messages and errors with the time of each, oldest first.
@@ -440,9 +430,8 @@ impl App {
             permissions: PermissionWatch::default(),
             hidden_permissions: Vec::new(),
             remote: None,
-            connected: false,
-            waiting: None,
-            last_attempt: None,
+            devices: Vec::new(),
+            last_search: None,
             chords: VecDeque::new(),
             messages: VecDeque::new(),
             log_tab: LogTab::Strokes,
@@ -553,7 +542,7 @@ impl App {
             | Window::Settings { selected }
             | Window::Choices { selected, .. }
             | Window::Profiles { selected }
-            | Window::Devices { selected, .. } => Some(*selected),
+            | Window::Devices { selected } => Some(*selected),
             Window::AddDictionary(input) => {
                 let unused = self.session.unused_builtins();
                 unused.iter().position(|name| *name == input.text)
@@ -579,7 +568,7 @@ impl App {
                 | Window::Settings { selected }
                 | Window::Choices { selected, .. }
                 | Window::Profiles { selected }
-                | Window::Devices { selected, .. },
+                | Window::Devices { selected },
             ) => *selected = row,
             Some(Window::AddDictionary(input)) => {
                 if let Some(name) = self.session.unused_builtins().into_iter().nth(row) {
@@ -605,11 +594,8 @@ impl App {
                 self.main_key(press(KeyCode::Char(c)));
             }
             Target::Profile => self.open_profiles(),
-            Target::Protocol => {
-                self.open_choices(&Setting::Machine(self.session.machine()), false);
-            }
             Target::Steno => self.toggle_steno(),
-            Target::Status => self.open_devices(),
+            Target::Status => self.open(Window::Devices { selected: 0 }),
             Target::Dictionary(selected) => self.open(Window::Dictionaries { selected }),
             Target::ToggleDictionary(index) => {
                 if let Some(Window::Dictionaries { selected }) = &mut self.window {
@@ -673,7 +659,7 @@ impl App {
 
     /// Changes the state by a key while no window is open.
     fn main_key(&mut self, key: KeyEvent) {
-        // The keyboard as the machine only lets letters through with a modifier.
+        // The keyboard as a steno machine only lets letters through with a modifier.
         let code = match key.code {
             KeyCode::Char(c) => KeyCode::Char(c.to_ascii_lowercase()),
             code => code,
@@ -690,7 +676,7 @@ impl App {
             KeyCode::Char('d') => self.open(Window::Dictionaries { selected: 0 }),
             KeyCode::Char('e') => self.open(Window::Settings { selected: 0 }),
             KeyCode::Char('p') => self.open_profiles(),
-            KeyCode::Char('i') => self.open_devices(),
+            KeyCode::Char('i') => self.open(Window::Devices { selected: 0 }),
             KeyCode::Char('c') => self.open_config_dir(),
             KeyCode::Char('g') => self.toggle_permissions(),
             KeyCode::Char('m') => {
@@ -774,14 +760,6 @@ impl App {
         let same = |s: &Setting| std::mem::discriminant(s) == std::mem::discriminant(setting);
         let selected = self.session.settings().iter().position(same).unwrap_or(0);
         self.open(Window::Settings { selected });
-    }
-
-    /// Lists the devices, once [`App::update`] finds them.
-    fn open_devices(&mut self) {
-        self.open(Window::Devices {
-            found: None,
-            selected: 0,
-        });
     }
 
     /// Opens an empty lookup window.
@@ -896,7 +874,9 @@ impl App {
                     | KeyCode::Enter
                     | KeyCode::Char('-' | '+' | ' ') => {
                         let setting = settings[*selected].clone();
-                        if !self.open_choices(&setting, true) {
+                        if matches!(setting, Setting::SerialPorts(_)) {
+                            self.open(Window::Devices { selected: 0 });
+                        } else if !self.open_choices(&setting, true) {
                             let up = !matches!(code, KeyCode::Left | KeyCode::Char('-'));
                             self.step_setting(&setting, up);
                         }
@@ -968,23 +948,20 @@ impl App {
                     _ => {}
                 }
             }
-            Window::Devices { found, selected } => {
-                let found = found.as_deref().unwrap_or_default();
-                match code {
-                    KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
-                    KeyCode::Down | KeyCode::Char('j') => {
-                        *selected = (*selected + 1).min(found.len().saturating_sub(1));
-                    }
-                    KeyCode::Enter | KeyCode::Char(' ') => {
-                        if let Some(device) = found.get(*selected).cloned() {
-                            self.close();
-                            self.use_device(&device);
-                        }
-                    }
-                    KeyCode::Char('i' | 'q') => self.close(),
-                    _ => {}
+            Window::Devices { selected } => match code {
+                KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
+                KeyCode::Down | KeyCode::Char('j') => {
+                    *selected = (*selected + 1).min(self.devices.len().saturating_sub(1));
                 }
-            }
+                KeyCode::Enter | KeyCode::Char(' ') => {
+                    if let Some(status) = self.devices.get(*selected) {
+                        let device = status.device.clone();
+                        self.toggle_device(&device);
+                    }
+                }
+                KeyCode::Char('i' | 'q') => self.close(),
+                _ => {}
+            },
             Window::NewProfile { name, copy } if code == KeyCode::Enter => {
                 let (name, copy) = (std::mem::take(&mut name.text), *copy);
                 self.close();
@@ -1266,6 +1243,7 @@ impl App {
     /// Applies a [`Change`] to the engine and logs it, with why it was not saved if it was not.
     fn apply(&mut self, change: Change, message: &str) {
         change.update.apply(&mut self.engine);
+        self.last_search = None;
         match change.saved {
             Ok(()) => self.push(Entry::Message(message.to_owned())),
             Err(e) => self.fail(&format!("{message}, but not saved"), e),
@@ -1321,12 +1299,12 @@ impl App {
         }
     }
 
-    /// Makes the profile use a device.
-    fn use_device(&mut self, device: &DeviceInfo) {
-        for setting in Setting::of_device(device) {
-            if !self.session.settings().contains(&setting) {
-                self.set(setting);
-            }
+    /// Makes the profile read a device or not. One of Plover HID is always read.
+    fn toggle_device(&mut self, device: &DeviceInfo) {
+        let inputs = self.session.inputs();
+        let on = !inputs.has(device);
+        if let Some(setting) = Setting::of_device(device, on, inputs) {
+            self.set(setting);
         }
     }
 
@@ -1369,29 +1347,20 @@ impl App {
         }
     }
 
-    /// Returns what a user interface calls the connected device.
-    pub(crate) fn device(&self) -> String {
-        self.engine
-            .device()
-            .map_or_else(|| "a device".to_owned(), ToString::to_string)
+    /// Returns a few words on the devices that can stroke, or on why none can.
+    pub(crate) fn connection(&self) -> (String, Health) {
+        input::summary(&self.devices)
     }
 
-    /// Returns a few words on why no device is connected, with whether something failed.
-    pub(crate) fn connection(&self) -> (String, bool) {
-        let machine = self.session.machine();
-        let error = self
-            .waiting
-            .clone()
-            .unwrap_or(ConnectError::NotFound(machine));
-        let failed = error.is_failure();
-        (error.status(machine), failed)
-    }
-
-    /// Returns the permissions that typing and the device lack.
+    /// Returns the permissions that typing and the devices lack.
     pub(crate) fn missing_permissions(&self) -> Vec<Permission> {
-        let device = self.waiting.as_ref().and_then(ConnectError::permission);
+        let devices = self.devices.iter().filter_map(DeviceStatus::error);
         let mut missing = Vec::from_iter(self.permissions.missing().cloned());
-        missing.extend(device.filter(|&p| !missing.contains(p)).cloned());
+        for permission in devices.filter_map(ConnectError::permission) {
+            if !missing.contains(permission) {
+                missing.push(permission.clone());
+            }
+        }
         missing
     }
 
@@ -1441,16 +1410,20 @@ impl App {
         }
     }
 
-    /// Takes in the outcome of connecting to a device.
-    pub(crate) fn connection_changed(&mut self, result: Result<(), ConnectError>) {
-        self.connected = result.is_ok();
-        let error = result.err();
-        match &error {
-            None => self.push(Entry::Message(format!("connected to {}", self.device()))),
-            Some(e) if e.is_failure() && error != self.waiting => self.error(e.to_string()),
-            Some(_) => {}
+    /// Takes in the devices as of now, with those that connected and the errors since the last
+    /// time.
+    pub(crate) fn devices_changed(
+        &mut self,
+        devices: Vec<DeviceStatus>,
+        news: Vec<Result<DeviceInfo, ConnectError>>,
+    ) {
+        for new in news {
+            match new {
+                Ok(device) => self.push(Entry::Message(format!("connected to {device}"))),
+                Err(e) => self.error(e.to_string()),
+            }
         }
-        self.waiting = error;
+        self.devices = devices;
         self.forget_granted();
     }
 
@@ -1477,26 +1450,22 @@ impl App {
         self.reload(update, what);
     }
 
-    /// Connects to a device if it is time to retry, or takes in the commands of the engine.
+    /// Takes in the commands of the engine, and makes it look for devices every now and then.
     pub(crate) fn update(&mut self, hid: &mut HidApi) {
-        if let Some(Window::Devices { found, .. }) = &mut self.window {
-            found.get_or_insert_with(|| input::devices(hid));
-        }
         self.run_remote_commands();
         self.check_permission();
-        if self.connected {
-            for command in self.engine.poll() {
-                self.command(command);
-            }
-            return;
+        for command in self.engine.poll() {
+            self.command(command);
         }
-        if self
-            .last_attempt
-            .is_none_or(|t| t.elapsed() >= RECONNECT_INTERVAL)
-        {
-            self.last_attempt = Some(Instant::now());
-            let result = self.engine.connect(hid);
-            self.connection_changed(result);
+        let is_due = |t: Instant| t.elapsed() >= RECONNECT_INTERVAL;
+        let news = if self.last_search.is_none_or(is_due) {
+            self.last_search = Some(Instant::now());
+            self.engine.connect(hid)
+        } else {
+            Vec::new()
+        };
+        if !news.is_empty() || self.engine.devices() != self.devices {
+            self.devices_changed(self.engine.devices().to_vec(), news);
         }
     }
 
@@ -1549,9 +1518,8 @@ impl App {
                 }
             }
             EngineCommand::NotTranslated(message) => self.push(Entry::NotTranslated(message)),
-            EngineCommand::Disconnected => {
-                self.connected = false;
-                self.error("disconnected".to_owned());
+            EngineCommand::Disconnected(device) => {
+                self.push(Entry::Message(format!("disconnected {device}")));
             }
         }
     }
@@ -1583,8 +1551,8 @@ impl App {
                 let update = self.session.reload_dictionaries();
                 self.reload(update, "dictionaries");
                 self.engine.disconnect();
-                self.connected = false;
-                self.last_attempt = None;
+                // The threads of the devices need a moment to close them.
+                self.last_search = Some(Instant::now());
                 self.push(Entry::Message("reconnecting".to_owned()));
             }
         }

@@ -10,7 +10,7 @@ use eframe::egui;
 use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
     hidapi::HidApi,
-    input::{self, ConnectError, DeviceInfo, Machine},
+    input::{ConnectError, DeviceInfo, DeviceStatus, Machine},
     model::{
         entries::{EntryFilter, FoundEntry},
         suggestions::Suggestion,
@@ -24,8 +24,8 @@ use qlover::{
 /// Time the engine thread sleeps when the device has nothing new.
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
 
-/// Time between attempts to connect to a device.
-const RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
+/// Time between searches for devices to connect to.
+const SEARCH_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Most entries that the lookup lists.
 const ENTRIES_SHOWN: usize = 100;
@@ -35,10 +35,10 @@ const ENTRIES_SHOWN: usize = 100;
 pub(crate) enum Event {
     /// A device connected.
     Connected(DeviceInfo),
-    /// Devices plugged in.
-    Devices(Vec<DeviceInfo>),
-    /// No device connected, for another reason than before.
+    /// A device cannot be used, for another reason than before.
     NotConnected(ConnectError),
+    /// Devices that are plugged in or to be read, as of now.
+    Devices(Vec<DeviceStatus>),
     /// The engine reported a command.
     Command(EngineCommand),
     /// Keys of the last chord on a device, by their bits.
@@ -83,10 +83,8 @@ pub(crate) enum Control {
     LastEntry,
     /// Describe what an outline and a text map to.
     DescribeEntry(String, String),
-    /// Drop the device and connect again.
+    /// Drop the devices and connect to them again.
     Reconnect,
-    /// List the devices plugged in.
-    Devices,
 }
 
 /// Engine with the backend that it types with.
@@ -120,12 +118,7 @@ impl Worker {
                 let (outline_info, text_info) = engine.describe_entry(&outline, &text);
                 return Some(Event::EntryInfo(outline_info, text_info));
             }
-            // Only the engine thread may list devices, and does so itself.
-            Control::Devices => {}
-            Control::Reconnect => {
-                engine.disconnect();
-                return Some(Event::Command(EngineCommand::Disconnected));
-            }
+            Control::Reconnect => engine.disconnect(),
         }
         None
     }
@@ -142,8 +135,9 @@ impl Worker {
             events.extend(self.engine.take_log_error().map(Event::LogFailed));
             events.push(Event::Suggestions(self.engine.suggest()));
         }
-        let machine = self.engine.device_keys().machine();
-        events.push(Event::Keys(machine, self.engine.last_keys()));
+        if let Some((machine, bits)) = self.engine.last_keys() {
+            events.push(Event::Keys(machine, bits));
+        }
         events.push(Event::Command(command));
         events
     }
@@ -191,9 +185,8 @@ fn run(
         output: None,
     };
     let mut permissions = PermissionWatch::default();
-    let mut connected = false;
-    let mut last_attempt = None::<Instant>;
-    let mut last_error = None;
+    let mut devices = Vec::new();
+    let mut last_search = None::<Instant>;
     let mut started = false;
     loop {
         let changed = permissions.poll();
@@ -212,12 +205,11 @@ fn run(
         }
         let enabled = worker.engine.output_enabled();
         while let Ok(control) = controls.try_recv() {
-            if matches!(control, Control::Reconnect) {
-                connected = false;
-                last_attempt = None;
-            }
-            if matches!(control, Control::Devices) {
-                send(Event::Devices(input::devices(&mut hid)))?;
+            match control {
+                Control::Update(_) => last_search = None,
+                // The threads of the devices need a moment to close them.
+                Control::Reconnect => last_search = Some(Instant::now()),
+                _ => {}
             }
             if let Some(event) = worker.control(control) {
                 send(event)?;
@@ -228,34 +220,24 @@ fn run(
                 send(Event::Request(request))?;
             }
         }
-        if !connected && last_attempt.is_none_or(|t| t.elapsed() >= RECONNECT_INTERVAL) {
-            last_attempt = Some(Instant::now());
-            let result = worker.engine.connect(&mut hid);
-            connected = result.is_ok();
-            if let Some(device) = worker.engine.device() {
-                send(Event::Connected(device.clone()))?;
-            }
-            let error = result.err();
-            if let Some(e) = &error
-                && error != last_error
-            {
-                send(Event::NotConnected(e.clone()))?;
-            }
-            last_error = error;
-        }
-        let commands = if connected {
-            worker.engine.poll()
-        } else {
-            Vec::new()
-        };
+        let commands = worker.engine.poll();
         if commands.is_empty() {
             thread::sleep(POLL_INTERVAL);
         }
         for command in commands {
-            connected &= !matches!(command, EngineCommand::Disconnected);
             for event in worker.command(command) {
                 send(event)?;
             }
+        }
+        if last_search.is_none_or(|t| t.elapsed() >= SEARCH_INTERVAL) {
+            last_search = Some(Instant::now());
+            for new in worker.engine.connect(&mut hid) {
+                send(new.map_or_else(Event::NotConnected, Event::Connected))?;
+            }
+        }
+        if worker.engine.devices() != devices {
+            devices = worker.engine.devices().to_vec();
+            send(Event::Devices(devices.clone()))?;
         }
         if worker.engine.output_enabled() != enabled {
             send(Event::OutputEnabled(worker.engine.output_enabled()))?;

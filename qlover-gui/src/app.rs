@@ -22,7 +22,7 @@ use qlover::{
         app::{AppSetting, AppSettings, Appearance},
         plugin::PluginCommand,
     },
-    input::{ConnectError, DeviceInfo, Machine},
+    input::{self, ConnectError, DeviceInfo, DeviceStatus, Health, Machine},
     model::{
         board::Board,
         dictionary::Builtin,
@@ -263,12 +263,9 @@ pub(crate) struct App {
     pub removing_profile: bool,
     /// Device whose keymap the user is asked to confirm resetting.
     pub resetting_keymap: Option<Machine>,
-    /// Connected device, if any.
-    pub device: Option<DeviceInfo>,
-    /// Devices plugged in, or `None` until the engine thread lists them.
-    pub devices: Option<Vec<DeviceInfo>>,
-    /// Why no device is connected, once connecting failed.
-    pub waiting: Option<ConnectError>,
+    /// Devices that are plugged in or to be read, which none are before the engine thread looks
+    /// for them.
+    pub devices: Vec<DeviceStatus>,
     /// Permission that typing lacks, if any.
     pub output_permission: Option<Permission>,
     /// Missing permissions whose advice the user hid.
@@ -528,9 +525,7 @@ impl App {
             renamed_profile: None,
             removing_profile: false,
             resetting_keymap: None,
-            device: None,
-            devices: None,
-            waiting: None,
+            devices: Vec::new(),
             output_permission: None,
             hidden_permissions: Vec::new(),
             welcome_dismissed: false,
@@ -590,20 +585,20 @@ impl App {
         }
     }
 
-    /// Returns a few words on why no device is connected.
-    pub(crate) fn connection(&self) -> String {
-        let machine = self.session.machine();
-        self.waiting
-            .clone()
-            .unwrap_or(ConnectError::NotFound(machine))
-            .status(machine)
+    /// Returns a few words on the devices that can stroke, or on why none can.
+    pub(crate) fn connection(&self) -> (String, Health) {
+        input::summary(&self.devices)
     }
 
-    /// Returns the permissions that typing and the device lack.
+    /// Returns the permissions that typing and the devices lack.
     pub(crate) fn missing_permissions(&self) -> Vec<Permission> {
-        let device = self.waiting.as_ref().and_then(ConnectError::permission);
+        let devices = self.devices.iter().filter_map(DeviceStatus::error);
         let mut missing = Vec::from_iter(self.output_permission.clone());
-        missing.extend(device.filter(|&p| !missing.contains(p)).cloned());
+        for permission in devices.filter_map(ConnectError::permission) {
+            if !missing.contains(permission) {
+                missing.push(permission.clone());
+            }
+        }
         missing
     }
 
@@ -811,17 +806,11 @@ impl App {
     fn event(&mut self, event: Event, ctx: &egui::Context) {
         match event {
             Event::Connected(device) => {
-                self.waiting = None;
-                self.forget_granted();
                 self.push(Entry::Message(format!("connected to {device}")));
-                self.device = Some(device);
             }
-            Event::Devices(devices) => self.devices = Some(devices),
-            Event::NotConnected(e) => {
-                if e.is_failure() {
-                    self.push(Entry::Error(e.to_string()));
-                }
-                self.waiting = Some(e);
+            Event::NotConnected(e) => self.push(Entry::Error(e.to_string())),
+            Event::Devices(devices) => {
+                self.devices = devices;
                 self.forget_granted();
             }
             Event::Command(EngineCommand::Translated {
@@ -850,9 +839,8 @@ impl App {
             Event::Command(EngineCommand::NotTranslated(message)) => {
                 self.push(Entry::NotTranslated(message));
             }
-            Event::Command(EngineCommand::Disconnected) => {
-                self.device = None;
-                self.push(Entry::Message("disconnected".to_owned()));
+            Event::Command(EngineCommand::Disconnected(device)) => {
+                self.push(Entry::Message(format!("disconnected {device}")));
             }
             // The words of a field in a window are not those of the text.
             Event::Suggestions(found) if self.focus.is_none() && !found.is_empty() => {
@@ -1319,18 +1307,10 @@ impl App {
         self.log_tab = LogTab::Messages;
     }
 
-    /// Asks for the devices plugged in.
-    pub(crate) fn list_devices(&mut self) {
-        self.devices = None;
-        self.send(Control::Devices);
-    }
-
-    /// Makes the profile use a device.
-    pub(crate) fn use_device(&mut self, device: &DeviceInfo) {
-        for setting in Setting::of_device(device) {
-            if !self.session.settings().contains(&setting) {
-                self.set(setting);
-            }
+    /// Makes the profile read a device or not.
+    pub(crate) fn turn_device(&mut self, device: &DeviceInfo, on: bool) {
+        if let Some(setting) = Setting::of_device(device, on, self.session.inputs()) {
+            self.set(setting);
         }
     }
 

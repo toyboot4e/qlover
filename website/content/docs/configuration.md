@@ -22,7 +22,8 @@ default_profile = "main"
 
 [profiles.main]
 system = "english" # or "lapwing", "pinchord"
-machine = "plover-hid" # or "gemini-pr", "keyboard"
+keyboard = false # stroke on the keyboard of the computer too
+serial_ports = [] # those of Gemini PR keyboards
 board = "steno-machine" # or "uni-v4", "mejiro-31", "keyboard"
 chord_mode = "first-up" # or "all-keys-up"
 dictionaries = ["user.json", "system:main.json", "builtin:numbers"] # first wins
@@ -67,18 +68,18 @@ to the configuration file.
 
 ## Machines
 
-`plover-hid`, the default, reads a device that speaks the Plover HID protocol. `gemini-pr` reads one on a
-serial port: the only USB one, or that of `serial_port`, such as `"/dev/ttyACM0"`. `keyboard` turns the
-keyboard of your computer into a steno machine, with Plover's default keymap. Its letters, digits and
-punctuation are then strokes in every application until you turn off steno. Keys held with a modifier work as
-usual.
+qlover reads several devices at once. Every keyboard that speaks the Plover HID protocol is read once it is
+plugged in. `serial_ports` has the ports of keyboards that speak Gemini PR, such as `"/dev/ttyACM0"`.
+`keyboard = true` turns the keyboard of your computer into a steno machine too, with Plover's default keymap.
+Its letters, digits and punctuation are then strokes in every application until you turn off steno. Keys held
+with a modifier work as usual.
 
 `board` picks the keyboard that the frontends show strokes on.
 
 ## Chord modes
 
 `first-up`, the default, sends a stroke as soon as any key is released. `all-keys-up` waits until every key
-is released. The terminal frontend (`m`) and the GUI save the chord mode you switch to into the
+is released. Neither is for Gemini PR, whose keyboards decide themselves when a chord is complete. The terminal frontend (`m`) and the GUI save the chord mode you switch to into the
 profile.
 
 ## Command line

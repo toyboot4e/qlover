@@ -13,7 +13,7 @@ use qlover::{
     Engine, EngineCommand, EngineRequest,
     config::{Args, ConfigError, Setting, Setup},
     hidapi::HidApi,
-    input::ConnectError,
+    input::{self, Health},
     output::{self, Output},
     permission::{Permission, PermissionWatch},
     remote::Remote,
@@ -91,7 +91,7 @@ struct Cli {
     session: Session,
     /// Backend that types into the focused application.
     output: Box<dyn Output>,
-    /// Whether to connect to the device again.
+    /// Whether to drop the devices and connect to them again.
     reconnect: bool,
 }
 
@@ -133,27 +133,27 @@ impl Cli {
                 }
             }
             EngineCommand::NotTranslated(s) => println!("{s}"),
-            EngineCommand::Disconnected => self.reconnect = true,
+            EngineCommand::Disconnected(device) => println!("disconnected {device}"),
         }
     }
 
-    /// Connects to the device, unless it fails, which it logs if the reason is another than before.
-    fn connect(&mut self, hid: &mut HidApi, last: &mut Option<ConnectError>) {
-        let error = self.engine.connect(hid).err();
-        match &error {
-            None => {
-                self.reconnect = false;
-                if let Some(device) = self.engine.device() {
-                    println!("connected to {device}!");
-                }
+    /// Connects to the devices that are there by now, and tells which, why others cannot be used,
+    /// and once that none can stroke, given what it told of that last.
+    fn connect(&mut self, hid: &mut HidApi, last: &mut String) {
+        for new in self.engine.connect(hid) {
+            match new {
+                Ok(device) => println!("connected to {device}!"),
+                Err(e) => match e.permission() {
+                    Some(permission) => warn_of(permission),
+                    None => log::error!("{e}"),
+                },
             }
-            Some(e) if error != *last => match e.permission() {
-                Some(permission) => warn_of(permission),
-                None => log::info!("{e}"),
-            },
-            Some(_) => {}
         }
-        *last = error;
+        let (summary, health) = input::summary(self.engine.devices());
+        if health == Health::Waiting && summary != *last {
+            println!("{summary}");
+        }
+        *last = summary;
     }
 }
 
@@ -181,11 +181,11 @@ pub(crate) fn run(args: &Args) -> ! {
         engine: start.engine(),
         session,
         output: output::new().unwrap_or_else(|e| exit_with(&e)),
-        reconnect: true,
+        reconnect: false,
     };
 
-    let mut last_attempt = None::<Instant>;
-    let mut last_error = None;
+    let mut last_search = None::<Instant>;
+    let mut last_summary = String::new();
     loop {
         if permissions.poll() {
             match permissions.missing() {
@@ -204,16 +204,17 @@ pub(crate) fn run(args: &Args) -> ! {
                 cli.request(request);
             }
         }
-        if cli.reconnect {
-            if last_attempt.is_none_or(|t| t.elapsed() >= RECONNECT_INTERVAL) {
-                last_attempt = Some(Instant::now());
-                cli.engine.disconnect();
-                cli.connect(&mut hid, &mut last_error);
-            }
-        } else {
-            for command in cli.engine.poll() {
-                cli.command(command);
-            }
+        if std::mem::take(&mut cli.reconnect) {
+            cli.engine.disconnect();
+            // The threads of the devices need a moment to close them.
+            last_search = Some(Instant::now());
+        }
+        for command in cli.engine.poll() {
+            cli.command(command);
+        }
+        if last_search.is_none_or(|t| t.elapsed() >= RECONNECT_INTERVAL) {
+            last_search = Some(Instant::now());
+            cli.connect(&mut hid, &mut last_summary);
         }
         thread::sleep(POLL_INTERVAL);
     }

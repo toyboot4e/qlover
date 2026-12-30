@@ -16,10 +16,10 @@ default_profile = "main"
 
 [profiles.main]
 system = "english" # or "qlover-defaults/english", with the name of the plugin
-machine = "plover-hid" # or "gemini-pr", "keyboard"
-serial_port = "/dev/ttyACM0" # Gemini PR: the only USB one if left out
+keyboard = false # stroke on the keyboard of the computer too
+serial_ports = ["/dev/ttyACM0"] # those of Gemini PR keyboards
 board = "steno-machine" # keyboard display, or "uni-v4", "polyglot", "asterisk", "mejiro-31", "keyboard"
-chord_mode = "first-up" # or "all-keys-up", or "arpeggiate" for the keyboard: space ends a stroke
+chord_mode = "first-up" # or "all-keys-up", or "arpeggiate" for `keyboard`: space ends a stroke. Not for Gemini PR
 double_tap_repeat = false # not for Gemini PR: a chord stroked, then held, repeats
 repeat_delay_ms = 200
 repeat_interval_ms = 30
@@ -46,6 +46,10 @@ keep_running = true # in the menu bar or the system tray once the window closes,
 ```
 
 The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. qlover writes it into a new file. A tag in place of `release`, such as `v0.1.0`, picks the fields of that version.
+
+Every Plover HID keyboard is read, so there is nothing to set for one. See [platforms.md](platforms.md#machines) for the others.
+
+`chord_mode` and the settings of the repeat do nothing for Gemini PR, whose keyboards send whole chords: they decide themselves when one is complete, and do not tell when keys are held. `arpeggiate` is for `keyboard` only, and Plover HID keyboards then wait for all keys to be up.
 
 `keymap` has a table for each system and machine, which all profiles with the system share. A system has its name as in a profile, in quotes if it has a `/`. Each machine has its own keys: [keys.md](keys.md) names them. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system. The settings of the GUI edit it too: click a key to pick what it presses.
 

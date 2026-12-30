@@ -4,7 +4,6 @@
 #![cfg(unix)]
 
 use std::{
-    collections::BTreeSet,
     io::Write,
     thread,
     time::{Duration, Instant},
@@ -14,11 +13,11 @@ use proptest::prelude::*;
 use serialport::{SerialPort, TTYPort};
 use test_strategy::proptest;
 
-use super::{BAUD_RATE, READ_TIMEOUT, choices_among, open, open_at};
+use super::{BAUD_RATE, READ_TIMEOUT, describe, open, open_at};
 use crate::{
     EngineCommand,
     input::{
-        ConnectError, DeviceEvent, DeviceLink, Machine, MachineConfig,
+        ConnectError, DeviceEvent, DeviceInfo, DeviceLink,
         gemini_pr::test::{packet, read},
     },
     model::formatting::OutputCommand,
@@ -72,7 +71,7 @@ fn chords_arrive_however_the_bytes_are_split(
     #[strategy(1..20_usize)] len: usize,
 ) {
     let (mut device, _port, name) = plug_in();
-    let link = open_at(&name, PTY_BAUD_RATE).unwrap();
+    let link = open_at(&DeviceInfo::serial_port(&name), PTY_BAUD_RATE).unwrap();
     let bytes = packets.concat();
     for chunk in bytes.chunks(len) {
         device.write_all(chunk).unwrap();
@@ -89,11 +88,7 @@ fn chords_arrive_however_the_bytes_are_split(
 fn chords_type_words() {
     let (mut device, _port, name) = plug_in();
     let mut engine = engine();
-    engine.set_machine(MachineConfig {
-        machine: Machine::GeminiPr,
-        serial_port: None,
-    });
-    engine.attach(open_at(&name, PTY_BAUD_RATE).unwrap());
+    engine.attach(open_at(&DeviceInfo::serial_port(&name), PTY_BAUD_RATE).unwrap());
     // `KAT`, `TKOG`, then `*`.
     device.write_all(&[0x80, 0x08, 0x20, 0, 0x04, 0]).unwrap();
     device.write_all(&[0x80, 0x18, 0x10, 0, 0x08, 0]).unwrap();
@@ -118,7 +113,7 @@ fn chords_type_words() {
 #[test]
 fn unplugging_disconnects() {
     let (mut device, port, name) = plug_in();
-    let link = open_at(&name, PTY_BAUD_RATE).unwrap();
+    let link = open_at(&DeviceInfo::serial_port(&name), PTY_BAUD_RATE).unwrap();
     let packet = [0x80, 0x40, 0, 0, 0, 0];
     device.write_all(&packet).unwrap();
     let chord = DeviceEvent::Chord(read(&packet)[0]);
@@ -130,15 +125,16 @@ fn unplugging_disconnects() {
 #[test]
 fn a_port_is_held_until_its_link_is_dropped() {
     let (_device, _port, name) = plug_in();
-    let link = open_at(&name, PTY_BAUD_RATE).unwrap();
+    let link = open_at(&DeviceInfo::serial_port(&name), PTY_BAUD_RATE).unwrap();
     // Root opens a port despite its exclusive mode, but then fails to lock it.
-    let Err(ConnectError::Failed(reason)) = open_at(&name, PTY_BAUD_RATE) else {
+    let Err(ConnectError::Failed(reason)) = open_at(&DeviceInfo::serial_port(&name), PTY_BAUD_RATE)
+    else {
         panic!("a port in use is there, but cannot be opened");
     };
     assert!(reason.contains(&name), "{reason}");
     assert_eq!(receive(&link, 0), []);
     drop(link);
-    wait_for(|| open_at(&name, PTY_BAUD_RATE).ok());
+    wait_for(|| open_at(&DeviceInfo::serial_port(&name), PTY_BAUD_RATE).ok());
 }
 
 #[test]
@@ -146,22 +142,22 @@ fn a_missing_port_is_not_found() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ttyACM0");
     assert_eq!(
-        open(path.to_str()).unwrap_err(),
-        ConnectError::NotFound(Machine::GeminiPr)
+        open(&DeviceInfo::serial_port(path.to_str().unwrap())).unwrap_err(),
+        ConnectError::NotFound
     );
 }
 
 #[test]
 fn a_file_is_no_port() {
     let file = tempfile::NamedTempFile::new().unwrap();
-    let error = open(file.path().to_str()).unwrap_err();
+    let error = open(&DeviceInfo::serial_port(file.path().to_str().unwrap())).unwrap_err();
     assert!(matches!(error, ConnectError::Failed(_)), "{error}");
 }
 
 #[test]
 fn an_idle_device_stays_connected() {
     let (mut device, _port, name) = plug_in();
-    let link = open_at(&name, PTY_BAUD_RATE).unwrap();
+    let link = open_at(&DeviceInfo::serial_port(&name), PTY_BAUD_RATE).unwrap();
     assert_eq!(link.device().name, name);
     thread::sleep(READ_TIMEOUT + Duration::from_millis(200));
     let packet = [0x80, 0x40, 0, 0, 0, 0];
@@ -170,14 +166,14 @@ fn an_idle_device_stays_connected() {
 }
 
 #[proptest]
-fn port_choices_have_each_port_and_the_current_one_once(
-    #[strategy(prop::collection::btree_set("[a-d]", 0..4))] ports: BTreeSet<String>,
-    #[strategy(prop::option::of("[a-d]"))] current: Option<String>,
+fn a_port_has_a_name_even_without_a_product(
+    #[strategy(prop::option::of("[a-z_ ]{0,8}"))] product: Option<String>,
 ) {
-    let choices = choices_among(ports.iter().cloned().collect(), current.as_deref());
-    prop_assert_eq!(&choices[0], &None);
-    let mut found = choices.into_iter().skip(1).flatten().collect::<Vec<_>>();
-    found.sort_unstable();
-    let expected = ports.into_iter().chain(current).collect::<BTreeSet<_>>();
-    prop_assert_eq!(found, expected.into_iter().collect::<Vec<_>>());
+    let device = describe("COM3".to_owned(), product.clone());
+    prop_assert_eq!(&device.path, "COM3");
+    let words = |name: &str| name.replace('_', " ").trim().to_owned();
+    let expected = product
+        .map(|name| words(&name))
+        .filter(|name| !name.is_empty());
+    prop_assert_eq!(device.name, expected.unwrap_or("COM3".to_owned()));
 }

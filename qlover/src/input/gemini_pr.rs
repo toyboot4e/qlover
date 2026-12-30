@@ -9,7 +9,7 @@ mod device;
 mod test;
 
 #[cfg(not(target_family = "wasm"))]
-pub use device::{open, port_choices, ports};
+pub use device::{open, ports};
 
 use crate::input::plover_hid::Bitmask;
 

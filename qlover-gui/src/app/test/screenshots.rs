@@ -169,6 +169,28 @@ const SCREENS: &[Screen] = &[
             install_defaults(gui);
         },
     },
+    Screen {
+        name: "devices",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            let port = |port, name: &str| DeviceInfo {
+                name: name.to_owned(),
+                ..DeviceInfo::serial_port(port)
+            };
+            let devices = vec![
+                status(hid("Javelin".to_owned()), DeviceState::Connected),
+                status(DeviceInfo::keyboard(), DeviceState::Off),
+                status(port("/dev/ttyACM0", "Arduino Uno"), DeviceState::Off),
+                status(port("/dev/ttyACM1", "Steno board"), DeviceState::Silent),
+            ];
+            gui.events.send(Event::Devices(devices)).unwrap();
+            let ports = vec!["/dev/ttyACM1".to_owned()];
+            gui.harness.state_mut().set(Setting::SerialPorts(ports));
+            gui.run();
+            gui.click("Javelin (Plover HID)");
+        },
+    },
     // Windows asks for none.
     #[cfg(not(windows))]
     Screen {

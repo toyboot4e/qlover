@@ -12,9 +12,7 @@ use hidapi::HidApi;
 use thiserror::Error;
 
 use crate::{
-    input::{
-        DeviceInfo, Machine, MachineConfig, gemini_pr, keyboard, plover_hid, plover_hid::Bitmask,
-    },
+    input::{DeviceInfo, Machine, gemini_pr, keyboard, plover_hid, plover_hid::Bitmask},
     permission::Permission,
 };
 
@@ -29,12 +27,12 @@ pub enum DeviceEvent {
     Disconnected,
 }
 
-/// Error of [`connect`].
+/// Error of [`open`].
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ConnectError {
     /// The device is not plugged in.
-    #[error("no {} found", .0.device())]
-    NotFound(Machine),
+    #[error("not plugged in")]
+    NotFound,
     /// The device is there but cannot be used, with the reason.
     #[error("{0}")]
     Failed(String),
@@ -44,24 +42,11 @@ pub enum ConnectError {
 }
 
 impl ConnectError {
-    /// Returns whether the device is there but cannot be used.
-    pub fn is_failure(&self) -> bool {
-        !matches!(self, Self::NotFound(_))
-    }
-
     /// Returns the [`Permission`] that the device needs, if that is why it cannot be used.
     pub fn permission(&self) -> Option<&Permission> {
         match self {
             Self::Denied(permission) => Some(permission),
             _ => None,
-        }
-    }
-
-    /// Returns a few words on why no device is connected, without the reason of a failure.
-    pub fn status(&self, machine: Machine) -> String {
-        match self {
-            Self::NotFound(_) => self.to_string(),
-            Self::Failed(_) | Self::Denied(_) => format!("cannot use the {}", machine.device()),
         }
     }
 }
@@ -152,48 +137,43 @@ fn refresh(hid: &mut HidApi) {
     }
 }
 
-/// Returns the devices plugged in that [`connect`] can use, other than the keyboard.
+/// Returns the devices plugged in that [`open`] can use, other than the keyboard.
 ///
 /// Any USB serial port is among them, as only strokes tell whether it speaks Gemini PR.
 pub fn devices(hid: &mut HidApi) -> Vec<DeviceInfo> {
     refresh(hid);
-    let ports = gemini_pr::ports().into_iter().map(|name| DeviceInfo {
-        machine: Machine::GeminiPr,
-        name,
-    });
     plover_hid::device_list(hid)
         .map(plover_hid::describe)
-        .chain(ports)
+        .chain(gemini_pr::ports())
         .collect()
 }
 
-/// Connects to the device of a [`MachineConfig`].
+/// Opens a device, which is one of [`devices`] as of now, the keyboard, or at any serial port.
 ///
-/// A keyboard follows the [`Modes`](keyboard::Modes), and types as usual while they do not suppress
-/// it.
+/// The keyboard follows the [`Modes`](keyboard::Modes), and types as usual while they do not
+/// suppress it.
 ///
 /// # Errors
 ///
 /// Returns a [`ConnectError`] if the device is not found or cannot be used.
-pub fn connect(
-    config: &MachineConfig,
-    hid: &mut HidApi,
+pub fn open(
+    device: &DeviceInfo,
+    hid: &HidApi,
     keyboard: &Arc<keyboard::Modes>,
 ) -> Result<DeviceLink, ConnectError> {
-    let failed = |e: &dyn std::fmt::Display| ConnectError::Failed(e.to_string());
-    match config.machine {
+    let failed =
+        |e: &dyn std::fmt::Display| ConnectError::Failed(format!("cannot use {device}: {e}"));
+    match device.machine {
         Machine::PloverHid => {
-            refresh(hid);
-            let Some(info) = plover_hid::device_list(hid).next() else {
-                return Err(ConnectError::NotFound(config.machine));
-            };
-            let device = info
+            let info = plover_hid::device_list(hid)
+                .find(|info| plover_hid::describe(info).is_same(device))
+                .ok_or(ConnectError::NotFound)?;
+            let opened = info
                 .open_device(hid)
                 .map_err(|e| plover_hid::denied(info).unwrap_or_else(|| failed(&e)))?;
-            let info = plover_hid::describe(info);
-            Ok(plover_hid::spawn_hid_thread(info, device))
+            Ok(plover_hid::spawn_hid_thread(device.clone(), opened))
         }
-        Machine::GeminiPr => gemini_pr::open(config.serial_port.as_deref()),
+        Machine::GeminiPr => gemini_pr::open(device),
         Machine::Keyboard => keyboard::capture(Arc::clone(keyboard)).map_err(|e| match e {
             keyboard::CaptureError::Denied(permission) => ConnectError::Denied(permission),
             e => failed(&e),

@@ -22,8 +22,8 @@ use qlover::{
     Engine, EngineCommand,
     hidapi::HidApi,
     input::{
-        DeviceEvent, DeviceLink, Machine, MachineConfig, chord::ChordMode, connect, keyboard,
-        plover_hid,
+        ConnectError, DeviceEvent, DeviceInfo, DeviceLink, Inputs, Machine, chord::ChordMode,
+        devices, keyboard, plover_hid,
     },
     model::{
         board::{Board, BoardKey, DeviceKeymap},
@@ -76,11 +76,7 @@ fn reports(keyboard: &dyn TestKeyboard, link: &DeviceLink, bits: &[usize]) -> Ve
 fn plover_hid_reports_the_keys_held() {
     let mut hid = HidApi::new().unwrap();
     let device = open(&hid, Machine::PloverHid);
-    let config = MachineConfig {
-        machine: Machine::PloverHid,
-        serial_port: None,
-    };
-    let link = connect(&config, &mut hid, &Arc::new(keyboard::Modes::default())).unwrap();
+    let link = connect(&mut hid).unwrap();
 
     for bit in 0..64 {
         assert_eq!(reports(&*device, &link, &[bit]), [1 << bit, 0]);
@@ -120,14 +116,35 @@ fn english() -> DataSystem {
     DataSystem::from_toml(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
+/// Opens the first Plover HID keyboard.
+fn connect(hid: &mut HidApi) -> Result<DeviceLink, ConnectError> {
+    let device = devices(hid)
+        .into_iter()
+        .find(|device| device.machine == Machine::PloverHid)
+        .ok_or(ConnectError::NotFound)?;
+    qlover::input::open(&device, hid, &Arc::new(keyboard::Modes::default()))
+}
+
+/// Returns whether a device of a machine is among those that an engine connected to.
+fn is_connected(found: &[Result<DeviceInfo, ConnectError>], machine: Machine) -> bool {
+    let mut found = found.iter().flatten();
+    found.any(|device| device.machine == machine)
+}
+
 /// Returns an engine that is connected to a machine.
 fn connected(hid: &mut HidApi, machine: Machine, mode: ChordMode) -> Engine {
     let mut engine = Engine::new(Box::new(english()), mode);
-    engine.set_machine(MachineConfig {
-        machine,
-        serial_port: None,
-    });
-    engine.connect(hid).unwrap();
+    if machine == Machine::GeminiPr {
+        let ports = devices(hid)
+            .into_iter()
+            .filter(|device| device.machine == machine);
+        engine.set_inputs(Inputs {
+            serial_ports: ports.map(|device| device.path).collect(),
+            ..Inputs::default()
+        });
+    }
+    let found = engine.connect(hid);
+    assert!(is_connected(&found, machine), "{found:?}");
     engine
 }
 
@@ -258,12 +275,7 @@ fn chords_end_as_the_mode_tells() {
 fn buttons_are_the_keys_on_display() {
     let mut hid = HidApi::new().unwrap();
     let device = open(&hid, Machine::PloverHid);
-    let link = connect(
-        &MachineConfig::default(),
-        &mut hid,
-        &Arc::new(keyboard::Modes::default()),
-    )
-    .unwrap();
+    let link = connect(&mut hid).unwrap();
     let shown = Shown::new(device.model());
     for (button, key) in shown.keys.iter().enumerate() {
         device.stroke(&[Key::Button(button)]);
@@ -286,13 +298,13 @@ fn a_restarted_keyboard_connects_again() {
     device.restart();
     let events = receive(1, || engine.poll());
     assert!(
-        matches!(events[..], [EngineCommand::Disconnected]),
+        matches!(events[..], [EngineCommand::Disconnected(_)]),
         "{events:?}"
     );
 
     let start = Instant::now();
-    while let Err(e) = engine.connect(&mut hid) {
-        assert!(start.elapsed() < DEADLINE, "{e}");
+    while !is_connected(&engine.connect(&mut hid), Machine::PloverHid) {
+        assert!(start.elapsed() < DEADLINE, "{:?}", engine.devices());
         thread::sleep(Duration::from_millis(100));
     }
     let device = open(&hid, Machine::PloverHid);

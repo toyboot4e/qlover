@@ -178,26 +178,6 @@
       },
       "type": "object"
     },
-    "Machine": {
-      "description": "Kind of device that strokes come from.",
-      "oneOf": [
-        {
-          "const": "plover-hid",
-          "description": "USB device that speaks the Plover HID protocol.",
-          "type": "string"
-        },
-        {
-          "const": "gemini-pr",
-          "description": "Serial device that speaks the Gemini PR protocol.",
-          "type": "string"
-        },
-        {
-          "const": "keyboard",
-          "description": "Keyboard of the computer.",
-          "type": "string"
-        }
-      ]
-    },
     "Profile": {
       "additionalProperties": false,
       "description": "Settings of one setup.",
@@ -238,6 +218,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "keyboard": {
+          "default": false,
+          "description": "Whether strokes come from the keyboard of the computer too, which then types no letters.",
+          "type": "boolean"
+        },
         "keyboard_layout": {
           "description": "Keyboard layout of the session, such as `de` or `de(neo)`, that of `XKB_DEFAULT_LAYOUT` if left out. Only output through uinput on Linux depends on it.",
           "type": "string"
@@ -257,15 +242,6 @@
           "description": "Whether translations are logged to the file.",
           "type": "boolean"
         },
-        "machine": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/Machine"
-            }
-          ],
-          "default": "plover-hid",
-          "description": "Kind of device that strokes come from."
-        },
         "repeat_delay_ms": {
           "default": 200,
           "description": "Milliseconds a chord is held before it repeats.",
@@ -278,9 +254,13 @@
           "minimum": 0,
           "type": "integer"
         },
-        "serial_port": {
-          "description": "Serial port of a Gemini PR device, the only USB one if left out.",
-          "type": "string"
+        "serial_ports": {
+          "default": [],
+          "description": "Serial ports of Gemini PR devices, such as `/dev/ttyACM0`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "space_placement": {
           "allOf": [
