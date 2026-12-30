@@ -50,7 +50,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v32.1.1
-      - run: nix flake check --keep-going --print-build-logs
+      - if: runner.os == 'Linux'
+        run: nix flake check --keep-going --print-build-logs
+      # `nix flake check` also evaluates the packages with systems, which hangs here while it fetches Pinchord.
+      - if: runner.os == 'macOS'
+        run: >-
+          nix build --no-link --keep-going --print-build-logs --impure
+          --expr 'builtins.attrValues (builtins.getFlake (toString ./.)).checks.aarch64-darwin'
 
   website:
     runs-on: ubuntu-24.04
@@ -165,6 +171,8 @@ jobs:
       - run: >-
           cargo run -p qlover-app --no-default-features --
           --config qlover/testdata/config.toml export table.bin
+        env:
+          QLOVER_PLUGINS: qlover/testdata/plugins
       - run: qlover-firmware/emulator/run.sh table.bin thumbv6m-none-eabi
       - run: qlover-firmware/emulator/run.sh table.bin thumbv7em-none-eabihf
 
