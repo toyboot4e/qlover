@@ -238,6 +238,15 @@
           args = commonArgsFor.${system} // {
             cargoArtifacts = cargoArtifactsFor.${system};
           };
+          # Only the tests read these, so that changes of them do not rebuild the packages.
+          testSrc = nixpkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = nixpkgs.lib.fileset.unions [
+              (nixpkgs.lib.fileset.fromSource args.src)
+              ./docs
+              ./schema
+            ];
+          };
         in
         {
           inherit (self.packages.${system}) qlover qlover-tui;
@@ -252,19 +261,17 @@
             pkgs.runCommand "plugins" { } ''
               ${pkgs.lib.getExe package} --config ${./qlover/testdata}/config.toml doctor | tee $out
             '';
-          clippy = craneLib.cargoClippy (args // { cargoClippyExtraArgs = "--all-targets -- -D warnings"; });
+          clippy = craneLib.cargoClippy (
+            args
+            // {
+              src = testSrc;
+              cargoClippyExtraArgs = "--all-targets -- -D warnings";
+            }
+          );
           test = craneLib.cargoNextest (
             args
             // {
-              # Only the tests read these, so that changes of them do not rebuild the packages.
-              src = nixpkgs.lib.fileset.toSource {
-                root = ./.;
-                fileset = nixpkgs.lib.fileset.unions [
-                  (nixpkgs.lib.fileset.fromSource args.src)
-                  ./docs
-                  ./schema
-                ];
-              };
+              src = testSrc;
               # The tests install plugins with `git`.
               nativeCheckInputs = [ pkgsFor.${system}.gitMinimal ];
               PLOVER_STROKE_PYTHON = pkgsFor.${system}.lib.getExe ploverStrokePythonFor.${system};
