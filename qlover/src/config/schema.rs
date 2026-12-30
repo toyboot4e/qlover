@@ -6,9 +6,9 @@
 #[cfg(test)]
 mod test;
 
-/// First line of a new configuration file, with the schema of the latest release.
+/// First line of a new configuration file, with the schema on `main`.
 pub(super) const CONFIG_LINE: &str =
-    "#:schema https://raw.githubusercontent.com/toyboot4e/qlover/release/schema/config.json\n";
+    "#:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/config.json\n";
 
 /// Splits the text of a TOML file after the line that names its schema, if it starts with one.
 ///

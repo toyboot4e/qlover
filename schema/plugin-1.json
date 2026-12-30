@@ -1,5 +1,5 @@
 {
-  "$id": "https://raw.githubusercontent.com/toyboot4e/qlover/release/schema/plugin-1.json",
+  "$id": "https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/plugin-1.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "definitions": {

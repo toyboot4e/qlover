@@ -30,7 +30,7 @@ A plugin is a folder with a `plugin.toml`. The name of the folder is the name of
 `plugin.toml` names the systems that the plugin provides, each with its system file:
 
 ```toml
-#:schema https://raw.githubusercontent.com/toyboot4e/qlover/release/schema/plugin-1.json
+#:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/plugin-1.json
 format = 1
 
 [systems]
@@ -48,7 +48,7 @@ pinchord = "pinchord/system.toml"
   know, naming the format it supports.
 
 The first line is optional, and has editors complete and check the fields. The one of a system file is
-`#:schema https://raw.githubusercontent.com/toyboot4e/qlover/release/schema/system-1.json`.
+`#:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/system-1.json`.
 The number in the name of a schema is the `format`.
 
 A system of one's own needs no plugin: it is `my-steno.toml` or `my-steno/system.toml` in `systems` next to the

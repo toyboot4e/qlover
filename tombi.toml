@@ -6,7 +6,7 @@ string-quote-style = "preserve"
 # `""` is the stroke without affix keys.
 key-empty = "off"
 
-# The files in `testdata` have the schemas of this checkout, not of the latest release.
+# The files in `testdata` have the schemas of this checkout, not of `main`.
 [[schemas]]
 path = "schema/config.json"
 include = ["qlover/testdata/config.toml"]

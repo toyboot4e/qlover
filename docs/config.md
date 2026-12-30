@@ -11,7 +11,7 @@ qlover reads `config.toml` in the default configuration directory:
 Every field in the config file is optional:
 
 ```toml
-#:schema https://raw.githubusercontent.com/toyboot4e/qlover/release/schema/config.json
+#:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/config.json
 default_profile = "main"
 
 [profiles.main]

@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// Folder of the schemas in their public URLs.
-const URL: &str = "https://raw.githubusercontent.com/toyboot4e/qlover/release/schema";
+const URL: &str = "https://raw.githubusercontent.com/toyboot4e/qlover/main/schema";
 
 impl JsonSchema for DictionarySource {
     fn schema_name() -> Cow<'static, str> {

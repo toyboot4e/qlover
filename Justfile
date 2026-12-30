@@ -192,7 +192,7 @@ links *args:
     git ls-files -z '*.md' '*.rs' | xargs -0 lychee --no-progress --scheme http --scheme https --scheme file \
         --include-fragments --exclude-loopback --root-dir "$PWD" \
         --remap "https://github.com/toyboot4e/qlover/blob/main/ file://$PWD/" \
-        --remap "https://raw.githubusercontent.com/toyboot4e/qlover/release/(schema(/[a-z0-9-]+[.]json)?).* file://$PWD/"'$1' \
+        --remap "https://raw.githubusercontent.com/toyboot4e/qlover/main/(schema(/[a-z0-9-]+[.]json)?).* file://$PWD/"'$1' \
         --exclude "^file://$PWD/(docs/[a-z-]+|download)/?$" {{ args }}
 
 # Lints the code of the other platforms, for the targets in `rust-toolchain.toml`.
