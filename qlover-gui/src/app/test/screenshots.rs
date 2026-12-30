@@ -9,14 +9,8 @@ use crate::app::Installed;
 /// Brings the window to a state.
 type Open = fn(&mut Gui);
 
-/// States of the window with a system, by the names of their pictures.
-const SCREENS: [(&str, Open); 13] = [
-    ("lookup", |gui| {
-        gui.stroke("KAT");
-        gui.stroke("TKOG");
-        gui.click("Lookup");
-        gui.type_text("cat");
-    }),
+/// States that look the same on every platform, by the names of their pictures.
+const COMMON: [(&str, Open); 10] = [
     ("dictionaries", |gui| gui.click("Dictionaries")),
     ("plugins", |gui| gui.click("Plugins")),
     ("strokes", |gui| {
@@ -50,15 +44,28 @@ const SCREENS: [(&str, Open); 13] = [
         gui.click("Fill in qlover-defaults");
         gui.click("Install");
     }),
-    ("install-without-git", |gui| {
-        gui.harness.state_mut().install_plugin = |_, _, _| Err(GitMissing.into());
-        install_defaults(gui);
-    }),
     ("install-failure", |gui| {
         gui.harness.state_mut().install_plugin =
             |_, _, _| Err(io::Error::other("fatal: could not resolve host: github.com").into());
         install_defaults(gui);
     }),
+];
+
+/// States that depend on the platform, by the names of their pictures.
+const BY_PLATFORM: [(&str, Open); 3] = [
+    // The top bar leaves room for the buttons of the window on macOS.
+    ("lookup", |gui| {
+        gui.stroke("KAT");
+        gui.stroke("TKOG");
+        gui.click("Lookup");
+        gui.type_text("cat");
+    }),
+    // The advice is how to install git there.
+    ("install-without-git", |gui| {
+        gui.harness.state_mut().install_plugin = |_, _, _| Err(GitMissing.into());
+        install_defaults(gui);
+    }),
+    // The advice is how to grant it there, and its arrows are in a font of the system.
     ("permission", |gui| {
         let missing = if cfg!(target_os = "linux") {
             Permission::Uinput
@@ -101,12 +108,26 @@ fn save(to: &Path, name: &str, start: impl Fn(&Path) -> Gui, open: Open) {
     }
 }
 
-/// Saves the pictures into the folder that `QLOVER_SCREENSHOTS` names.
-#[test]
-#[ignore = "`just screenshots` runs it"]
-fn screenshots() {
+/// Returns the folder to save to, which `QLOVER_SCREENSHOTS` names.
+fn folder() -> PathBuf {
     let to = PathBuf::from(std::env::var_os("QLOVER_SCREENSHOTS").expect("a folder to save to"));
     fs::create_dir_all(&to).unwrap();
+    to
+}
+
+#[test]
+#[ignore = "`just screenshots` runs it"]
+fn by_platform() {
+    let to = folder();
+    for (name, open) in BY_PLATFORM {
+        save(&to, name, Gui::new, open);
+    }
+}
+
+#[test]
+#[ignore = "`just screenshots` runs it"]
+fn common() {
+    let to = folder();
     let start_empty = |dir: &Path| {
         // The default system may be in another plugin.
         let config = "[profiles.default]\nsystem = \"lapwing\"\n";
@@ -123,7 +144,7 @@ fn screenshots() {
         });
         gui.click("Dismiss");
     });
-    for (name, open) in SCREENS {
+    for (name, open) in COMMON {
         save(&to, name, Gui::new, open);
     }
 }
