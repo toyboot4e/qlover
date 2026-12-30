@@ -189,7 +189,7 @@ struct DictionaryEdit {
 /// What the user picks in the menu of the tray icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
-    not(any(target_os = "macos", windows)),
+    not(any(target_os = "macos", windows, target_os = "linux")),
     allow(dead_code, reason = "only a tray icon has the menu")
 )]
 pub(crate) enum TrayAction {
@@ -685,6 +685,15 @@ impl App {
         // A minimized window does not take the focus.
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
+    /// Takes in whether a tray icon can show the window again, and shows it if it is hidden with no
+    /// other way back.
+    pub(crate) fn tray_shows_window(&mut self, shows: bool, ctx: &egui::Context) {
+        self.has_tray = shows;
+        if self.hidden && !shows {
+            self.show(ctx);
+        }
     }
 
     /// Does what the user picked in the menu of the tray icon.

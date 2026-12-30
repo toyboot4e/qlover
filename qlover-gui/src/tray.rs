@@ -1,5 +1,7 @@
 //! Icon in the menu bar of macOS or the system tray of Windows.
 
+mod icon;
+
 use std::sync::{Arc, mpsc};
 
 use eframe::egui;
@@ -9,9 +11,7 @@ use tray_icon::{
 };
 
 use crate::app::TrayAction;
-
-/// Width and height of the icon in pixels.
-const SIZE: u32 = 36;
+use icon::tooltip;
 
 /// Icon with its menu.
 pub(crate) struct Tray {
@@ -98,6 +98,12 @@ impl Tray {
         })
     }
 
+    /// Returns whether the icon can show the window again once it is hidden.
+    #[expect(clippy::unused_self, reason = "the icon of Linux may go away")]
+    pub(crate) fn shows_window(&self) -> bool {
+        true
+    }
+
     /// Returns what the user picked since the last call.
     pub(crate) fn actions(&self) -> Vec<TrayAction> {
         self.actions.try_iter().collect()
@@ -127,40 +133,14 @@ impl Tray {
     }
 }
 
-/// Returns the text that shows over the icon.
-fn tooltip(typing: bool) -> &'static str {
-    if typing {
-        "qlover: typing"
-    } else {
-        "qlover: steno disabled"
-    }
-}
-
-/// Draws the letter Q, faint if the engine does not type.
+/// Draws the icon, faint if the engine does not type.
 fn draw_icon(typing: bool) -> anyhow::Result<Icon> {
     // macOS colors a template icon as its menu bar, and Windows leaves it as it is.
     let color = if cfg!(target_os = "macos") {
         [0, 0, 0]
     } else {
-        [0x4c, 0x9a, 0xff]
+        icon::BLUE
     };
-    let opacity = if typing { 255.0 } else { 100.0 };
-    let pixels = (0..SIZE * SIZE).flat_map(|i| {
-        let at = |i: u32| f64::from(i) + 0.5 - f64::from(SIZE) / 2.0;
-        let (x, y) = (at(i % SIZE), at(i / SIZE));
-        let ring = (x.hypot(y) - 11.5).abs() - 2.5;
-        // Nearest point of the tail, a line from (4, 4) to (13, 13).
-        let along = f64::midpoint(x, y).clamp(4.0, 13.0);
-        let tail = (x - along).hypot(y - along) - 2.5;
-        let covered = (0.5 - ring.min(tail)).clamp(0.0, 1.0);
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "the product is between 0 and 255"
-        )]
-        let alpha = (covered * opacity) as u8;
-        let [r, g, b] = color;
-        [r, g, b, alpha]
-    });
-    Ok(Icon::from_rgba(pixels.collect(), SIZE, SIZE)?)
+    let pixels = icon::pixels(color, typing);
+    Ok(Icon::from_rgba(pixels.collect(), icon::SIZE, icon::SIZE)?)
 }

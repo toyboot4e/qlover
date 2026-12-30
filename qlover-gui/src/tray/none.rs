@@ -1,6 +1,4 @@
 //! Stands in for the tray icon where there is none.
-//!
-//! winit cannot hide a window on Wayland, and not every Linux desktop has a tray.
 
 use eframe::egui;
 
@@ -13,6 +11,11 @@ impl Tray {
     /// Returns `None`.
     pub(crate) fn new(_ctx: &egui::Context) -> Option<Self> {
         None
+    }
+
+    /// Returns whether the icon can show the window again once it is hidden.
+    pub(crate) fn shows_window(&self) -> bool {
+        match *self {}
     }
 
     /// Returns what the user picked since the last call.

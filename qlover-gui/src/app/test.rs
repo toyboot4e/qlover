@@ -2547,6 +2547,26 @@ fn the_window_starts_hidden_or_minimized_if_asked(
     );
 }
 
+/// Checks that a window hidden behind a tray icon shows once the icon goes away.
+#[proptest]
+fn a_hidden_window_shows_without_a_tray(hidden: bool, stays: bool) {
+    let dir = directory();
+    let mut app = app_with(dir.path(), true, &[AppSetting::KeepRunning(true)]);
+    let ctx = Context::default();
+    frame(&mut app, &ctx);
+    if hidden {
+        closing_frame(&mut app, &ctx);
+    }
+    let commands = frame_of(RawInput::default(), &ctx, |ctx| {
+        app.tray_shows_window(stays, ctx);
+    });
+    let shows = hidden && !stays;
+    prop_assert_eq!(commands.contains(&ViewportCommand::Visible(true)), shows);
+    prop_assert_eq!(app.hidden, hidden && stays);
+    let closing = closing_frame(&mut app, &ctx);
+    prop_assert_eq!(closing.contains(&ViewportCommand::CancelClose), stays);
+}
+
 #[test]
 fn the_tray_suspends_and_resumes_typing() {
     let dir = directory();

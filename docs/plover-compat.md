@@ -91,7 +91,8 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   another once the space bar follows.
 - Keymap: the table `keymap` of a profile changes which device keys press a steno key, for each machine, as does the GUI.
   Plover keeps one for each system too.
-- Application: `start_minimized` in the table `app`, for the GUI, and a tray icon on macOS and Windows.
+- Application: `start_minimized` in the table `app`, for the GUI, and a tray icon. On Linux, the desktop needs
+  a host for `StatusNotifierItem`, which GNOME has as an extension, and closing the window on Wayland quits.
 - Plugins that Lapwing needs: `=repeat_last_translation:<n>` of `plover-last-translation`, `{:stitch:…}` and
   `{:stitch_last_word:…}` of `plover-stitching`, and `.modal` dictionaries of `plover-modal-dictionary`.
 - Plover's `main.json` and `commands.json` are in the English system of [qlover-defaults](https://github.com/toyboot4e/qlover-defaults).
@@ -118,6 +119,6 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 Plover features that qlover lacks but does not drop:
 
 - Dictionaries: Plover's word list is not built in.
-- Application: a tray icon on Linux, and translated messages.
+- Application: translated messages.
 - Plugins: Python dictionaries, metas, macros, commands, extensions and the plugin manager, which wait for the choice of
   a scripting runtime.

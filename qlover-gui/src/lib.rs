@@ -4,7 +4,11 @@ mod app;
 #[cfg(target_os = "macos")]
 mod macos;
 mod theme;
-#[cfg_attr(not(any(target_os = "macos", windows)), path = "tray/none.rs")]
+#[cfg_attr(target_os = "linux", path = "tray/linux.rs")]
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "linux")),
+    path = "tray/none.rs"
+)]
 mod tray;
 mod type_ahead;
 mod view;
@@ -49,6 +53,7 @@ impl eframe::App for Frontend {
         self.app.receive(ctx);
         if let Some(tray) = &mut self.tray {
             tray.show_output(self.app.output_enabled);
+            self.app.tray_shows_window(tray.shows_window(), ctx);
         }
         #[cfg(target_os = "macos")]
         if self.hidden != self.app.hidden {
@@ -149,7 +154,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
             let (events, controls) = worker::spawn(cc.egui_ctx.clone(), start, remotes);
             let tray = Tray::new(&cc.egui_ctx);
             let mut app = App::new(session, events, controls);
-            app.has_tray = tray.is_some();
+            app.has_tray = tray.as_ref().is_some_and(Tray::shows_window);
             app.greet();
             if let Some(path) = Config::default_state_path() {
                 app.restore(AppState::load(&path));
