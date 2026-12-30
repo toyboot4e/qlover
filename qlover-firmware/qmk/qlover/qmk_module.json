@@ -1,0 +1,19 @@
+{
+    "module_name": "qlover",
+    "maintainer": "toyboot4e",
+    "license": "CC0-1.0",
+    "keycodes": [
+        {
+            "key": "QLOVER_ON",
+            "aliases": ["QV_ON"]
+        },
+        {
+            "key": "QLOVER_OFF",
+            "aliases": ["QV_OFF"]
+        },
+        {
+            "key": "QLOVER_TOGGLE",
+            "aliases": ["QV_TOGG"]
+        }
+    ]
+}

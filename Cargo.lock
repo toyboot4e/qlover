@@ -2745,6 +2745,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
+name = "linked_list_allocator"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b23ac50abb8261cb38c6e2a7192d3302e0836dac1628f6a93b82b4fad185897"
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4066,6 +4072,16 @@ dependencies = [
  "serde_json",
  "test-strategy",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "qlover-firmware"
+version = "0.1.0"
+dependencies = [
+ "linked_list_allocator",
+ "qlover",
+ "qlover-core",
+ "tempfile",
 ]
 
 [[package]]
