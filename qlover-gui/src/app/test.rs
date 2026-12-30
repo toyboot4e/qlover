@@ -2987,7 +2987,7 @@ fn changes_of_the_dictionaries_are_undone_and_redone(
                     at = (at + 1).min(states.len() - 1);
                 } else if at > 0 {
                     at -= 1;
-                } else {
+                } else if gui.dictionaries() != states[0] {
                     // What was done to set up the test.
                     states.insert(0, gui.dictionaries());
                 }
