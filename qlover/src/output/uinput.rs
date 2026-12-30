@@ -53,6 +53,9 @@ pub struct UinputOutput {
     device: VirtualDevice,
     /// Evdev keycode of each character, and whether it needs shift.
     char_to_keycode: HashMap<char, (u16, bool)>,
+    /// Evdev keycode of [`Key::ImeOff`], or `None` if the keymap has none, as most but Japanese
+    /// ones.
+    ime_off: Option<u16>,
 }
 
 impl UinputOutput {
@@ -64,7 +67,7 @@ impl UinputOutput {
     ///
     /// Returns a [`UinputError`] if the device cannot be created or the keymap does not compile.
     pub fn new() -> Result<Self, UinputError> {
-        let char_to_keycode = char_to_keycode()?;
+        let keymap = default_keymap()?;
 
         let mut keys = AttributeSet::<KeyCode>::new();
         for code in 1..=KeyCode::KEY_MICMUTE.code() {
@@ -78,22 +81,38 @@ impl UinputOutput {
 
         Ok(Self {
             device,
-            char_to_keycode,
+            char_to_keycode: char_to_keycode(&keymap),
+            ime_off: ime_off(&keymap),
         })
     }
 }
 
-/// Maps each character of the default XKB keymap to its evdev keycode and whether it needs shift.
+/// Compiles the default XKB keymap.
+fn default_keymap() -> Result<xkb::Keymap, UinputError> {
+    let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    // Empty names are read as the `XKB_DEFAULT_*` variables or the built-in defaults.
+    xkb::Keymap::new_from_names(&context, "", "", "", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS)
+        .ok_or(UinputError::Keymap)
+}
+
+/// Finds the evdev keycode of the key of [`Key::ImeOff`] in a keymap.
+///
+/// Japanese keymaps have it at the place of the grave accent, whatever its name in evdev.
+fn ime_off(keymap: &xkb::Keymap) -> Option<u16> {
+    (keymap.min_keycode().raw()..=keymap.max_keycode().raw())
+        .find(|&raw| {
+            let syms = keymap.key_get_syms_by_level(xkb::Keycode::new(raw), 0, 0);
+            syms.iter()
+                .any(|sym| Some(sym.raw()) == Key::ImeOff.keysym())
+        })
+        .and_then(|raw| u16::try_from(raw.checked_sub(XKB_TO_EVDEV)?).ok())
+}
+
+/// Maps each character of an XKB keymap to its evdev keycode and whether it needs shift.
 ///
 /// Only the first two levels of the first layout are read, as they are the unshifted and the
 /// shifted symbol of a key.
-fn char_to_keycode() -> Result<HashMap<char, (u16, bool)>, UinputError> {
-    let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-    // Empty names are read as the `XKB_DEFAULT_*` variables or the built-in defaults.
-    let keymap =
-        xkb::Keymap::new_from_names(&context, "", "", "", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS)
-            .ok_or(UinputError::Keymap)?;
-
+fn char_to_keycode(keymap: &xkb::Keymap) -> HashMap<char, (u16, bool)> {
     let mut map = HashMap::new();
     for raw in keymap.min_keycode().raw()..=keymap.max_keycode().raw() {
         let Some(evdev) = raw
@@ -112,7 +131,7 @@ fn char_to_keycode() -> Result<HashMap<char, (u16, bool)>, UinputError> {
             }
         }
     }
-    Ok(map)
+    map
 }
 
 impl KeyEvents for UinputOutput {
@@ -150,8 +169,8 @@ impl KeyEvents for UinputOutput {
                 KeyCode::KEY_F12,
             ]
             .get(usize::from(n).checked_sub(1)?)?,
-            Key::ImeOn => KeyCode::KEY_HANGEUL,
-            Key::ImeOff => KeyCode::KEY_HANJA,
+            Key::ImeOn => KeyCode::KEY_HIRAGANA,
+            Key::ImeOff => return Some((self.ime_off?, false)),
             Key::Char(c) | Key::Press(c) => return self.char_to_keycode.get(&c).copied(),
         };
         Some((code.code(), false))
@@ -182,6 +201,6 @@ impl KeyEvents for UinputOutput {
 
 impl Output for UinputOutput {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
-        Ok(output::tap_keys(self, strokes)?)
+        Ok(output::tap_linux_keys(self, strokes)?)
     }
 }

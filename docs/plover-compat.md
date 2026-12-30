@@ -100,7 +100,8 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 
 - `{:erase:<n>}` erases the last characters and attaches the next text, for the programs of systems. Undo restores them.
 - `{#ime_on}` and `{#ime_off}` press the keys that switch the input method: `かな` and `英数` on macOS, `VK_IME_ON` and
-  `VK_IME_OFF` on Windows, and `Hangul` and `Hangul_Hanja` on Linux, as Japanese keyboards do.
+  `VK_IME_OFF` on Windows. On Linux they press `Hiragana`, and then `Zenkaku_Hankaku` to turn it off, which only
+  Japanese keyboard layouts have.
 
 ## Dropped
 

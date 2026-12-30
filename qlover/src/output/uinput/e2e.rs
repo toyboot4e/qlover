@@ -7,7 +7,9 @@ use std::io;
 
 use evdev::{Device, EventType, KeyCode};
 
-use super::UinputOutput;
+use xkbcommon::xkb;
+
+use super::{UinputOutput, ime_off};
 use crate::output::{
     Output,
     test::{E2E_STROKES, poll_until},
@@ -77,4 +79,17 @@ fn types_strokes_with_the_virtual_keyboard() {
     ]
     .concat();
     assert_eq!(keys, expected);
+}
+
+#[test]
+#[ignore = "reads the keyboard layouts of the system"]
+fn only_a_japanese_layout_turns_input_methods_off() {
+    let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    let flags = xkb::KEYMAP_COMPILE_NO_FLAGS;
+    let ime_off = |layout| {
+        let keymap = xkb::Keymap::new_from_names(&context, "", "", layout, "", None, flags);
+        ime_off(&keymap.unwrap())
+    };
+    assert_eq!(ime_off("us"), None);
+    assert_eq!(ime_off("jp"), Some(KeyCode::KEY_GRAVE.code()));
 }

@@ -20,6 +20,8 @@ enum Code {
 struct Recorder {
     events: Vec<(Code, bool)>,
     flushes: usize,
+    /// Whether it has no key for [`Key::ImeOff`].
+    no_ime_off: bool,
 }
 
 impl KeyEvents for Recorder {
@@ -33,6 +35,7 @@ impl KeyEvents for Recorder {
                 Some((Code::Char(c.to_ascii_lowercase()), true))
             }
             Key::Char(_) | Key::Press(_) => None,
+            Key::ImeOff if self.no_ime_off => None,
             special => Some((Code::Special(special), false)),
         }
     }
@@ -162,6 +165,30 @@ fn releases_everything_it_presses(
         }
     }
     prop_assert!(held.is_empty(), "left held: {held:?}");
+}
+
+/// Checks that Linux turns an input method off from on only, and not at all without the key for it.
+#[proptest]
+fn linux_turns_input_methods_off_from_on(
+    #[strategy(prop::collection::vec(prop_oneof![
+        stroke_strategy(),
+        Just((Key::ImeOff, Modifiers::empty())),
+    ], 0..8))]
+    strokes: Vec<(Key, Modifiers)>,
+    no_ime_off: bool,
+) {
+    let mut recorder = Recorder {
+        no_ime_off,
+        ..Recorder::default()
+    };
+    let Ok(()) = tap_linux_keys(&mut recorder, &strokes);
+    let expected = strokes.iter().flat_map(|&(key, mods)| match key {
+        Key::ImeOff if no_ime_off => vec![],
+        Key::ImeOff => vec![(Key::ImeOn, mods), (key, mods)],
+        _ => vec![(key, mods)],
+    });
+    let expected = record(&expected.collect::<Vec<_>>());
+    prop_assert_eq!(recorder.events, expected.events);
 }
 
 #[test]

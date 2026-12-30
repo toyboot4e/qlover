@@ -152,9 +152,9 @@ impl Key {
             Key::Insert => 0xFF63,
             Key::Delete => 0xFFFF,
             Key::F(n @ 1..=12) => 0xFFBD + u32::from(n),
-            // Linux names the keys that Japanese keyboards send for these by their Korean use.
-            Key::ImeOn => 0xFF31,
-            Key::ImeOff => 0xFF34,
+            // `Hiragana`, and `Zenkaku_Hankaku`, which turns it on and off in turn.
+            Key::ImeOn => 0xFF25,
+            Key::ImeOff => 0xFF2A,
             Key::F(_) | Key::Char(_) | Key::Press(_) => return None,
         })
     }
@@ -330,6 +330,34 @@ pub(crate) fn tap_keys<K: KeyEvents>(
     }
     change_modifiers(keys, held, Modifiers::empty())?;
     keys.flush()
+}
+
+/// Taps keys as [`tap_keys`] does, on Linux, where the key of [`Key::ImeOff`] is a toggle.
+///
+/// It turns the input method off only after [`Key::ImeOn`], which is not tapped if the keyboard
+/// layout has no key to go off again.
+///
+/// # Errors
+///
+/// Returns the first error of the backend.
+#[cfg(any(test, target_os = "linux"))]
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "only the Linux backends use it")
+)]
+fn tap_linux_keys<K: KeyEvents>(
+    keys: &mut K,
+    strokes: &[(Key, Modifiers)],
+) -> std::result::Result<(), K::Error> {
+    let has_off = keys.key_code(Key::ImeOff, Modifiers::empty()).is_some();
+    let strokes = strokes
+        .iter()
+        .flat_map(|&stroke| {
+            let on = (stroke.0 == Key::ImeOff && has_off).then_some((Key::ImeOn, stroke.1));
+            on.into_iter().chain([stroke])
+        })
+        .collect::<Vec<_>>();
+    tap_keys(keys, &strokes)
 }
 
 /// Releases the modifiers held only in the first [`Modifiers`] and presses those only in the
