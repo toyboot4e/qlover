@@ -29,12 +29,7 @@
     let
       plugins = import ./nix/plugins.nix { inherit (nixpkgs) lib; };
 
-      forAllSystems = nixpkgs.lib.genAttrs [
-        "x86_64-linux"
-        "aarch64-linux"
-        "x86_64-darwin"
-        "aarch64-darwin"
-      ];
+      forAllSystems = nixpkgs.lib.genAttrs nixpkgs.lib.systems.flakeExposed;
 
       pkgsFor = forAllSystems (
         system:
