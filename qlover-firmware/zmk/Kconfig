@@ -1,0 +1,43 @@
+config ZMK_BEHAVIOR_QLOVER
+    bool "Steno engine of qlover"
+    default y
+    depends on DT_HAS_QLOVER_BEHAVIOR_STENO_ENABLED
+    depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+
+if ZMK_BEHAVIOR_QLOVER
+
+config QLOVER_TABLE_ADDRESS
+    hex "Address of the table"
+    default 0x0
+    help
+      Where the file of `qlover export` is flashed on its own, such as in external flash that the
+      processor reads as memory. With 0, the table is a part of the firmware.
+
+config QLOVER_TABLE_MAX_SIZE
+    hex "Bytes that the table at the address may take"
+    default 0x1000000
+
+config QLOVER_TABLE
+    string "Table to put in the firmware"
+    default "qlover.bin"
+    help
+      File of `qlover export`, from the folder of the ZMK configuration. It counts only if the table
+      has no address.
+
+config QLOVER_HEAP_SIZE
+    int "Bytes of memory for the engine"
+    default 49152
+    help
+      It takes about 20 KB with 10 undo levels, 31 KB with 30 and 100 KB with 100.
+
+config QLOVER_STACK_SIZE
+    int "Bytes of stack for the engine"
+    default 5120
+
+config QLOVER_KEY_INTERVAL_MS
+    int "Milliseconds between the reports of the keys that a stroke types"
+    default 5
+    help
+      Bluetooth drops keys if they come faster than the connection takes them.
+
+endif

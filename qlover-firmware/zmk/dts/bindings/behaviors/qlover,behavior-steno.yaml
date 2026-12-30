@@ -1,0 +1,5 @@
+description: Steno key, whose chords the engine of qlover translates on the keyboard
+
+compatible: "qlover,behavior-steno"
+
+include: one_param.yaml

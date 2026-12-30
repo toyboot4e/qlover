@@ -1,0 +1,7 @@
+# Lets ZMK, which is built with Zephyr, use this repository as a module.
+name: qlover
+build:
+  cmake: qlover-firmware/zmk
+  kconfig: qlover-firmware/zmk/Kconfig
+  settings:
+    dts_root: qlover-firmware/zmk

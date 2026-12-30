@@ -1,0 +1,11 @@
+#include <dt-bindings/qlover/steno.h>
+
+/ {
+    behaviors {
+        /omit-if-no-ref/ stn: steno {
+            compatible = "qlover,behavior-steno";
+            #binding-cells = <1>;
+            display-name = "Steno";
+        };
+    };
+};
