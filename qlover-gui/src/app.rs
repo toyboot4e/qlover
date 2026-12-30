@@ -7,7 +7,7 @@ use std::{
     collections::VecDeque,
     fmt, fs, io,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     sync::mpsc,
     thread,
 };
@@ -214,6 +214,12 @@ pub(crate) struct App {
     state: Option<AppState>,
     /// Configuration directory to switch to in its text field.
     pub config_dir: String,
+    /// URL of the plugin to install in its text field.
+    pub plugin_url: String,
+    /// Installation of a plugin under way, which sends its result.
+    installing: Option<mpsc::Receiver<anyhow::Result<()>>>,
+    /// Installs the plugin of a URL. Tests replace it.
+    pub install_plugin: fn(&str) -> anyhow::Result<()>,
     /// Dictionary to add in its text field.
     pub new_dictionary: String,
     /// Dictionary selected in the list, which stays selected as it moves.
@@ -354,6 +360,20 @@ fn show_folder(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Installs the plugin of a URL with the command of qlover, and returns once it is there.
+fn install_plugin(url: &str) -> anyhow::Result<()> {
+    let output = Command::new(std::env::current_exe()?)
+        .args(["plugin", "install", url])
+        // The user does not see a terminal that git would ask for a password in.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        anyhow::bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
+    }
+    Ok(())
+}
+
 /// Opens the settings that grant a permission, with qlover listed in them.
 fn open_settings(permission: &Permission) -> io::Result<()> {
     permission.prompt();
@@ -376,6 +396,9 @@ impl App {
             deferred: VecDeque::new(),
             ctx: None,
             config_dir: String::new(),
+            plugin_url: String::new(),
+            installing: None,
+            install_plugin,
             new_dictionary: String::new(),
             selected_dictionary: None,
             undone_next: Vec::new(),
@@ -558,6 +581,7 @@ impl App {
             self.ctx = Some(ctx.clone());
         }
         self.finish_loading(ctx);
+        self.finish_installing();
         self.follow_app(ctx);
         while let Ok(event) = self.events.try_recv() {
             self.event(event, ctx);
@@ -1382,6 +1406,51 @@ impl App {
     fn reload_dictionaries(&mut self) {
         let what = Reading::Other("dictionaries".to_owned());
         self.reload(what, |session| Ok(session.reload_dictionaries()?));
+    }
+
+    /// Installs the plugin of the URL in the text field in another thread, as it is downloaded. All
+    /// of the window goes on meanwhile.
+    pub(crate) fn install_plugin(&mut self) {
+        if self.is_installing() {
+            return;
+        }
+        let (tx, result) = mpsc::channel();
+        let (install, ctx) = (self.install_plugin, self.ctx.clone());
+        let url = self.plugin_url.trim().to_owned();
+        thread::spawn(move || {
+            // The window may be closed by now.
+            let _ = tx.send(install(&url));
+            if let Some(ctx) = ctx {
+                ctx.request_repaint();
+            }
+        });
+        self.installing = Some(result);
+    }
+
+    /// Returns whether a plugin is being installed.
+    pub(crate) fn is_installing(&self) -> bool {
+        self.installing.is_some()
+    }
+
+    /// Reads the plugins again if one was installed, or logs why it was not.
+    fn finish_installing(&mut self) {
+        let Some(result) = self.installing.as_ref().map(mpsc::Receiver::try_recv) else {
+            return;
+        };
+        let installed = match result {
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(e) => Err(e.into()),
+            Ok(installed) => installed,
+        };
+        self.installing = None;
+        match installed {
+            Ok(()) => {
+                self.plugin_url.clear();
+                self.push(Entry::Message("plugin installed".to_owned()));
+                self.reload_plugins();
+            }
+            Err(e) => self.fail("plugin not installed", e),
+        }
     }
 
     /// Reads the plugins again, with the system in use.

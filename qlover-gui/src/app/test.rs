@@ -729,7 +729,6 @@ fn the_plugins_show_with_their_systems() {
         assert_eq!(shows("no plugins"), plugins.is_empty());
         assert_eq!(shows("test"), !plugins.is_empty());
         assert_eq!(shows("affixes, english, other"), !plugins.is_empty());
-        assert!(shows("qlover plugin install <URL>"));
     }
 }
 
@@ -802,6 +801,69 @@ fn the_plugins_reload_with_the_system_in_use() {
     assert_eq!(gui.app().unread_errors, 1);
     let last = gui.app().messages.back().map(|m| m.1.clone());
     assert_eq!(last, Some(Entry::Message("plugins loaded".to_owned())));
+}
+
+/// Checks that a plugin installs by the button and by enter while the window goes on, and that a
+/// failure keeps the URL.
+#[test]
+fn a_plugin_installs_from_its_url() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().install_plugin = |url| {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        match url {
+            "https://example.com/good" => Ok(()),
+            _ => Err(io::Error::other(format!("nothing at {url}")).into()),
+        }
+    };
+    gui.click("Plugins");
+    let finish = |gui: &mut Gui| {
+        // A click or a key takes a few frames.
+        for _ in 0..10 {
+            if gui.app().is_installing() {
+                break;
+            }
+            gui.harness.step();
+        }
+        assert!(gui.app().is_installing());
+        assert!(gui.app().loading().is_none());
+        while gui.app().is_installing() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            gui.harness.step();
+        }
+        gui.run();
+    };
+    gui.click("Install");
+    assert!(!gui.app().is_installing());
+
+    gui.harness.state_mut().plugin_url = " bad ".to_owned();
+    gui.run();
+    gui.harness.get_by_label("Install").click();
+    gui.harness.step();
+    finish(&mut gui);
+    let last = |gui: &Gui| gui.app().messages.back().map(|m| m.1.clone());
+    let error = "plugin not installed: nothing at bad".to_owned();
+    assert_eq!(last(&gui), Some(Entry::Error(error)));
+    assert_eq!(gui.app().plugin_url, " bad ");
+
+    gui.harness.state_mut().plugin_url.clear();
+    gui.run();
+    let install = gui.harness.get_by_label("Install").rect();
+    let at = install.left_center() - vec2(60.0, 0.0);
+    gui.harness.hover_at(at);
+    gui.harness.drag_at(at);
+    gui.harness.drop_at(at);
+    gui.run();
+    gui.type_text("https://example.com/good");
+    gui.harness.key_press(Key::Enter);
+    gui.harness.step();
+    finish(&mut gui);
+    assert_eq!(
+        last(&gui),
+        Some(Entry::Message("plugins loaded".to_owned()))
+    );
+    assert_eq!(gui.app().plugin_url, "");
+    assert_eq!(gui.app().unread_errors, 1);
 }
 
 #[test]

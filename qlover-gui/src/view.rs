@@ -1318,6 +1318,8 @@ pub(crate) enum PluginsAction<'a> {
     Open(&'a PluginsDir),
     /// Reads the plugins again.
     Reload,
+    /// Installs the plugin of the URL in the text field.
+    Install,
 }
 
 /// Draws the plugins down to a height of the window. They scroll by themselves unless the window
@@ -1325,7 +1327,11 @@ pub(crate) enum PluginsAction<'a> {
 fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     let height = height_left(ui, bottom);
     let dirs = app.session.config().plugins_dirs();
-    let draw = |ui: &mut Ui| draw_plugins(ui, app.session.plugins(), &dirs);
+    let installing = app.is_installing();
+    let mut draw = |ui: &mut Ui| {
+        let action = draw_plugins(ui, app.session.plugins(), &dirs);
+        draw_plugin_install(ui, &mut app.plugin_url, installing).or(action)
+    };
     let action = if scrolls {
         ScrollArea::vertical()
             .id_salt(LogTab::Plugins)
@@ -1339,12 +1345,13 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     match action {
         Some(PluginsAction::Open(dir)) => app.show_plugins_dir(dir),
         Some(PluginsAction::Reload) => app.reload_plugins(),
+        Some(PluginsAction::Install) => app.install_plugin(),
         None => {}
     }
 }
 
-/// Draws the plugins with their systems and folders, the folders that they are looked for in, and
-/// how to install one. Folders of the program show only if they exist.
+/// Draws the plugins with their systems, and the folders that they are looked for in. Folders of
+/// the program show only if they exist.
 ///
 /// Returns what the user asks for, if anything.
 pub(crate) fn draw_plugins<'a>(
@@ -1403,13 +1410,43 @@ pub(crate) fn draw_plugins<'a>(
             });
         });
     }
-    ui.add_space(6.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.weak("To add one, run");
-        ui.monospace("qlover plugin install <URL>");
-        ui.weak("and reload.");
-    });
     action
+}
+
+/// Draws the text field and the button to install a plugin.
+///
+/// Returns what the user asks for, if anything.
+fn draw_plugin_install(
+    ui: &mut Ui,
+    url: &mut String,
+    installing: bool,
+) -> Option<PluginsAction<'static>> {
+    draw_section(ui, "Install a plugin");
+    let ready = !installing && !url.trim().is_empty();
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let text = if installing {
+                "Installing…"
+            } else {
+                "Install"
+            };
+            let install = ui
+                .add_enabled(ready, egui::Button::new(text))
+                .on_hover_text("as `qlover plugin install` does, into the default folder");
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let edit = TextEdit::singleline(url)
+                    .hint_text("URL of its git repository")
+                    .interactive(!installing);
+                let (margin, width) = (field_margin(ui), ui.available_width());
+                let field = framed_field(ui, "plugin URL", edit, margin, width);
+                let asked = install.clicked() || (ready && entered(ui, &field));
+                asked.then_some(PluginsAction::Install)
+            })
+            .inner
+        })
+        .inner
+    })
+    .inner
 }
 
 /// Draws the title of the settings, with the profile looking as it does selected among the others.
