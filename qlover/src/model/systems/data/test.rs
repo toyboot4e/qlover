@@ -1,15 +1,17 @@
-use std::collections::BTreeMap;
-
 use proptest::prelude::*;
 use test_strategy::proptest;
 
 use crate::{
-    input::plover_hid::key_name,
+    input::{
+        Machine,
+        plover_hid::{key_bit, key_name},
+    },
     model::{
+        keymap::{DeviceKeys, Keymap, Keymaps},
         keys::LetterWithSide,
         systems::{
             StenoSystem,
-            data::{DataSystem, Keymap, SystemError},
+            data::{DataSystem, SystemError},
             test::{ENGLISH_TOML, affixes, other},
         },
     },
@@ -153,74 +155,32 @@ fn other_maps_the_upper_left_key_to_the_number_key(bits: u64) {
     assert_eq!(system.hid_to_keys(bits), expected);
 }
 
-#[proptest]
-fn a_keymap_changes_only_the_steno_keys_it_lists(
-    #[strategy(prop::collection::btree_map(0..23usize, prop::collection::vec(0..64usize, 0..4), 0..6))]
-    listed: BTreeMap<usize, Vec<usize>>,
-) {
-    let system = DataSystem::from_toml(ENGLISH_TOML).unwrap();
-    let keys = system.keyboard().keys.clone();
-    let named = |bit: &usize| key_name(*bit).map(str::to_owned);
-    let keymap = listed
-        .iter()
-        .map(|(&key, bits)| {
-            (
-                keys[key].to_string(),
-                bits.iter().filter_map(named).collect(),
-            )
-        })
-        .collect::<Keymap>();
-    let mut remapped = system.clone();
-    let result = remapped.remap(&keymap);
-
-    let pressed = |system: &DataSystem, bit: usize| system.hid_to_keys(1 << bit).first().copied();
-    let mut device_keys = keymap.values().flatten().collect::<Vec<_>>();
-    let count = device_keys.len();
-    device_keys.sort_unstable();
-    device_keys.dedup();
-    let twice = device_keys.len() < count;
-    prop_assert_eq!(
-        matches!(result, Err(SystemError::DeviceKeyTwice(_))),
-        twice,
-        "{:?}",
-        result
-    );
-    for bit in 0..64 {
-        let before = pressed(&system, bit);
-        let listed_by = named(&bit).and_then(|name| {
-            let (key, _) = keymap.iter().find(|(_, names)| names.contains(&name))?;
-            LetterWithSide::parse(key)
-        });
-        let expected = if twice {
-            before
-        } else {
-            listed_by.or(before.filter(|key| !keymap.contains_key(&key.to_string())))
-        };
-        prop_assert_eq!(pressed(&remapped, bit), expected, "{:?}", named(&bit));
-    }
-}
-
 #[test]
-fn a_keymap_of_unknown_keys_changes_nothing() {
+fn a_profile_changes_the_keys_of_each_machine() {
     let mut system = DataSystem::from_toml(ENGLISH_TOML).unwrap();
-    let keymap = |key: &str, device_key: &str| {
-        Keymap::from([
-            ("*".to_owned(), vec!["S1-".to_owned()]),
-            (key.to_owned(), vec![device_key.to_owned()]),
-        ])
+    let keymap = |key: &str| Keymap::from([("*".to_owned(), vec![key.to_owned()])]);
+    let bad = Keymaps {
+        plover_hid: keymap("X1"),
+        keyboard: keymap("X1"),
+        ..Keymaps::default()
     };
-    assert!(matches!(
-        system.remap(&keymap("Q-", "T-")),
-        Err(SystemError::KeymapKey(k)) if k == "Q-"
-    ));
-    assert!(matches!(
-        system.remap(&keymap("T-", "T9-")),
-        Err(SystemError::DeviceKey(k)) if k == "T9-"
-    ));
+    assert!(matches!(system.remap(&bad), Err(SystemError::DeviceKey(k)) if k == "X1"));
+    let x1 = 1 << key_bit("X1").unwrap();
+    assert_eq!(system.hid_to_keys(x1), []);
+    let good = Keymaps {
+        plover_hid: keymap("X1"),
+        ..Keymaps::default()
+    };
+    system.remap(&good).unwrap();
     assert_eq!(
-        system.hid_to_keys(u64::MAX),
-        DataSystem::from_toml(ENGLISH_TOML)
-            .unwrap()
-            .hid_to_keys(u64::MAX)
+        system.hid_to_keys(x1),
+        [LetterWithSide::parse("*").unwrap()]
     );
+    // The file of the system still tells what to go back to.
+    let own = DataSystem::from_toml(ENGLISH_TOML).unwrap();
+    for machine in Machine::ALL {
+        assert_eq!(system.system_keys(machine), DeviceKeys::of(&own, machine));
+    }
+    system.remap(&Keymaps::default()).unwrap();
+    assert_eq!(system.hid_to_keys(u64::MAX), own.hid_to_keys(u64::MAX));
 }

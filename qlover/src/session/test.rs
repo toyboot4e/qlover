@@ -21,6 +21,7 @@ use crate::{
         dictionary::{Outline, Output},
         entries::FoundEntry,
         formatting::OutputCommand,
+        keymap::DeviceKeys,
         keys::LetterWithSide,
         systems::{
             StenoSystem,
@@ -685,7 +686,8 @@ fn the_keymap_of_the_profile_reaches_the_engine_and_the_board(
     other_system: bool,
 ) {
     let config = "[profiles.default]\ndictionaries = [\"d0.json\"]\n";
-    let remapped = format!("{config}[profiles.default.keymap]\n\"-Z\" = [{device_key:?}]\n");
+    let remapped =
+        format!("{config}[profiles.default.keymap.plover-hid]\n\"-Z\" = [{device_key:?}]\n");
     let dir = directory(if at_start { &remapped } else { config }, 1);
     let (mut session, mut engine) = start(dir.path());
     if !at_start {
@@ -706,13 +708,109 @@ fn the_keymap_of_the_profile_reaches_the_engine_and_the_board(
     prop_assert_eq!(session.board(), restarted.board());
 }
 
+/// Any change of the keymaps, with `None` for one that resets the machine.
+type KeyEdit = (Machine, Option<(usize, Option<usize>)>);
+
+fn key_edit() -> impl Strategy<Value = KeyEdit> {
+    let key = (0..64usize, prop::option::of(0..23usize));
+    (
+        prop::sample::select(&Machine::ALL),
+        prop::option::weighted(0.9, key),
+    )
+}
+
+/// Checks that each change of a key reaches the engine and the file, for the machine alone.
+#[proptest(cases = 64)]
+fn changed_keys_are_saved_for_their_machine(
+    #[strategy(prop::collection::vec(key_edit(), 1..8))] edits: Vec<KeyEdit>,
+    #[strategy(prop::sample::select(&Machine::ALL))] machine: Machine,
+) {
+    let config = format!(
+        "# Mine.\n[profiles.default]\nmachine = \"{}\" # this one\ndictionaries = [\"d0.json\"]\n\n[app]\n",
+        machine.name()
+    );
+    let dir = directory(&config, 1);
+    let (mut session, mut engine) = start(dir.path());
+    let mut expected = Machine::ALL.map(|m| DeviceKeys::of(&*engine.system, m));
+    stroke(&mut engine, "KAT");
+    for (edited, change) in edits {
+        let keys = expected.iter_mut().find(|k| k.machine() == edited).unwrap();
+        let change = match change {
+            Some((bit, key)) => {
+                let key = key.map(|i| session.layout().keys[i]);
+                keys.set(bit, key);
+                session.set_key(edited, bit, key)
+            }
+            None => {
+                *keys = DeviceKeys::of(&*engine.system, edited);
+                session.reset_keymap(edited)
+            }
+        };
+        apply(change, &mut engine);
+        let (restarted, restarted_engine) = start(dir.path());
+        for keys in &expected {
+            let machine = keys.machine();
+            prop_assert_eq!(&session.device_keys(machine), keys);
+            prop_assert_eq!(&restarted.device_keys(machine), keys);
+            let changed = *keys != *session.system_keys(machine);
+            prop_assert_eq!(session.has_keymap(machine), changed);
+        }
+        let used = expected.iter().find(|k| k.machine() == machine).unwrap();
+        prop_assert_eq!(engine.device_keys(), used);
+        prop_assert_eq!(restarted_engine.device_keys(), used);
+        prop_assert_eq!(session.board(), restarted.board());
+    }
+    prop_assert!(!stroke(&mut engine, "*").is_empty(), "nothing to undo");
+    for machine in Machine::ALL {
+        apply(session.reset_keymap(machine), &mut engine);
+    }
+    let text = fs::read_to_string(dir.path().join("config.toml")).unwrap();
+    prop_assert_eq!(text, config);
+}
+
+#[test]
+fn a_changed_key_is_written_as_one_would() {
+    let config = "[profiles.default]\ndictionaries = []\n\n[profiles.other]\n";
+    let dir = directory(config, 0);
+    let (mut session, mut engine) = start(dir.path());
+    let s = LetterWithSide::parse("S-");
+    let mut set = |name: &str, key| {
+        let bit = Machine::Keyboard.key_bit(name).unwrap();
+        apply(session.set_key(Machine::Keyboard, bit, key), &mut engine);
+    };
+    set("space", s);
+    set("a", None);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("config.toml")).unwrap(),
+        "[profiles.default]\ndictionaries = []\n\n[profiles.default.keymap.keyboard]\nS- = [\"q\", \"space\"]\n\n[profiles.other]\n"
+    );
+}
+
+#[test]
+fn another_machine_presses_its_own_keys() {
+    let dir = directory("[profiles.default]\ndictionaries = []\n", 0);
+    let (mut session, mut engine) = start(dir.path());
+    let bit = Machine::Keyboard.key_bit("b").unwrap();
+    let e = LetterWithSide::parse("-E");
+    apply(session.set_key(Machine::Keyboard, bit, e), &mut engine);
+    assert_eq!(
+        engine.device_keys(),
+        &session.device_keys(Machine::PloverHid)
+    );
+    apply(
+        session.set(Setting::Machine(Machine::Keyboard)).unwrap(),
+        &mut engine,
+    );
+    assert_eq!(engine.device_keys().get(bit), e);
+}
+
 #[test]
 fn a_keymap_that_does_not_fit_the_system_changes_nothing() {
     let config = "[profiles.default]\ndictionaries = [\"d0.json\"]\n";
     let dir = directory(config, 1);
     let (mut session, _) = start(dir.path());
     let before = session.board();
-    let bad = format!("{config}[profiles.default.keymap]\n\"Q-\" = [\"T-\"]\n");
+    let bad = format!("{config}[profiles.default.keymap.plover-hid]\n\"Q-\" = [\"T-\"]\n");
     fs::write(dir.path().join("config.toml"), bad).unwrap();
     assert!(matches!(session.reload(), Err(ConfigError::Keymap(_))));
     assert_eq!(session.board(), before);

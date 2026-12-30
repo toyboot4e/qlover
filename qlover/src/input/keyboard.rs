@@ -1,4 +1,4 @@
-//! Keyboard of the computer as a steno machine, with the keys of Plover's default keymap.
+//! Keyboard of the computer as a steno machine, by default with the keys of Plover's keymap.
 //!
 //! While strokes are typed, the keys of [`KEYS`] do not reach other applications. Held with a
 //! modifier, they do as usual, so that shortcuts work.
@@ -18,19 +18,19 @@ mod test;
 #[cfg(windows)]
 mod windows;
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 #[cfg(not(target_family = "wasm"))]
 use std::sync::{Arc, atomic::Ordering};
 
 #[cfg(not(target_family = "wasm"))]
 use crate::input::DeviceEvent;
-use crate::input::plover_hid::{self, Bitmask};
+use crate::input::plover_hid::Bitmask;
 
 /// Keys that the capture takes, by what they type on a US keyboard, with the Plover HID key that
-/// each one stands for.
+/// each one stands for by default.
 ///
-/// Those without one do nothing, as they sit next to steno keys. Each key has the place of its
-/// Plover HID key, so that a system can tell `a` from `q`.
+/// Those without one do nothing unless a keymap uses them, as they sit next to steno keys. Each key
+/// has the place of its Plover HID key, so that a system can tell `a` from `q`.
 pub const KEYS: [(char, Option<&str>); 46] = [
     ('1', Some("#1")),
     ('2', Some("#2")),
@@ -81,7 +81,8 @@ pub const KEYS: [(char, Option<&str>); 46] = [
 ];
 
 /// Index of the space bar, which completes a stroke in
-/// [`ChordMode::Arpeggiate`](crate::input::chord::ChordMode::Arpeggiate) as in Plover.
+/// [`ChordMode::Arpeggiate`](crate::input::chord::ChordMode::Arpeggiate) as in Plover, and types
+/// otherwise unless a keymap uses it.
 pub const SPACE: usize = KEYS.len();
 
 /// Returns the index in [`KEYS`] of the key that types a character on a US keyboard, or [`SPACE`].
@@ -124,6 +125,8 @@ pub struct Modes {
     pub suppress: AtomicBool,
     /// Whether keys pressed one after another make up a stroke, which the space bar completes.
     pub arpeggiate: AtomicBool,
+    /// Bits of the keys that press steno keys, by their indices in [`KEYS`], or [`SPACE`].
+    pub steno: AtomicU64,
 }
 
 /// What [`KeyFilter::key`] makes of a key press or release.
@@ -157,7 +160,9 @@ pub struct KeyFilter {
     down: u64,
     /// Held keys whose press reached other applications, so that their release must too.
     passed: u64,
-    /// Steno keys held, as a Plover HID report has them.
+    /// Bits of the keys that press steno keys, which can change while they are held.
+    steno: u64,
+    /// Steno keys held, with their bits.
     held: u64,
     /// Whether the keys are arpeggiated.
     arpeggiate: bool,
@@ -176,6 +181,7 @@ impl KeyFilter {
     )]
     fn key_in(&mut self, modes: &Modes, index: usize, press: bool, modified: bool) -> Filtered {
         self.set_arpeggiate(modes.arpeggiate.load(Ordering::Relaxed));
+        self.steno = modes.steno.load(Ordering::Relaxed);
         self.key(
             index,
             press,
@@ -195,10 +201,10 @@ impl KeyFilter {
 
     /// Takes a press or a release of a key, by its index in [`KEYS`], or [`SPACE`].
     ///
-    /// A key pressed with a modifier held is not a steno key. Others are, and reach other
-    /// applications unless they are to be suppressed. A held key that repeats goes the way of its
-    /// first press, and so does its release. The space bar is a key as any other unless it
-    /// completes strokes.
+    /// A key pressed with a modifier held is not a steno key. Others reach other applications
+    /// unless they are to be suppressed, even those that press no steno key. A held key that
+    /// repeats goes the way of its first press, and so does its release. The space bar is a key as
+    /// any other unless it completes strokes or presses a steno key.
     ///
     /// # Panics
     ///
@@ -207,30 +213,29 @@ impl KeyFilter {
         let key = 1 << index;
         assert!(index <= SPACE, "no such key");
         let is_space = index == SPACE;
-        let name = KEYS.get(index).and_then(|k| k.1);
-        let steno = name.and_then(plover_hid::key_bit);
-        let bit = steno.map_or(0, |bit| 1 << bit);
+        let completes = is_space && self.arpeggiate;
+        let steno = if completes { 0 } else { key & self.steno };
         let was_down = self.down & key != 0;
         let before = self.held;
         // The release of a key held since before the capture belongs to its press.
         let mut pass = !was_down || self.passed & key != 0;
         if press && !was_down {
             self.down |= key;
-            pass = modified || !suppress || (is_space && !self.arpeggiate);
+            pass = modified || !suppress || (is_space && !completes && steno == 0);
             if pass {
                 self.passed |= key;
             }
             if !modified {
-                self.held |= bit;
+                self.held |= steno;
                 if self.arpeggiate {
-                    self.arpeggiated |= bit;
+                    self.arpeggiated |= steno;
                     self.completed |= is_space;
                 }
             }
         } else if !press {
             self.down &= !key;
             self.passed &= !key;
-            self.held &= !bit;
+            self.held &= !key;
         }
         if self.arpeggiate {
             let done = self.completed && self.held == 0 && self.down & (1 << SPACE) == 0;

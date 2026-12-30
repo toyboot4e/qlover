@@ -1,13 +1,10 @@
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{FIRST_BYTE, PACKET_LEN, PacketReader, STENO_KEY_CHART};
+use super::{FIRST_BYTE, KEY_NAMES, PACKET_LEN, PacketReader};
 use crate::{
-    input::plover_hid::{Bitmask, key_bit},
-    model::{
-        keys::LetterWithSide,
-        systems::{StenoSystem, test::english},
-    },
+    input::{Machine, plover_hid::Bitmask},
+    model::{keymap::DeviceKeys, keys::LetterWithSide, systems::test::english},
     test::PLOVER_ENGLISH,
 };
 
@@ -33,8 +30,9 @@ fn keys_are_those_of_plover(#[strategy(packet())] packet: [u8; PACKET_LEN]) {
     let Some(plover) = PLOVER_ENGLISH.as_ref() else {
         return Ok(());
     };
-    let system = english();
+    let device_keys = DeviceKeys::of(&english(), Machine::GeminiPr);
     let chart = plover["gemini_pr_chart"].as_array().unwrap();
+    prop_assert!(chart.iter().eq(KEY_NAMES));
     let keymap = plover["gemini_pr"].as_object().unwrap();
     let mut expected = (0..PACKET_LEN * 7)
         .filter(|i| packet[i / 7] & (0x40 >> (i % 7)) != 0)
@@ -49,8 +47,8 @@ fn keys_are_those_of_plover(#[strategy(packet())] packet: [u8; PACKET_LEN]) {
     let [keys] = read(&packet)[..] else {
         panic!("one packet");
     };
-    let mut found = system
-        .hid_to_keys(keys.0)
+    let mut found = device_keys
+        .pressed(keys.0)
         .iter()
         .map(ToString::to_string)
         .collect::<Vec<_>>();
@@ -72,7 +70,12 @@ fn reading_recovers_after_any_bytes(
 
 /// Returns the keys of a device by their names.
 fn keys(names: &[&str]) -> Bitmask {
-    Bitmask(names.iter().map(|n| 1 << key_bit(n).unwrap()).sum())
+    Bitmask(
+        names
+            .iter()
+            .map(|n| 1 << Machine::GeminiPr.key_bit(n).unwrap())
+            .sum(),
+    )
 }
 
 #[test]
@@ -85,23 +88,12 @@ fn packets_of_known_chords() {
         ([0x80, 0x18, 0x10, 0, 0x08, 0], &["T-", "K-", "O-", "-G"]),
         ([0x80, 0, 0x0C, 0x30, 0, 0], &["*1", "*2", "*3", "*4"]),
         ([0xA0, 0, 0, 0, 0, 0x40], &["#1", "#7"]),
-        // `Fn`, `pwr` and the two reserved keys, alone and with a steno key.
-        ([0xC0, 0, 0x03, 0x40, 0, 0], &[]),
-        ([0xC0, 0x40, 0x03, 0x40, 0, 0], &["S1-"]),
+        ([0xC0, 0, 0x03, 0x40, 0, 0], &["Fn", "res1", "res2", "pwr"]),
         ([0x80, 0, 0, 0, 0, 0], &[]),
     ];
     for (packet, names) in cases {
         assert_eq!(read(packet), [keys(names)], "{packet:02X?}");
     }
-}
-
-#[test]
-fn each_key_has_its_own_bit() {
-    let names = STENO_KEY_CHART.into_iter().flatten().flatten();
-    let bits = names
-        .map(|name| key_bit(name).expect("a Plover HID key"))
-        .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(bits.len(), PACKET_LEN * 7 - 4);
 }
 
 #[test]

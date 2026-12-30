@@ -138,12 +138,13 @@ system = "pinchord"
 A profile changes the keymap of its system without a copy of the folder. It lists only the steno keys that differ:
 
 ```toml
-[profiles.default.keymap]
+[profiles.default.keymap.plover-hid]
 "*" = ["*1", "*2", "S2-"]
 ```
 
 `*` gives up its other device keys, and `S2-` no longer presses `S-`.
 
+The tables `gemini-pr` and `keyboard` do the same with the keys of those machines. Each machine starts from the keymap of the system, by the Plover HID key that each of its keys stands for.
 The system's default dictionaries load unless the profile lists `dictionaries` of its own. `system` defaults to
 `english`. `qlover doctor` reads the system of every profile.
 

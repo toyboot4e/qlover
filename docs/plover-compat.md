@@ -89,8 +89,8 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   match Plover's; all three go through the Plover HID keymap of the system. The keyboard is captured only as long as
   typing is on, and keys held with a modifier pass. `chord_mode = "arpeggiate"` strokes the keys pressed one after
   another once the space bar follows.
-- Keymap: the table `keymap` of a profile changes which device keys press a steno key. There is one for all machines, by
-  the names of Plover HID keys, while Plover has one per machine.
+- Keymap: the table `keymap` of a profile changes which device keys press a steno key, for each machine, as does the GUI.
+  Plover keeps one for each system too.
 - Application: `start_minimized` in the table `app`, for the GUI, and a tray icon on macOS and Windows.
 - Plugins that Lapwing needs: `=repeat_last_translation:<n>` of `plover-last-translation`, `{:stitch:…}` and
   `{:stitch_last_word:…}` of `plover-stitching`, and `.modal` dictionaries of `plover-modal-dictionary`.

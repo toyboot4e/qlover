@@ -41,7 +41,7 @@
       },
       "type": "object"
     },
-    "Keymaps": {
+    "KeymapsSection": {
       "additionalProperties": false,
       "description": "Keymaps of `system.toml`, by device.",
       "properties": {
@@ -131,7 +131,7 @@
     "keymaps": {
       "allOf": [
         {
-          "$ref": "#/definitions/Keymaps"
+          "$ref": "#/definitions/KeymapsSection"
         }
       ],
       "description": "Keymaps by device."

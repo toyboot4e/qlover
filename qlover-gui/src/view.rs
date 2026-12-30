@@ -21,8 +21,10 @@ use qlover::{
     },
     input::{Machine, chord::ChordMode, gemini_pr},
     model::{
-        board::{BoardShape, KEY},
+        board::{BoardShape, KEY, Place, key_places},
         entries::{EntryFilter, FoundEntry},
+        keymap::DeviceKeys,
+        keys::LetterWithSide,
         suggestions::Suggestion,
     },
     session::EntryError,
@@ -995,6 +997,27 @@ fn draw_devices(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// Paints a key without its label, given the width of a plain key and how far it is lit, and
+/// returns the face of it.
+fn paint_key(ui: &Ui, area: egui::Rect, unit: f32, lit: f32) -> egui::Rect {
+    let colors = palette(ui);
+    let edge = unit * 0.07;
+    let radius = unit * 0.16;
+    let painter = ui.painter();
+    let shadow = colors
+        .key_edge
+        .lerp_to_gamma(colors.accent.gamma_multiply(0.5), lit);
+    painter.rect_filled(area, radius, shadow);
+    // A pressed key sinks onto its edge.
+    let face = egui::Rect::from_min_size(
+        area.min + vec2(0.0, edge * lit),
+        area.size() - vec2(0.0, edge),
+    );
+    let fill = colors.key.lerp_to_gamma(colors.accent, lit);
+    painter.rect_filled(face, radius, fill);
+    face
+}
+
 /// Draws the keys of the system, with those of the last stroke lit, and what the stroke typed.
 fn draw_board(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
@@ -1027,20 +1050,8 @@ fn draw_board(app: &mut App, ui: &mut Ui) {
                 unit * vec2(keys(place.width), keys(place.height)),
             )
             .shrink(unit * 0.06);
-            let edge = unit * 0.07;
-            let radius = unit * 0.16;
+            let face = paint_key(ui, area_of_key, unit, lit);
             let painter = ui.painter();
-            let shadow = colors
-                .key_edge
-                .lerp_to_gamma(colors.accent.gamma_multiply(0.5), lit);
-            painter.rect_filled(area_of_key, radius, shadow);
-            // A pressed key sinks onto its edge.
-            let face = egui::Rect::from_min_size(
-                area_of_key.min + vec2(0.0, edge * lit),
-                area_of_key.size() - vec2(0.0, edge),
-            );
-            let fill = colors.key.lerp_to_gamma(colors.accent, lit);
-            painter.rect_filled(face, radius, fill);
             painter.text(
                 face.center(),
                 Align2::CENTER_CENTER,
@@ -1370,6 +1381,7 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             });
         }
     });
+    card(ui, "Keymap", |ui| draw_keymap(app, ui));
     card(ui, "Application", |ui| {
         let settings = app.session.config().app();
         ui.horizontal(|ui| {
@@ -1434,6 +1446,120 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
         ui.add_space(6.0);
         ui.weak(Args::VERSION);
     });
+}
+
+/// Draws the keys of a device with the steno keys that they press, which a click changes.
+fn draw_keymap(app: &mut App, ui: &mut Ui) {
+    if !app.session.has_system() {
+        ui.weak("needs the system of the profile");
+        return;
+    }
+    let machine = app.keymap_machine.unwrap_or(app.session.machine());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().interact_size.y = ROW;
+        for other in Machine::ALL {
+            if choice(ui, other == machine, other.label()).clicked() {
+                app.keymap_machine = Some(other);
+            }
+        }
+        let changed = app.session.has_keymap(machine);
+        let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap"));
+        let reset = reset.on_hover_text("go back to the keys of the system");
+        if reset.clicked() {
+            app.reset_keymap(machine);
+        }
+    });
+    ui.weak("Click a key to pick the steno key that it presses. The last stroke is lit.");
+    let places = key_places(machine);
+    let edge = |of: fn(&Place) -> u16| places.iter().map(|(_, p)| of(p)).max().unwrap_or(0);
+    let keys = |n: u16| f32::from(n) / f32::from(KEY);
+    let columns = keys(edge(|p| p.x + p.width)).max(1.0);
+    let rows = keys(edge(|p| p.y + p.height));
+    let unit = (ui.available_width() / columns).min(MAX_KEY);
+    let size = vec2(ui.available_width(), unit * rows);
+    let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+    let left = area.center().x - unit * columns / 2.0;
+    let held = app.last_keys.filter(|(of, _)| *of == machine);
+    let device_keys = app.session.device_keys(machine);
+    let mut picked = None;
+    for (bit, place) in places {
+        let min = pos2(
+            left + unit * keys(place.x),
+            area.top() + unit * keys(place.y),
+        );
+        let size = unit * vec2(keys(place.width), keys(place.height));
+        let key_area = egui::Rect::from_min_size(min, size).shrink(unit * 0.06);
+        let is_held = held.is_some_and(|(_, bits)| bits & (1 << bit) != 0);
+        if let Some(key) = draw_mapped_key(app, ui, &device_keys, bit, key_area, unit, is_held) {
+            picked = Some((bit, key));
+        }
+    }
+    if let Some((bit, key)) = picked {
+        app.set_key(machine, bit, key);
+    }
+}
+
+/// Draws a key of a device with its name and the steno key that it presses, and returns another
+/// steno key, or none, if the user picks that from its menu.
+fn draw_mapped_key(
+    app: &App,
+    ui: &mut Ui,
+    device_keys: &DeviceKeys,
+    bit: usize,
+    area: egui::Rect,
+    unit: f32,
+    lit: bool,
+) -> Option<Option<LetterWithSide>> {
+    let colors = palette(ui);
+    let machine = device_keys.machine();
+    let name = machine.key_name(bit)?;
+    let current = device_keys.get(bit);
+    let pressed = current.map(|key| key.to_string());
+    let label = format!("{name} presses {}", pressed.as_deref().unwrap_or("nothing"));
+    let key = ui.interact(area, ui.scope_id().with((machine, bit)), Sense::click());
+    key.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let face = paint_key(ui, area, unit, f32::from(u8::from(lit)));
+    let is_open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&key));
+    if key.hovered() || key.has_focus() || is_open {
+        let outline = (1.5, colors.accent);
+        let inside = egui::StrokeKind::Inside;
+        ui.painter().rect_stroke(face, unit * 0.16, outline, inside);
+    }
+    let (weak, strong) = if lit {
+        (colors.on_accent, colors.on_accent)
+    } else {
+        (colors.weak, ui.visuals().strong_text_color())
+    };
+    ui.painter().text(
+        face.min + vec2(unit * 0.1, unit * 0.04),
+        Align2::LEFT_TOP,
+        &name,
+        FontId::proportional(unit * 0.24),
+        weak,
+    );
+    ui.painter().text(
+        face.center() + vec2(0.0, unit * 0.12),
+        Align2::CENTER_CENTER,
+        pressed.unwrap_or_default(),
+        FontId::proportional(unit * 0.38),
+        strong,
+    );
+    let mut picked = None;
+    egui::Popup::menu(&key).show(|ui| {
+        ui.set_max_width(LIST_WIDTH * 2.0);
+        ui.weak(format!("{name} presses"));
+        ui.horizontal_wrapped(|ui| {
+            let steno_keys = app.session.layout().keys.iter().copied().map(Some);
+            for key in steno_keys.chain([None]) {
+                let text = key.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
+                if choice(ui, key == current, text).clicked() {
+                    picked = Some(key).filter(|key| *key != current);
+                    ui.close();
+                }
+            }
+        });
+    });
+    picked
 }
 
 /// What the user asks for in the tab of the plugins.

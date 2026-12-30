@@ -18,7 +18,7 @@ use super::{BAUD_RATE, READ_TIMEOUT, choices_among, open, open_at};
 use crate::{
     EngineCommand,
     input::{
-        ConnectError, DeviceEvent, DeviceLink, Machine,
+        ConnectError, DeviceEvent, DeviceLink, Machine, MachineConfig,
         gemini_pr::test::{packet, read},
     },
     model::formatting::OutputCommand,
@@ -89,6 +89,10 @@ fn chords_arrive_however_the_bytes_are_split(
 fn chords_type_words() {
     let (mut device, _port, name) = plug_in();
     let mut engine = engine();
+    engine.set_machine(MachineConfig {
+        machine: Machine::GeminiPr,
+        serial_port: None,
+    });
     engine.attach(open_at(&name, PTY_BAUD_RATE).unwrap());
     // `KAT`, `TKOG`, then `*`.
     device.write_all(&[0x80, 0x08, 0x20, 0, 0x04, 0]).unwrap();

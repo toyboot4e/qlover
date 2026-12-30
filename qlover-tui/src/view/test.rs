@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use qlover::{
     EntryField,
-    input::ConnectError,
+    input::{ConnectError, Machine},
     model::{
         board::{Board, BoardShape, DeviceKeymap},
         systems::{StenoSystem, data::DataSystem},
@@ -33,7 +33,9 @@ fn screen(app: &App, width: u16, height: u16) -> Terminal<TestBackend> {
 fn with_board(shape: BoardShape) -> Board {
     let toml = include_str!("../../../qlover/testdata/plugins/test/english/system.toml");
     let system = DataSystem::from_toml(toml).unwrap();
-    Board::new(system.keyboard(), &DeviceKeymap::of(&system), shape)
+    let keys = system.system_keys(Machine::PloverHid);
+    let keymap = DeviceKeymap::of(system.keyboard(), &keys);
+    Board::new(system.keyboard(), &keymap, shape)
 }
 
 /// Compares the screen with its golden file, `snapshots/<name>.snap`.

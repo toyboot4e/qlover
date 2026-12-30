@@ -138,6 +138,46 @@
       "description": "Path of a file, `system:<path>` for one of the system, `builtin:numbers` or `builtin:empty`.",
       "type": "string"
     },
+    "Keymaps": {
+      "additionalProperties": false,
+      "description": "`Keymap` of each `Machine`, with the steno keys that differ from those of the system.",
+      "properties": {
+        "gemini-pr": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Keys of a Gemini PR device.",
+          "type": "object"
+        },
+        "keyboard": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Keys of the keyboard, by what they type on a US one, or `space`.",
+          "type": "object"
+        },
+        "plover-hid": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Keys of a Plover HID device.",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "Machine": {
       "description": "Kind of device that strokes come from.",
       "oneOf": [
@@ -199,15 +239,12 @@
           "type": "integer"
         },
         "keymap": {
-          "additionalProperties": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "default": {},
-          "description": "Device keys of the steno keys that differ from those of the system.",
-          "type": "object"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Keymaps"
+            }
+          ],
+          "description": "Keys of each kind of device for the steno keys that differ from those of the system."
         },
         "log_file": {
           "default": "strokes.log",

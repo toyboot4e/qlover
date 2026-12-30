@@ -30,7 +30,7 @@ pub use hidapi;
 
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use serde_json::Value;
@@ -44,6 +44,7 @@ use crate::{
     model::{
         dictionary::{Dictionaries, EntryChange, Outline, Output, StenoDictionary},
         formatting::{FormatOptions, Formatter, OutputCommand},
+        keymap::DeviceKeys,
         keys::Stroke,
         program::Typist,
         suggestions::{self, Suggestion},
@@ -162,18 +163,11 @@ fn outline_field_translates(Output::String(text): &Output) -> bool {
     text == "=undo" || escaped.contains("{#") || escaped.contains("{PLOVER:")
 }
 
-/// Returns whether a device can press any key of a [`StenoSystem`].
-///
-/// Without one, capturing a keyboard would only keep the user from typing.
-fn has_device_keys(system: &dyn StenoSystem) -> bool {
-    !system.hid_to_keys(u64::MAX).is_empty()
-}
-
 /// Steno engine that turns the chords of a device into [`EngineCommand`]s.
 pub struct Engine {
     /// Dictionaries that translate outlines.
     pub dicts: Dictionaries,
-    /// System that maps the device keys to steno keys.
+    /// System that has the steno keys.
     pub system: Box<dyn StenoSystem>,
     /// Time to wait after each key typed, for [`output::send`].
     pub key_delay: std::time::Duration,
@@ -194,6 +188,10 @@ pub struct Engine {
     set_aside: Option<SetAside>,
     /// Device that [`Engine::connect`] connects to.
     machine: MachineConfig,
+    /// Steno keys that the keys of the device press.
+    device_keys: DeviceKeys,
+    /// Device keys of the last chord.
+    last_keys: u64,
     /// How the thread that reads a keyboard as the device treats its keys.
     keyboard: Arc<keyboard::Modes>,
     /// Receives the events of the thread that reads the device, or `None` before one is connected.
@@ -211,7 +209,8 @@ pub struct Engine {
 impl Engine {
     /// Creates an [`Engine`] for a [`StenoSystem`], with no dictionaries and no device.
     pub fn new(system: Box<dyn StenoSystem>, mode: ChordMode) -> Self {
-        let suppress = has_device_keys(&*system);
+        let machine = MachineConfig::default();
+        let device_keys = DeviceKeys::of(&*system, machine.machine);
         Self {
             dicts: Dictionaries::default(),
             system,
@@ -223,11 +222,14 @@ impl Engine {
             typist: Typist::default(),
             suspended: None,
             set_aside: None,
-            machine: MachineConfig::default(),
+            machine,
+            last_keys: 0,
             keyboard: Arc::new(keyboard::Modes {
-                suppress: AtomicBool::new(suppress),
+                suppress: AtomicBool::new(device_keys.mask() != 0),
                 arpeggiate: AtomicBool::new(mode == ChordMode::Arpeggiate),
+                steno: AtomicU64::new(device_keys.mask()),
             }),
+            device_keys,
             #[cfg(not(target_family = "wasm"))]
             rx: None,
             #[cfg(not(target_family = "wasm"))]
@@ -266,8 +268,10 @@ impl Engine {
     }
 
     /// Tells the thread that reads a keyboard whether its keys are to reach other applications.
+    ///
+    /// Without a key that presses a steno key, capturing it would only keep the user from typing.
     fn update_suppress(&self) {
-        let suppress = self.output_enabled() && has_device_keys(&*self.system);
+        let suppress = self.output_enabled() && self.device_keys.mask() != 0;
         self.keyboard.suppress.store(suppress, Ordering::Relaxed);
     }
 
@@ -297,16 +301,39 @@ impl Engine {
 
     /// Changes the device that [`Engine::connect`] connects to, dropping the connected one if it is
     /// another, which [`Engine::poll`] reports as [`EngineCommand::Disconnected`].
+    ///
+    /// The keys of another device press what the system maps them to.
     pub fn set_machine(&mut self, machine: MachineConfig) {
         if self.machine == machine {
             return;
         }
         self.machine = machine;
+        self.set_device_keys(DeviceKeys::of(&*self.system, self.machine.machine));
         #[cfg(not(target_family = "wasm"))]
         {
             self.dropped |= self.rx.is_some();
             self.disconnect();
         }
+    }
+
+    /// Changes what the keys of the device press, unless they are those of another [`Machine`](input::Machine).
+    pub fn set_device_keys(&mut self, keys: DeviceKeys) {
+        if keys.machine() != self.machine.machine {
+            return;
+        }
+        self.keyboard.steno.store(keys.mask(), Ordering::Relaxed);
+        self.device_keys = keys;
+        self.update_suppress();
+    }
+
+    /// Returns what the keys of the device press.
+    pub fn device_keys(&self) -> &DeviceKeys {
+        &self.device_keys
+    }
+
+    /// Returns the device keys of the last chord, with their bits.
+    pub fn last_keys(&self) -> u64 {
+        self.last_keys
     }
 
     /// Turns double-tap repeat on with a [`Repeat`], or off with `None`.
@@ -614,7 +641,7 @@ impl Engine {
     pub fn set_system(&mut self, system: Box<dyn StenoSystem>, dicts: Dictionaries) {
         self.focus_entry(None);
         self.system = system;
-        self.update_suppress();
+        self.set_device_keys(DeviceKeys::of(&*self.system, self.machine.machine));
         self.dicts = dicts;
         self.chords.reset();
         self.forget_text();
@@ -787,7 +814,8 @@ impl Engine {
 
     /// Strokes the keys of a chord.
     fn chord(&mut self, bits: u64) -> EngineCommand {
-        let keys = self.system.hid_to_keys(bits);
+        self.last_keys = bits;
+        let keys = self.device_keys.pressed(bits);
         let kbd = self.system.keyboard();
         let Some(stroke) = kbd.stroke_from_keys(&keys).filter(|s| !s.is_empty()) else {
             return EngineCommand::NotTranslated(format!("no stroke for keys {keys:?}"));

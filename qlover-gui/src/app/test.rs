@@ -27,7 +27,7 @@ use qlover::{
         app::{AppSetting, AppSettings, Appearance},
         plugin::Plugin,
     },
-    input::{ConnectError, DeviceInfo, Machine, chord::ChordMode},
+    input::{ConnectError, DeviceInfo, Machine, chord::ChordMode, plover_hid::Bitmask},
     model::{
         board::BoardShape,
         dictionary::{Outline, Output},
@@ -305,6 +305,64 @@ fn strokes_show_with_the_outlines_of_the_last_words() {
 }
 
 #[test]
+fn a_click_on_a_key_changes_what_it_presses() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    gui.click("Keyboard");
+    let bit = Machine::Keyboard.key_bit("space").unwrap();
+    let presses = |gui: &Gui| {
+        let keys = gui.app().session.device_keys(Machine::Keyboard);
+        keys.get(bit).map(|key| key.to_string())
+    };
+    gui.click("space presses nothing");
+    gui.click("-Z");
+    assert_eq!(presses(&gui).as_deref(), Some("-Z"));
+    assert!(gui.shows("space presses -Z"));
+    let saved = fs::read_to_string(dir.path().join("config.toml")).unwrap();
+    assert!(
+        saved.contains("[profiles.default.keymap.keyboard]"),
+        "{saved}"
+    );
+    gui.click("space presses -Z");
+    gui.click("nothing");
+    assert_eq!(presses(&gui), None);
+    gui.click("q presses S-");
+    // Picking the same one changes nothing.
+    gui.click("S-");
+    assert!(!gui.app().session.has_keymap(Machine::Keyboard));
+    gui.click("q presses S-");
+    gui.click("#");
+    assert!(gui.app().session.has_keymap(Machine::Keyboard));
+    gui.click("Reset keymap");
+    assert!(gui.shows("q presses S-"));
+    let messages = gui.app().messages.iter().map(|m| m.1.clone());
+    assert_eq!(
+        messages.collect::<Vec<_>>()[..2],
+        [
+            Entry::Message("Keyboard key space presses -Z".to_owned()),
+            Entry::Message("Keyboard key space presses nothing".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn the_keymap_tells_the_keys_of_the_last_stroke() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let bits = 1 << Machine::PloverHid.key_bit("X5").unwrap();
+    for held in [bits, 0] {
+        let engine = &mut gui.worker.engine;
+        let command = engine.update_keys(Bitmask(held), std::time::Duration::ZERO);
+        for event in command.into_iter().flat_map(|c| gui.worker.command(c)) {
+            gui.events.send(event).unwrap();
+        }
+    }
+    gui.run();
+    assert_eq!(gui.app().last_keys, Some((Machine::PloverHid, bits)));
+}
+
+#[test]
 fn dictionaries_change_by_their_buttons() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
@@ -507,7 +565,7 @@ fn the_appearance_follows_the_system_until_one_is_picked() {
         gui.run();
         assert_eq!(gui.harness.ctx.theme(), system);
     }
-    gui.click("Settings");
+    gui.open_settings();
     gui.click("dark");
     assert_eq!(gui.harness.ctx.theme(), Theme::Dark);
     gui.click("system");

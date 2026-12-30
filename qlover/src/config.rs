@@ -24,8 +24,8 @@
 //! log_translations = false
 //! log_file = "strokes.log"
 //!
-//! [profiles.main.keymap]
-//! "*" = ["*1", "*2", "S2-"]
+//! [profiles.main.keymap.keyboard]
+//! "*" = ["t", "g", "b"]
 //!
 //! [app]
 //! appearance = "system"
@@ -52,7 +52,8 @@
 //! stroked, then pressed again and held past the delay, repeats at each interval. Strokes and
 //! translations are logged to `log_file` as Plover does.
 //!
-//! `keymap` changes which device keys press the steno keys it lists, as in [`DataSystem::remap`].
+//! `keymap` changes which keys of `plover-hid`, `gemini-pr` or `keyboard` press the steno keys it
+//! lists, as in [`DeviceKeys::remap`](crate::model::keymap::DeviceKeys::remap).
 //!
 //! `app` holds the [`AppSettings`], which all profiles share and only the GUI follows.
 
@@ -95,12 +96,13 @@ use crate::{
         board::BoardShape,
         dictionary::{self, Builtin, Dictionaries, EntryChange, StenoDictionary},
         formatting::FormatOptions,
+        keymap::{Keymap, Keymaps},
         keys::StenoKeyboardLayout,
         orthography::OrthographyError,
         program::wasm::ProgramError,
         systems::{
             StenoSystem,
-            data::{DataSystem, Keymap, SystemError, SystemFiles},
+            data::{DataSystem, SystemError, SystemFiles},
         },
         translation::UNDO_LEVELS,
     },
@@ -380,8 +382,8 @@ struct ConfigFile {
 pub struct Profile {
     /// Steno system.
     pub system: SystemSource,
-    /// Device keys of the steno keys that differ from those of the system.
-    pub keymap: Keymap,
+    /// Keys of each kind of device for the steno keys that differ from those of the system.
+    pub keymap: Keymaps,
     /// Kind of device that strokes come from.
     pub machine: Machine,
     /// Serial port of a Gemini PR device, or `None` for the only USB one.
@@ -430,7 +432,7 @@ impl Default for Profile {
     fn default() -> Self {
         Self {
             system: SystemSource::default(),
-            keymap: Keymap::new(),
+            keymap: Keymaps::default(),
             machine: Machine::default(),
             serial_port: None,
             board: BoardShape::default(),
@@ -1741,6 +1743,53 @@ impl Config {
             }
         })?;
         setting.apply(self.profile_mut(profile));
+        Ok(())
+    }
+
+    /// Writes the [`Keymap`] of a kind of device to a profile of the file, keeping the rest of it
+    /// as written. An empty one is left out.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
+    pub fn save_keymap(
+        &mut self,
+        profile: &str,
+        machine: Machine,
+        keymap: &Keymap,
+    ) -> Result<(), ConfigError> {
+        const KEY: &str = "keymap";
+        self.edit_profile(profile, |table| {
+            let new_table = || {
+                let mut table = toml_edit::Table::new();
+                table.set_implicit(true);
+                toml_edit::Item::Table(table)
+            };
+            let keymaps = table.entry(KEY).or_insert_with(new_table);
+            let Some(keymaps) = keymaps.as_table_like_mut() else {
+                return;
+            };
+            let keys = keymaps.entry(machine.name()).or_insert_with(new_table);
+            if let Some(keys) = keys.as_table_like_mut() {
+                let written = keys.iter().map(|(key, _)| key.to_owned());
+                for key in written.collect::<Vec<_>>() {
+                    if !keymap.contains_key(&key) {
+                        keys.remove(&key);
+                    }
+                }
+                for (key, device_keys) in keymap {
+                    let value = device_keys.iter().collect::<toml_edit::Array>();
+                    set_value(keys, key, value.into());
+                }
+            }
+            if keymap.is_empty() {
+                keymaps.remove(machine.name());
+            }
+            if keymaps.is_empty() {
+                table.remove(KEY);
+            }
+        })?;
+        *self.profile_mut(profile).keymap.get_mut(machine) = keymap.clone();
         Ok(())
     }
 

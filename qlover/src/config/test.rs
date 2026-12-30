@@ -1558,7 +1558,7 @@ fn profiles_are_moved_and_renamed_with_their_settings(
         }
         let header = format!("# {name}\n[profiles.{name}]\nundo_levels = {}\n", i + 1);
         text += &format!(
-            "{header}[profiles.{name}.keymap]\n\"*\" = [\"*{}\"]\n\n",
+            "{header}[profiles.{name}.keymap.plover-hid]\n\"*\" = [\"*{}\"]\n\n",
             i + 1
         );
         if i == 2 {
@@ -1795,14 +1795,13 @@ fn a_user_interface_names_each_app_setting_and_its_value() {
 
 #[test]
 fn a_keymap_of_a_profile_is_copied_next_to_it() {
-    let text =
-        "[profiles.a]\nundo_levels = 7\n\n[profiles.a.keymap]\n\"*\" = [\"S2-\"]\n\n[profiles.z]\n";
+    let text = "[profiles.a]\nundo_levels = 7\n\n[profiles.a.keymap.keyboard]\n\"*\" = [\"a\"]\n\n[profiles.z]\n";
     let (_dir, path) = write_config(text);
     let mut config = Config::load(Some(&path)).unwrap();
     config.add_profile("b", Some("a")).unwrap();
     let saved = fs::read_to_string(&path).unwrap();
     let copy = saved.strip_prefix(text).unwrap();
-    let (profile, keymap) = ("[profiles.b]", "[profiles.b.keymap]");
+    let (profile, keymap) = ("[profiles.b]", "[profiles.b.keymap.keyboard]");
     assert!(copy.find(profile).unwrap() < copy.find(keymap).unwrap());
     let read = Config::load(Some(&path)).unwrap();
     assert_eq!(read.profile("b").unwrap(), read.profile("a").unwrap());
@@ -1810,7 +1809,7 @@ fn a_keymap_of_a_profile_is_copied_next_to_it() {
 
 #[test]
 fn check_reports_the_keymap_of_each_profile() {
-    let bad = |name: &str| format!("[profiles.{name}.keymap]\n\"Q-\" = [\"T-\"]\n");
+    let bad = |name: &str| format!("[profiles.{name}.keymap.plover-hid]\n\"Q-\" = [\"T-\"]\n");
     let (_dir, path) = write_config(&format!("[profiles.a]\n{}{}", bad("b"), bad("c")));
     let problems = Config::load(Some(&path)).unwrap().check(Some("a"));
     assert!(

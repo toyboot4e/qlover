@@ -16,10 +16,12 @@ flowchart TD
 
     COMMON["Plover HID keys<br/>S1-, S2-, T-, X1, …"]
 
-    KB2 -->|convert| COMMON
-    GEM2 -->|convert| COMMON
+    KB2 -->|stand for| COMMON
+    GEM2 -->|stand for| COMMON
     HID1 --> COMMON
 
+    KB2 -->|keymap of the profile| STENO
+    GEM2 -->|keymap of the profile| STENO
     COMMON -->|keymap of the system| STENO["Steno keys<br/>S-, T-, …"]
     STENO --> STROKE["Stroke"]
     STROKE --> OUTLINE["Outline"]
@@ -27,13 +29,13 @@ flowchart TD
     TRANS -->|formatting| TEXT["Typed text"]
 ```
 
-- **Plover HID keys** are the 64 bits of a Plover HID report. The other machines are converted to them, so a system needs one keymap for all machines, where Plover has one for each. 38 of them have names, after the places of the keys on a steno machine, and the others are `X1` to `X26`.
+- **Plover HID keys** are the 64 bits of a Plover HID report. Each key of the other machines stands for one of them, so a system needs one keymap for all machines, where Plover has one for each. A profile can change what the keys of each machine press. 38 of them have names, after the places of the keys on a steno machine, and the others are `X1` to `X26`.
 - **Steno keys** are the keys that a system defines, and that its strokes and dictionaries are written with. The keymap of the system tells which Plover HID keys press each one. In English, `S1-` and `S2-` both press `S-`.
 - A **stroke** is the steno keys pressed together, and an **outline** is one or more strokes in a row.
 
 ## Keyboard
 
-Each key stands for the Plover HID key below it. The keys are those at these places of a US keyboard, whatever the layout.
+Each key stands for the Plover HID key below it, unless a keymap changes it. The keys are those at these places of a US keyboard, whatever the layout.
 
 ```text
  1   2   3   4   5   6   7   8   9   0   -   =
@@ -49,7 +51,7 @@ S2- K-  W-  R-  *2  *4  -R  -B  -G  -S  -Z
          A-  O-      -E  -U
 ```
 
-The other letters and signs do nothing while strokes are typed, and no system can use them.
+The other letters and signs do nothing while strokes are typed, unless the `keymap` of a profile uses them. It names the keys as above, in lowercase, and the space bar as `space`. In the chord mode `arpeggiate`, the space bar only completes strokes.
 
 ## Gemini PR
 
@@ -64,7 +66,7 @@ A packet has a chord in six bytes, with a key for each bit but the highest, whic
 | 5    | `-P`  | `-B`  | `-L`  | `-G`  | `-T`  | `-S`   | `-D`   |
 | 6    | `#7`  | `#8`  | `#9`  | `#A`  | `#B`  | `#C`   | `-Z`   |
 
-Each key stands for the Plover HID key of the same name. Plover HID has no `Fn`, `pwr`, `res1` and `res2`, so no system can use them.
+Each key stands for the Plover HID key of the same name. Plover HID has no `Fn`, `pwr`, `res1` and `res2`, so only the `keymap` of a profile can use them.
 
 ## Plover HID
 

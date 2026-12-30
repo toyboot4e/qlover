@@ -1,10 +1,11 @@
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{Board, BoardShape, DeviceKeymap, KEY};
+use super::{Board, BoardShape, DeviceKeymap, KEY, key_places};
 use crate::{
-    input::plover_hid::key_bit,
+    input::{Machine, keyboard::SPACE, plover_hid::key_bit},
     model::{
+        keymap::DeviceKeys,
         keys::{StenoKeyboardLayout, parse_keyboard_layout},
         systems::{
             StenoSystem,
@@ -18,8 +19,11 @@ fn layout(keys: &str) -> StenoKeyboardLayout {
     parse_keyboard_layout(keys, None).unwrap().unwrap()
 }
 
-/// Keymap of a system without device keys.
-const NO_KEYS: DeviceKeymap = DeviceKeymap([None; 64]);
+/// Returns the keymap of a system, whose keys a Plover HID device presses.
+fn keymap_of(system: &DataSystem) -> DeviceKeymap {
+    let keys = DeviceKeys::of(system, Machine::PloverHid);
+    DeviceKeymap::of(system.keyboard(), &keys)
+}
 
 /// Draws a board with each key as its letter, or a dot without one, with two columns and two rows
 /// for a plain key.
@@ -46,11 +50,7 @@ fn draw(board: &Board) -> Vec<String> {
 
 /// Draws the board of a system.
 fn drawn(system: &DataSystem, shape: BoardShape) -> Vec<String> {
-    draw(&Board::new(
-        system.keyboard(),
-        &DeviceKeymap::of(system),
-        shape,
-    ))
+    draw(&Board::new(system.keyboard(), &keymap_of(system), shape))
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn keys_of_a_system_of_its_own_lie_on_a_steno_keyboard() {
 #[test]
 fn devices_have_their_number_of_keys() {
     let system = english();
-    let keymap = DeviceKeymap::of(&system);
+    let keymap = keymap_of(&system);
     let count = |shape| Board::new(system.keyboard(), &keymap, shape).keys.len();
     assert_eq!(count(BoardShape::Mejiro31), 31);
     assert_eq!(count(BoardShape::UniV4), 28);
@@ -157,7 +157,13 @@ fn devices_have_their_number_of_keys() {
 
 #[test]
 fn keys_that_a_keyboard_lacks_lie_in_a_row() {
-    let board = |keys, shape| draw(&Board::new(&layout(keys), &NO_KEYS, shape));
+    let board = |keys, shape| {
+        draw(&Board::new(
+            &layout(keys),
+            &DeviceKeymap::from_hid([None; 64]),
+            shape,
+        ))
+    };
     assert_eq!(
         board("S- X- * -E -Q", BoardShape::StenoMachine),
         ["SSXX**EEQQ"; 2]
@@ -180,7 +186,7 @@ fn every_key_has_a_place_without_overlapping(
 ) {
     let layout = layout(&[left, right].concat().join(" "));
     let len = layout.keys.len();
-    let keymap = DeviceKeymap(std::array::from_fn(|bit| {
+    let keymap = DeviceKeymap::from_hid(std::array::from_fn(|bit| {
         keymap[bit].filter(|_| len > 0).map(|i| i.index(len))
     }));
     let board = Board::new(&layout, &keymap, shape);
@@ -202,28 +208,71 @@ fn every_key_has_a_place_without_overlapping(
 #[test]
 fn keymaps_name_the_place_in_the_paper_tape() {
     let system = english();
-    let keymap = DeviceKeymap::of(&system);
+    let keymap = keymap_of(&system);
     let letter = |name| {
-        let index = keymap.0[key_bit(name).unwrap()].unwrap();
+        let index = keymap.hid[key_bit(name).unwrap()].unwrap();
         system.keyboard().paper_tape_header().chars().nth(index)
     };
     assert_eq!(letter("S2-"), Some('S'));
     assert_eq!(letter("-Z"), Some('Z'));
-    assert_eq!(keymap.0[key_bit("X1").unwrap()], None);
+    assert_eq!(keymap.hid[key_bit("X1").unwrap()], None);
 }
 
 #[test]
 fn rows_of_a_us_keyboard_are_staggered() {
     let system = english();
-    let board = Board::new(
-        system.keyboard(),
-        &DeviceKeymap::of(&system),
-        BoardShape::Keyboard,
-    );
+    let board = Board::new(system.keyboard(), &keymap_of(&system), BoardShape::Keyboard);
     let left = |y| {
         let row = board.keys.iter().filter(|k| k.place.y == y * KEY);
         row.map(|k| k.place.x).min().unwrap()
     };
     // Quarters of a key.
     assert_eq!([left(0), left(1), left(2), left(3)], [0, 2, 3, 5]);
+}
+
+#[test]
+fn a_keyboard_shows_what_its_own_keys_press() {
+    let system = english();
+    let mut keys = DeviceKeys::of(&system, Machine::Keyboard);
+    let bit = |name| Machine::Keyboard.key_bit(name).unwrap();
+    let board = |keys: &DeviceKeys, shape| {
+        let keymap = DeviceKeymap::of(system.keyboard(), keys);
+        draw(&Board::new(system.keyboard(), &keymap, shape))
+    };
+    // As a Plover HID device does.
+    for shape in BoardShape::ALL {
+        assert_eq!(board(&keys, shape), drawn(&system, shape));
+    }
+    let s = keys.get(bit("q"));
+    keys.set(bit("q"), None);
+    keys.set(bit("]"), s);
+    keys.set(bit("space"), keys.get(bit("c")));
+    let rows = board(&keys, BoardShape::Keyboard);
+    assert!(rows[2].starts_with(" ..TT"), "{rows:?}");
+    assert!(rows[2].ends_with("DDSS.."), "{rows:?}");
+    assert_eq!(rows[8], "      AAAAAAAAAAAA");
+    assert!(board(&keys, BoardShape::UniV4)[0].starts_with("..TT"));
+}
+
+#[test]
+fn every_key_of_a_machine_has_a_place_of_its_own() {
+    for (machine, count) in [
+        (Machine::PloverHid, 64),
+        (Machine::GeminiPr, 42),
+        (Machine::Keyboard, SPACE + 1),
+    ] {
+        let places = key_places(machine);
+        let mut bits = places.iter().map(|p| p.0).collect::<Vec<_>>();
+        bits.sort_unstable();
+        assert_eq!(bits, (0..count).collect::<Vec<_>>());
+        for (i, (_, a)) in places.iter().enumerate() {
+            for (_, b) in &places[..i] {
+                let apart = a.x + a.width <= b.x
+                    || b.x + b.width <= a.x
+                    || a.y + a.height <= b.y
+                    || b.y + b.height <= a.y;
+                assert!(apart, "{machine:?}: {a:?} and {b:?}");
+            }
+        }
+    }
 }

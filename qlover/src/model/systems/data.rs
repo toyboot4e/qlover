@@ -43,9 +43,10 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 
 use crate::{
-    input::plover_hid,
+    input::Machine,
     model::{
         dictionary::Builtin,
+        keymap::{DeviceKeys, Keymap, Keymaps},
         keys::{self, LetterWithSide, StenoKeyboardLayout, StenoKeyboardLayoutError, Stroke},
         orthography::{Orthography, OrthographyError},
         program::{
@@ -141,7 +142,7 @@ pub(crate) struct SystemFile {
     #[serde(default)]
     affix_keys: AffixKeysSection,
     /// Keymaps by device.
-    keymaps: Keymaps,
+    keymaps: KeymapsSection,
     /// Orthography rules of the system.
     #[serde(default)]
     orthography: OrthographySection,
@@ -187,37 +188,9 @@ struct OrthographySection {
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-struct Keymaps {
+struct KeymapsSection {
     /// Device keys of each steno key on a Plover HID device.
     plover_hid: Keymap,
-}
-
-/// Device keys that press each steno key, by the names of Plover HID keys.
-pub type Keymap = BTreeMap<String, Vec<String>>;
-
-/// Reads a [`Keymap`] into the steno key of each bit of a Plover HID report.
-///
-/// # Errors
-///
-/// Returns a [`SystemError`] if a key is unknown, or a device key is mapped twice.
-fn read_keymap(
-    keymap: &Keymap,
-    kbd: &StenoKeyboardLayout,
-) -> Result<[Option<LetterWithSide>; 64], SystemError> {
-    let mut hid = [None; 64];
-    for (key, device_keys) in keymap {
-        let steno = LetterWithSide::parse(key)
-            .filter(|k| kbd.keys.contains(k))
-            .ok_or_else(|| SystemError::KeymapKey(key.clone()))?;
-        for device_key in device_keys {
-            let bit = plover_hid::key_bit(device_key)
-                .ok_or_else(|| SystemError::DeviceKey(device_key.clone()))?;
-            if hid[bit].replace(steno).is_some() {
-                return Err(SystemError::DeviceKeyTwice(device_key.clone()));
-            }
-        }
-    }
-    Ok(hid)
 }
 
 /// Dictionaries of `system.toml`.
@@ -273,8 +246,10 @@ pub struct DataSystem {
     version: String,
     /// Keys of the system.
     kbd: StenoKeyboardLayout,
-    /// Steno key of each bit of a Plover HID report.
-    hid: [Option<LetterWithSide>; 64],
+    /// Steno keys of a Plover HID device, as in the file.
+    system_hid: DeviceKeys,
+    /// Steno keys of a Plover HID device, with the changes of a profile.
+    hid: DeviceKeys,
     /// Stroke that undoes the last translation when no dictionary maps it.
     undo: Option<Stroke>,
     /// Spelling of words with suffixes.
@@ -367,7 +342,8 @@ impl DataSystem {
             suffixes: affixes(file.affix_keys.suffixes)?,
         };
 
-        let hid = read_keymap(&file.keymaps.plover_hid, &kbd)?;
+        let mut hid = DeviceKeys::from_hid(Machine::PloverHid, |_| None);
+        hid.remap(&file.keymaps.plover_hid, &kbd)?;
 
         if let Some(name) = file
             .dictionaries
@@ -387,6 +363,7 @@ impl DataSystem {
             name: file.name,
             version: file.version,
             kbd,
+            system_hid: hid.clone(),
             hid,
             undo,
             orthography: Arc::new(orthography),
@@ -400,25 +377,29 @@ impl DataSystem {
         })
     }
 
-    /// Changes which device keys press the steno keys of a [`Keymap`], leaving the other steno keys
-    /// as they are.
+    /// Changes the keymaps by those of a profile, leaving the steno keys that they do not list as
+    /// the system has them.
     ///
-    /// A steno key gives up the device keys that it had, and takes its new ones from any other.
+    /// [`hid_to_keys`](StenoSystem::hid_to_keys) follows that of Plover HID.
     ///
     /// # Errors
     ///
-    /// Returns a [`SystemError`] if a key is unknown, or a device key is mapped twice, and changes
-    /// nothing.
-    pub fn remap(&mut self, keymap: &Keymap) -> Result<(), SystemError> {
-        let new = read_keymap(keymap, &self.kbd)?;
-        let remapped = keymap
-            .keys()
-            .filter_map(|key| LetterWithSide::parse(key))
-            .collect::<Vec<_>>();
-        for (old, new) in self.hid.iter_mut().zip(new) {
-            *old = new.or(old.filter(|key| !remapped.contains(key)));
+    /// Returns a [`SystemError`] as [`DeviceKeys::remap`] does, and changes nothing.
+    pub fn remap(&mut self, keymaps: &Keymaps) -> Result<(), SystemError> {
+        for machine in Machine::ALL {
+            self.system_keys(machine)
+                .remap(keymaps.get(machine), &self.kbd)?;
         }
+        let mut hid = self.system_keys(Machine::PloverHid);
+        hid.remap(&keymaps.plover_hid, &self.kbd)?;
+        self.hid = hid;
         Ok(())
+    }
+
+    /// Returns the keys of a [`Machine`] as the file of the system maps them, whatever
+    /// [`remap`](Self::remap) changed.
+    pub fn system_keys(&self, machine: Machine) -> DeviceKeys {
+        DeviceKeys::from_hid(machine, |bit| self.system_hid.get(bit))
     }
 
     /// Returns the [`Orthography`] of the system.
@@ -492,12 +473,7 @@ impl StenoSystem for DataSystem {
     }
 
     fn hid_to_keys(&self, bits: u64) -> Vec<LetterWithSide> {
-        self.hid
-            .iter()
-            .enumerate()
-            .filter(|(bit, _)| bits & (1 << bit) != 0)
-            .filter_map(|(_, &key)| key)
-            .collect()
+        self.hid.pressed(bits)
     }
 
     fn undo_stroke(&self) -> Option<Stroke> {

@@ -12,19 +12,27 @@ use test_strategy::proptest;
 
 use super::{Filtered, KEYS, KeyFilter, Modes, SPACE, index_of_char, index_of_scan_code};
 use crate::{
-    input::plover_hid::{Bitmask, key_bit},
-    model::{
-        keys::LetterWithSide,
-        systems::{StenoSystem, test::english},
-    },
+    input::{Machine, plover_hid::Bitmask},
+    model::{keymap::DeviceKeys, keys::LetterWithSide, systems::test::english},
     test::PLOVER_ENGLISH,
 };
 
-/// Returns the Plover HID bit of a key by its index.
+/// Returns the bits of the keys that press steno keys by default.
+fn steno() -> u64 {
+    DeviceKeys::of(&english(), Machine::Keyboard).mask()
+}
+
+/// Returns the bit of a key by its index, if it presses a steno key by default.
 fn bit(index: usize) -> u64 {
-    KEYS[index]
-        .1
-        .map_or(0, |name| 1 << key_bit(name).expect("a Plover HID key"))
+    steno() & 1 << index
+}
+
+/// Returns a filter for the default keys.
+fn filter() -> KeyFilter {
+    KeyFilter {
+        steno: steno(),
+        ..KeyFilter::default()
+    }
 }
 
 #[test]
@@ -32,7 +40,7 @@ fn keys_are_those_of_plover() {
     let Some(plover) = PLOVER_ENGLISH.as_ref() else {
         return;
     };
-    let system = english();
+    let device_keys = DeviceKeys::of(&english(), Machine::Keyboard);
     let mut captured = 0;
     for (key, chars) in plover["keyboard"].as_object().unwrap() {
         if key == "arpeggiate" {
@@ -41,8 +49,8 @@ fn keys_are_those_of_plover() {
         let expected = (key != "no-op").then(|| LetterWithSide::parse(key).unwrap());
         for c in chars.as_array().unwrap() {
             let c = c.as_str().unwrap().chars().next().unwrap();
-            let found = system.hid_to_keys(bit(index_of_char(c).unwrap()));
-            assert_eq!(found.first().copied(), expected, "{c}");
+            let found = device_keys.get(index_of_char(c).unwrap());
+            assert_eq!(found, expected, "{c}");
             captured += 1;
         }
     }
@@ -88,7 +96,7 @@ fn event() -> impl Strategy<Value = Event> {
 fn other_applications_see_whole_presses(
     #[strategy(prop::collection::vec(event(), 0..40))] events: Vec<Event>,
 ) {
-    let mut filter = KeyFilter::default();
+    let mut filter = filter();
     // What a press of each held key was: whether it passed, and whether it was steno.
     let mut held = std::collections::BTreeMap::<usize, (bool, bool)>::new();
     let mut last = 0;
@@ -117,7 +125,7 @@ fn other_applications_see_whole_presses(
 
 #[test]
 fn paused_keys_type_and_stroke() {
-    let mut filter = KeyFilter::default();
+    let mut filter = filter();
     let w = index_of_char('w').unwrap();
     let expected = Filtered {
         pass: true,
@@ -135,7 +143,7 @@ fn the_space_bar_completes_arpeggiated_keys(
     >,
     overlap: bool,
 ) {
-    let mut filter = KeyFilter::default();
+    let mut filter = filter();
     filter.set_arpeggiate(true);
     let mut strokes = Vec::new();
     let mut key = |index, press| {
@@ -166,7 +174,7 @@ fn the_space_bar_completes_arpeggiated_keys(
 fn the_space_bar_types_unless_it_completes_strokes() {
     let modes = Modes::default();
     modes.suppress.store(true, Ordering::Relaxed);
-    let mut filter = KeyFilter::default();
+    let mut filter = filter();
     assert!(filter.key_in(&modes, SPACE, true, false).pass);
     assert!(filter.key_in(&modes, SPACE, false, false).pass);
     modes.arpeggiate.store(true, Ordering::Relaxed);
@@ -182,6 +190,28 @@ fn the_space_bar_types_unless_it_completes_strokes() {
     modes.arpeggiate.store(true, Ordering::Relaxed);
     filter.key_in(&modes, SPACE, true, false);
     assert_eq!(filter.key_in(&modes, SPACE, false, false).chord, None);
+}
+
+#[test]
+fn a_space_bar_with_a_steno_key_strokes_unless_it_completes_strokes() {
+    let modes = Modes::default();
+    modes.suppress.store(true, Ordering::Relaxed);
+    modes.steno.store(1 << SPACE | bit(12), Ordering::Relaxed);
+    let mut filter = KeyFilter::default();
+    let pressed = filter.key_in(&modes, SPACE, true, false);
+    assert!(!pressed.pass);
+    assert_eq!(pressed.held, Some(Bitmask(1 << SPACE)));
+    // Its release counts even if it lost the steno key meanwhile.
+    modes.steno.store(bit(12), Ordering::Relaxed);
+    let released = filter.key_in(&modes, SPACE, false, false);
+    assert_eq!(released.held, Some(Bitmask(0)));
+    modes.steno.store(1 << SPACE | bit(12), Ordering::Relaxed);
+    modes.arpeggiate.store(true, Ordering::Relaxed);
+    filter.key_in(&modes, 12, true, false);
+    filter.key_in(&modes, 12, false, false);
+    filter.key_in(&modes, SPACE, true, false);
+    let completed = filter.key_in(&modes, SPACE, false, false);
+    assert_eq!(completed.chord, Some(Bitmask(bit(12))));
 }
 
 /// Checks that the capture starts, and stops once its link is gone. Keys pass meanwhile.

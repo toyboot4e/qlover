@@ -6,10 +6,14 @@ mod test;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    input::{keyboard::KEYS, plover_hid},
+    input::{
+        Machine,
+        keyboard::{KEYS, SPACE},
+        plover_hid,
+    },
     model::{
+        keymap::DeviceKeys,
         keys::{KeySide, LetterWithSide, StenoKeyboardLayout},
-        systems::StenoSystem,
     },
 };
 
@@ -112,17 +116,31 @@ impl BoardShape {
         }
     }
 
-    /// Returns the keys of the device by their Plover HID names, `None` for one that sends nothing,
-    /// or `None` for [`BoardShape::StenoMachine`], which stands for no single device.
-    fn device_keys(self) -> Option<Vec<(Option<&'static str>, Place)>> {
-        match self {
-            Self::StenoMachine => None,
-            Self::UniV4 => Some(uni_v4()),
-            Self::Polyglot => Some(polyglot()),
-            Self::Asterisk => Some(asterisk()),
-            Self::Mejiro31 => Some(mejiro_31()),
-            Self::Keyboard => Some(keyboard()),
-        }
+    /// Returns the steno key of each key of the device, by its index in a [`DeviceKeymap`], or
+    /// `None` for [`BoardShape::StenoMachine`], which stands for no single device.
+    fn keys(self, keymap: &DeviceKeymap) -> Option<Vec<(Option<usize>, Place)>> {
+        let named = match self {
+            Self::StenoMachine => return None,
+            Self::UniV4 => uni_v4(),
+            Self::Polyglot => polyglot(),
+            Self::Asterisk => asterisk(),
+            Self::Mejiro31 => mejiro_31(),
+            Self::Keyboard => {
+                let keys = keyboard().into_iter();
+                let keys = keys.map(|(bit, place)| (bit, keymap.keyboard[bit], place));
+                return Some(
+                    keys.filter(|&(bit, index, _)| bit != SPACE || index.is_some())
+                        .map(|(_, index, place)| (index, place))
+                        .collect(),
+                );
+            }
+        };
+        let index = |name| keymap.hid[plover_hid::key_bit(name)?];
+        let keys = named.into_iter();
+        Some(
+            keys.map(|(name, place)| (name.and_then(index), place))
+                .collect(),
+        )
     }
 }
 
@@ -242,8 +260,8 @@ fn mejiro_31() -> Vec<(Option<&'static str>, Place)> {
     .collect()
 }
 
-/// Returns the [`KEYS`] of a US keyboard.
-fn keyboard() -> Vec<(Option<&'static str>, Place)> {
+/// Returns the [`KEYS`] of a US keyboard and the space bar, by their bits.
+fn keyboard() -> Vec<(usize, Place)> {
     // Keys of each row and the offset of its first one.
     const ROWS: [(&str, u16); 4] = [
         ("1234567890-=", 0),
@@ -251,33 +269,95 @@ fn keyboard() -> Vec<(Option<&'static str>, Place)> {
         ("asdfghjkl;'", 3 * KEY / 4),
         ("zxcvbnm,./", KEY + KEY / 4),
     ];
-    KEYS.iter()
-        .filter_map(|&(c, name)| {
-            (0..).zip(ROWS).find_map(|(y, (keys, x))| {
-                let column = u16::try_from(keys.chars().position(|k| k == c)?).ok()?;
-                Some((name, Place::key(x + column * KEY, y * KEY)))
-            })
+    let space = Place {
+        width: 6 * KEY,
+        ..Place::key(3 * KEY, 4 * KEY)
+    };
+    let keys = KEYS.iter().enumerate().filter_map(|(bit, &(c, _))| {
+        (0..).zip(ROWS).find_map(|(y, (keys, x))| {
+            let column = u16::try_from(keys.chars().position(|k| k == c)?).ok()?;
+            Some((bit, Place::key(x + column * KEY, y * KEY)))
         })
-        .collect()
+    });
+    keys.chain([(SPACE, space)]).collect()
 }
 
-/// Index of the steno key in its [`StenoKeyboardLayout`] for each bit of a Plover HID report.
+/// Returns every key of a [`Machine`] by its bit, with a place to show it at.
+///
+/// Those of a keyboard lie as on a US one. The other machines come in many shapes, so theirs lie as
+/// on a steno machine, with the keys that it lacks in rows below.
+pub fn key_places(machine: Machine) -> Vec<(usize, Place)> {
+    const RIGHT: u16 = 7 * KEY;
+    const COLUMNS: u16 = 12;
+    if machine == Machine::Keyboard {
+        return keyboard();
+    }
+    let mut keys = [
+        row(0, 0, &["#1", "#2", "#3", "#4", "#5", "#6"]),
+        row(RIGHT, 0, &["#7", "#8", "#9", "#A", "#B", "#C"]),
+        row(KEY, KEY, &["S1-", "T-", "P-", "H-", "*1"]),
+        row(RIGHT, KEY, &["*3", "-F", "-P", "-L", "-T", "-D"]),
+        row(KEY, 2 * KEY, &["S2-", "K-", "W-", "R-", "*2"]),
+        row(RIGHT, 2 * KEY, &["*4", "-R", "-B", "-G", "-S", "-Z"]),
+        row(4 * KEY, 3 * KEY, &["A-", "O-"]),
+        row(RIGHT, 3 * KEY, &["-E", "-U"]),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(|(name, place)| Some((machine.key_bit(name?)?, place)))
+    .collect::<Vec<_>>();
+    let others = (0..64)
+        .rev()
+        .filter(|&bit| machine.key_name(bit).is_some())
+        .filter(|&bit| keys.iter().all(|k| k.0 != bit))
+        .collect::<Vec<_>>();
+    let place = |i: u16| Place::key(i % COLUMNS * KEY, (4 + i / COLUMNS) * KEY + KEY / 2);
+    keys.extend((0..).zip(others).map(|(i, bit)| (bit, place(i))));
+    keys
+}
+
+/// Index of the steno key in its [`StenoKeyboardLayout`] for each key of a drawn keyboard.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeviceKeymap([Option<usize>; 64]);
+pub struct DeviceKeymap {
+    /// Steno key of each bit of a Plover HID report.
+    hid: [Option<usize>; 64],
+    /// Steno key of each of [`KEYS`], and of the space bar.
+    keyboard: [Option<usize>; SPACE + 1],
+}
 
 impl DeviceKeymap {
-    /// Reads the keymap of a [`StenoSystem`].
-    pub fn of(system: &dyn StenoSystem) -> Self {
-        Self(std::array::from_fn(|bit| {
-            let key = *system.hid_to_keys(1 << bit).first()?;
-            system.keyboard().keys.iter().position(|&k| k == key)
-        }))
+    /// Reads the keymap of [`DeviceKeys`].
+    ///
+    /// Each key of another keyboard than the device shows what the key that stands for it presses.
+    pub fn of(layout: &StenoKeyboardLayout, keys: &DeviceKeys) -> Self {
+        let machine = keys.machine();
+        let index = |bit| {
+            let key = keys.get(bit)?;
+            layout.keys.iter().position(|&k| k == key)
+        };
+        let mut hid = [None; 64];
+        for bit in 0..64 {
+            if let Some(hid_bit) = machine.hid_bit(bit) {
+                hid[hid_bit] = index(bit);
+            }
+        }
+        let mut keymap = Self::from_hid(hid);
+        if machine == Machine::Keyboard {
+            keymap.keyboard = std::array::from_fn(index);
+        }
+        keymap
+    }
+
+    /// Maps the keys of a keyboard as those of Plover HID that they stand for.
+    fn from_hid(hid: [Option<usize>; 64]) -> Self {
+        let keyboard = std::array::from_fn(|bit| hid[Machine::Keyboard.hid_bit(bit)?]);
+        Self { hid, keyboard }
     }
 
     /// Maps each device key to the steno key that it is named after, as `S1-` to `S-`, to show the
     /// keys of a layout without a system.
     pub(crate) fn by_name(layout: &StenoKeyboardLayout) -> Self {
-        Self(std::array::from_fn(|bit| {
+        Self::from_hid(std::array::from_fn(|bit| {
             let name = plover_hid::key_name(bit)?;
             let name = match name.chars().next()? {
                 '#' => "#".to_owned(),
@@ -361,19 +441,14 @@ impl Board {
     /// Keys that the keyboard lacks go to a row below it. If any do on a
     /// [`BoardShape::StenoMachine`], all are in one row.
     pub fn new(layout: &StenoKeyboardLayout, keymap: &DeviceKeymap, shape: BoardShape) -> Self {
-        let mut keys = match shape.device_keys() {
+        let mut keys = match shape.keys(keymap) {
             None => machine(layout).unwrap_or_default(),
             Some(keys) => keys
                 .into_iter()
-                .map(|(name, place)| {
-                    let index = name
-                        .and_then(plover_hid::key_bit)
-                        .and_then(|bit| keymap.0[bit]);
-                    BoardKey {
-                        index,
-                        letter: index.map_or(' ', |i| layout.keys[i].letter),
-                        place,
-                    }
+                .map(|(index, place)| BoardKey {
+                    index,
+                    letter: index.map_or(' ', |i| layout.keys[i].letter),
+                    place,
                 })
                 .collect(),
         };

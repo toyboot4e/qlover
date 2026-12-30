@@ -4,6 +4,7 @@ pub mod board;
 pub mod dictionary;
 pub mod entries;
 pub mod formatting;
+pub mod keymap;
 pub use qlover_core::keys;
 pub mod orthography;
 pub mod program;

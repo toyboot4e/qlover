@@ -91,6 +91,24 @@ const SCREENS: &[Screen] = &[
         open: |gui| gui.click("Settings"),
     },
     Screen {
+        name: "keymap",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Settings");
+            for label in ["Gemini PR", "Reset keymap"] {
+                gui.harness.get_by_label(label).scroll_to_me();
+                gui.harness.run_steps(32);
+            }
+            gui.click("Keyboard");
+            gui.harness
+                .get_by_label("space presses nothing")
+                .scroll_to_me();
+            gui.harness.run_steps(32);
+            gui.click("q presses S-");
+        },
+    },
+    Screen {
         name: "add-translation",
         differs: None,
         start: Gui::new,

@@ -10,7 +10,7 @@ use eframe::egui;
 use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
     hidapi::HidApi,
-    input::{self, ConnectError, DeviceInfo},
+    input::{self, ConnectError, DeviceInfo, Machine},
     model::{
         entries::{EntryFilter, FoundEntry},
         suggestions::Suggestion,
@@ -41,6 +41,8 @@ pub(crate) enum Event {
     NotConnected(ConnectError),
     /// The engine reported a command.
     Command(EngineCommand),
+    /// Keys of the last chord on a device, by their bits.
+    Keys(Machine, u64),
     /// A command sent from outside asks something of the UI.
     Request(EngineRequest),
     /// Outlines of the last words.
@@ -140,6 +142,8 @@ impl Worker {
             events.extend(self.engine.take_log_error().map(Event::LogFailed));
             events.push(Event::Suggestions(self.engine.suggest()));
         }
+        let machine = self.engine.device_keys().machine();
+        events.push(Event::Keys(machine, self.engine.last_keys()));
         events.push(Event::Command(command));
         events
     }

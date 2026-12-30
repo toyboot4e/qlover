@@ -13,7 +13,8 @@ pub use device::{READ_TIMEOUT_MS, describe, device_list, spawn_hid_thread};
 /// Report ID of the Plover HID key reports.
 const REPORT_ID: u8 = 0x50;
 
-/// Keys pressed on a Plover HID device, one bit per key as in [`key_name`].
+/// Keys pressed on a device, one bit per key as in
+/// [`Machine::key_name`](crate::input::Machine::key_name).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Bitmask(pub u64);
 

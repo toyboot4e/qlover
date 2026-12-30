@@ -22,11 +22,12 @@ use qlover::{
         app::{AppSetting, AppSettings, Appearance},
         plugin::PluginCommand,
     },
-    input::{ConnectError, DeviceInfo},
+    input::{ConnectError, DeviceInfo, Machine},
     model::{
         board::Board,
         dictionary::Builtin,
         entries::{EntryFilter, FoundEntry},
+        keys::LetterWithSide,
         suggestions::Suggestion,
     },
     output,
@@ -294,6 +295,10 @@ pub(crate) struct App {
     pub last_stroke: Option<(String, String)>,
     /// Outlines of the last words.
     pub suggestions: Vec<Suggestion>,
+    /// Device whose keymap the settings show, or `None` for the one of the profile.
+    pub keymap_machine: Option<Machine>,
+    /// Device of the last chord, and its keys by their bits.
+    pub last_keys: Option<(Machine, u64)>,
     /// Whether strokes show as Plover's paper tape instead of steno notation.
     pub paper_tape: bool,
     /// Whether the settings show.
@@ -537,6 +542,8 @@ impl App {
             paper: String::new(),
             last_stroke: None,
             suggestions: Vec::new(),
+            keymap_machine: None,
+            last_keys: None,
             paper_tape: false,
             show_settings: false,
             shown: None,
@@ -826,6 +833,7 @@ impl App {
                     self.request(request, ctx);
                 }
             }
+            Event::Keys(machine, bits) => self.last_keys = Some((machine, bits)),
             Event::Request(request) => self.request(request, ctx),
             Event::Command(EngineCommand::NotTranslated(message)) => {
                 self.push(Entry::NotTranslated(message));
@@ -1158,6 +1166,34 @@ impl App {
             let changed = self.session.set(setting);
             done(self, changed.map_err(Into::into));
         }
+    }
+
+    /// Changes the steno key that a key of a device presses, by the bit of the key.
+    pub(crate) fn set_key(&mut self, machine: Machine, bit: usize, key: Option<LetterWithSide>) {
+        // A change of the session under way would drop this one.
+        if self.loading.is_some() {
+            let task = move |app: &mut Self, _: &egui::Context| app.set_key(machine, bit, key);
+            self.deferred.push_back(Box::new(task));
+            return;
+        }
+        let name = machine.key_name(bit).unwrap_or_default();
+        let pressed = key.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
+        let message = format!("{} key {name} presses {pressed}", machine.label());
+        let change = self.session.set_key(machine, bit, key);
+        self.follow(&change.update);
+        self.apply(change, &message);
+    }
+
+    /// Makes the keys of a device press what the system maps them to again.
+    pub(crate) fn reset_keymap(&mut self, machine: Machine) {
+        if self.loading.is_some() {
+            let task = move |app: &mut Self, _: &egui::Context| app.reset_keymap(machine);
+            self.deferred.push_back(Box::new(task));
+            return;
+        }
+        let change = self.session.reset_keymap(machine);
+        self.follow(&change.update);
+        self.apply(change, &format!("{} keymap reset", machine.label()));
     }
 
     /// Changes a setting of the application and saves it.

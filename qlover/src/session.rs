@@ -30,7 +30,8 @@ use crate::{
         },
         entries::FoundEntry,
         formatting::FormatOptions,
-        keys::StenoKeyboardLayout,
+        keymap::{DeviceKeys, Keymap},
+        keys::{LetterWithSide, StenoKeyboardLayout},
         systems::{
             StenoSystem,
             data::{DataSystem, SystemFiles},
@@ -44,6 +45,8 @@ use crate::{
 pub struct Settings {
     /// Device to connect to.
     pub machine: MachineConfig,
+    /// What the keys of the device press.
+    pub device_keys: DeviceKeys,
     /// When chords are reported.
     pub chord_mode: ChordMode,
     /// Double-tap repeat, or `None` if off.
@@ -59,10 +62,14 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Returns the settings of a [`Profile`] of a [`Config`].
-    fn of(profile: &Profile, config: &Config) -> Self {
+    /// Returns the settings of a [`Session`].
+    fn of(session: &Session) -> Self {
+        let Session {
+            profile, config, ..
+        } = session;
         Self {
             machine: profile.machine_config(),
+            device_keys: session.device_keys(profile.machine),
             chord_mode: profile.chord_mode,
             repeat: profile.repeat(),
             format: profile.format_options(),
@@ -75,6 +82,7 @@ impl Settings {
     /// Applies the settings to an [`Engine`].
     fn apply(self, engine: &mut Engine) {
         engine.set_machine(self.machine);
+        engine.set_device_keys(self.device_keys);
         engine.set_chord_mode(self.chord_mode);
         engine.set_repeat(self.repeat);
         engine.set_format_options(self.format);
@@ -197,8 +205,8 @@ pub struct Session {
     plugin_errors: Vec<Arc<ConfigError>>,
     /// Dictionary files in the folder of the system, and its default ones from elsewhere.
     system_files: Vec<DictionarySource>,
-    /// Keys of a device in the system in use.
-    keymap: DeviceKeymap,
+    /// Keys of each kind of device in the system in use, without the changes of the profile.
+    system_keys: [DeviceKeys; Machine::ALL.len()],
     /// Changes of entries that [`undo_entry`](Self::undo_entry) takes back, the last one last.
     undo: Vec<EntryUndo>,
 }
@@ -243,11 +251,7 @@ impl Session {
             plugins: setup.config.plugins(),
             plugin_errors: plugin_errors(&setup.config),
             system_files: DictionarySource::of_system(&setup.system),
-            keymap: if setup.system_missing {
-                DeviceKeymap::by_name(setup.system.keyboard())
-            } else {
-                DeviceKeymap::of(&setup.system)
-            },
+            system_keys: Machine::ALL.map(|machine| setup.system.system_keys(machine)),
             undo: Vec::new(),
             config: setup.config,
             profile_name: setup.profile_name,
@@ -256,7 +260,7 @@ impl Session {
         let start = Start {
             system: Box::new(setup.system),
             dicts: setup.dicts,
-            settings: Settings::of(&session.profile, &session.config),
+            settings: Settings::of(&session),
         };
         (session, start)
     }
@@ -339,7 +343,68 @@ impl Session {
 
     /// Returns the keys of the system in use as on the keyboard that the profile shows.
     pub fn board(&self) -> Board {
-        Board::new(&self.layout, &self.keymap, self.profile.board)
+        let keymap = if self.system_missing {
+            DeviceKeymap::by_name(&self.layout)
+        } else {
+            DeviceKeymap::of(&self.layout, &self.device_keys(self.profile.machine))
+        };
+        Board::new(&self.layout, &keymap, self.profile.board)
+    }
+
+    /// Returns what the keys of a [`Machine`] press in the system in use, without the changes of
+    /// the profile.
+    fn system_keys(&self, machine: Machine) -> &DeviceKeys {
+        let of_machine = self.system_keys.iter().find(|k| k.machine() == machine);
+        of_machine.unwrap_or_else(|| unreachable!("every machine has keys"))
+    }
+
+    /// Returns what the keys of a [`Machine`] press in the profile.
+    pub fn device_keys(&self, machine: Machine) -> DeviceKeys {
+        let mut keys = self.system_keys(machine).clone();
+        // A placeholder for the system has other steno keys than the profile may name.
+        if !self.system_missing
+            && let Err(e) = keys.remap(self.profile.keymap.get(machine), &self.layout)
+        {
+            log::error!("the keymap was valid when it was read: {e}");
+        }
+        keys
+    }
+
+    /// Returns whether the profile changes what the keys of a [`Machine`] press.
+    pub fn has_keymap(&self, machine: Machine) -> bool {
+        !self.profile.keymap.get(machine).is_empty()
+    }
+
+    /// Returns whether the steno keys are those of the system of the profile, which
+    /// [`set_key`](Self::set_key) can map.
+    pub fn has_system(&self) -> bool {
+        !self.system_missing
+    }
+
+    /// Changes the steno key that a key of a [`Machine`] presses, by the bit of the key, and saves
+    /// it to the profile. The translations survive.
+    pub fn set_key(&mut self, machine: Machine, bit: usize, key: Option<LetterWithSide>) -> Change {
+        let mut keys = self.device_keys(machine);
+        keys.set(bit, key);
+        let keymap = keys.changes_from(self.system_keys(machine), &self.layout);
+        self.set_keymap(machine, keymap)
+    }
+
+    /// Makes the keys of a [`Machine`] press what the system maps them to again.
+    pub fn reset_keymap(&mut self, machine: Machine) -> Change {
+        self.set_keymap(machine, Keymap::new())
+    }
+
+    /// Changes the [`Keymap`] of a [`Machine`], which fits the system, and saves it.
+    fn set_keymap(&mut self, machine: Machine, keymap: Keymap) -> Change {
+        let saved = self
+            .config
+            .save_keymap(&self.profile_name, machine, &keymap);
+        *self.profile.keymap.get_mut(machine) = keymap;
+        Change {
+            update: Update::Settings(Settings::of(self)),
+            saved,
+        }
     }
 
     /// Returns the builtin dictionaries with entries, and those of the system, that the profile
@@ -612,7 +677,7 @@ impl Session {
         }
         setting.clone().apply(&mut self.profile);
         Ok(Change {
-            update: Update::Settings(Settings::of(&self.profile, &self.config)),
+            update: Update::Settings(Settings::of(self)),
             saved: self.config.save_setting(&self.profile_name, setting),
         })
     }

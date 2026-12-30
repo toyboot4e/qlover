@@ -1,7 +1,8 @@
 //! Steno chords read from input devices, called machines as in Plover.
 //!
-//! Every [`Machine`] reports keys as bits of a Plover HID report, so that one keymap of a system
-//! serves them all.
+//! Every [`Machine`] reports its own keys as bits, which
+//! [`DeviceKeys`](crate::model::keymap::DeviceKeys) maps to steno keys. By default, each key stands
+//! for one of Plover HID, so that one keymap of a system serves all machines.
 
 pub mod chord;
 pub mod gemini_pr;
@@ -50,6 +51,36 @@ impl Machine {
             Self::PloverHid => "plover-hid",
             Self::GeminiPr => "gemini-pr",
             Self::Keyboard => "keyboard",
+        }
+    }
+
+    /// Returns the name in a keymap of a key, by its bit, or `None` if the device has no such key.
+    pub fn key_name(self, bit: usize) -> Option<String> {
+        match self {
+            Self::PloverHid => match plover_hid::key_name(bit) {
+                Some(name) => Some(name.to_owned()),
+                None => (bit < 26).then(|| format!("X{}", 26 - bit)),
+            },
+            Self::GeminiPr => gemini_pr::KEY_NAMES.get(bit).map(|&name| name.to_owned()),
+            Self::Keyboard => match keyboard::KEYS.get(bit) {
+                Some((c, _)) => Some(c.to_string()),
+                None => (bit == keyboard::SPACE).then(|| "space".to_owned()),
+            },
+        }
+    }
+
+    /// Returns the bit of a key, by its name in a keymap.
+    pub fn key_bit(self, name: &str) -> Option<usize> {
+        (0..64).find(|&bit| self.key_name(bit).as_deref() == Some(name))
+    }
+
+    /// Returns the bit in a Plover HID report of the key that a key stands for by default, by its
+    /// bit, or `None` for a key without one.
+    pub fn hid_bit(self, bit: usize) -> Option<usize> {
+        match self {
+            Self::PloverHid => (bit < 64).then_some(bit),
+            Self::GeminiPr => plover_hid::key_bit(gemini_pr::KEY_NAMES.get(bit)?),
+            Self::Keyboard => plover_hid::key_bit(keyboard::KEYS.get(bit)?.1?),
         }
     }
 

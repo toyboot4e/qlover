@@ -33,8 +33,9 @@ log_strokes = false
 log_translations = false
 log_file = "strokes.log" # for both, relative to this file
 
-[profiles.main.keymap] # device keys of the steno keys that differ from the system
-"*" = ["*1", "*2", "S2-"]
+[profiles.main.keymap.keyboard] # or `plover-hid`, `gemini-pr`: keys that differ from the system
+"*" = ["t", "g", "b"]
+A- = ["c", "space"]
 
 [app] # GUI, whichever profile is in use
 appearance = "system" # or "light", "dark"
@@ -45,7 +46,7 @@ keep_running = true # in the menu bar or the system tray once the window closes,
 
 The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. qlover writes it into a new file. A tag in place of `release`, such as `v0.1.0`, picks the fields of that version.
 
-`keymap` names the keys of a Plover HID device, which the other machines report their keys by too: [keys.md](keys.md) shows those of a keyboard. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system.
+`keymap` has a table for each machine, with its own keys: [keys.md](keys.md) names them. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system. The settings of the GUI edit it too: click a key to pick what it presses. The steno keys are those of the system, so a profile whose keymap names one that another system lacks cannot switch to that system.
 
 ## Systems and plugins
 
