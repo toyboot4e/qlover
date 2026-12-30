@@ -8,6 +8,7 @@ target-ra
 .idea/
 /.direnv
 /result
+/screenshots/
 
 /plover
 __pycache__/

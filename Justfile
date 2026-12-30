@@ -70,7 +70,7 @@ run-without-git *args:
     just runner={{ quote(without_git) }} run-new {{ args }}
 
 # Saves pictures of every screen of the GUI to a folder, without opening a window.
-screenshots to="target/screenshots":
+screenshots to="screenshots":
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p {{ quote(to) }}
