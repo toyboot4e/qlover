@@ -745,7 +745,7 @@ fn the_plugins_show_with_their_systems() {
     let plugin = Arc::new(Plugin::read("test".to_owned(), dir).unwrap());
     for plugins in [vec![], vec![plugin]] {
         let harness = Harness::new_ui(|ui| {
-            view::draw_plugins(ui, &plugins, &[]);
+            view::draw_plugins(ui, &plugins, &[], false);
         });
         let shows = |label: &str| harness.query_by_label(label).is_some();
         assert_eq!(shows("no plugins"), plugins.is_empty());
@@ -779,7 +779,7 @@ fn the_plugin_folders_show_and_open(
     });
     let dirs = dirs.collect::<Vec<_>>();
     let draw = |ui: &mut eframe::egui::Ui, opened: &mut Vec<PathBuf>| {
-        if let Some(PluginsAction::Open(dir)) = view::draw_plugins(ui, &[], &dirs) {
+        if let Some(PluginsAction::Open(dir)) = view::draw_plugins(ui, &[], &dirs, false) {
             opened.push(dir.path().to_owned());
         }
     };
@@ -921,6 +921,107 @@ fn an_installed_plugin_is_replaced_once_confirmed() {
     assert_eq!(gui.app().unread_errors, 0);
 }
 
+/// Checks that only git checkouts in the folder of the user have buttons to update them, which do
+/// nothing while others are installed.
+#[proptest(cases = 24)]
+fn the_checkouts_of_the_user_update(is_of_user: bool, is_checkout: bool, installing: bool) {
+    let root = directory();
+    let folder = root.path().join("plugins/mine");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("plugin.toml"), "format = 1\n").unwrap();
+    if is_checkout {
+        fs::create_dir(folder.join(".git")).unwrap();
+    }
+    let plugins = [Arc::new(Plugin::read("mine".to_owned(), folder).unwrap())];
+    let plugins_dir = root.path().join("plugins");
+    let dirs = [if is_of_user {
+        PluginsDir::User(plugins_dir)
+    } else {
+        PluginsDir::Variable(plugins_dir)
+    }];
+    let draw = |ui: &mut eframe::egui::Ui, asked: &mut Vec<String>| match view::draw_plugins(
+        ui, &plugins, &dirs, installing,
+    ) {
+        Some(PluginsAction::Update(Some(plugin))) => {
+            asked.push(format!("update {}", plugin.name()));
+        }
+        Some(PluginsAction::Update(None)) => asked.push("update".to_owned()),
+        Some(PluginsAction::Reinstall(plugin)) => {
+            asked.push(format!("reinstall {}", plugin.name()));
+        }
+        _ => {}
+    };
+    let mut harness = Harness::new_ui_state(draw, Vec::new());
+    harness.set_size(vec2(800.0, 800.0));
+    harness.run();
+    let mut expected = Vec::new();
+    for (label, shows, asks) in [
+        ("Update", is_of_user && is_checkout, "update mine"),
+        ("Reinstall…", is_of_user && is_checkout, "reinstall mine"),
+        ("Update all", true, "update"),
+    ] {
+        prop_assert_eq!(harness.query_by_label(label).is_some(), shows);
+        if shows {
+            harness.get_by_label(label).click();
+            harness.run();
+        }
+        if shows && is_of_user && !installing {
+            expected.push(asks.to_owned());
+        }
+    }
+    prop_assert_eq!(harness.state(), &expected);
+}
+
+/// Checks that updates and reinstallations run by name, tell how they end, and leave the URL that
+/// the user is typing.
+#[test]
+fn installed_plugins_update_and_reinstall_by_name() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let app = gui.harness.state_mut();
+    app.install_plugin = |command, name, _| match (command, name) {
+        ("update", "" | "mine") | ("reinstall", "mine") => Ok(()),
+        _ => Err(io::Error::other(format!("no {command} of {name}")).into()),
+    };
+    app.plugin_url = "https://example.com/mine".to_owned();
+    gui.click("Plugins");
+    let last = |gui: &Gui| gui.app().messages.back().map(|m| m.1.clone());
+    let loaded = Some(Entry::Message("plugins loaded".to_owned()));
+    for (name, notice) in [
+        (None, "Updated all plugins"),
+        (Some("mine"), "Updated mine"),
+    ] {
+        gui.harness
+            .state_mut()
+            .update_plugins(name.map(str::to_owned));
+        assert!(gui.app().is_updating());
+        gui.wait_for_plugin();
+        assert!(gui.shows(notice));
+        assert_eq!(last(&gui), loaded);
+    }
+
+    let folder = PathBuf::from("plugins/mine");
+    gui.harness
+        .state_mut()
+        .reinstall_plugin("mine".to_owned(), folder);
+    gui.run();
+    assert!(!gui.app().is_installing());
+    gui.harness.get_by_label("Replace").click();
+    gui.harness.run_steps(3);
+    gui.wait_for_plugin();
+    assert!(gui.shows("Installed mine"));
+    assert_eq!(gui.app().unread_errors, 0);
+
+    // Some plugins may be updated nonetheless, so they are read again.
+    let app = gui.harness.state_mut();
+    app.update_plugins(Some("other".to_owned()));
+    gui.wait_for_plugin();
+    assert!(gui.shows("Not updated: no update of other"));
+    assert_eq!(last(&gui), loaded);
+    assert_eq!(gui.app().unread_errors, 1);
+    assert_eq!(gui.app().plugin_url, "https://example.com/mine");
+}
+
 /// Checks that a log that cannot be written is an error, once.
 #[test]
 fn strokes_that_cannot_be_logged_are_an_error() {
@@ -945,7 +1046,7 @@ fn an_installation_without_git_tells_how_to_get_it() {
         ),
         (
             OperatingSystem::Nix,
-            "Install the package git of your system, then install again.",
+            "Install the package git of your system, then try again.",
         ),
     ];
     for (os, advice) in systems {

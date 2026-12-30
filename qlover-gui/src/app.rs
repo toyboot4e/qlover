@@ -218,18 +218,18 @@ pub(crate) struct App {
     pub config_dir: String,
     /// URL of the plugin to install in its text field.
     pub plugin_url: String,
-    /// Installation of a plugin under way, which sends its result.
-    installing: Option<mpsc::Receiver<Installation>>,
-    /// Plugin that the last installation installed, until the user closes the notice of it.
+    /// Installation or update of plugins under way.
+    installing: Option<Installing>,
+    /// What the last installation or update did, until the user closes the notice of it.
     pub installed: Option<Installed>,
-    /// Why the last installation failed, if it did.
-    pub install_error: Option<anyhow::Error>,
-    /// Installs the plugin of a URL, passing on each line that it prints. Tests replace it.
+    /// Why the last installation or update failed, if it did.
+    pub install_error: Option<InstallFailure>,
+    /// Installs or updates plugins, passing on each line that it prints. Tests replace it.
     pub install_plugin: InstallPlugin,
     /// Returns the folder for the plugin of a URL if something is there. Tests replace it.
     pub taken_dir: fn(&str) -> Option<PathBuf>,
-    /// Folder of the plugin that the user is asked whether to replace, if any.
-    pub replaced_plugin: Option<PathBuf>,
+    /// Plugin that the user is asked whether to replace, if any.
+    pub replaced_plugin: Option<ReplacedPlugin>,
     /// Dictionary to add in its text field.
     pub new_dictionary: String,
     /// Dictionary selected in the list, which stays selected as it moves.
@@ -391,15 +391,45 @@ fn has_git() -> bool {
     git.output().is_ok_and(|output| output.status.success())
 }
 
-/// Function that runs a command, `install` or `reinstall`, on the URL of a plugin, passing on each
-/// line that it prints.
+/// Function that runs a command, `install`, `reinstall` or `update`, on the URL or the name of a
+/// plugin, passing on each line that it prints. An empty name is that of all plugins.
 type InstallPlugin = fn(&str, &str, &dyn Fn(String)) -> anyhow::Result<()>;
 
-/// Plugin that was just installed.
+/// Command on plugins that runs in another thread.
+struct Installing {
+    /// Command, as in [`InstallPlugin`].
+    command: &'static str,
+    /// URL or name that the command is run on.
+    target: String,
+    /// Receives what the command tells.
+    events: mpsc::Receiver<Installation>,
+}
+
+/// Why plugins were not installed or updated.
+#[derive(Debug)]
+pub(crate) struct InstallFailure {
+    /// Whether it was an update.
+    pub is_update: bool,
+    /// Reason.
+    pub error: anyhow::Error,
+}
+
+/// Plugin to replace with a new copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReplacedPlugin {
+    /// Folder of the plugin.
+    pub dir: PathBuf,
+    /// URL to install from, or the name of the plugin to clone it from where it came from.
+    target: String,
+}
+
+/// Plugins that were just installed or updated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Installed {
-    /// Name of the plugin.
+    /// Name of the plugin, or `all plugins`.
     pub name: String,
+    /// Whether it was updated and not installed.
+    pub is_update: bool,
     /// Whether it was installed from the welcome.
     pub from_welcome: bool,
     /// Why the system in use does not load with it, if it does not.
@@ -414,10 +444,11 @@ enum Installation {
     Done(anyhow::Result<()>),
 }
 
-/// Runs a command of `qlover plugin` on the URL of a plugin, and returns once the plugin is there.
-fn install_plugin(command: &str, url: &str, print: &dyn Fn(String)) -> anyhow::Result<()> {
+/// Runs a command of `qlover plugin` as [`InstallPlugin`] tells, and returns once it is done.
+fn install_plugin(command: &str, target: &str, print: &dyn Fn(String)) -> anyhow::Result<()> {
     let mut child = Command::new(std::env::current_exe()?)
-        .args(["plugin", command, url])
+        .args(["plugin", command])
+        .args(Some(target).filter(|target| !target.is_empty()))
         // The user does not see a terminal that git would ask for a password in.
         .env("GIT_TERMINAL_PROMPT", "0")
         // A download that stalls would go on forever: these are bytes per second, and seconds.
@@ -1510,28 +1541,41 @@ impl App {
 
     /// Installs the plugin of the URL in the text field, or asks whether to replace the one there.
     pub(crate) fn install_plugin(&mut self) {
-        self.replaced_plugin = (self.taken_dir)(self.plugin_url.trim());
-        if self.replaced_plugin.is_none() {
-            self.run_install("install");
+        let target = self.plugin_url.trim().to_owned();
+        match (self.taken_dir)(&target) {
+            Some(dir) => self.replaced_plugin = Some(ReplacedPlugin { dir, target }),
+            None => self.run_install("install", target),
         }
     }
 
-    /// Installs the plugin of the URL in the text field in the place of the one there.
-    pub(crate) fn replace_plugin(&mut self) {
-        self.replaced_plugin = None;
-        self.run_install("reinstall");
+    /// Asks whether to install an installed plugin again, given its name and folder.
+    pub(crate) fn reinstall_plugin(&mut self, name: String, dir: PathBuf) {
+        self.replaced_plugin = Some(ReplacedPlugin { dir, target: name });
     }
 
-    /// Runs a command to install a plugin in another thread, as it is downloaded. All of the window
-    /// goes on meanwhile.
-    fn run_install(&mut self, command: &'static str) {
+    /// Replaces the plugin that the user was asked about.
+    pub(crate) fn replace_plugin(&mut self) {
+        if let Some(plugin) = self.replaced_plugin.take() {
+            self.run_install("reinstall", plugin.target);
+        }
+    }
+
+    /// Updates the plugin of a name, or all.
+    pub(crate) fn update_plugins(&mut self, name: Option<String>) {
+        self.run_install("update", name.unwrap_or_default());
+    }
+
+    /// Runs a command on plugins in another thread, as they are downloaded. All of the window goes
+    /// on meanwhile.
+    fn run_install(&mut self, command: &'static str, target: String) {
         if self.is_installing() {
             return;
         }
-        let (tx, result) = mpsc::channel();
+        let (tx, events) = mpsc::channel();
         let (install, ctx) = (self.install_plugin, self.ctx.clone());
-        let url = self.plugin_url.trim().to_owned();
-        self.push(Entry::Message(format!("qlover plugin {command} {url}")));
+        let line = format!("qlover plugin {command} {target}");
+        self.push(Entry::Message(line.trim_end().to_owned()));
+        let name = target.clone();
         thread::spawn(move || {
             let send = |event| {
                 // The window may be closed by now.
@@ -1540,24 +1584,35 @@ impl App {
                     ctx.request_repaint();
                 }
             };
-            let installed = install(command, &url, &|line| send(Installation::Line(line)));
+            let installed = install(command, &name, &|line| send(Installation::Line(line)));
             send(Installation::Done(installed));
         });
-        self.installing = Some(result);
+        self.installing = Some(Installing {
+            command,
+            target,
+            events,
+        });
         self.installed = None;
         self.install_error = None;
     }
 
-    /// Returns whether a plugin is being installed.
+    /// Returns whether plugins are being installed or updated.
     pub(crate) fn is_installing(&self) -> bool {
         self.installing.is_some()
     }
 
-    /// Logs what the installation of a plugin prints. Once it ends, reads the plugins again, or
-    /// logs why it failed.
+    /// Returns whether plugins are being updated.
+    pub(crate) fn is_updating(&self) -> bool {
+        self.installing
+            .as_ref()
+            .is_some_and(|i| i.command == "update")
+    }
+
+    /// Logs what the installation or update of plugins prints. Once it ends, reads the plugins
+    /// again, or logs why it failed.
     fn finish_installing(&mut self) {
         let installed = loop {
-            let Some(result) = self.installing.as_ref().map(mpsc::Receiver::try_recv) else {
+            let Some(result) = self.installing.as_ref().map(|i| i.events.try_recv()) else {
                 return;
             };
             match result {
@@ -1567,14 +1622,27 @@ impl App {
                 Err(e) => break Err(e.into()),
             }
         };
-        self.installing = None;
+        let Some(Installing {
+            command, target, ..
+        }) = self.installing.take()
+        else {
+            return;
+        };
+        let is_update = command == "update";
         match installed {
             Ok(()) => {
-                let url = std::mem::take(&mut self.plugin_url);
-                let name = PluginCommand::plugin_name(url.trim()).unwrap_or(url.trim());
+                if self.plugin_url.trim() == target {
+                    self.plugin_url.clear();
+                }
+                let name = if target.is_empty() {
+                    "all plugins"
+                } else {
+                    PluginCommand::plugin_name(&target).unwrap_or(&target)
+                };
                 let mut installed = Installed {
                     name: name.to_owned(),
-                    from_welcome: self.shows_welcome(),
+                    is_update,
+                    from_welcome: !is_update && self.shows_welcome(),
                     problem: None,
                 };
                 self.load(
@@ -1588,8 +1656,20 @@ impl App {
                 );
             }
             Err(e) => {
-                self.push(Entry::Error(format!("plugin not installed: {e:#}")));
-                self.install_error = Some(e);
+                let what = if is_update {
+                    "plugins not updated"
+                } else {
+                    "plugin not installed"
+                };
+                self.push(Entry::Error(format!("{what}: {e:#}")));
+                self.install_error = Some(InstallFailure {
+                    is_update,
+                    error: e,
+                });
+                // Others may be updated, or a part of this one.
+                if is_update {
+                    self.reload_plugins();
+                }
             }
         }
     }

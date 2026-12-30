@@ -139,9 +139,12 @@ All of them run `git`, which has to be installed:
 - `qlover plugin install <url>` clones a plugin into `<data>/qlover/plugins` and fetches its sources. If anything fails,
   it leaves nothing behind.
 - `qlover plugin reinstall <url>` does so in place of the plugin there, which stays until the new one is complete. Its
-  changes are lost. The GUI asks before.
+  changes are lost. The name of an installed plugin works in place of the URL, and clones it from where it came from.
 - `qlover plugin update [<name>]` pulls the plugins there, or one of them, and fetches the sources whose commit changed.
+  One that fails does not stop the others.
 - `qlover plugin fetch <folder>` fetches the sources of a plugin in any folder, such as a checkout to work on.
+
+The GUI installs, reinstalls and updates plugins with these commands, and asks before it replaces one.
 
 After a `git pull` by hand, `qlover plugin fetch` brings the sources up to date.
 
@@ -194,6 +197,6 @@ text, and can hold back the end of it until more follows. The other finds the ou
 
 ## Open questions
 
-- Whether the GUI and the TUI can install and update plugins too.
+- Whether the TUI can install and update plugins too.
 - Whether suggestions and the search for entries ask programs too, which can take a while for each stroke.
 - What else a plugin can provide, such as dictionaries without a system.

@@ -6,7 +6,7 @@ use std::{
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{InstallError, fetch_sources, git, install, plugin_name, update};
+use super::{InstallError, fetch_sources, git, install, plugin_name, reinstall, update};
 use crate::config::ConfigError;
 
 /// Runs git in a folder and returns what it prints.
@@ -156,6 +156,54 @@ fn a_reinstallation_replaces_the_plugin_once_complete() {
     assert_eq!(repositories.installed(), "new");
     assert!(!mine.exists());
     assert_eq!(fs::read_dir(repositories.plugins()).unwrap().count(), 1);
+}
+
+/// Checks that a plugin is installed again by its name, also if its folder was renamed, but not one
+/// that is no clone.
+#[test]
+fn a_plugin_reinstalls_by_its_name() {
+    let repositories = Repositories::new("old");
+    repositories.install().unwrap();
+    let plugins = repositories.plugins();
+    fs::rename(plugins.join("steno"), plugins.join("mine")).unwrap();
+    fs::write(plugins.join("mine/plugin.toml"), "broken").unwrap();
+    repositories.release("new");
+    reinstall("mine", &plugins).unwrap();
+    let words = plugins.join("mine/sources/words/words.json");
+    assert_eq!(fs::read_to_string(words).unwrap(), "new");
+    assert!(!plugins.join("steno").exists());
+
+    assert!(matches!(
+        reinstall("none", &plugins),
+        Err(InstallError::Unknown(name)) if name == "none"
+    ));
+    output(&plugins, &["init", "--quiet"]);
+    output(&plugins, &["config", "remote.origin.url", "elsewhere"]);
+    fs::create_dir(plugins.join("copy")).unwrap();
+    assert!(matches!(
+        reinstall("copy", &plugins),
+        Err(InstallError::NoOrigin(name)) if name == "copy"
+    ));
+    output(&plugins.join("copy"), &["init", "--quiet"]);
+    assert!(matches!(
+        reinstall("copy", &plugins),
+        Err(InstallError::NoOrigin(name)) if name == "copy"
+    ));
+}
+
+#[test]
+fn a_plugin_that_fails_to_update_does_not_stop_the_others() {
+    let repositories = Repositories::new("old");
+    repositories.install().unwrap();
+    let broken = repositories.plugins().join("a");
+    fs::create_dir(&broken).unwrap();
+    fs::write(broken.join("plugin.toml"), "format = 2\n").unwrap();
+    repositories.release("new");
+    assert!(matches!(
+        update(None, &repositories.plugins()),
+        Err(InstallError::Plugin(_))
+    ));
+    assert_eq!(repositories.installed(), "new");
 }
 
 /// Checks that a link to a plugin elsewhere is replaced, and not what it leads to.

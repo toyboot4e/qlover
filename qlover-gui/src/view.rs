@@ -590,24 +590,29 @@ fn draw_error(ui: &mut Ui, error: &str) {
     ui.horizontal_wrapped(|ui| ui.colored_label(palette(ui).bad, text));
 }
 
-/// Draws why the last plugin was not installed, if it was not.
+/// Draws why the last installation or update of plugins failed, if it did.
 fn draw_install_error(app: &App, ui: &mut Ui) {
     match &app.install_error {
-        Some(e) if e.is::<GitMissing>() => draw_git_advice(ui),
-        Some(e) => {
-            draw_error(ui, &format!("Not installed: {e:#}"));
+        Some(failure) if failure.error.is::<GitMissing>() => draw_git_advice(ui),
+        Some(failure) => {
+            let what = if failure.is_update {
+                "Not updated"
+            } else {
+                "Not installed"
+            };
+            draw_error(ui, &format!("{what}: {:#}", failure.error));
         }
         None => {}
     }
 }
 
-/// Draws how to get `git`, which installing a plugin needs.
+/// Draws how to get `git`, which installing and updating plugins needs.
 fn draw_git_advice(ui: &mut Ui) {
-    ui.colored_label(palette(ui).bad, "Installing needs git, which is missing.");
+    ui.colored_label(palette(ui).bad, "This needs git, which is missing.");
     ui.horizontal_wrapped(|ui| match ui.ctx().os() {
         egui::os::OperatingSystem::Mac => {
             let command = "xcode-select --install";
-            ui.label("Run this in a terminal, then install again:");
+            ui.label("Run this in a terminal, then try again:");
             ui.monospace(command);
             if ui.button("Copy command").clicked() {
                 ui.ctx().copy_text(command.to_owned());
@@ -618,7 +623,7 @@ fn draw_git_advice(ui: &mut Ui) {
             ui.hyperlink("https://git-scm.com/downloads/win");
         }
         _ => {
-            ui.label("Install the package git of your system, then install again.");
+            ui.label("Install the package git of your system, then try again.");
         }
     });
 }
@@ -1434,6 +1439,10 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
 /// What the user asks for in the tab of the plugins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PluginsAction<'a> {
+    /// Updates a plugin, or all.
+    Update(Option<&'a Plugin>),
+    /// Installs a plugin again.
+    Reinstall(&'a Plugin),
     /// Shows a folder in the file manager.
     Open(&'a PluginsDir),
     /// Reads the plugins again.
@@ -1448,20 +1457,27 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     let height = height_left(ui, bottom);
     let dirs = app.session.config().plugins_dirs();
     let installing = app.is_installing();
+    let updating = app.is_updating();
+    let plugins = app.session.plugins().to_vec();
     let mut draw = |ui: &mut Ui| {
         for error in app.session.plugin_errors() {
             let error = anyhow::Chain::new(&**error);
             let error = error.map(ToString::to_string).collect::<Vec<_>>();
             draw_error(ui, &error.join(": "));
         }
-        let action = draw_plugins(ui, app.session.plugins(), &dirs);
-        let install = draw_plugin_install(ui, &mut app.plugin_url, installing);
+        let action = draw_plugins(ui, &plugins, &dirs, installing);
+        let install = draw_plugin_install(ui, &mut app.plugin_url, installing, updating);
         // The welcome tells it already.
         if !app.shows_welcome() {
             draw_install_error(app, ui);
         }
         if let Some(installed) = &app.installed {
-            ui.colored_label(palette(ui).good, format!("Installed {}", installed.name));
+            let what = if installed.is_update {
+                "Updated"
+            } else {
+                "Installed"
+            };
+            ui.colored_label(palette(ui).good, format!("{what} {}", installed.name));
             if let Some(problem) = &installed.problem {
                 draw_error(ui, problem);
             }
@@ -1482,6 +1498,12 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         draw(ui)
     };
     match action {
+        Some(PluginsAction::Update(plugin)) => {
+            app.update_plugins(plugin.map(|plugin| plugin.name().to_owned()));
+        }
+        Some(PluginsAction::Reinstall(plugin)) => {
+            app.reinstall_plugin(plugin.name().to_owned(), plugin.dir().to_owned());
+        }
         Some(PluginsAction::Open(dir)) => app.show_plugins_dir(dir),
         Some(PluginsAction::Reload) => app.reload_plugins(),
         Some(PluginsAction::Install) => app.install_plugin(),
@@ -1489,18 +1511,29 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     }
 }
 
+/// Returns whether a plugin is a git checkout in the folder of the user, which qlover can update.
+fn can_update(plugin: &Plugin, dirs: &[PluginsDir]) -> bool {
+    let is_of_user = dirs.iter().any(|dir| {
+        matches!(dir, PluginsDir::User(path) if plugin.dir().parent() == Some(path.as_path()))
+    });
+    is_of_user && plugin.dir().join(".git").exists()
+}
+
 /// Draws the plugins with their systems, and the folders that they are looked for in. Folders of
-/// the program show only if they exist.
+/// the program show only if they exist. Plugins that qlover can update have buttons for it, which
+/// are disabled while it installs or updates some.
 ///
 /// Returns what the user asks for, if anything.
 pub(crate) fn draw_plugins<'a>(
     ui: &mut Ui,
-    plugins: &[Arc<Plugin>],
+    plugins: &'a [Arc<Plugin>],
     dirs: &'a [PluginsDir],
+    installing: bool,
 ) -> Option<PluginsAction<'a>> {
     if plugins.is_empty() {
         ui.weak("no plugins");
     }
+    let mut action = None;
     for plugin in plugins {
         let row = ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(plugin.name()).strong());
@@ -1508,8 +1541,24 @@ pub(crate) fn draw_plugins<'a>(
         });
         let dir = plugin.dir().display();
         row.response.on_hover_text(format!("loaded from {dir}"));
+        if can_update(plugin, dirs) {
+            ui.horizontal(|ui| {
+                ui.add_space(INDENT);
+                let update = ui
+                    .add_enabled(!installing, egui::Button::new("Update"))
+                    .on_hover_text("as `qlover plugin update` does");
+                if update.clicked() {
+                    action = Some(PluginsAction::Update(Some(plugin)));
+                }
+                let reinstall = ui
+                    .add_enabled(!installing, egui::Button::new("Reinstall…"))
+                    .on_hover_text("replace it with a new copy, if it does not update");
+                if reinstall.clicked() {
+                    action = Some(PluginsAction::Reinstall(plugin));
+                }
+            });
+        }
     }
-    let mut action = None;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
@@ -1518,6 +1567,17 @@ pub(crate) fn draw_plugins<'a>(
             let reload = ui.button("Reload");
             if reload.on_hover_text("read the plugins again").clicked() {
                 action = Some(PluginsAction::Reload);
+            }
+            // One that qlover cannot read is not among the plugins, but an update may mend it.
+            let has_user_dir = dirs
+                .iter()
+                .any(|dir| matches!(dir, PluginsDir::User(path) if path.is_dir()));
+            let update = ui
+                .add_enabled(has_user_dir && !installing, egui::Button::new("Update all"))
+                .on_hover_text("update the plugins in the default folder")
+                .on_disabled_hover_text("no plugins to update, or busy with some");
+            if update.clicked() {
+                action = Some(PluginsAction::Update(None));
             }
         });
     });
@@ -1559,12 +1619,15 @@ fn draw_plugin_install(
     ui: &mut Ui,
     url: &mut String,
     installing: bool,
+    updating: bool,
 ) -> Option<PluginsAction<'static>> {
     draw_section(ui, "Install a plugin");
     let ready = !installing && !url.trim().is_empty();
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let text = if installing {
+            let text = if updating {
+                "Updating…"
+            } else if installing {
                 "Installing…"
             } else {
                 "Install"
@@ -1639,18 +1702,16 @@ fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// Asks whether to replace a plugin that is there already, if the user installs it again.
+/// Asks whether to replace a plugin that is there already with a new copy.
 fn draw_plugin_replacement(app: &mut App, ctx: &egui::Context) {
-    let Some(dir) = &app.replaced_plugin else {
+    let Some(dir) = app.replaced_plugin.as_ref().map(|plugin| &plugin.dir) else {
         return;
     };
     let modal = egui::Modal::new(egui::Id::unique("replace plugin")).show(ctx, |ui| {
         ui.set_width(360.0);
         let name = dir.file_name().unwrap_or_default().to_string_lossy();
         ui.heading(format!("Replace {name}?"));
-        ui.label(
-            "It is there already. A new copy replaces it, and changes in its folder are lost:",
-        );
+        ui.label("A new copy replaces the one there, and changes in its folder are lost:");
         ui.weak(dir.display().to_string());
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {

@@ -32,6 +32,7 @@ const SCREENS: &[Screen] = &[
         open: |gui| {
             gui.harness.state_mut().installed = Some(Installed {
                 name: "qlover-defaults".to_owned(),
+                is_update: false,
                 from_welcome: true,
                 problem: None,
             });

@@ -30,6 +30,9 @@ pub enum InstallError {
     /// No plugin of the user has the name.
     #[error("no plugin {0:?} is installed")]
     Unknown(String),
+    /// The plugin of a name is not a clone, so that only the user knows its URL.
+    #[error("{0:?} does not tell where it is from: reinstall it by its URL")]
+    NoOrigin(String),
     /// The plugin is not valid.
     #[error("not a plugin that qlover can read")]
     Plugin(#[source] Box<ConfigError>),
@@ -74,7 +77,7 @@ impl PluginCommand {
         let plugins = || Config::default_plugins_dir().ok_or(InstallError::NoDataDir);
         match self {
             Self::Install(url) => install(url, &plugins()?, false),
-            Self::Reinstall(url) => install(url, &plugins()?, true),
+            Self::Reinstall(target) => reinstall(target, &plugins()?),
             Self::Update(name) => update(name.as_deref(), &plugins()?),
             Self::Fetch(dir) => fetch_sources(dir),
         }
@@ -212,6 +215,41 @@ fn make_dir(
 /// there if it may be replaced.
 fn install(url: &str, plugins: &Path, replace: bool) -> Result<(), InstallError> {
     let name = plugin_name(url).ok_or_else(|| InstallError::Url(url.to_owned()))?;
+    install_as(name, url, plugins, replace)
+}
+
+/// Installs the plugin of a URL, or the one of a name again, in place of the one there.
+fn reinstall(target: &str, plugins: &Path) -> Result<(), InstallError> {
+    if !is_folder_name(target) {
+        return install(target, plugins, true);
+    }
+    let url = origin(target, &plugins.join(target))?;
+    install_as(target, &url, plugins, true)
+}
+
+/// Returns the URL that the plugin of a name was cloned from, given its folder.
+fn origin(name: &str, dir: &Path) -> Result<String, InstallError> {
+    if !dir.is_dir() {
+        return Err(InstallError::Unknown(name.to_owned()));
+    }
+    let no_origin = || InstallError::NoOrigin(name.to_owned());
+    // Git would look for a repository in the folders above.
+    if !dir.join(".git").exists() {
+        return Err(no_origin());
+    }
+    let output = git(dir)
+        .args(["config", "--get", "remote.origin.url"])
+        .output()
+        .map_err(InstallError::NoGit)?;
+    let url = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if url.is_empty() {
+        return Err(no_origin());
+    }
+    Ok(url)
+}
+
+/// Installs the plugin of a URL like [`install`], under a name.
+fn install_as(name: &str, url: &str, plugins: &Path, replace: bool) -> Result<(), InstallError> {
     let dir = plugins.join(name);
     make_dir(&dir, replace, |partial| {
         run(partial, &["clone", "--quiet", "--", url, "."])?;
@@ -230,6 +268,11 @@ fn plugin_name(url: &str) -> Option<&str> {
 }
 
 /// Pulls the git checkouts in a folder of plugins, or the one of a name, and fetches their sources.
+/// One that fails does not keep the others from it.
+///
+/// # Errors
+///
+/// Returns the first error, once all are done.
 fn update(name: Option<&str>, plugins: &Path) -> Result<(), InstallError> {
     let mut dirs = fs::read_dir(plugins)
         .into_iter()
@@ -247,14 +290,23 @@ fn update(name: Option<&str>, plugins: &Path) -> Result<(), InstallError> {
         return Err(InstallError::Unknown(name.to_owned()));
     }
     dirs.sort_unstable();
+    let mut updated = Ok(());
     for dir in dirs {
         println!("updating {}", dir.display());
-        if dir.join(".git").exists() {
-            run(&dir, &["pull", "--quiet", "--ff-only"])?;
+        if let Err(e) = update_dir(&dir) {
+            eprintln!("{} is not updated", dir.display());
+            updated = updated.and(Err(e));
         }
-        fetch_sources(&dir)?;
     }
-    Ok(())
+    updated
+}
+
+/// Pulls the plugin of a folder if it is a git checkout, and fetches its sources.
+fn update_dir(dir: &Path) -> Result<(), InstallError> {
+    if dir.join(".git").exists() {
+        run(dir, &["pull", "--quiet", "--ff-only"])?;
+    }
+    fetch_sources(dir)
 }
 
 /// Fetches the sources of the plugin of a folder that are not at their commits.

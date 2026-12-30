@@ -80,6 +80,8 @@ screenshots which="all" to="screenshots":
     trap 'rm -rf "$home"' EXIT
     mkdir -p "$home/qlover/plugins"
     cp -R qlover/testdata/plugins/test "$home/qlover/plugins/test"
+    # Only a git checkout has the buttons to update it.
+    mkdir "$home/qlover/plugins/test/.git"
     env -u QLOVER_PLUGINS XDG_DATA_HOME="$home" QLOVER_SCREENSHOTS="$to" \
         cargo test --quiet -p qlover-gui --features screenshots {{ quote("screenshots::" + which) }} -- --ignored
     echo "saved to $to"

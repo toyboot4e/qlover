@@ -56,6 +56,8 @@ qlover plugin install https://github.com/toyboot4e/qlover-defaults
 qlover plugin update # later
 ```
 
+The Plugins tab of the GUI installs, updates and reinstalls plugins too.
+
 The folder of plugins is:
 
 - Linux: `$XDG_DATA_HOME/qlover/plugins` or `~/.local/share/qlover/plugins`

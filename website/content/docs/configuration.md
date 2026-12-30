@@ -48,6 +48,8 @@ qlover plugin install https://github.com/toyboot4e/qlover-defaults
 qlover plugin update # later
 ```
 
+The Plugins tab of the GUI installs, updates and reinstalls plugins too.
+
 It goes into the folder of plugins:
 
 | OS      | Folder of plugins                              |
