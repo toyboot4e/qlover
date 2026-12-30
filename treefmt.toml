@@ -1,0 +1,19 @@
+# The edition of `Cargo.toml`, which `rustfmt` does not read.
+[formatter.rust]
+command = "rustfmt"
+options = ["--edition", "2024"]
+includes = ["*.rs"]
+
+[formatter.nix]
+command = "nixfmt"
+includes = ["*.nix"]
+
+[formatter.markdown]
+command = "rumdl"
+options = ["fmt"]
+includes = ["*.md"]
+
+[formatter.toml]
+command = "tombi"
+options = ["format", "--offline"]
+includes = ["treefmt.toml", "tombi.toml", "qlover/testdata/*.toml"]

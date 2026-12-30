@@ -3,7 +3,6 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    treefmt-nix.url = "github:numtide/treefmt-nix";
     crane.url = "github:ipetkov/crane";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
@@ -25,7 +24,6 @@
     {
       self,
       nixpkgs,
-      treefmt-nix,
       crane,
       rust-overlay,
       plover,
@@ -45,17 +43,17 @@
         }
       );
 
+      # `treefmt.toml` works without Nix too. This adds the formatters.
       treefmtFor = forAllSystems (
         system:
-        treefmt-nix.lib.evalModule pkgsFor.${system} {
-          projectRootFile = "flake.nix";
-          programs = {
-            nixfmt.enable = true;
-            rustfmt = {
-              enable = true;
-              package = toolchainFor.${system};
-            };
-          };
+        pkgsFor.${system}.treefmt.withConfig {
+          configFile = ./treefmt.toml;
+          runtimeInputs = with pkgsFor.${system}; [
+            nixfmt
+            rumdl
+            tombi
+            toolchainFor.${system}
+          ];
         }
       );
 
@@ -170,7 +168,7 @@
         qlover-gui = self.packages.${system}.qlover;
         with-defaults = self.packages.${system}.qlover.withPlugins { inherit qlover-defaults; };
         tui-with-defaults = self.packages.${system}.qlover-tui.withPlugins { inherit qlover-defaults; };
-        treefmt = treefmtFor.${system}.config.build.wrapper;
+        treefmt = treefmtFor.${system};
       });
 
       apps = forAllSystems (system: {
@@ -211,6 +209,7 @@
                 rumdl
                 shellcheck
                 tombi
+                treefmt
                 zizmor
               ]
               ++ pkgs.lib.optional hasMbx mbx;
@@ -230,7 +229,7 @@
         }
       );
 
-      formatter = forAllSystems (system: treefmtFor.${system}.config.build.wrapper);
+      formatter = treefmtFor;
 
       checks = forAllSystems (
         system:
@@ -242,7 +241,7 @@
         in
         {
           inherit (self.packages.${system}) qlover qlover-tui;
-          treefmt = treefmtFor.${system}.config.build.check self;
+          treefmt = treefmtFor.${system}.check self;
           plugins =
             let
               pkgs = pkgsFor.${system};

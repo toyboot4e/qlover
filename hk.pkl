@@ -2,7 +2,14 @@ amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
 steps {
-    ["cargo_fmt"] = Builtins.cargo_fmt
+    // Formats as `treefmt.toml` tells. It cannot check without formatting, so a check does too.
+    ["treefmt"] {
+        glob = List("**/*.rs", "**/*.nix", "**/*.md", "treefmt.toml", "tombi.toml", "qlover/testdata/**/*.toml")
+        check = "treefmt --fail-on-change --quiet {{files}}"
+        fix = "treefmt --quiet {{files}}"
+        check_first = false
+        exclusive = true
+    }
     ["cargo_clippy"] {
         glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock")
         check = "cargo clippy --workspace --all-targets --quiet -- -D warnings"
@@ -20,11 +27,6 @@ steps {
         exclusive = true
         env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
     }
-    ["tombi_fmt"] {
-        glob = List("qlover/testdata/**/*.toml", "tombi.toml")
-        check = "tombi format --offline --check {{files}}"
-        fix = "tombi format --offline {{files}}"
-    }
     // `tombi.toml` picks the schemas of this checkout.
     ["tombi"] {
         glob = List("qlover/testdata/**/*.toml", "schema/*.json", "tombi.toml")
@@ -38,7 +40,6 @@ steps {
             ["CARGO_TERM_PROGRESS_WHEN"] = "never"
         }
     }
-    ["nix_fmt"] = Builtins.nix_fmt
     // Keeps test modules out of line, so that only `#[cfg(test)]` builds read them.
     ["ast_grep"] {
         glob = List("**/*.rs", "sgconfig.yml", "ast-grep/**")
