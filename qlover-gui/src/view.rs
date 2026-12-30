@@ -14,7 +14,7 @@ use eframe::egui::{
 use qlover::{
     EngineRequest, EntryField,
     config::{
-        Args, Config, DEFAULT_PROFILE, DictionarySource, Setting, SpacePlacement,
+        Args, DEFAULT_PROFILE, DictionarySource, PluginsDir, Setting, SpacePlacement,
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
@@ -40,7 +40,7 @@ const ROW: f32 = 28.0;
 const MAX_KEY: f32 = 46.0;
 
 /// Narrowest window with the board next to the strokes.
-const WIDE: f32 = 720.0;
+const WIDE: f32 = 752.0;
 
 /// Space that the connection has at least in a bar on one line, which cuts longer ones.
 const STATUS_WIDTH: f32 = 130.0;
@@ -1294,9 +1294,9 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
 /// does.
 fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     let height = height_left(ui, bottom);
-    let dir = Config::default_plugins_dir();
-    let draw = |ui: &mut Ui| draw_plugins(ui, app.session.plugins(), dir.as_deref());
-    let open = if scrolls {
+    let dirs = app.session.config().plugins_dirs();
+    let draw = |ui: &mut Ui| draw_plugins(ui, app.session.plugins(), &dirs);
+    let opened = if scrolls {
         ScrollArea::vertical()
             .id_salt(LogTab::Plugins)
             .auto_shrink(false)
@@ -1306,44 +1306,60 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         ui.set_min_height(height);
         draw(ui)
     };
-    if let Some(dir) = dir.filter(|_| open) {
-        app.show_plugins_dir(&dir);
+    if let Some(dir) = opened {
+        app.show_plugins_dir(dir);
     }
 }
 
-/// Draws the plugins with their systems and folders, the folder that the user installs them into,
-/// and how to install one.
+/// Draws the plugins with their systems and folders, the folders that they are looked for in, and
+/// how to install one. Folders of the program show only if they exist.
 ///
-/// Returns whether the user opens the folder.
-pub(crate) fn draw_plugins(ui: &mut Ui, plugins: &[Arc<Plugin>], dir: Option<&Path>) -> bool {
+/// Returns the folder that the user opens, if any.
+pub(crate) fn draw_plugins<'a>(
+    ui: &mut Ui,
+    plugins: &[Arc<Plugin>],
+    dirs: &'a [PluginsDir],
+) -> Option<&'a Path> {
     if plugins.is_empty() {
         ui.weak("no plugins");
     }
     for plugin in plugins {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(plugin.name()).strong());
-            ui.label(plugin.system_names().collect::<Vec<_>>().join(", "));
-        });
-        ui.weak(plugin.dir().display().to_string());
+        ui.label(RichText::new(plugin.name()).strong());
+        let systems = plugin.system_names().collect::<Vec<_>>().join(", ");
+        ui.label(format!("Systems: {systems}"));
+        ui.weak(format!("Loaded from {}", plugin.dir().display()));
         ui.add_space(6.0);
     }
-    let mut open = false;
-    if let Some(dir) = dir {
-        draw_section(ui, "Plugin folder");
-        ui.label(dir.display().to_string());
-        let button = ui.add_enabled(dir.is_dir(), egui::Button::new("Open"));
-        open = button
-            .on_hover_text("show it in the file manager")
-            .on_disabled_hover_text("the first plugin installed creates it")
-            .clicked();
+    draw_section(ui, "Plugin folders");
+    ui.weak("the first one with a plugin wins");
+    let mut opened = None;
+    for dir in dirs {
+        let exists = dir.path().is_dir();
+        let (origin, missing) = match dir {
+            PluginsDir::Variable(_) => ("Set by QLOVER_PLUGINS", "it does not exist"),
+            PluginsDir::User(_) => ("Installed plugins", "the first plugin installed creates it"),
+            PluginsDir::Program(_) if !exists => continue,
+            PluginsDir::Program(_) => ("Comes with qlover", ""),
+        };
+        ui.horizontal(|ui| {
+            ui.label(origin);
+            let button = ui
+                .add_enabled(exists, egui::Button::new("Open"))
+                .on_hover_text("show it in the file manager")
+                .on_disabled_hover_text(missing);
+            if button.clicked() {
+                opened = Some(dir.path());
+            }
+        });
+        ui.weak(dir.path().display().to_string());
+        ui.add_space(6.0);
     }
-    ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         ui.weak("To add one, run");
         ui.monospace("qlover plugin install <URL>");
         ui.weak("and start qlover again.");
     });
-    open
+    opened
 }
 
 /// Draws the title of the settings, with the profile looking as it does selected among the others.

@@ -1,6 +1,6 @@
 use std::{
     fs, io,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, mpsc},
 };
 
@@ -19,7 +19,7 @@ use proptest::prelude::*;
 use qlover::{
     Engine, EngineCommand,
     config::{
-        Config, Setting, Setup,
+        Config, PluginsDir, Setting, Setup,
         app::{AppSetting, AppSettings, Appearance},
         plugin::Plugin,
     },
@@ -677,31 +677,67 @@ fn the_plugins_show_with_their_systems_and_folders() {
     let plugin = Arc::new(Plugin::read("test".to_owned(), dir.clone()).unwrap());
     for plugins in [vec![], vec![plugin]] {
         let harness = Harness::new_ui(|ui| {
-            view::draw_plugins(ui, &plugins, None);
+            view::draw_plugins(ui, &plugins, &[]);
         });
-        let shows = |label| harness.query_by_label(label).is_some();
+        let shows = |label: &str| harness.query_by_label(label).is_some();
         assert_eq!(shows("no plugins"), plugins.is_empty());
         assert_eq!(shows("test"), !plugins.is_empty());
-        assert_eq!(shows("affixes, english, other"), !plugins.is_empty());
-        assert_eq!(shows(dir.to_str().unwrap()), !plugins.is_empty());
+        assert_eq!(
+            shows("Systems: affixes, english, other"),
+            !plugins.is_empty()
+        );
+        assert_eq!(
+            shows(&format!("Loaded from {}", dir.display())),
+            !plugins.is_empty()
+        );
         assert!(shows("qlover plugin install <URL>"));
     }
 }
 
-#[test]
-fn the_plugin_folder_opens_if_it_exists() {
-    let dir = directory();
-    let missing = dir.path().join("missing");
-    for (dir, exists) in [(dir.path(), true), (&missing, false)] {
-        let draw = |ui: &mut eframe::egui::Ui, open: &mut bool| {
-            *open |= view::draw_plugins(ui, &[], Some(dir));
-        };
-        let mut harness = Harness::new_ui_state(draw, false);
-        assert!(harness.query_by_label(dir.to_str().unwrap()).is_some());
-        harness.get_by_label("Open").click();
+/// Checks that the folders show in their order, but those of the program only if they exist, and
+/// that each opens if it exists.
+#[proptest(cases = 24)]
+fn the_plugin_folders_show_and_open(
+    #[strategy(prop::collection::vec((0..3usize, any::<bool>()), 0..5))] dirs: Vec<(usize, bool)>,
+) {
+    let root = directory();
+    let origins = [
+        PluginsDir::Variable,
+        PluginsDir::User,
+        PluginsDir::Program as fn(_) -> _,
+    ];
+    let mut shown = Vec::new();
+    let dirs = dirs.into_iter().enumerate().map(|(i, (origin, exists))| {
+        let path = root.path().join(i.to_string());
+        if exists {
+            fs::create_dir(&path).unwrap();
+        }
+        if exists || origin != 2 {
+            shown.push((path.clone(), exists));
+        }
+        origins[origin](path)
+    });
+    let dirs = dirs.collect::<Vec<_>>();
+    let draw = |ui: &mut eframe::egui::Ui, opened: &mut Vec<PathBuf>| {
+        opened.extend(view::draw_plugins(ui, &[], &dirs).map(Path::to_owned));
+    };
+    let mut harness = Harness::new_ui_state(draw, Vec::new());
+    harness.set_size(vec2(800.0, 800.0));
+    harness.run();
+    let paths = dirs.iter().map(|dir| dir.path().to_str().unwrap());
+    let paths = paths.filter(|path| harness.query_by_label(path).is_some());
+    prop_assert!(paths.eq(shown.iter().map(|(path, _)| path.to_str().unwrap())));
+    for i in 0..shown.len() {
+        harness.get_all_by_label("Open").nth(i).unwrap().click();
         harness.run();
-        assert_eq!(*harness.state(), exists);
     }
+    let existing = shown.iter().filter(|(_, exists)| *exists);
+    prop_assert!(harness.state().iter().eq(existing.map(|(path, _)| path)));
+}
+
+#[test]
+fn the_plugin_folder_opens_in_the_file_manager() {
+    let dir = directory();
     let mut gui = Gui::new(dir.path());
     let app = gui.harness.state_mut();
     app.show_folder = |dir| fs::write(dir.join("shown"), "");

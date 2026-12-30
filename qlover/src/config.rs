@@ -1258,6 +1258,26 @@ pub struct Config {
     file: ConfigFile,
 }
 
+/// Folder that holds a folder for each plugin, by where it comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginsDir {
+    /// Folder that [`PLUGINS_VAR`] names.
+    Variable(PathBuf),
+    /// Folder that `qlover plugin install` installs into.
+    User(PathBuf),
+    /// Folder installed with the program.
+    Program(PathBuf),
+}
+
+impl PluginsDir {
+    /// Returns the path of the folder.
+    pub fn path(&self) -> &Path {
+        match self {
+            Self::Variable(path) | Self::User(path) | Self::Program(path) => path,
+        }
+    }
+}
+
 impl Config {
     /// Returns the qlover directory in the configuration directory of the user.
     pub fn default_dir() -> Option<PathBuf> {
@@ -1399,23 +1419,25 @@ impl Config {
         Self::default_plugins_dir()
     }
 
-    /// Returns the folders that hold a folder for each plugin, the first taking precedence: that
-    /// of [`PLUGINS_VAR`], that of the user, and those installed with the program.
-    fn plugins_dirs(&self) -> Vec<PathBuf> {
-        let user = self.user_plugins_dir();
+    /// Returns the folders that hold a folder for each plugin, the first taking precedence. They
+    /// may not exist.
+    pub fn plugins_dirs(&self) -> Vec<PluginsDir> {
+        let user = self.user_plugins_dir().map(PluginsDir::User);
         if cfg!(test) {
             let installed = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/plugins");
-            return user.into_iter().chain([installed.into()]).collect();
+            let installed = PluginsDir::Program(installed.into());
+            return user.into_iter().chain([installed]).collect();
         }
-        let var = std::env::var_os(PLUGINS_VAR).map(PathBuf::from);
+        let var = std::env::var_os(PLUGINS_VAR).map(|dir| PluginsDir::Variable(dir.into()));
         let mut dirs = var.into_iter().chain(user).collect::<Vec<_>>();
         // A package may link to the program from another folder.
         let program = std::env::current_exe().and_then(fs::canonicalize);
         if let Some(dir) = program.ok().as_deref().and_then(Path::parent) {
-            dirs.push(dir.join(PLUGINS_DIR));
+            dirs.push(PluginsDir::Program(dir.join(PLUGINS_DIR)));
             if let Some(prefix) = dir.parent() {
-                dirs.push(prefix.join("share/qlover").join(PLUGINS_DIR));
-                dirs.push(prefix.join("Resources").join(PLUGINS_DIR));
+                for data in ["share/qlover", "Resources"] {
+                    dirs.push(PluginsDir::Program(prefix.join(data).join(PLUGINS_DIR)));
+                }
             }
         }
         dirs

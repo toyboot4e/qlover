@@ -38,7 +38,7 @@ use std::{
 use serde::Deserialize;
 use thiserror::Error;
 
-use super::ConfigError;
+use super::{ConfigError, PluginsDir};
 
 /// Name of the file that defines a plugin in its folder.
 pub const PLUGIN_FILE: &str = "plugin.toml";
@@ -241,13 +241,13 @@ pub(super) fn leaves(path: &Path) -> bool {
 /// Reads the plugins in folders, sorted by name, and the errors of those that are not valid.
 ///
 /// The first folder with a plugin of a name takes precedence.
-pub(super) fn read_plugins(dirs: &[PathBuf]) -> (Vec<Arc<Plugin>>, Vec<ConfigError>) {
+pub(super) fn read_plugins(dirs: &[PluginsDir]) -> (Vec<Arc<Plugin>>, Vec<ConfigError>) {
     let mut names = HashSet::new();
     let mut plugins = Vec::new();
     let mut errors = Vec::new();
     for entry in dirs
         .iter()
-        .filter_map(|dir| fs::read_dir(dir).ok())
+        .filter_map(|dir| fs::read_dir(dir.path()).ok())
         .flat_map(|entries| entries.filter_map(Result::ok))
     {
         let dir = entry.path();
