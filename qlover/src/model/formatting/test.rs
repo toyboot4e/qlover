@@ -84,11 +84,24 @@ const TEXTS: &[&str] = &[
     "",
 ];
 
+/// Dictionary text that Plover does not know.
+const OWN_TEXTS: &[&str] = &["{:erase:1}", "{:erase:3}{^x^}", "{:erase:99}"];
+
 /// Any dictionary entries over [`ALPHABET`] and [`TEXTS`].
 fn entries() -> impl Strategy<Value = Vec<(String, String)>> {
+    entries_of(TEXTS.to_vec())
+}
+
+/// Any dictionary entries over [`ALPHABET`], [`TEXTS`] and [`OWN_TEXTS`].
+fn own_entries() -> impl Strategy<Value = Vec<(String, String)>> {
+    entries_of([TEXTS, OWN_TEXTS].concat())
+}
+
+/// Any dictionary entries over [`ALPHABET`] and some texts.
+fn entries_of(texts: Vec<&'static str>) -> impl Strategy<Value = Vec<(String, String)>> {
     let outline =
         prop::collection::vec(prop::sample::select(ALPHABET), 1..=3).prop_map(|s| s.join("/"));
-    let text = prop::collection::vec(prop::sample::select(TEXTS), 1..=3).prop_map(|t| t.concat());
+    let text = prop::collection::vec(prop::sample::select(texts), 1..=3).prop_map(|t| t.concat());
     prop::collection::vec((outline, text), 0..=12)
 }
 
@@ -179,7 +192,7 @@ fn borrowed(entries: &[(String, String)]) -> Vec<(&str, &str)> {
 
 #[proptest]
 fn incremental_output_matches_formatting_at_once(
-    #[strategy(entries())] entries: Vec<(String, String)>,
+    #[strategy(own_entries())] entries: Vec<(String, String)>,
     #[strategy(strokes())] strokes: Vec<&'static str>,
     #[strategy(formatter())] formatter: Formatter,
 ) {
@@ -196,7 +209,7 @@ fn incremental_output_matches_formatting_at_once(
 
 #[proptest]
 fn undoing_every_stroke_erases_the_text(
-    #[strategy(entries())] entries: Vec<(String, String)>,
+    #[strategy(own_entries())] entries: Vec<(String, String)>,
     #[strategy(prop::collection::vec(prop::sample::select(ALPHABET), 0..=20))] strokes: Vec<
         &'static str,
     >,
@@ -210,6 +223,29 @@ fn undoing_every_stroke_erases_the_text(
     let undos = vec!["*"; strokes.len()];
     let text = type_strokes(&mut engine, &[strokes, undos].concat());
     prop_assert_eq!(text, "");
+}
+
+/// Checks that erasing leaves the start of the text, and attaches what follows.
+#[proptest]
+fn erases_characters(
+    #[strategy("[a-zあ-ん]{1,6}")] word: String,
+    #[strategy(0..9usize)] count: usize,
+) {
+    let (word, erase) = (format!("{{^{word}^}}"), format!("{{:erase:{count}}}end"));
+    let mut engine = engine(&[("KAT", &word), ("TKOG", &erase)]);
+    let before = type_strokes(&mut engine, &["KAT"]);
+    let mut text = before.clone();
+    let stroke = engine.system.keyboard().parse_stroke("TKOG").unwrap();
+    apply(&mut text, &engine.translate(stroke).1);
+    let kept = before.chars().count().saturating_sub(count);
+    prop_assert_eq!(
+        text,
+        before
+            .chars()
+            .take(kept)
+            .chain("end".chars())
+            .collect::<String>()
+    );
 }
 
 #[proptest]

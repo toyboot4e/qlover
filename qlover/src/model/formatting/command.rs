@@ -66,6 +66,8 @@ pub(super) enum Command<'a> {
         /// Text between the letters.
         delimiter: &'a str,
     },
+    /// Erases characters, and attaches the next text to those before them.
+    Erase(usize),
     /// Changes the case of the next word.
     NextCase(WordCase),
     /// Changes the case of the last word.
@@ -145,6 +147,7 @@ impl<'a> Command<'a> {
                 ends_sentence: name == "stop",
             }),
             "command" => Some(Self::Run(arg)),
+            "erase" => arg.parse().ok().map(Self::Erase),
             "glue" => Some(Self::Glue(arg)),
             "key_combo" => Some(Self::Press(arg)),
             "mode" => Some(Self::Mode(ModeChange::parse(arg))),

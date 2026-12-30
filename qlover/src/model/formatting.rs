@@ -412,6 +412,16 @@ impl Formatter {
                     None => return turn(last),
                 }
             }
+            Command::Erase(count) => {
+                let mut pen = word.pen;
+                pen.attach_next();
+                Draft {
+                    erased: count,
+                    attached: true,
+                    pen,
+                    ..word
+                }
+            }
             Command::Currency(format) => {
                 let amount = |word: &str| {
                     let number = number::format_number(&word.replace(',', ""))?;

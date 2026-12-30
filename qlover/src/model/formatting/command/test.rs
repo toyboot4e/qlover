@@ -67,6 +67,8 @@ fn parses_commands() {
         ("MODE:caps:x", Command::Mode(ModeChange::Unknown)),
         ("*($c)", Command::Currency("$c")),
         (":retro_currency:$c", Command::Currency("$c")),
+        (":erase:2", Command::Erase(2)),
+        (":erase:-1", Command::Unknown),
         ("&a", Command::Glue("a")),
         (":glue:a", Command::Glue("a")),
         ("~|'^", opening("'", false, true)),

@@ -96,6 +96,12 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   `{:stitch_last_word:…}` of `plover-stitching`, and `.modal` dictionaries of `plover-modal-dictionary`.
 - Plover's `main.json` and `commands.json` are in the English system of [qlover-defaults](https://github.com/toyboot4e/qlover-defaults).
 
+## Added
+
+- `{:erase:<n>}` erases the last characters and attaches the next text, for the programs of systems. Undo restores them.
+- `{#ime_on}` and `{#ime_off}` press the keys that switch the input method: `かな` and `英数` on macOS, `VK_IME_ON` and
+  `VK_IME_OFF` on Windows, and `Hangul` and `Hangul_Hanja` on Linux, as Japanese keyboards do.
+
 ## Dropped
 
 | Feature              | Plover                                                             | Reason                                                                                                         |
