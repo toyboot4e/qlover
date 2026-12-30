@@ -1,6 +1,7 @@
 use proptest::prelude::*;
 use qlover::{
     EntryField,
+    config::Setting,
     input::{ConnectError, DeviceState, Machine},
     model::{
         board::{Board, BoardShape, DeviceKeymap},
@@ -124,7 +125,16 @@ fn screens_match_their_golden_files() {
     press(&mut app, KeyCode::Esc);
 
     press(&mut app, KeyCode::Char('e'));
-    assert_screen!("settings", &app, 100, 24);
+    let settings = app.session.settings();
+    // Only sessions on Linux without X11 have this setting.
+    if settings
+        .iter()
+        .any(|s| matches!(s, Setting::KeyboardLayout(_)))
+    {
+        assert_screen!("settings_with_layout", &app, 100, 24);
+    } else {
+        assert_screen!("settings", &app, 100, 24);
+    }
     press(&mut app, KeyCode::Esc);
 
     app.devices = devices();
