@@ -104,10 +104,14 @@ impl Gui {
     /// Draws and passes messages until both sides are done.
     fn run(&mut self) {
         loop {
-            self.harness.run();
+            // Changes that wait for each other take more frames than a run may.
             while self.app().loading().is_some() {
                 std::thread::sleep(std::time::Duration::from_millis(1));
-                self.harness.run();
+                self.harness.step();
+            }
+            self.harness.run();
+            if self.app().loading().is_some() {
+                continue;
             }
             let mut answered = false;
             while let Ok(control) = self.controls.try_recv() {
@@ -1663,6 +1667,17 @@ fn a_window_of_entries_keeps_its_size(#[strategy(0..60usize)] count: usize) {
 fn a_window_of_entries_fits_the_screen(
     #[strategy(prop::collection::vec(260.0..1100.0_f32, 1..4))] heights: Vec<f32>,
 ) {
+    check_window_of_entries(&heights)?;
+}
+
+/// Checks that the window goes back onto the screen even from less than a point outside.
+#[test]
+fn a_window_of_entries_leaves_no_edge_outside() {
+    check_window_of_entries(&[560.30804, 1088.299, 560.4892]).unwrap();
+}
+
+/// Checks that the window of entries fits screens of some heights, one after another.
+fn check_window_of_entries(heights: &[f32]) -> Result<(), TestCaseError> {
     let dir = directory();
     let entries = (0..300).map(|i| format!("\"{}S\": \"w{i}\"", "KAT/".repeat(i)));
     let entries = format!("{{{}}}", entries.collect::<Vec<_>>().join(","));
@@ -1674,7 +1689,7 @@ fn a_window_of_entries_fits_the_screen(
     gui.harness.state_mut().change_dictionaries(view);
     gui.run();
     let title = "Entries of user.json";
-    for height in heights {
+    for &height in heights {
         gui.harness.set_size(vec2(1000.0, height));
         gui.run();
         let titles = gui.harness.get_all_by_label(title);
@@ -1683,6 +1698,7 @@ fn a_window_of_entries_fits_the_screen(
         let bottom = count.map(|c| c.rect().bottom()).next_back().unwrap();
         prop_assert!(top >= 0.0 && bottom <= height, "{top} {bottom} {height}");
     }
+    Ok(())
 }
 
 /// Step of a user or the engine that concerns the log.
