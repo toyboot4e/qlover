@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc cbbebee3527293f962f6f339a117dc760a5f94df13d04929bb0e3ec05e54447f # shrinks to input = _ProfilesAreMovedAndRenamedWithTheirSettingsArgs { edits: [(2, 0, false)], defined: 0 }

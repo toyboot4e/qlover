@@ -739,7 +739,7 @@ fn blank_lines(table: &toml_edit::Table) -> (String, String) {
 fn list_positions(table: &toml_edit::Table, positions: &mut Vec<isize>) {
     positions.extend(table.position());
     for (_, item) in table {
-        if let Some(table) = item.as_table() {
+        for table in tables_of(item) {
             list_positions(table, positions);
         }
     }
@@ -751,9 +751,27 @@ fn set_positions(table: &mut toml_edit::Table, positions: &mut impl Iterator<Ite
         table.set_position(positions.next());
     }
     for (_, item) in table.iter_mut() {
-        if let Some(table) = item.as_table_mut() {
+        for table in tables_of_mut(item) {
             set_positions(table, positions);
         }
+    }
+}
+
+/// Returns the tables that an item of a TOML table is or lists, but no inline ones.
+fn tables_of(item: &toml_edit::Item) -> Vec<&toml_edit::Table> {
+    match item {
+        toml_edit::Item::Table(table) => vec![table],
+        toml_edit::Item::ArrayOfTables(tables) => tables.iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Returns the tables of [`tables_of`] to change.
+fn tables_of_mut(item: &mut toml_edit::Item) -> Vec<&mut toml_edit::Table> {
+    match item {
+        toml_edit::Item::Table(table) => vec![table],
+        toml_edit::Item::ArrayOfTables(tables) => tables.iter_mut().collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -761,7 +779,7 @@ fn set_positions(table: &mut toml_edit::Table, positions: &mut impl Iterator<Ite
 fn forget_positions(table: &mut toml_edit::Table) {
     table.set_position(None);
     for (_, item) in table.iter_mut() {
-        if let Some(table) = item.as_table_mut() {
+        for table in tables_of_mut(item) {
             forget_positions(table);
         }
     }
