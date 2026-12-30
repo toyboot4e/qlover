@@ -41,6 +41,10 @@ without_git := "--config 'target.\"cfg(all())\".runner=[\"/usr/bin/env\", \"PATH
 run *args:
     cargo run -p qlover-app -- {{ args }}
 
+# Runs qlover with the plugins next to this repository, such as a checkout of qlover-defaults.
+run-defaults *args:
+    QLOVER_PLUGINS={{ quote(parent_directory(justfile_directory())) }} cargo run -p qlover-app -- {{ args }}
+
 # Runs qlover with the test configuration and dictionaries.
 run-test *args:
     cargo run -p qlover-app -- --config qlover/testdata/config.toml {{ args }}
