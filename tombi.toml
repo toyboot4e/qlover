@@ -1,3 +1,7 @@
+[format.rules]
+# Regular expressions and their replacements stay in single quotes.
+string-quote-style = "preserve"
+
 [lint.rules]
 # `""` is the stroke without affix keys.
 key-empty = "off"

@@ -20,6 +20,11 @@ steps {
         exclusive = true
         env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
     }
+    ["tombi_fmt"] {
+        glob = List("qlover/testdata/**/*.toml", "tombi.toml")
+        check = "tombi format --offline --check {{files}}"
+        fix = "tombi format --offline {{files}}"
+    }
     // `tombi.toml` picks the schemas of this checkout.
     ["tombi"] {
         glob = List("qlover/testdata/**/*.toml", "schema/*.json", "tombi.toml")

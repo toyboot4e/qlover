@@ -243,13 +243,11 @@ fn values() -> impl Strategy<Value = toml::Value> {
 fn schemas_are_current() {
     for kind in Kind::ALL {
         let path = repository("schema").join(kind.file());
-        let schema = kind.schema();
+        let schema = serde_json::to_string_pretty(&kind.schema()).unwrap() + "\n";
         if env::var_os("UPDATE_SCHEMA").is_some() {
-            let text = serde_json::to_string_pretty(&schema).unwrap();
-            fs::write(&path, text + "\n").unwrap();
+            fs::write(&path, &schema).unwrap();
         }
-        let text = fs::read_to_string(&path).unwrap_or_default();
-        let written = serde_json::from_str::<Value>(&text).unwrap_or_default();
+        let written = fs::read_to_string(&path).unwrap_or_default();
         assert!(
             written == schema,
             "{} is out of date: run `just schema`",
