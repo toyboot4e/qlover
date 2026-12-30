@@ -617,11 +617,11 @@ fn a_lookup_finds_the_text_of_an_outline() {
 fn the_output_switch_follows_the_engine() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.click("Enable steno");
+    gui.click("Steno");
     assert!(!gui.worker.engine.output_enabled());
     gui.events.send(Event::OutputEnabled(false)).unwrap();
     gui.run();
-    gui.click("Enable steno");
+    gui.click("Steno");
     assert!(gui.worker.engine.output_enabled());
 }
 
@@ -2171,7 +2171,7 @@ fn the_bar_wraps_its_parts_one_by_one(
         let list = |label| gui.harness.get_by_role_and_label(Role::ComboBox, label);
         let parts = [
             list("Profile").rect(),
-            gui.harness.get_by_label("Enable steno").rect(),
+            gui.harness.get_by_label("Steno").rect(),
             gui.harness.get_by_label("Plover HID").rect(),
         ];
         let settings = gui.harness.get_by_label("Settings").rect();
@@ -2195,8 +2195,8 @@ fn the_bar_wraps_its_parts_one_by_one(
     prop_assert!(last < 4);
 }
 
-/// Checks that the pages of the settings are on the line of their button if there is room, and
-/// below the bar otherwise, and that opening them moves nothing in the bar.
+/// Checks that the pages of the settings are in the bar however narrow the window is, where they
+/// cover and move nothing else.
 #[proptest(cases = 32)]
 fn the_pages_of_the_settings_are_in_the_bar_if_they_fit(
     #[strategy(system())] os: OperatingSystem,
@@ -2213,7 +2213,7 @@ fn the_pages_of_the_settings_are_in_the_bar_if_they_fit(
     gui.run();
     let bar = |gui: &Gui| {
         let list = gui.harness.get_by_role_and_label(Role::ComboBox, "Profile");
-        let others = ["Enable steno", "Plover HID", "Settings"];
+        let others = ["Steno", "Plover HID", "Settings"];
         let [output, status, settings] = others.map(|l| gui.harness.get_by_label(l).rect());
         [list.rect(), output, status, settings]
     };
@@ -2226,19 +2226,14 @@ fn the_pages_of_the_settings_are_in_the_bar_if_they_fit(
         prop_assert!(pair[0].right() <= pair[1].left() + 0.5);
         prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
     }
-    if (pages[0].center().y - settings.center().y).abs() < 1.0 {
-        prop_assert!(status.right() <= pages[0].left(), "{status} {}", pages[0]);
-        prop_assert!(
-            pages[2].right() <= settings.left(),
-            "{} {settings}",
-            pages[2]
-        );
-    } else {
-        prop_assert!(width < 1200.0);
-        for part in [list, output, status, settings] {
-            prop_assert!(part.bottom() <= pages[0].top());
-        }
+    prop_assert!(pages[0].left() >= 0.0 && pages[2].right() <= width);
+    prop_assert!(pages[0].bottom() < gui.harness.get_by_label("+ New").rect().top());
+    for part in [list, output, status, settings] {
+        let covered = pages.iter().any(|page| page.shrink(0.5).intersects(part));
+        prop_assert!(!covered, "{part} {pages:?}");
     }
+    let beside = (pages[0].center().y - settings.center().y).abs() < 1.0;
+    prop_assert!(beside || width < 1200.0);
 }
 
 #[test]
@@ -3083,7 +3078,7 @@ fn controls_stay_where_they_are(
     gui.click("Strokes");
     let places = |gui: &Gui| {
         let labels = [
-            "Enable steno",
+            "Steno",
             "Lookup",
             "Settings",
             "Profile",
