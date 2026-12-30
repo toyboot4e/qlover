@@ -543,7 +543,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
                 });
             return;
         }
-        if app.session.needs_default_plugin() {
+        if app.shows_welcome() {
             draw_welcome(app, ui);
         }
         let height = ui.available_height();
@@ -622,7 +622,17 @@ fn draw_git_advice(ui: &mut Ui) {
 
 /// Draws what a new user has to do first, which is to install a system.
 fn draw_welcome(app: &mut App, ui: &mut Ui) {
-    card(ui, "Welcome to qlover", |ui| {
+    card(ui, "", |ui| {
+        ui.horizontal(|ui| {
+            ui.label(card_title(ui, "Welcome to qlover"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let dismiss = ui.button("Dismiss");
+                let hint = "the Plugins tab can install it later";
+                if dismiss.on_hover_text(hint).clicked() {
+                    app.dismiss_welcome();
+                }
+            });
+        });
         ui.label(format!(
             "It needs a steno system to translate strokes. {DEFAULT_PLUGIN} has English, Lapwing \
              and Pinchord."
@@ -1418,7 +1428,7 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         let action = draw_plugins(ui, app.session.plugins(), &dirs);
         let install = draw_plugin_install(ui, &mut app.plugin_url, installing);
         // The welcome tells it already.
-        if !app.session.needs_default_plugin() {
+        if !app.shows_welcome() {
             draw_install_error(app, ui);
         }
         if !installing && !app.session.has_default_plugin() {

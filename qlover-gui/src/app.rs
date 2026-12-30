@@ -262,6 +262,8 @@ pub(crate) struct App {
     pub output_permission: Option<Permission>,
     /// Missing permissions whose advice the user hid.
     hidden_permissions: Vec<Permission>,
+    /// Whether the user dismissed the welcome.
+    welcome_dismissed: bool,
     /// Opens the settings that grant a permission. Tests replace it.
     pub open_settings: fn(&Permission) -> io::Result<()>,
     /// Why the engine thread stopped, if it did.
@@ -444,6 +446,7 @@ impl App {
             waiting: None,
             output_permission: None,
             hidden_permissions: Vec::new(),
+            welcome_dismissed: false,
             open_settings,
             failure: None,
             chords: VecDeque::new(),
@@ -487,7 +490,7 @@ impl App {
     /// The welcome tells of a missing system instead if it offers to install one.
     pub(crate) fn report(&mut self, mut problems: Vec<ConfigError>) {
         self.has_problems |= !problems.is_empty();
-        if self.session.needs_default_plugin() {
+        if self.shows_welcome() {
             problems.retain(|e| !matches!(e, ConfigError::UnknownSystem { .. }));
         }
         if !problems.is_empty() {
@@ -1020,9 +1023,23 @@ impl App {
         }
     }
 
+    /// Returns whether to welcome the user, who has no system yet.
+    pub(crate) fn shows_welcome(&self) -> bool {
+        !self.welcome_dismissed && self.session.needs_default_plugin()
+    }
+
+    /// Hides the welcome, also in later runs.
+    pub(crate) fn dismiss_welcome(&mut self) {
+        self.welcome_dismissed = true;
+        if let Some(Err(e)) = self.state.as_mut().map(AppState::dismiss_welcome) {
+            self.fail("state not saved", e);
+        }
+    }
+
     /// Goes on with the state of the last run, and saves changes of it.
     pub(crate) fn restore(&mut self, state: AppState) {
         self.set_output(state.steno());
+        self.welcome_dismissed = state.welcome_dismissed();
         self.state = Some(state);
     }
 

@@ -928,6 +928,39 @@ fn an_installation_without_git_tells_how_to_get_it() {
     }
 }
 
+/// Checks that a dismissed welcome stays away in later runs, which tell of the missing system in
+/// the messages instead. The computer may have the default plugin already.
+#[test]
+fn a_dismissed_welcome_stays_away() {
+    let dir = directory();
+    let config = "[profiles.default]\nsystem = \"none\"\n";
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    let path = dir.path().join("state.toml");
+    let start = || {
+        let setup = Setup::start(Config::load_dir(dir.path()).unwrap(), None);
+        let (setup, problems) = setup.unwrap();
+        let mut gui = Gui::of(OperatingSystem::default(), setup);
+        gui.harness.state_mut().restore(AppState::load(&path));
+        gui.harness.state_mut().report(problems);
+        gui.run();
+        gui
+    };
+    let mut gui = start();
+    if gui.app().session.has_default_plugin() {
+        return;
+    }
+    gui.click("Dismiss");
+    assert!(!gui.shows("Welcome to qlover"));
+    assert_eq!(gui.app().unread_errors, 0);
+    gui.click("Plugins");
+    assert!(gui.shows("Fill in qlover-defaults"));
+
+    let gui = start();
+    assert!(!gui.shows("Welcome to qlover"));
+    let is_error = |m: &Entry| matches!(m, Entry::Error(e) if e.contains("no system none"));
+    assert!(gui.app().messages.iter().any(|m| is_error(&m.1)));
+}
+
 /// Checks that a new user can install the default plugin at once, and that a failure offers it
 /// again. The computer may have it already.
 #[test]

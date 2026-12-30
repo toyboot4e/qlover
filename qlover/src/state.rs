@@ -1,4 +1,5 @@
-//! What the frontends remember between runs without it being a setting: whether steno is enabled.
+//! What the frontends remember between runs without it being a setting: whether steno is enabled,
+//! and whether the user dismissed the welcome.
 
 #[cfg(test)]
 mod test;
@@ -15,6 +16,9 @@ use serde::Deserialize;
 struct StateFile {
     /// Whether translations are typed.
     steno: bool,
+    /// Whether the user dismissed the welcome.
+    #[serde(default)]
+    welcome_dismissed: bool,
 }
 
 /// State of a frontend, with the file that keeps it.
@@ -24,16 +28,22 @@ pub struct AppState {
     path: PathBuf,
     /// Whether translations are typed.
     steno: bool,
+    /// Whether the user dismissed the welcome.
+    welcome_dismissed: bool,
 }
 
 impl AppState {
     /// Reads the state from a file. Steno is enabled if the file is missing or not valid.
     pub fn load(path: &Path) -> Self {
         let text = fs::read_to_string(path).unwrap_or_default();
-        let file = toml::from_str::<StateFile>(&text);
+        let file = toml::from_str(&text).unwrap_or(StateFile {
+            steno: true,
+            welcome_dismissed: false,
+        });
         Self {
             path: path.to_owned(),
-            steno: file.map_or(true, |file| file.steno),
+            steno: file.steno,
+            welcome_dismissed: file.welcome_dismissed,
         }
     }
 
@@ -52,9 +62,35 @@ impl AppState {
             return Ok(());
         }
         self.steno = steno;
+        self.save()
+    }
+
+    /// Returns whether the user dismissed the welcome.
+    pub fn welcome_dismissed(&self) -> bool {
+        self.welcome_dismissed
+    }
+
+    /// Saves that the user dismissed the welcome.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`io::Error`] if the file cannot be written.
+    pub fn dismiss_welcome(&mut self) -> io::Result<()> {
+        self.welcome_dismissed = true;
+        self.save()
+    }
+
+    /// Writes the file, creating its folder if missing.
+    fn save(&self) -> io::Result<()> {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
         }
-        fs::write(&self.path, format!("steno = {steno}\n"))
+        let Self {
+            steno,
+            welcome_dismissed,
+            ..
+        } = self;
+        let text = format!("steno = {steno}\nwelcome_dismissed = {welcome_dismissed}\n");
+        fs::write(&self.path, text)
     }
 }
