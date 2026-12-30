@@ -5,7 +5,7 @@
 //!
 //! Characters are typed as Unicode strings, independent of the keyboard layout. A character held
 //! with a modifier is typed as the key of the ANSI layout that has it, so that shortcuts such as
-//! Command-C reach the application.
+//! Command-C reach the application. So is a character for an input method, which reads only keys.
 
 use core_graphics::{
     event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode, KeyCode},
@@ -24,6 +24,12 @@ mod test;
 ///
 /// The string replaces what the key would type.
 const UNICODE_CARRIER: CGKeyCode = KeyCode::ANSI_A;
+
+/// Virtual keycode of the key `かな` of Japanese keyboards, `kVK_JIS_Kana` in Carbon.
+const JIS_KANA: CGKeyCode = 0x68;
+
+/// Virtual keycode of the key `英数` of Japanese keyboards, `kVK_JIS_Eisu` in Carbon.
+const JIS_EISU: CGKeyCode = 0x66;
 
 /// Error of the macOS backend.
 #[derive(Debug, Error)]
@@ -87,8 +93,11 @@ impl Output for MacOutput {
         for &(key, mods) in strokes {
             let flags = event_flags(mods);
             match key {
-                Key::Char(c) => match ansi_keycode(c) {
-                    Some((keycode, shift)) if !(mods - Modifiers::SHIFT).is_empty() => {
+                Key::Char(c) | Key::Press(c) => match ansi_keycode(c) {
+                    Some((keycode, shift))
+                        if matches!(key, Key::Press(_))
+                            || !(mods - Modifiers::SHIFT).is_empty() =>
+                    {
                         let flags = if shift {
                             flags | CGEventFlags::CGEventFlagShift
                         } else {
@@ -143,7 +152,9 @@ fn named_keycode(key: Key) -> Option<CGKeyCode> {
         Key::Up => KeyCode::UP_ARROW,
         Key::Down => KeyCode::DOWN_ARROW,
         Key::F(n) => *FUNCTION_KEYCODES.get(usize::from(n).checked_sub(1)?)?,
-        Key::Char(_) => return None,
+        Key::ImeOn => JIS_KANA,
+        Key::ImeOff => JIS_EISU,
+        Key::Char(_) | Key::Press(_) => return None,
     })
 }
 

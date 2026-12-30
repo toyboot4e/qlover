@@ -320,7 +320,7 @@ fn macros_and_prefix_strokes_match_plover(
             .iter()
             .map(|c| match c {
                 OutputCommand::Backspace(n) => json!(["b", n]),
-                OutputCommand::Text(s) => json!(["s", s]),
+                OutputCommand::Text(s) | OutputCommand::Type(s) => json!(["s", s]),
                 OutputCommand::KeyCombo(combo) => json!(["c", combo]),
                 OutputCommand::Command(command) => json!(["e", command]),
             })

@@ -150,7 +150,9 @@ impl KeyEvents for UinputOutput {
                 KeyCode::KEY_F12,
             ]
             .get(usize::from(n).checked_sub(1)?)?,
-            Key::Char(c) => return self.char_to_keycode.get(&c).copied(),
+            Key::ImeOn => KeyCode::KEY_HANGEUL,
+            Key::ImeOff => KeyCode::KEY_HANJA,
+            Key::Char(c) | Key::Press(c) => return self.char_to_keycode.get(&c).copied(),
         };
         Some((code.code(), false))
     }

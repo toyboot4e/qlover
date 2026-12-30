@@ -14,8 +14,8 @@ use thiserror::Error;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
     KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END,
-    VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN,
-    VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP, VkKeyScanW,
+    VK_ESCAPE, VK_F1, VK_HOME, VK_IME_OFF, VK_IME_ON, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU,
+    VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP, VkKeyScanW,
 };
 
 use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
@@ -108,8 +108,10 @@ impl KeyEvents for WindowsOutput {
             Key::Down => VK_DOWN,
             Key::F(n @ 1..=12) => VK_F1 + VIRTUAL_KEY::from(n - 1),
             Key::F(_) => return None,
-            Key::Char(c) => {
-                if !(modifiers - Modifiers::SHIFT).is_empty()
+            Key::ImeOn => VK_IME_ON,
+            Key::ImeOff => VK_IME_OFF,
+            Key::Char(c) | Key::Press(c) => {
+                if (matches!(key, Key::Press(_)) || !(modifiers - Modifiers::SHIFT).is_empty())
                     && let Some(found) = virtual_key(c)
                 {
                     return Some(found);

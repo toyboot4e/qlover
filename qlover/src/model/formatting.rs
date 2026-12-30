@@ -42,6 +42,8 @@ pub enum OutputCommand {
     Backspace(usize),
     /// Types text.
     Text(String),
+    /// Presses the keys that type a text, for an input method to read.
+    Type(String),
     /// Presses a key combination, in Plover's notation such as `control(c)`.
     KeyCombo(String),
     /// Runs a command of the engine.
@@ -52,7 +54,7 @@ impl fmt::Display for OutputCommand {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Backspace(n) => write!(f, "⌫{n}"),
-            Self::Text(s) => write!(f, "{s:?}"),
+            Self::Text(s) | Self::Type(s) => write!(f, "{s:?}"),
             Self::KeyCombo(combo) => write!(f, "{{#{combo}}}"),
             Self::Command(command) => write!(f, "{{PLOVER:{command}}}"),
         }

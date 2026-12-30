@@ -1,7 +1,8 @@
 //! Key combinations in Plover's notation, as in `{#control(c)}`.
 //!
 //! A combination lists keys separated by spaces. A key followed by `(…)` is held while the keys
-//! inside are pressed, as in `control(shift(a) b)`. Names are X11 keysym names in any case.
+//! inside are pressed, as in `control(shift(a) b)`. Names are X11 keysym names in any case, and
+//! `ime_on` and `ime_off` for the keys that switch the input method.
 
 #[cfg(test)]
 mod test;
@@ -107,6 +108,8 @@ fn key(name: &str) -> Option<Key> {
         "right" => Key::Right,
         "up" => Key::Up,
         "down" => Key::Down,
+        "ime_on" => Key::ImeOn,
+        "ime_off" => Key::ImeOff,
         _ if let Some(n) = name
             .strip_prefix('f')
             .and_then(|n| n.parse::<u8>().ok())

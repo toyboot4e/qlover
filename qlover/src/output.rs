@@ -86,13 +86,23 @@ pub enum Key {
     Down,
     /// Function key from F1 to F12, by its number.
     F(u8),
+    /// Key that turns the input method on, as `かな` of a Japanese keyboard does.
+    ImeOn,
+    /// Key that turns the input method off, as `英数` of a Japanese keyboard does.
+    ImeOff,
     /// Key that types a character, with the shift it needs.
+    ///
+    /// Some backends type the character without its key, which input methods do not read.
     Char(char),
+    /// Key that types a character, pressed for an input method to read, with the shift it needs.
+    ///
+    /// A character without a key is typed as [`Char`](Self::Char).
+    Press(char),
 }
 
 impl Key {
     /// Keys that type no character, in no particular order.
-    pub const NAMED: [Key; 26] = [
+    pub const NAMED: [Key; 28] = [
         Key::Backspace,
         Key::Return,
         Key::Tab,
@@ -119,10 +129,12 @@ impl Key {
         Key::F(10),
         Key::F(11),
         Key::F(12),
+        Key::ImeOn,
+        Key::ImeOff,
     ];
 
-    /// Returns the X11 keysym of a key that types no character, or `None` for [`Key::Char`] and a
-    /// function key past F12.
+    /// Returns the X11 keysym of a key that types no character, or `None` for [`Key::Char`],
+    /// [`Key::Press`] and a function key past F12.
     pub fn keysym(self) -> Option<u32> {
         Some(match self {
             Key::Backspace => 0xFF08,
@@ -140,7 +152,10 @@ impl Key {
             Key::Insert => 0xFF63,
             Key::Delete => 0xFFFF,
             Key::F(n @ 1..=12) => 0xFFBD + u32::from(n),
-            Key::F(_) | Key::Char(_) => return None,
+            // Linux names the keys that Japanese keyboards send for these by their Korean use.
+            Key::ImeOn => 0xFF31,
+            Key::ImeOff => 0xFF34,
+            Key::F(_) | Key::Char(_) | Key::Press(_) => return None,
         })
     }
 }
@@ -190,8 +205,15 @@ pub fn send(output: &mut dyn Output, commands: &[OutputCommand], delay: Duration
             OutputCommand::Text(text) => {
                 keys.extend(text.chars().map(|c| (char_key(c), Modifiers::empty())));
             }
+            OutputCommand::Type(text) => {
+                keys.extend(text.chars().map(|c| (press_key(c), Modifiers::empty())));
+            }
             OutputCommand::KeyCombo(combo) => match key_combo::parse(combo) {
-                Ok(combo_keys) => keys.extend(combo_keys),
+                Ok(combo_keys) => keys.extend(combo_keys.into_iter().map(|tap| match tap {
+                    // The backends would type the character as it is, without the shift.
+                    (Key::Char(c), Modifiers::SHIFT) => (Key::Press(c), Modifiers::SHIFT),
+                    tap => tap,
+                })),
                 Err(e) => log::warn!("skipping key combination {combo:?}: {e}"),
             },
             OutputCommand::Command(name) => {
@@ -220,6 +242,14 @@ fn char_key(c: char) -> Key {
         '\n' | '\r' => Key::Return,
         '\t' => Key::Tab,
         c => Key::Char(c),
+    }
+}
+
+/// Returns the [`Key`] to press for a character, like [`char_key`].
+fn press_key(c: char) -> Key {
+    match char_key(c) {
+        Key::Char(c) => Key::Press(c),
+        key => key,
     }
 }
 

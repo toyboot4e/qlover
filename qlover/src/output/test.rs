@@ -28,11 +28,11 @@ impl KeyEvents for Recorder {
 
     fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(Code, bool)> {
         match key {
-            Key::Char(c) if c.is_ascii_lowercase() => Some((Code::Char(c), false)),
-            Key::Char(c) if c.is_ascii_uppercase() => {
+            Key::Char(c) | Key::Press(c) if c.is_ascii_lowercase() => Some((Code::Char(c), false)),
+            Key::Char(c) | Key::Press(c) if c.is_ascii_uppercase() => {
                 Some((Code::Char(c.to_ascii_lowercase()), true))
             }
-            Key::Char(_) => None,
+            Key::Char(_) | Key::Press(_) => None,
             special => Some((Code::Special(special), false)),
         }
     }
@@ -212,6 +212,38 @@ fn send_types_all_commands_at_once_but_those_it_cannot() {
     ]
     .map(|key| (key, Modifiers::empty()));
     let expected = [&plain[..], &[(Key::Char('c'), Modifiers::CTRL)]].concat();
+    assert_eq!(sent.0, [expected]);
+}
+
+/// Checks that text to press differs from text to type only in its keys.
+#[proptest]
+fn text_to_press_has_the_keys_of_text(#[strategy("[a-zA-Z0-9あ\n\t]{0,8}")] text: String) {
+    let keys = |command| {
+        let mut sent = Sent::default();
+        send(&mut sent, &[command], Duration::ZERO).unwrap();
+        sent.0.concat()
+    };
+    let typed = keys(OutputCommand::Text(text.clone())).into_iter();
+    let expected = typed.map(|(key, modifiers)| match key {
+        Key::Char(c) => (Key::Press(c), modifiers),
+        key => (key, modifiers),
+    });
+    prop_assert_eq!(
+        keys(OutputCommand::Type(text)),
+        expected.collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn a_character_held_with_shift_alone_is_pressed() {
+    let mut sent = Sent::default();
+    let combo = OutputCommand::KeyCombo("shift(0) control(shift(a)) 1".to_owned());
+    send(&mut sent, &[combo], Duration::ZERO).unwrap();
+    let expected = [
+        (Key::Press('0'), Modifiers::SHIFT),
+        (Key::Char('a'), Modifiers::CTRL | Modifiers::SHIFT),
+        (Key::Char('1'), Modifiers::empty()),
+    ];
     assert_eq!(sent.0, [expected]);
 }
 

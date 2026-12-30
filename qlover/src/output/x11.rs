@@ -145,7 +145,7 @@ impl KeyEvents for X11Output {
 
     fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(u8, bool)> {
         match key {
-            Key::Char(c) => self.char_to_keycode.get(&c).copied(),
+            Key::Char(c) | Key::Press(c) => self.char_to_keycode.get(&c).copied(),
             key => Some((*self.named_keycodes.get(&key)?, false)),
         }
     }

@@ -44,6 +44,13 @@ fn parses_plover_key_combinations() {
                 (Key::End, Modifiers::empty()),
             ]),
         ),
+        (
+            "ime_on IME_OFF",
+            Ok(vec![
+                (Key::ImeOn, Modifiers::empty()),
+                (Key::ImeOff, Modifiers::empty()),
+            ]),
+        ),
         ("f13", Err(KeyComboError::UnknownKey("f13".into()))),
         ("", Ok(vec![])),
         ("nokey", Err(KeyComboError::UnknownKey("nokey".into()))),

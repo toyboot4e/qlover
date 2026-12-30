@@ -153,7 +153,7 @@ fn apply(text: &mut String, commands: &[OutputCommand]) {
                 assert!(*n <= len, "{n} backspaces after {text:?}");
                 *text = text.chars().take(len - n).collect();
             }
-            OutputCommand::Text(s) => text.push_str(s),
+            OutputCommand::Text(s) | OutputCommand::Type(s) => text.push_str(s),
             OutputCommand::KeyCombo(_) | OutputCommand::Command(_) => {}
         }
     }
@@ -506,7 +506,7 @@ fn to_plover_json(commands: &[OutputCommand]) -> Value {
         .iter()
         .map(|c| match c {
             OutputCommand::Backspace(n) => json!(["b", n]),
-            OutputCommand::Text(s) => json!(["s", s]),
+            OutputCommand::Text(s) | OutputCommand::Type(s) => json!(["s", s]),
             OutputCommand::KeyCombo(combo) => json!(["c", combo]),
             OutputCommand::Command(command) => json!(["e", command]),
         })

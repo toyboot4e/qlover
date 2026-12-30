@@ -33,6 +33,7 @@ fn every_named_key_has_a_keycode_of_its_own() {
     assert_eq!(named_keycode(Key::F(0)), None);
     assert_eq!(named_keycode(Key::F(13)), None);
     assert_eq!(named_keycode(Key::Char('a')), None);
+    assert_eq!(named_keycode(Key::Press('a')), None);
 }
 
 #[test]
