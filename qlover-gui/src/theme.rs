@@ -18,7 +18,7 @@ pub(crate) struct Palette {
     pub accent: Color32,
     /// Text on [`accent`](Self::accent).
     pub on_accent: Color32,
-    /// Tab that the pointer is on.
+    /// What the pointer is on.
     pub hover: Color32,
     /// Outline of what can be clicked or typed into.
     pub control_border: Color32,
@@ -102,11 +102,13 @@ impl Palette {
         widgets.inactive.bg_fill = self.key;
         widgets.inactive.fg_stroke.color = self.text;
         widgets.inactive.bg_stroke = Stroke::new(1.0, self.control_border);
-        widgets.hovered.weak_bg_fill = self.key_edge;
-        widgets.hovered.bg_fill = self.key_edge;
+        // Light enough to read the text on it.
+        let hovered = self.card.lerp_to_gamma(self.hover, 0.2);
+        widgets.hovered.weak_bg_fill = hovered;
+        widgets.hovered.bg_fill = hovered;
         widgets.hovered.fg_stroke.color = self.text;
-        widgets.hovered.bg_stroke = Stroke::new(1.0, self.accent);
-        widgets.active.weak_bg_fill = self.key_edge;
+        widgets.hovered.bg_stroke = Stroke::new(1.0, self.hover);
+        widgets.active.weak_bg_fill = self.card.lerp_to_gamma(self.hover, 0.3);
         widgets.active.bg_stroke = Stroke::new(1.0, self.accent);
         widgets.active.fg_stroke.color = self.text;
         widgets.open.weak_bg_fill = self.card;
