@@ -311,7 +311,9 @@ impl Translator {
         match m {
             Macro::Undo => while self.history.undo().is_some_and(|t| !t.has_undo()) {},
             Macro::RepeatLastStroke => {
-                if let Some(last) = past.last().map(Translation::last_stroke) {
+                let last = past.last().map(Translation::last_stroke);
+                // A sustained entry can make the last stroke repeat itself, without end.
+                if let Some(last) = last.filter(|&last| last != stroke) {
                     self.enter(lookup, last);
                 }
             }

@@ -290,6 +290,20 @@ fn sustained_entries_translate_while_the_dictionary_does(
 }
 
 #[test]
+fn a_sustained_stroke_that_repeats_itself_does_nothing() {
+    let system = english();
+    let json = r#"{"entry": {"KAT": "cat"}, "dict": {"KAT": "{*+}"}}"#;
+    let dictionary = StenoDictionary::from_modal_json(json, system.keyboard()).unwrap();
+    let mut dicts = Dictionaries::default();
+    dicts.stack.push(dictionary);
+    let stroke = system.keyboard().parse_stroke("KAT").unwrap();
+    let mut tr = Translator::new();
+    for expected in ["cat", ""] {
+        assert_eq!(tr.translate(stroke, &system, &dicts).to_string(), expected);
+    }
+}
+
+#[test]
 fn repeats_the_last_translations() {
     let repeat = |args: &str| {
         let text = format!("=repeat_last_translation{args}");
