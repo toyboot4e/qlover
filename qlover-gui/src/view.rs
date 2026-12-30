@@ -766,7 +766,6 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             ScrollArea::vertical().show(ui, |ui| {
                 let bottom = ui.cursor().top() + height;
                 draw_board(app, ui);
-                draw_suggestions(app, ui);
                 lookup_focus = draw_tabs(app, ui, bottom, false);
             });
             return;
@@ -776,7 +775,6 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
                 .id_salt("left")
                 .show(&mut columns[0], |ui| {
                     draw_board(app, ui);
-                    draw_suggestions(app, ui);
                 });
             let right = &mut columns[1];
             let bottom = right.cursor().top() + height;
@@ -1253,7 +1251,8 @@ fn paint_key(ui: &Ui, area: egui::Rect, unit: f32, lit: f32) -> egui::Rect {
     face
 }
 
-/// Draws the keys of the system, with those of the last stroke lit, and what the stroke typed.
+/// Draws the keys of the system, with those of the last stroke lit, what the stroke typed, and the
+/// outlines of the last words.
 fn draw_board(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
     card(ui, "", |ui| {
@@ -1294,6 +1293,7 @@ fn draw_board(app: &mut App, ui: &mut Ui) {
         }
         let center = Layout::centered_and_justified(egui::Direction::TopDown);
         fixed_area(ui, STROKE_HEIGHT).with_layout(center, |ui| draw_last_stroke(app, ui));
+        draw_suggestions(app, ui);
     });
 }
 
@@ -1379,12 +1379,11 @@ fn draw_suggestion_list(
 
 /// Draws the outlines of the last words.
 fn draw_suggestions(app: &App, ui: &mut Ui) {
-    card(ui, "Suggestions", |ui| {
-        let hint = "outlines of your last words show here";
-        let row = ui.text_style_height(&egui::TextStyle::Body);
-        let height = SUGGESTION_ROWS * (row + SUGGESTION_GAP) - SUGGESTION_GAP;
-        draw_suggestion_list(ui, "suggestions", &app.suggestions, hint, height);
-    });
+    draw_section(ui, "Suggestions");
+    let hint = "outlines of your last words show here";
+    let row = ui.text_style_height(&egui::TextStyle::Body);
+    let height = SUGGESTION_ROWS * (row + SUGGESTION_GAP) - SUGGESTION_GAP;
+    draw_suggestion_list(ui, "suggestions", &app.suggestions, hint, height);
 }
 
 /// Draws the fields of a text and an outline with the entries that start with them, or the entry
