@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["qlover", "qlover-core", "qlover-app", "qlover-gui", "qlover-gui/dylib", "qlover-tui"]
-default-members = ["qlover", "qlover-core", "qlover-app", "qlover-gui", "qlover-tui"]
+members = ["qlover", "qlover-core", "qlover-app", "qlover-firmware", "qlover-gui", "qlover-gui/dylib", "qlover-tui"]
+default-members = ["qlover", "qlover-core", "qlover-app", "qlover-firmware", "qlover-gui", "qlover-tui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,14 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[profile.firmware]
+# The flash of keyboards is small.
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
 
 [workspace.lints.rust]
 missing_docs = "deny"

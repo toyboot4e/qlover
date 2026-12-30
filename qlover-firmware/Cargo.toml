@@ -1,0 +1,24 @@
+[package]
+name = "qlover-firmware"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Steno engine of qlover for the firmware of keyboards, as a C library"
+
+[lib]
+name = "qlover_firmware"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+qlover-core = { path = "../qlover-core" }
+
+[target.'cfg(target_os = "none")'.dependencies]
+linked_list_allocator = { version = "0.10.5", default-features = false, features = ["const_mut_refs"] }
+
+[dev-dependencies]
+qlover = { path = "../qlover" }
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

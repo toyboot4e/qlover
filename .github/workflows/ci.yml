@@ -34,6 +34,8 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       # Only the library builds for wasm, without the code that reads devices.
       - run: cargo clippy -p qlover --lib --target wasm32-unknown-unknown -- -D warnings
+      # RP2040 keyboards have the least of the processors that the engine runs on.
+      - run: cargo clippy -p qlover-firmware --lib --target thumbv6m-none-eabi -- -D warnings
 
   nix:
     name: nix (${{ matrix.os }})

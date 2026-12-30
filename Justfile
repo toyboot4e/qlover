@@ -215,6 +215,15 @@ check-targets:
     cargo clippy --all-targets --target x86_64-unknown-linux-gnu -- -D warnings
     cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
     cargo clippy -p qlover --lib --target wasm32-unknown-unknown -- -D warnings
+    cargo clippy -p qlover-firmware --lib --target thumbv6m-none-eabi -- -D warnings
+
+# Builds the steno engine for the firmware of keyboards, as for `thumbv6m-none-eabi`.
+firmware target:
+    cargo build -p qlover-firmware --profile firmware --target {{ target }}
+
+# Runs the engine with a table of `qlover export` in QEMU, and compares it with this computer.
+emulate table target="thumbv7em-none-eabihf":
+    qlover-firmware/emulator/run.sh {{ quote(table) }} {{ target }}
 
 # Prints the size, dependencies, build time and loading speed of the release build as JSON.
 metrics:
