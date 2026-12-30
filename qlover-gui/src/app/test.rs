@@ -1646,10 +1646,11 @@ fn a_profile_is_copied_then_removed_once_confirmed() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
-    gui.harness.state_mut().new_profile = "work".to_owned();
-    gui.click("Clone");
+    gui.click("Clone…");
+    gui.type_text("work");
+    gui.press(Key::Enter);
     assert_eq!(gui.app().session.profile_name(), "work");
-    assert_eq!(gui.app().new_profile, "");
+    assert_eq!(gui.app().named_profile, None);
     assert_eq!(gui.dictionaries().len(), 2);
     let names = |gui: &Gui| {
         let names = gui.app().session.config().profile_names();
@@ -1844,11 +1845,15 @@ fn the_profile_in_use_is_renamed() {
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
     for (typed, name) in [("quiet", "default"), (" work ", "work")] {
-        gui.harness.state_mut().new_profile = typed.to_owned();
-        gui.click("Rename");
+        let button = gui.harness.get_by_role_and_label(Role::Button, "default");
+        button.focus();
+        gui.run();
+        gui.press(Key::F2);
+        gui.type_text(typed);
+        gui.press(Key::Tab);
         assert_eq!(gui.app().session.profile_name(), name);
     }
-    assert_eq!(gui.app().new_profile, "");
+    assert_eq!(gui.app().named_profile, None);
     assert_eq!(gui.app().unread_errors, 1);
     let gui = Gui::new(dir.path());
     assert_eq!(gui.app().session.profile_name(), "work");
@@ -2021,7 +2026,7 @@ fn a_profile_is_renamed_in_its_place(
     gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
     gui.type_text(&new);
     gui.press(end);
-    prop_assert!(gui.app().renamed_profile.is_none());
+    prop_assert!(gui.app().named_profile.is_none());
     if end != Key::Escape && new != other {
         names[index] = new;
     }
@@ -2186,6 +2191,68 @@ fn a_stroke_changes_settings() {
     }
     gui.click("Messages (1)");
     assert!(gui.shows("settings not changed"));
+}
+
+/// Checks that a new profile is added once it has a name that is free, and that nothing is left of
+/// it otherwise.
+#[proptest(cases = 24)]
+fn a_new_profile_needs_a_name(
+    copy: bool,
+    #[strategy(prop::sample::select(vec!["", "  ", "quiet", "fresh", " fresh "]))]
+    typed: &'static str,
+    #[strategy(prop::sample::select(vec![Key::Enter, Key::Tab, Key::Escape]))] end: Key,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    gui.click(if copy { "Clone…" } else { "+" });
+    gui.type_text(typed);
+    gui.press(end);
+    let taken = typed == "quiet" && end != Key::Escape;
+    prop_assert_eq!(gui.app().unread_errors, usize::from(taken));
+    // A taken name can be corrected after enter.
+    let stays = taken && end == Key::Enter;
+    prop_assert_eq!(gui.app().named_profile.is_some(), stays);
+    if stays {
+        gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        gui.type_text("fresh");
+        gui.press(Key::Enter);
+        prop_assert!(gui.app().named_profile.is_none());
+    }
+    let added = stays || (typed.trim() == "fresh" && end != Key::Escape);
+    let mut names = vec!["default", "quiet"];
+    names.extend(added.then_some("fresh"));
+    let config = Config::load_dir(dir.path()).unwrap();
+    prop_assert_eq!(config.profile_names(), names);
+    let used = if added { "fresh" } else { "default" };
+    prop_assert_eq!(gui.app().session.profile_name(), used);
+}
+
+/// Checks that a click on another profile, which ends the naming, keeps the new name.
+#[proptest(cases = 8)]
+fn a_click_on_another_profile_keeps_the_name(is_new: bool) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    if is_new {
+        gui.click("+");
+    } else {
+        let button = gui.harness.get_by_role_and_label(Role::Button, "default");
+        button.click_secondary();
+        gui.run();
+    }
+    gui.type_text("fresh");
+    let other = gui.harness.get_by_role_and_label(Role::Button, "quiet");
+    other.click();
+    gui.run();
+    let config = Config::load_dir(dir.path()).unwrap();
+    let names = if is_new {
+        vec!["default", "quiet", "fresh"]
+    } else {
+        vec!["fresh", "quiet"]
+    };
+    prop_assert_eq!(config.profile_names(), names);
+    prop_assert_eq!(gui.app().session.profile_name(), "quiet");
 }
 
 #[test]
@@ -3074,7 +3141,8 @@ fn the_buttons_of_the_profiles_stay_apart(#[strategy(420.0..1400.0f32)] width: f
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
     gui.click("Settings");
-    let rects = ["New", "Clone", "Rename", "Remove…"].map(|b| gui.harness.get_by_label(b).rect());
+    let rects =
+        ["This is the default", "Clone…", "Remove…"].map(|b| gui.harness.get_by_label(b).rect());
     for pair in rects.windows(2) {
         prop_assert!(pair[0].right() <= pair[1].left(), "{:?}", pair);
     }
@@ -3402,7 +3470,7 @@ fn undoing_leaves_text_fields_and_other_profiles_alone() {
     gui.harness.state_mut().change_dictionaries(action);
     gui.run();
     assert!(gui.app().can_edit_again(false));
-    gui.harness.state_mut().ask_new_profile();
+    gui.harness.state_mut().ask_new_profile(false);
     gui.run();
     gui.type_text("a");
     gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);

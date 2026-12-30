@@ -32,8 +32,8 @@ use qlover::{
 
 use crate::{
     app::{
-        App, DictionaryAction, EMPTY, EditedEntry, Entry, GitMissing, LogTab, RenamedProfile,
-        Window,
+        App, DictionaryAction, EMPTY, EditedEntry, Entry, GitMissing, LogTab, NamedProfile,
+        ProfileToName, Window,
     },
     theme::Palette,
     type_ahead::TypeAhead,
@@ -1043,7 +1043,7 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
         app.switch_profile(&picked);
     }
     if new {
-        app.ask_new_profile();
+        app.ask_new_profile(false);
     }
 }
 
@@ -2149,11 +2149,11 @@ fn draw_plugin_replacement(app: &mut App, ctx: &egui::Context) {
 /// Position of the profile that the user drags to another place.
 struct DraggedProfile(usize);
 
-/// Draws the choice of the profile, and the controls to make it the default, add, rename and remove
-/// one.
+/// Draws the choice of the profile, and the controls to add one, rename it in its place, make it
+/// the default, clone and remove it.
 fn draw_profiles(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = ROW;
-    let mut renamed = app.renamed_profile.take();
+    let mut named = app.named_profile.take();
     let mut finished = None;
     let loads = app.loading().is_some();
     let config = app.session.config();
@@ -2161,13 +2161,17 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
     let shown = app.shown_profile();
     let mut switch = None;
     let mut moved = None;
-    let mut save = false;
+    let (mut add_new, mut add_copy) = (false, false);
     let names = config.profile_names();
     let mut buttons = Vec::new();
     ui.horizontal_wrapped(|ui| {
         for (i, name) in names.iter().enumerate() {
-            if let Some(profile) = renamed.as_mut().filter(|p| p.name == *name) {
-                let (field, end) = draw_renamed_profile(ui, profile, loads);
+            let is_named = |p: &&mut NamedProfile| match &p.profile {
+                ProfileToName::Old(old) => old == name,
+                ProfileToName::New { .. } => false,
+            };
+            if let Some(profile) = named.as_mut().filter(is_named) {
+                let (field, end) = draw_named_profile(ui, profile, loads);
                 finished = finished.or(end);
                 buttons.push(field);
                 continue;
@@ -2184,9 +2188,11 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
                         .button_double_clicked(egui::PointerButton::Primary)
                         && at.is_some_and(|at| button.rect.contains(at))
                 });
-            if twice || button.double_clicked() || button.secondary_clicked() {
-                renamed = Some(RenamedProfile {
-                    name: (*name).to_owned(),
+            let by_key = button.has_focus()
+                && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F2));
+            if twice || by_key || button.double_clicked() || button.secondary_clicked() {
+                named = Some(NamedProfile {
+                    profile: ProfileToName::Old((*name).to_owned()),
                     typed: (*name).to_owned(),
                     takes_focus: true,
                 });
@@ -2202,66 +2208,36 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
             buttons.push(button);
         }
         moved = moved.or(profile_dropped(ui, &buttons));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if config.profile_name(None) == current {
-                ui.weak("This is the default");
-            } else {
-                let button = ui.button("Make default");
-                save = button
-                    .on_hover_text("start qlover with this profile")
+        match &mut named {
+            Some(profile) if matches!(profile.profile, ProfileToName::New { .. }) => {
+                finished = finished.or(draw_named_profile(ui, profile, loads).1);
+            }
+            _ => {
+                let add = ui.button("+");
+                add_new = add
+                    .on_hover_text("add a profile with the default settings")
                     .clicked();
             }
-        });
+        }
     });
     let moved = moved.filter(|(from, to)| from != to && *from < names.len());
     let moved = moved.map(|(from, to)| (names[from].to_owned(), to));
-    if save {
-        app.save_default_profile();
-    }
     if let Some((name, to)) = moved {
         app.move_profile(&name, to);
         ui.memory_mut(|m| m.request_focus(buttons[to].id));
     }
-    let only = app.session.config().profile_names().len() == 1;
+    let config = app.session.config();
+    let only = config.profile_names().len() == 1;
     let name = app.session.profile_name().to_owned();
+    let is_default = config.profile_name(None) == name;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        // The rest is for the buttons.
-        let width = (ui.available_width() - 285.0).clamp(50.0, 150.0);
-        let edit = TextEdit::singleline(&mut app.new_profile).hint_text("new profile name");
-        // The line below is to be near the text, however high the row is.
-        let field = ui.scope(|ui| {
-            ui.spacing_mut().interact_size.y = 0.0;
-            long_field(ui, "new profile", edit, Margin::ZERO, width)
-        });
-        let field = field.inner;
-        let colors = palette(ui);
-        let color = if field.has_focus() {
-            colors.accent
+        if is_default {
+            ui.weak("This is the default");
         } else {
-            colors.weak
-        };
-        let line = field.rect.bottom() + 2.0;
-        ui.painter().hline(field.rect.x_range(), line, (1.0, color));
-        if std::mem::take(&mut app.focus_new_profile) {
-            field.request_focus();
-        }
-        let named = !app.new_profile.trim().is_empty();
-        let new = ui.add_enabled(named, egui::Button::new("New"));
-        let new = new.on_hover_text("add a profile with the default settings");
-        let copy = ui.add_enabled(named, egui::Button::new("Clone"));
-        let copy = copy.on_hover_text(format!("add a clone of {name}"));
-        if new.clicked() || (named && entered(ui, &field)) {
-            app.add_profile(false);
-        } else if copy.clicked() {
-            app.add_profile(true);
-        }
-        let rename = ui.add_enabled(named, egui::Button::new("Rename"));
-        let rename = rename.on_hover_text(format!("give {name} this name"));
-        if rename.clicked() {
-            let new = app.new_profile.clone();
-            if app.rename_profile(&name, &new) {
-                app.new_profile.clear();
+            let button = ui.button("Make default");
+            let button = button.on_hover_text("start qlover with this profile");
+            if button.clicked() {
+                app.save_default_profile();
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -2270,30 +2246,44 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
             if remove.clicked() {
                 app.removing_profile = true;
             }
+            let copy = ui.button("Clone…");
+            add_copy = copy
+                .on_hover_text(format!("add a clone of {name}"))
+                .clicked();
         });
     });
-    if let Some(name) = switch {
-        app.switch_profile(&name);
-    }
-    if let (Some(profile), Some(end)) = (&mut renamed, finished) {
-        let same = profile.typed.trim() == profile.name;
-        let done = match end {
-            RenameEnd::Cancel => true,
-            _ if same => true,
-            _ => app.rename_profile(&profile.name, &profile.typed),
+    // It comes before a switch, whose result would replace the session without the change.
+    if let (Some(profile), Some(end)) = (&mut named, finished) {
+        let typed = profile.typed.trim();
+        let retries = end == NamingEnd::Enter;
+        let done = match &profile.profile {
+            _ if end == NamingEnd::Cancel => true,
+            ProfileToName::Old(name) if typed == name => true,
+            ProfileToName::Old(name) => app.rename_profile(name, typed) || !retries,
+            ProfileToName::New { .. } if typed.is_empty() => true,
+            ProfileToName::New { copy } => {
+                app.add_profile(typed, *copy, retries);
+                false
+            }
         };
         // A name that is taken can be corrected.
         profile.takes_focus = true;
-        if done || end == RenameEnd::Leave {
-            renamed = None;
+        if done {
+            named = None;
         }
     }
-    app.renamed_profile = renamed;
+    app.named_profile = named;
+    if let Some(name) = switch {
+        app.switch_profile(&name);
+    }
+    if add_new || add_copy {
+        app.ask_new_profile(add_copy);
+    }
 }
 
-/// How the user ends renaming a profile in the list.
+/// How the user ends naming a profile in the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RenameEnd {
+enum NamingEnd {
     /// By enter.
     Enter,
     /// By going elsewhere, which takes the name as enter does.
@@ -2302,15 +2292,15 @@ enum RenameEnd {
     Cancel,
 }
 
-/// Draws the text field in the place of a profile that the user renames, which waits while the
+/// Draws the text field in the place of a profile that the user names, which waits while the
 /// session changes in another thread. Returns it with how the user ends it, if so.
-fn draw_renamed_profile(
+fn draw_named_profile(
     ui: &mut Ui,
-    profile: &mut RenamedProfile,
+    profile: &mut NamedProfile,
     loads: bool,
-) -> (egui::Response, Option<RenameEnd>) {
+) -> (egui::Response, Option<NamingEnd>) {
     let edit = TextEdit::singleline(&mut profile.typed).hint_text("profile name");
-    let field = framed_field(ui, "renamed profile", edit, field_margin(ui), 120.0);
+    let field = framed_field(ui, "named profile", edit, field_margin(ui), 120.0);
     if loads {
         // It cannot have the focus yet.
         profile.takes_focus = true;
@@ -2321,11 +2311,11 @@ fn draw_renamed_profile(
         return (field, None);
     }
     let end = if entered(ui, &field) {
-        Some(RenameEnd::Enter)
+        Some(NamingEnd::Enter)
     } else if field.lost_focus() && !ui.input(|i| i.key_pressed(Key::Escape)) {
-        Some(RenameEnd::Leave)
+        Some(NamingEnd::Leave)
     } else {
-        (!field.has_focus()).then_some(RenameEnd::Cancel)
+        (!field.has_focus()).then_some(NamingEnd::Cancel)
     };
     (field, end)
 }
@@ -2351,7 +2341,7 @@ fn draw_profile_button(ui: &mut Ui, index: usize, label: String, selected: bool)
             .show(ui.ctx(), |ui| ui.add(new(label)));
     }
     button.on_hover_text(
-        "double-click it to rename it; drag it, or press Alt and an arrow key, to move it",
+        "double-click it or press F2 to rename it; drag it, or press Alt and an arrow key, to move it",
     )
 }
 

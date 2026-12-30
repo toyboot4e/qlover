@@ -140,11 +140,23 @@ pub(crate) struct EditedEntry {
     pub text: String,
 }
 
-/// Profile that the user renames in its place in the list.
+/// Profile that a [`NamedProfile`] is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct RenamedProfile {
-    /// Name that it has.
-    pub name: String,
+pub(crate) enum ProfileToName {
+    /// Profile of the configuration, by the name that it has.
+    Old(String),
+    /// Profile that is only added once it has a name.
+    New {
+        /// Whether it is a copy of the one in use, instead of having the default settings.
+        copy: bool,
+    },
+}
+
+/// Profile that the user names in its place in the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NamedProfile {
+    /// The profile.
+    pub profile: ProfileToName,
     /// What the user typed.
     pub typed: String,
     /// Whether the text field still has to take the keyboard focus.
@@ -253,12 +265,8 @@ pub(crate) struct App {
     deferred: VecDeque<Task>,
     /// Context to draw again with, once the first frame starts.
     ctx: Option<egui::Context>,
-    /// Name of a profile to add in its text field.
-    pub new_profile: String,
-    /// Whether that text field still has to take the keyboard focus.
-    pub focus_new_profile: bool,
-    /// Profile that the user renames in the list, if any.
-    pub renamed_profile: Option<RenamedProfile>,
+    /// Profile that the user names in the list, if any.
+    pub named_profile: Option<NamedProfile>,
     /// Whether the user is asked to confirm removing the profile in use.
     pub removing_profile: bool,
     /// Device whose keymap the user is asked to confirm resetting.
@@ -524,9 +532,7 @@ impl App {
             pick_file,
             pick_folder,
             show_folder,
-            new_profile: String::new(),
-            focus_new_profile: false,
-            renamed_profile: None,
+            named_profile: None,
             removing_profile: false,
             resetting_keymap: None,
             devices: Vec::new(),
@@ -1296,23 +1302,29 @@ impl App {
         self.reload(what, move |session| Ok(session.switch_profile(&name)?));
     }
 
-    /// Shows the text field that names a new profile.
-    pub(crate) fn ask_new_profile(&mut self) {
+    /// Shows the text field that names a new profile, which has the default settings or is a copy
+    /// of the one in use.
+    pub(crate) fn ask_new_profile(&mut self, copy: bool) {
         self.show_settings = true;
-        self.focus_new_profile = true;
+        self.named_profile = Some(NamedProfile {
+            profile: ProfileToName::New { copy },
+            typed: String::new(),
+            takes_focus: true,
+        });
     }
 
-    /// Adds the profile named in the text field and switches to it. It has the default settings, or
-    /// is a copy of the one in use.
-    pub(crate) fn add_profile(&mut self, copy: bool) {
-        let name = self.new_profile.clone();
+    /// Adds a profile and switches to it. It has the default settings, or is a copy of the one in
+    /// use. The text field stays until it is added, and then only if it `retries` a name that is
+    /// taken.
+    pub(crate) fn add_profile(&mut self, name: &str, copy: bool, retries: bool) {
+        let name = name.to_owned();
         let what = format!("profile {}", name.trim());
         self.load(
             Reading::Other(what.clone()),
             move |session| Ok(session.add_profile(&name, copy)?),
             move |app, update| {
-                if update.is_ok() {
-                    app.new_profile.clear();
+                if update.is_ok() || !retries {
+                    app.named_profile = None;
                 }
                 app.reloaded(update, &what);
             },
