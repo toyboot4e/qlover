@@ -118,14 +118,9 @@ const NARROW_TABS: f32 = 410.0;
 /// Height of the line under the name of the open tab.
 const TAB_LINE: f32 = 2.0;
 
-/// Height of a tab, all of which can be clicked.
+/// Height of a tab, all of which can be clicked, and of the heading of a card, which can be next to
+/// tabs.
 const TAB_HEIGHT: f32 = 39.0;
-
-/// Height of the heading of a card.
-const HEADING_HEIGHT: f32 = 30.0;
-
-/// Height of the heading of a card with a list in it.
-const LIST_HEADING_HEIGHT: f32 = 34.0;
 
 /// Opacity of the color behind the name of a tab that is open or under the pointer. It is weaker
 /// than in a button, as it fills more.
@@ -174,8 +169,8 @@ fn card_title(ui: &Ui, title: &str) -> RichText {
     RichText::new(title).size(17.0).color(palette(ui).accent)
 }
 
-/// Draws a card with a title.
-fn card<R>(ui: &mut Ui, title: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
+/// Draws a card.
+fn card<R>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
     let colors = palette(ui);
     Frame::new()
         .fill(colors.card)
@@ -184,21 +179,16 @@ fn card<R>(ui: &mut Ui, title: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
         .inner_margin(Margin::same(CARD_MARGIN as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            if !title.is_empty() {
-                draw_heading(ui, HEADING_HEIGHT, |ui| {
-                    ui.label(card_title(ui, title));
-                });
-            }
             contents(ui)
         })
         .inner
 }
 
 /// Draws the heading of a card, with the same line below as a row of tabs.
-fn draw_heading(ui: &mut Ui, height: f32, contents: impl FnOnce(&mut Ui)) {
+fn draw_heading(ui: &mut Ui, contents: impl FnOnce(&mut Ui)) {
     let mut inside = ui.available_rect_before_wrap();
     let top = inside.top() - CARD_MARGIN;
-    inside.set_bottom(top + height);
+    inside.set_bottom(top + TAB_HEIGHT);
     let layout = Layout::left_to_right(Align::Center);
     let area = egui::UiBuilder::new().max_rect(inside.with_min_y(top));
     contents(&mut ui.new_child(area.layout(layout)));
@@ -849,7 +839,7 @@ fn draw_git_advice(ui: &mut Ui) {
 
 /// Draws what a new user has to do first, which is to install a system.
 fn draw_welcome(app: &mut App, ui: &mut Ui) {
-    card(ui, "", |ui| {
+    card(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label(card_title(ui, "Welcome to qlover"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -889,7 +879,7 @@ fn draw_welcome_end(app: &mut App, ui: &mut Ui) {
     let Some(installed) = app.installed.clone() else {
         return;
     };
-    card(ui, "", |ui| {
+    card(ui, |ui| {
         ui.horizontal(|ui| {
             let title = format!("{} is installed", installed.name);
             ui.label(card_title(ui, &title).color(palette(ui).good));
@@ -1076,14 +1066,36 @@ fn draw_page_tabs(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws the button that shows the settings.
+/// Draws the button that shows the settings, and has a cross to close them while they show.
 fn draw_settings_button(app: &mut App, ui: &mut Ui) -> egui::Response {
+    let (name, open_name) = ("Settings", "Settings ×");
+    let wrap = Some(egui::TextWrapMode::Extend);
+    let widest = egui::WidgetText::from(open_name);
+    let widest = widest.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
+    // It keeps its width, so that nothing moves.
+    let width = widest.size().x + 2.0 * ui.spacing().button_padding.x;
+    let (text, does) = if app.show_settings {
+        (open_name, "Close")
+    } else {
+        (name, "Show")
+    };
+    let button = egui::Button::selectable(app.show_settings, text)
+        .frame_when_inactive(true)
+        .min_size(vec2(width.ceil(), 0.0));
+    let button = ui.add(button);
+    set_label(ui, &button, name);
     let shortcut = ui.ctx().format_shortcut(&SETTINGS_SHORTCUT);
-    let button = choice(ui, app.show_settings, "Settings").on_hover_text(shortcut);
+    let button = button.on_hover_text(format!("{does} the settings ({shortcut})"));
     if button.clicked() {
         app.show_settings = !app.show_settings;
     }
     button
+}
+
+/// Names a widget for screen readers, which its text alone does not do.
+fn set_label(ui: &Ui, widget: &egui::Response, label: &str) {
+    ui.ctx()
+        .accesskit_node_builder(widget.id, |node| node.set_label(label));
 }
 
 /// Draws the switch of the output.
@@ -1221,9 +1233,7 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
             });
         })
         .response;
-    // Only a screen reader needs to be told what the names are.
-    let set_label = |node: &mut egui::accesskit::Node| node.set_label("Profile");
-    ui.ctx().accesskit_node_builder(list.id, set_label);
+    set_label(ui, &list, "Profile");
     list.on_hover_text("Profile in use");
     if picked != current {
         app.switch_profile(&picked);
@@ -1314,9 +1324,9 @@ fn paint_key(ui: &Ui, area: egui::Rect, unit: f32, lit: f32) -> egui::Rect {
 /// outlines of the last words.
 fn draw_board(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
-    card(ui, "", |ui| {
+    card(ui, |ui| {
         let board = Setting::Board(app.session.board_shape());
-        draw_heading(ui, LIST_HEADING_HEIGHT, |ui| draw_setting(app, ui, board));
+        draw_heading(ui, |ui| draw_setting(app, ui, board));
         let keys = |n: u16| f32::from(n) / f32::from(KEY);
         let (columns, rows) = (keys(app.board.width), keys(app.board.height));
         let unit = (ui.available_width() / columns.max(1.0)).min(MAX_KEY);
@@ -1531,7 +1541,7 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
     if app.log_tab == LogTab::Messages {
         app.unread_errors = 0;
     }
-    card(ui, "", |ui| {
+    card(ui, |ui| {
         let narrow = ui.available_width() < NARROW_TABS;
         draw_tab_row(ui, CARD_MARGIN, |ui| draw_tab_names(app, ui, narrow));
         match app.log_tab {
@@ -1658,7 +1668,7 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             .id_salt(app.settings_page)
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                card(ui, "", |ui| match app.settings_page {
+                card(ui, |ui| match app.settings_page {
                     SettingsPage::Profiles => draw_profiles_page(app, ui),
                     SettingsPage::Keymaps => draw_keymap(app, ui),
                     SettingsPage::Application => draw_app_settings(app, ui),
@@ -1729,7 +1739,7 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
 
 /// Draws the settings of the application.
 fn draw_app_settings(app: &mut App, ui: &mut Ui) {
-    draw_heading(ui, HEADING_HEIGHT, |ui| {
+    draw_heading(ui, |ui| {
         ui.label(section_title(ui, "Window"));
     });
     let settings = app.session.config().app();
@@ -1811,7 +1821,7 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
         }
     };
     let mut picked = None;
-    draw_heading(ui, LIST_HEADING_HEIGHT, |ui| {
+    draw_heading(ui, |ui| {
         let label = ui.label(card_title(ui, "System keymap"));
         egui::ComboBox::from_id_salt("keymap system")
             .selected_text(name(&shown))
@@ -3351,7 +3361,6 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
             format!("Entries of {}", app.session.short_name(source))
         }
     };
-    let mut open = true;
     // An entry being changed in the lookup would also take the key.
     let mut close = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     let width = match window {
@@ -3359,52 +3368,66 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
         Window::AddTranslation { .. } => 400.0,
     };
     let mut focus = None;
-    let shown = egui::Window::new(title)
-        .open(&mut open)
-        .collapsible(false)
+    let shown = egui::Window::new(title.as_str())
+        .title_bar(false)
         .resizable(false)
         .default_width(width)
-        .pivot(Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
-        .show(ctx, |ui| match &mut window {
-            Window::AddTranslation {
-                outline,
-                text,
-                target,
-            } => {
-                let enter;
-                let takes_focus = std::mem::take(&mut app.focus_window);
-                (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
-                draw_target(app, ui, target);
-                ui.horizontal(|ui| {
-                    let add = ui.add_enabled(target.is_some(), egui::Button::new("Add"));
-                    if add.clicked() || enter {
-                        app.save_entry(*target, outline, text);
-                        close = true;
-                    }
-                    close |= ui.button("Cancel").clicked();
-                });
+        .anchor(Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .show(ctx, |ui| {
+            close |= draw_window_heading(ui, &title);
+            match &mut window {
+                Window::AddTranslation {
+                    outline,
+                    text,
+                    target,
+                } => {
+                    let enter;
+                    let takes_focus = std::mem::take(&mut app.focus_window);
+                    (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
+                    draw_target(app, ui, target);
+                    ui.horizontal(|ui| {
+                        let add = ui.add_enabled(target.is_some(), egui::Button::new("Add"));
+                        if add.clicked() || enter {
+                            app.save_entry(*target, outline, text);
+                            close = true;
+                        }
+                        close |= ui.button("Cancel").clicked();
+                    });
+                }
+                Window::View { source, filter } => focus = draw_view(app, ui, source, filter),
             }
-            Window::View { source, filter } => focus = draw_view(app, ui, source, filter),
         });
-    if !open || close {
+    if close {
         app.close_window();
         return None;
     }
-    // A window that has just grown moves back onto the screen only when it is drawn again. It may
-    // stay a fraction of a point outside, as egui rounds its place.
-    let screen = ctx.content_rect();
+    // A window whose size changed moves back to the middle only when it is drawn again.
     if let Some(rect) = shown.map(|window| window.response.rect) {
         let id = Id::unique("last place of the window");
         let last = ctx.data(|d| d.get_temp::<egui::Rect>(id));
         ctx.data_mut(|d| d.insert_temp(id, rect));
-        let fits = screen.size().min(rect.size()) == rect.size();
-        if last != Some(rect) && fits && !screen.contains_rect(rect) {
+        if last != Some(rect) {
             ctx.request_repaint();
         }
     }
     app.window = Some(window);
     focus
+}
+
+/// Draws the heading of a window as that of a card, and returns whether the user closes the window.
+fn draw_window_heading(ui: &mut Ui, title: &str) -> bool {
+    let mut closes = false;
+    draw_heading(ui, |ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let close = ui.button("×");
+            set_label(ui, &close, "Close window");
+            closes = close.on_hover_text("Close (Esc)").clicked();
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(egui::Label::new(card_title(ui, title)).truncate());
+            });
+        });
+    });
+    closes
 }
 
 /// Draws the choice of the dictionary that takes a new entry.

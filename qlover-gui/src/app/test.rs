@@ -2559,6 +2559,15 @@ fn a_dictionary_shows_its_own_entries_to_read() {
     assert!(gui.shows("No entries to list"));
 }
 
+/// Returns the place of the title in the window of the entries of a dictionary, whose name the
+/// window itself has too.
+fn title_of_entries(gui: &Gui, dictionary: &str) -> Rect {
+    let title = format!("Entries of {dictionary}");
+    gui.harness
+        .get_by_role_and_label(Role::Label, &title)
+        .rect()
+}
+
 /// Checks that the window of entries has its size before they are listed, however many there are.
 #[proptest(cases = 12)]
 fn a_window_of_entries_keeps_its_size(#[strategy(0..60usize)] count: usize) {
@@ -2570,7 +2579,7 @@ fn a_window_of_entries_keeps_its_size(#[strategy(0..60usize)] count: usize) {
     let view = DictionaryAction::View(0);
     gui.harness.state_mut().change_dictionaries(view);
     gui.harness.run();
-    let title = |gui: &Gui| gui.harness.get_by_label("Entries of user.json").rect();
+    let title = |gui: &Gui| title_of_entries(gui, "user.json");
     let (before, reading) = (title(&gui), gui.harness.get_by_label("Reading…").rect());
     gui.run();
     prop_assert_eq!(title(&gui), before);
@@ -2581,6 +2590,35 @@ fn a_window_of_entries_keeps_its_size(#[strategy(0..60usize)] count: usize) {
     };
     let below = gui.harness.get_by_label(&below).rect();
     prop_assert_eq!(below.top(), reading.top());
+}
+
+/// Checks that dragging the title of the window of entries leaves it in the middle, and that its
+/// button closes it.
+#[proptest(cases = 12)]
+fn a_window_of_entries_stays_in_the_middle(
+    #[strategy(620.0..1400.0f32)] width: f32,
+    #[strategy(-200.0..200.0f32)] x: f32,
+    #[strategy(-200.0..200.0f32)] y: f32,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, 800.0));
+    let view = DictionaryAction::View(0);
+    gui.harness.state_mut().change_dictionaries(view);
+    gui.run();
+    let rect = |gui: &Gui, label| gui.harness.get_by_label(label).rect();
+    let title = title_of_entries(&gui, "user.json");
+    let close = rect(&gui, "Close window");
+    prop_assert!((title.left() - (width - close.right())).abs() < 2.0);
+    gui.harness.drag_at(title.center());
+    gui.run();
+    gui.harness.hover_at(title.center() + vec2(x, y));
+    gui.run();
+    gui.harness.drop_at(title.center() + vec2(x, y));
+    gui.run();
+    prop_assert_eq!(title_of_entries(&gui, "user.json"), title);
+    gui.click("Close window");
+    prop_assert!(gui.app().window.is_none());
 }
 
 /// Checks that the window of entries fits the screen, also when that changes under it.
