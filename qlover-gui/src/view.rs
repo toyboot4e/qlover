@@ -119,6 +119,12 @@ const TAB_PADDING: f32 = 12.0;
 /// than in a button, as it fills more.
 const TAB_FILL: f32 = 0.12;
 
+/// Width of the list of systems next to the tabs of the keymap, which leaves them on one line.
+const KEYMAP_SYSTEM_WIDTH: f32 = 100.0;
+
+/// Narrowest row of those tabs with room for a label before that list.
+const WIDE_KEYMAP: f32 = 440.0;
+
 /// Seconds that the name of a tab takes to light up or go dark.
 const TAB_FADE: f32 = 0.12;
 
@@ -394,40 +400,35 @@ fn choice<'a>(ui: &mut Ui, selected: bool, text: impl egui::IntoAtoms<'a>) -> eg
     ui.add(egui::Button::selectable(selected, text).frame_when_inactive(true))
 }
 
-/// Draws the names of tabs with a line below, as wide as the card that they are in.
+/// Draws the names of tabs at the top of a card with a line below, and returns the area of the row
+/// between the margins of the card.
 ///
-/// The names have a padding to click on, and start at the edge of the card. They are to come first
-/// in the card if they are `on_top`, and have a line above otherwise.
-fn draw_tab_row(ui: &mut Ui, on_top: bool, names: impl FnOnce(&mut Ui)) {
-    let inside = ui.available_rect_before_wrap();
+/// The names have a padding to click on, and start at the edge of the card.
+fn draw_tab_row(ui: &mut Ui, names: impl FnOnce(&mut Ui)) -> egui::Rect {
+    let mut inside = ui.available_rect_before_wrap();
     let narrow = inside.width() < NARROW_TABS;
     let padding = if narrow { 8.0 } else { CARD_MARGIN };
     let mut area = inside.expand2(vec2(CARD_MARGIN, 0.0));
-    if on_top {
-        area.set_top(inside.top() - CARD_MARGIN);
-    }
+    area.set_top(inside.top() - CARD_MARGIN);
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
     row.spacing_mut().button_padding = vec2(padding, TAB_PADDING);
     row.spacing_mut().item_spacing = vec2(0.0, 0.0);
     row.horizontal_wrapped(names);
-    let y = row.min_rect().bottom();
+    inside.set_bottom(row.min_rect().bottom());
     // The area itself would widen the card.
-    let taken = egui::Rect::from_min_max(inside.min, pos2(inside.right(), y));
-    ui.allocate_rect(taken, Sense::hover());
-    let line = inside.x_range().expand(CARD_MARGIN);
-    let border = (1.0, palette(ui).border);
-    ui.painter().hline(line, y, border);
-    if !on_top {
-        ui.painter().hline(line, area.top(), border);
-    }
+    ui.allocate_rect(inside, Sense::hover());
+    let line = area.x_range();
+    ui.painter()
+        .hline(line, inside.bottom(), (1.0, palette(ui).border));
+    inside.with_min_y(area.top())
 }
 
 /// Draws the name of a tab in [`draw_tab_row`], which is filled and underlined if the tab is open
-/// and lights up under the pointer. `corner` rounds its top left, for a name in that of a card.
+/// and lights up under the pointer. The `first` one is in the corner of the card.
 fn tab_name<'a>(
     ui: &mut Ui,
     open: bool,
-    corner: u8,
+    first: bool,
     text: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
     let colors = palette(ui);
@@ -450,7 +451,7 @@ fn tab_name<'a>(
     let pixel = 1.0 / ui.pixels_per_point();
     area.set_bottom(painter.round_to_pixel_center(area.bottom()) - 0.5 * pixel);
     let rounding = egui::CornerRadius {
-        nw: corner,
+        nw: if first { CARD_CORNER - 1 } else { 0 },
         ..egui::CornerRadius::ZERO
     };
     let selected = colors.accent.gamma_multiply(TAB_FILL);
@@ -1317,12 +1318,8 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
         ui.style_mut().override_font_id = Some(FontId::proportional(13.0));
     }
     let mut tab = |app: &mut App, tab, text: RichText| {
-        let corner = if tab == LogTab::Lookup {
-            CARD_CORNER - 1
-        } else {
-            0
-        };
-        let button = tab_name(ui, app.log_tab == tab, corner, text);
+        let first = tab == LogTab::Lookup;
+        let button = tab_name(ui, app.log_tab == tab, first, text);
         if button.clicked() {
             app.log_tab = tab;
             app.focus_lookup = tab == LogTab::Lookup;
@@ -1351,7 +1348,7 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
     }
     card(ui, "", |ui| {
         let narrow = ui.available_width() < NARROW_TABS;
-        draw_tab_row(ui, true, |ui| draw_tab_names(app, ui, narrow));
+        draw_tab_row(ui, |ui| draw_tab_names(app, ui, narrow));
         match app.log_tab {
             LogTab::Lookup => return draw_lookup(app, ui, bottom, scrolls),
             LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
@@ -1500,21 +1497,19 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
 fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
     card(ui, "Profile", |ui| draw_profiles(app, ui));
     card(ui, "", |ui| {
-        let profile = profile_label(app, app.session.profile_name());
-        draw_title_of(ui, "Profile settings", &profile);
-        ui.spacing_mut().interact_size.y = ROW;
         let mut settings = app.session.settings();
         settings.retain(|setting| !is_elsewhere(setting));
         let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
         sections.dedup();
         let shown = app.settings_section.unwrap_or(sections[0]);
-        draw_tab_row(ui, false, |ui| {
-            for section in sections {
-                if tab_name(ui, section == shown, 0, section).clicked() {
+        draw_tab_row(ui, |ui| {
+            for (i, section) in sections.into_iter().enumerate() {
+                if tab_name(ui, section == shown, i == 0, section).clicked() {
                     app.settings_section = Some(section);
                 }
             }
         });
+        ui.spacing_mut().interact_size.y = ROW;
         settings.retain(|setting| setting.section() == shown);
         if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
             draw_log_path(app, ui);
@@ -1538,10 +1533,7 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
 
 /// Draws the keymaps, which profiles share, and the settings of the application.
 fn draw_other_settings(app: &mut App, ui: &mut Ui) {
-    card(ui, "", |ui| {
-        draw_keymap_system(app, ui);
-        draw_keymap(app, ui);
-    });
+    card(ui, "", |ui| draw_keymap(app, ui));
     card(ui, "Application", |ui| {
         let settings = app.session.config().app();
         ui.horizontal(|ui| {
@@ -1608,8 +1600,9 @@ fn draw_other_settings(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws the title of the keymap with a list of the systems, which tells the one of the profile.
-fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
+/// Draws a list of the systems at the right of the tabs of the keymap, which tells the one of the
+/// profile.
+fn draw_keymap_system(app: &mut App, ui: &mut Ui, row: egui::Rect) {
     let in_use = app.session.system_name().clone();
     let shown = app.shown_keymaps().system().clone();
     let name = |system: &SystemSource| {
@@ -1620,23 +1613,28 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
         }
     };
     let mut picked = None;
-    ui.horizontal(|ui| {
-        let label = ui.label(card_title(ui, "System keymap"));
-        egui::ComboBox::from_id_salt("keymap system")
-            .selected_text(name(&shown))
-            .truncate()
-            .show_ui(ui, |ui| {
-                draw_items(ui, |ui, items| {
-                    for system in app.session.systems() {
-                        if items.draw(ui, system == shown, name(&system)) {
-                            picked = Some(system);
-                        }
+    let layout = Layout::right_to_left(Align::Center);
+    // The row goes over the margin of the card, which a scope would widen.
+    let mut beside = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(layout));
+    let list = egui::ComboBox::from_id_salt("keymap system")
+        .width(KEYMAP_SYSTEM_WIDTH)
+        .selected_text(shown.to_string())
+        .truncate()
+        .show_ui(&mut beside, |ui| {
+            draw_items(ui, |ui, items| {
+                for system in app.session.systems() {
+                    if items.draw(ui, system == shown, name(&system)) {
+                        picked = Some(system);
                     }
-                });
-            })
-            .response
-            .labelled_by(label.id);
-    });
+                }
+            });
+        })
+        .response;
+    ui.ctx()
+        .accesskit_node_builder(list.id, |node| node.set_label("Keymap system"));
+    if row.width() >= WIDE_KEYMAP {
+        beside.weak("Keymap of");
+    }
     if let Some(system) = picked.filter(|system| *system != shown) {
         app.show_keymaps_of(&system);
     }
@@ -1644,26 +1642,27 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
 
 /// Draws the keys of a device with the steno keys that they press, which a click changes.
 fn draw_keymap(app: &mut App, ui: &mut Ui) {
-    if app.other_keymaps.is_none() && !app.session.has_system() {
-        ui.weak("needs the system of the profile");
-        return;
-    }
     let machine = app
         .keymap_machine
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
-    let keymaps = app.shown_keymaps().clone();
-    draw_tab_row(ui, false, |ui| {
-        for other in Machine::ALL {
-            if tab_name(ui, other == machine, 0, other.label()).clicked() {
+    let row = draw_tab_row(ui, |ui| {
+        for (i, other) in Machine::ALL.into_iter().enumerate() {
+            if tab_name(ui, other == machine, i == 0, other.label()).clicked() {
                 app.keymap_machine = Some(other);
             }
         }
     });
+    draw_keymap_system(app, ui, row);
+    if app.other_keymaps.is_none() && !app.session.has_system() {
+        ui.weak("needs the system of the profile");
+        return;
+    }
+    let keymaps = app.shown_keymaps().clone();
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
         ui.horizontal_wrapped(|ui| {
-            ui.label("Shared by all profiles that use this system.");
+            ui.label("Profiles with this system share the keymap.");
             let changed = keymaps.is_changed(machine);
             let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
             let reset = reset.on_hover_text("go back to the keys of the system");
@@ -2047,22 +2046,6 @@ fn draw_defaults_url(ui: &mut Ui, url: &mut String) {
             *url = DEFAULT_PLUGIN_URL.to_owned();
         }
         ui.weak("English, Lapwing and Pinchord");
-    });
-}
-
-/// Draws the title of a card about a profile or a system, whose name looks as it does selected
-/// among the others.
-fn draw_title_of(ui: &mut Ui, title: &str, name: &str) {
-    ui.horizontal(|ui| {
-        ui.label(card_title(ui, title));
-        let selection = ui.visuals().selection;
-        Frame::new()
-            .fill(selection.bg_fill)
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(8, 3))
-            .show(ui, |ui| {
-                ui.label(RichText::new(name).color(selection.stroke.color));
-            });
     });
 }
 

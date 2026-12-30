@@ -365,7 +365,6 @@ fn the_keymap_follows_the_system() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    assert!(gui.shows("System keymap"));
     let s = LetterWithSide::parse("S-");
     let bit = Machine::Keyboard.key_bit("space").unwrap();
     let app = gui.harness.state_mut();
@@ -391,7 +390,7 @@ fn the_keymap_of_another_system_changes_without_using_it() {
     let other = systems.iter().find(|s| s.to_string().contains("other"));
     let other = other.unwrap().clone();
     gui.harness
-        .get_by_role_and_label(Role::ComboBox, "System keymap")
+        .get_by_role_and_label(Role::ComboBox, "Keymap system")
         .click();
     gui.run();
     assert!(gui.shows(&format!("{in_use} (in use)")));
@@ -857,7 +856,11 @@ fn the_settings_are_in_the_middle(#[strategy(420.0..2400.0f32)] width: f32) {
     gui.open_settings();
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    let left = gui.harness.get_by_label("Profile settings").rect().left();
+    let left = gui
+        .harness
+        .get_by_label("This is the default")
+        .rect()
+        .left();
     let next = gui.harness.get_by_label("Application").rect().left();
     let right = gui.harness.get_by_label("Choose…").rect().right();
     prop_assert!((left - (width - right)).abs() < 2.0, "{left} {right}");
@@ -1637,7 +1640,7 @@ fn a_shortcut_opens_and_closes_the_settings() {
             .key_press_modifiers(Modifiers::COMMAND, Key::Comma);
         gui.run();
         assert_eq!(gui.app().show_settings, open);
-        assert_eq!(gui.shows("Profile settings"), open);
+        assert_eq!(gui.shows("Protocols and devices"), open);
     }
 }
 
@@ -3146,6 +3149,28 @@ fn the_buttons_of_the_profiles_stay_apart(#[strategy(420.0..1400.0f32)] width: f
     for pair in rects.windows(2) {
         prop_assert!(pair[0].right() <= pair[1].left(), "{:?}", pair);
     }
+}
+
+/// Checks that the list of the systems does not cover the tabs of the keymap.
+#[proptest(cases = 24)]
+fn the_system_stays_beside_the_tabs_of_the_keymap(#[strategy(420.0..1400.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    gui.harness.set_size(vec2(width, 2400.0));
+    gui.run();
+    let tab = |tab| gui.harness.get_by_role_and_label(Role::Button, tab).rect();
+    let (first, last) = (tab("Gemini PR"), tab("Keyboard"));
+    let list = gui
+        .harness
+        .get_by_role_and_label(Role::ComboBox, "Keymap system")
+        .rect();
+    prop_assert!((first.center().y - last.center().y).abs() < 1.0);
+    prop_assert!((first.center().y - list.center().y).abs() < 2.0);
+    let label = gui.harness.query_by_label("Keymap of").map(|l| l.rect());
+    let beside = label.unwrap_or(list);
+    prop_assert!(last.right() <= beside.left(), "{last} {beside}");
+    prop_assert!(beside == list || beside.right() <= list.left());
 }
 
 /// Checks that a list opens on its current item, from which the arrow keys go to the others.
