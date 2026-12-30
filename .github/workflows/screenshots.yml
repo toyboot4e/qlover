@@ -1,6 +1,8 @@
 name: Screenshots
 
-# Takes the pictures of `just screenshots` on each platform, to look at by hand.
+# Takes the pictures of `just screenshots` on each platform, to look at by hand. Keeps those that
+# differ: the top bar, the advice to install git, and a permission, whose arrows are in a font of the
+# system.
 on:
   workflow_dispatch:
 
@@ -52,6 +54,9 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: screenshots-${{ matrix.name }}
-          path: screenshots
+          path: |
+            screenshots/lookup-*.png
+            screenshots/install-without-git-*.png
+            screenshots/permission-*.png
           if-no-files-found: error
           retention-days: 14

@@ -60,8 +60,14 @@ const SCREENS: [(&str, Open); 13] = [
         install_defaults(gui);
     }),
     ("permission", |gui| {
-        let missing = Event::OutputPermission(Some(Permission::Accessibility));
-        gui.events.send(missing).unwrap();
+        let missing = if cfg!(target_os = "linux") {
+            Permission::Uinput
+        } else {
+            Permission::Accessibility
+        };
+        gui.events
+            .send(Event::OutputPermission(Some(missing)))
+            .unwrap();
         gui.run();
     }),
 ];
