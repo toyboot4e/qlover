@@ -351,7 +351,13 @@ pub fn new() -> Result<Box<dyn Output>> {
 /// Returns whether the session is one of X11, where XTEST reaches every application.
 #[cfg(target_os = "linux")]
 pub(crate) fn is_x11_session() -> bool {
-    let is_set = |var: &str| std::env::var_os(var).is_some_and(|v| !v.is_empty());
+    names_x11_session(|var| std::env::var_os(var))
+}
+
+/// Returns whether environment variables are those of an X11 session.
+#[cfg(any(target_os = "linux", test))]
+fn names_x11_session(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    let is_set = |name| var(name).is_some_and(|v| !v.is_empty());
     // XWayland also sets `DISPLAY`, but XTEST there only reaches X11 clients.
     is_set("DISPLAY") && !is_set("WAYLAND_DISPLAY")
 }
@@ -360,10 +366,19 @@ pub(crate) fn is_x11_session() -> bool {
 /// one to the other.
 #[cfg(target_os = "linux")]
 fn new_linux() -> Result<Box<dyn Output>> {
-    let prefer_x11 = is_x11_session();
+    if is_x11_session() {
+        first_available([new_x11, new_uinput])
+    } else {
+        first_available([new_uinput, new_x11])
+    }
+}
+
+/// Creates the first backend that is available, or returns the error of the last.
+#[cfg(any(target_os = "linux", test))]
+fn first_available<T>(backends: [impl FnOnce() -> Result<T>; 2]) -> Result<T> {
     let mut result = Err(PlatformError::Unsupported);
-    for x11 in [prefer_x11, !prefer_x11] {
-        result = if x11 { new_x11() } else { new_uinput() };
+    for new in backends {
+        result = new();
         match &result {
             Ok(_) => break,
             Err(PlatformError::Unsupported) => {}

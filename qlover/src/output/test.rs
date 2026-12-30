@@ -302,3 +302,44 @@ fn a_delay_splits_the_same_keys_between_held_modifiers(
     let with_alt = delayed.0.iter().filter(|g| g[0].1 == Modifiers::ALT);
     prop_assert_eq!(with_alt.count(), usize::from(tabs > 0));
 }
+
+/// Checks that XTEST types only in a session of X11, and not under Wayland, which may set `DISPLAY`
+/// too.
+#[proptest]
+fn a_session_with_wayland_is_not_one_of_x11(
+    #[strategy(prop::option::of(":?[0-9]{0,1}"))] display: Option<String>,
+    #[strategy(prop::option::of("(wayland-[0-9])?"))] wayland: Option<String>,
+) {
+    let var = |name: &str| match name {
+        "DISPLAY" => display.clone().map(Into::into),
+        "WAYLAND_DISPLAY" => wayland.clone().map(Into::into),
+        _ => None,
+    };
+    let is_set = |value: &Option<String>| value.as_ref().is_some_and(|v| !v.is_empty());
+    prop_assert_eq!(
+        names_x11_session(var),
+        is_set(&display) && !is_set(&wayland)
+    );
+}
+
+/// Checks that the other backend stands in for one that is not available, and only then.
+#[proptest]
+fn the_first_available_backend_is_used(works: [bool; 2]) {
+    let created = std::cell::Cell::new(0);
+    let backends = [0, 1].map(|i| {
+        let created = &created;
+        move || {
+            created.set(created.get() + 1);
+            let error = PlatformError::backend(std::io::Error::other(i.to_string()));
+            works[i].then_some(i).ok_or(error)
+        }
+    });
+    let used = first_available(backends).map_err(|e| e.to_string());
+    let expected = match works {
+        [true, _] => Ok(0),
+        [false, true] => Ok(1),
+        [false, false] => Err("backend error: 1".to_owned()),
+    };
+    prop_assert_eq!(used, expected);
+    prop_assert_eq!(created.get(), if works[0] { 1 } else { 2 });
+}
