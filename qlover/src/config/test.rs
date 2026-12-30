@@ -49,6 +49,16 @@ fn write_config(text: &str) -> (tempfile::TempDir, PathBuf) {
     (dir, path)
 }
 
+/// Returns the lines that are ignored in a configuration file.
+fn ignored_lines(path: &Path) -> Vec<usize> {
+    let problems = Config::load(Some(path)).unwrap().take_problems();
+    let line = |problem: &ConfigError| match problem {
+        ConfigError::Ignored { line, .. } => *line,
+        problem => panic!("{problem:?}"),
+    };
+    problems.iter().map(|p| line(p)).collect()
+}
+
 fn outline(s: &str) -> Outline {
     Outline(s.split('/').map(str::to_owned).collect())
 }
@@ -472,12 +482,9 @@ fn listed_dictionaries_leave_out_unlisted_builtin_ones() {
 }
 
 #[test]
-fn unknown_builtin_dictionary_is_an_error() {
+fn unknown_builtin_dictionary_is_ignored() {
     let (_dir, path) = write_config("[profiles.default]\ndictionaries = [\"builtin:nope\"]\n");
-    assert!(matches!(
-        Config::load(Some(&path)),
-        Err(ConfigError::Parse { .. })
-    ));
+    assert_eq!(ignored_lines(&path), [2]);
 }
 
 #[test]
@@ -499,12 +506,66 @@ fn unknown_profile_is_an_error() {
 }
 
 #[test]
-fn unknown_field_is_an_error() {
+fn unknown_field_is_ignored() {
     let (_dir, path) = write_config("[profiles.a]\nchord-mode = \"first-up\"\n");
+    assert_eq!(ignored_lines(&path), [2]);
+}
+
+/// Checks that another setting is saved next to a typo, which stays in the file.
+#[test]
+fn saving_keeps_what_is_ignored() {
+    let text = "[profiles.a]\nchord-mode = \"first-up\"\n";
+    let (_dir, path) = write_config(text);
+    let mut config = Config::load(Some(&path)).unwrap();
+    config
+        .save_setting("a", Setting::ChordMode(ChordMode::AllKeysUp))
+        .unwrap();
+    let saved = fs::read_to_string(&path).unwrap();
+    assert_eq!(saved, format!("{text}chord_mode = \"all-keys-up\"\n"));
+}
+
+/// Checks that qlover starts without a file that is not TOML, whatever profile it is to use, and
+/// does not write to it.
+#[test]
+fn a_file_that_is_not_toml_starts_with_defaults_and_stays() {
+    let text = "[profiles.a]\nundo_levels = \n";
+    let (_dir, path) = write_config(text);
+    for profile in [None, Some("a")] {
+        let args = Args {
+            config: Some(ConfigLocation::File(path.clone())),
+            ..Args::default()
+        };
+        let (mut setup, problems) = Setup::start(args.start_config().unwrap(), profile).unwrap();
+        assert!(matches!(*problems[0], ConfigError::Parse { .. }));
+        assert_eq!(setup.profile_name, DEFAULT_PROFILE);
+        assert!(matches!(
+            setup
+                .config
+                .save_setting(DEFAULT_PROFILE, Setting::ChordMode(ChordMode::AllKeysUp)),
+            Err(ConfigError::Edit { .. })
+        ));
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+}
+
+/// Checks that a start reports the fields and the steno keys that are ignored, and keeps the
+/// others.
+#[test]
+fn setup_starts_without_the_keys_that_do_not_fit() {
+    let text = "typo = 1\n[keymap.english.keyboard]\nS- = [\"q\"]\nQ- = [\"w\"]\nT- = [\"none\"]\n";
+    let (_dir, path) = write_config(text);
+    let (setup, problems) = Setup::start(Config::load(Some(&path)).unwrap(), None).unwrap();
     assert!(matches!(
-        Config::load(Some(&path)),
-        Err(ConfigError::Parse { .. })
+        problems.iter().map(|p| &**p).collect::<Vec<_>>()[..],
+        [
+            ConfigError::Ignored { line: 1, .. },
+            ConfigError::Keymap { .. },
+            ConfigError::Keymap { .. }
+        ]
     ));
+    assert!(!setup.system_missing);
+    let keymaps = setup.config.keymaps(&setup.profile.system);
+    assert_eq!(keymaps.keyboard.keys().collect::<Vec<_>>(), ["S-"]);
 }
 
 #[test]
@@ -568,6 +629,7 @@ fn save_setting_creates_the_file_and_the_profile() {
     let mut config = Config {
         path: path.clone(),
         file: Default::default(),
+        problems: Vec::new(),
     };
     config
         .save_setting(DEFAULT_PROFILE, Setting::ChordMode(ChordMode::AllKeysUp))
@@ -781,24 +843,27 @@ fn report_of_a_valid_config_has_no_problems() {
 }
 
 #[test]
-fn report_of_an_invalid_file_has_the_parse_error() {
-    let (_dir, path) = write_config("default_profile = 1\n");
+fn report_of_an_invalid_file_has_every_error() {
+    let (_dir, path) = write_config("default_profile = 1\n[app]\ntypo = 1\n");
     let args = Args {
         config: Some(ConfigLocation::File(path.clone())),
         ..Args::default()
     };
     let report = Report::new(&args);
     assert!(matches!(
-        report.problems.as_slice(),
-        [ConfigError::Parse { .. }]
+        report.problems.iter().map(|p| &**p).collect::<Vec<_>>()[..],
+        [
+            ConfigError::Ignored { line: 1, .. },
+            ConfigError::Ignored { line: 3, .. }
+        ]
     ));
     let text = report.to_string();
     assert!(text.starts_with(&format!(
-        "config: {}\nerror: invalid configuration",
+        "config: {}\nerror: line 1 of {} is ignored: ",
+        path.display(),
         path.display()
     )));
-    assert!(text.contains("\n  caused by: "));
-    assert!(text.ends_with("\n1 problem found\n"));
+    assert!(text.ends_with("\n2 problems found\n"));
 }
 
 #[proptest]
@@ -963,7 +1028,7 @@ fn profile_reads_the_output_settings() {
     );
 
     let (_dir, path) = write_config("[profiles.default]\nspace_placement = \"middle\"\n");
-    assert!(Config::load(Some(&path)).is_err());
+    assert_eq!(ignored_lines(&path).len(), 1);
 }
 
 #[test]
@@ -1011,13 +1076,10 @@ fn disabled_dictionaries_load_without_translating() {
 }
 
 #[test]
-fn dictionary_table_rejects_unknown_fields() {
+fn dictionary_table_with_unknown_fields_is_ignored() {
     let (_dir, path) =
         write_config("[profiles.default]\ndictionaries = [{ path = \"a.json\", on = true }]\n");
-    assert!(matches!(
-        Config::load(Some(&path)),
-        Err(ConfigError::Parse { .. })
-    ));
+    assert_eq!(ignored_lines(&path), [2]);
 }
 
 #[proptest]
@@ -1108,7 +1170,7 @@ fn reload_reads_the_edited_file_and_dictionaries() {
         Some(&string("cat"))
     );
 
-    fs::write(&path, "[profiles.default]\nchord_mode = 1\n").unwrap();
+    fs::write(&path, "[profiles.default]\nchord_mode = \n").unwrap();
     assert!(matches!(
         Setup::reload(&config, DEFAULT_PROFILE),
         Err(ConfigError::Parse { .. })
@@ -1941,7 +2003,8 @@ fn setup_starts_without_the_default_profile_but_not_without_a_given_one() {
         let config = Config::load(Some(&path)).unwrap();
         let (setup, problems) = Setup::start(config.clone(), None).unwrap();
         assert_eq!(setup.profile_name, name);
-        assert!(matches!(problems[..], [ConfigError::UnknownProfile { .. }]));
+        assert!(matches!(*problems[0], ConfigError::UnknownProfile { .. }));
+        assert_eq!(problems.len(), 1);
         assert!(matches!(
             Setup::start(config, Some("none")),
             Err(ConfigError::UnknownProfile { .. })

@@ -485,6 +485,12 @@ impl Session {
         Ok(Update::System(start))
     }
 
+    /// Returns the errors of what was left out of the configuration file when it was last read,
+    /// once.
+    pub fn take_problems(&mut self) -> Vec<Arc<ConfigError>> {
+        self.config.take_problems()
+    }
+
     /// Reads the configuration file again, as `{PLOVER:reload_config}`.
     ///
     /// The translations survive, as in Plover, unless the system or its keymap is another.
@@ -700,18 +706,19 @@ impl Session {
     ///
     /// Returns a [`ConfigError`] as [`set`](Self::set) does.
     fn set_system(&mut self, source: SystemSource) -> Result<Change, ConfigError> {
-        let defaults = |config: &Config, source: &SystemSource| {
+        let defaults = |config: &mut Config, source: &SystemSource| {
             let profile = Profile {
                 system: source.clone(),
                 ..Profile::default()
             };
-            let system = config.load_system(&profile)?;
+            let system = config.load_fitting_system(&profile)?;
             let dictionaries = profile.dictionary_sources(&system);
             Ok::<_, ConfigError>((system, dictionaries))
         };
         // The files of the old system may be gone since they were read.
-        let old = defaults(&self.config, &self.profile.system).map_or_else(|_| Vec::new(), |d| d.1);
-        let (system, new) = defaults(&self.config, &source)?;
+        let old =
+            defaults(&mut self.config, &self.profile.system).map_or_else(|_| Vec::new(), |d| d.1);
+        let (system, new) = defaults(&mut self.config, &source)?;
         let mut dictionaries = self.dictionaries.clone();
         let is_listed = |config: &Config| {
             let profile = config.profile(&self.profile_name);

@@ -348,7 +348,8 @@ fn settings_of_the_profile_reach_the_engine() {
 
     let config = "[profiles.default]\nundo_levels = 0\n";
     fs::write(dir.path().join("config.toml"), config).unwrap();
-    assert!(session.reload().is_err());
+    session.reload().unwrap();
+    assert_eq!(session.take_problems().len(), 1);
 }
 
 #[test]
@@ -770,14 +771,19 @@ fn a_changed_key_is_written_as_one_would() {
 }
 
 #[test]
-fn a_keymap_that_does_not_fit_the_system_changes_nothing() {
+fn a_keymap_that_does_not_fit_the_system_is_reported_once_and_changes_nothing() {
     let config = "[profiles.default]\ndictionaries = [\"d0.json\"]\n";
     let dir = directory(config, 1);
     let (mut session, _) = start(dir.path());
     let before = session.board();
     let bad = format!("{config}[keymap.english.plover-hid]\n\"Q-\" = [\"T-\"]\n");
     fs::write(dir.path().join("config.toml"), bad).unwrap();
-    assert!(matches!(session.reload(), Err(ConfigError::Keymap { .. })));
+    session.reload().unwrap();
+    assert!(matches!(
+        *session.take_problems()[0],
+        ConfigError::Keymap { .. }
+    ));
+    assert!(session.take_problems().is_empty());
     assert_eq!(session.board(), before);
 }
 
@@ -837,7 +843,8 @@ fn a_paper_tape_is_saved_where_its_message_tells(
 /// Starts a [`Session`] of a profile whose system `mine` is missing, and its [`Engine`].
 fn start_without_system(dir: &Path) -> (Session, Engine) {
     let (setup, problems) = Setup::start(Config::load_dir(dir).unwrap(), None).unwrap();
-    assert!(matches!(problems[..], [ConfigError::UnknownSystem { .. }]));
+    assert!(matches!(*problems[0], ConfigError::UnknownSystem { .. }));
+    assert_eq!(problems.len(), 1);
     let (session, start) = Session::new(setup);
     let engine = start.engine();
     assert!(engine.system.hid_to_keys(u64::MAX).is_empty());

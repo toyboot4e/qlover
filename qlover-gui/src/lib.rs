@@ -103,7 +103,7 @@ fn look() -> anyhow::Result<OperatingSystem> {
 pub fn run(args: &Args) -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let os = look()?;
-    let config = args.load_config()?;
+    let config = args.start_config()?;
     let other_guis = match listen_or_show(config.dir()) {
         Ok(None) => {
             log::info!("qlover runs already, and shows its window");

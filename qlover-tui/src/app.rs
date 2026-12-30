@@ -6,6 +6,7 @@ pub(crate) mod test;
 use std::{
     collections::VecDeque,
     num::NonZeroUsize,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -454,8 +455,8 @@ impl App {
         self.push(Entry::Message(format!("{} started", Args::VERSION)));
     }
 
-    /// Shows the problems of the profile that qlover starts with, if any.
-    pub(crate) fn report(&mut self, problems: Vec<ConfigError>) {
+    /// Shows the problems of what qlover starts with or reads again, if any.
+    pub(crate) fn report(&mut self, problems: Vec<Arc<ConfigError>>) {
         if !problems.is_empty() {
             self.log_tab = LogTab::Messages;
         }
@@ -1248,6 +1249,8 @@ impl App {
             Ok(()) => self.push(Entry::Message(message.to_owned())),
             Err(e) => self.fail(&format!("{message}, but not saved"), e),
         }
+        let problems = self.session.take_problems();
+        self.report(problems);
     }
 
     /// Applies an [`Update`] that was read from files and logs it, or why it was not read.
@@ -1267,6 +1270,8 @@ impl App {
                 self.follow(&update);
                 update.apply(&mut self.engine);
                 self.push(Entry::Message(format!("{what} loaded")));
+                let problems = self.session.take_problems();
+                self.report(problems);
             }
             Err(e) => self.fail(&format!("{what} not loaded"), e),
         }

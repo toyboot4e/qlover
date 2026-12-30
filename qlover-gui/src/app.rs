@@ -9,7 +9,7 @@ use std::{
     io::{self, BufRead, BufReader, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::mpsc,
+    sync::{Arc, mpsc},
     thread,
 };
 
@@ -572,10 +572,10 @@ impl App {
     /// start minimized.
     ///
     /// The welcome tells of a missing system instead if it offers to install one.
-    pub(crate) fn report(&mut self, mut problems: Vec<ConfigError>) {
+    pub(crate) fn report(&mut self, mut problems: Vec<Arc<ConfigError>>) {
         self.has_problems |= !problems.is_empty();
         if self.shows_welcome() {
-            problems.retain(|e| !matches!(e, ConfigError::UnknownSystem { .. }));
+            problems.retain(|e| !matches!(**e, ConfigError::UnknownSystem { .. }));
         }
         if !problems.is_empty() {
             self.log_tab = LogTab::Messages;
@@ -1142,6 +1142,7 @@ impl App {
             Ok(()) => self.push(Entry::Message(message.to_owned())),
             Err(e) => self.fail(&format!("{message}, but not saved"), e),
         }
+        self.report_ignored();
     }
 
     /// Changes a setting and saves it to the profile.
@@ -1731,8 +1732,16 @@ impl App {
                 self.send(Control::Update(update));
                 self.follow_dictionaries();
                 self.push(Entry::Message(format!("{what} loaded")));
+                self.report_ignored();
             }
             Err(e) => self.fail(&format!("{what} not loaded"), e),
+        }
+    }
+
+    /// Logs what was ignored in the configuration that was read again, if any.
+    fn report_ignored(&mut self) {
+        for problem in self.session.take_problems() {
+            self.fail("profile not fully loaded", problem);
         }
     }
 

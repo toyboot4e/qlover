@@ -396,6 +396,26 @@ impl DataSystem {
         Ok(())
     }
 
+    /// Changes the keymaps as [`remap`](Self::remap) does, once the steno keys that do not fit are
+    /// removed from those of the user, and returns the errors of these.
+    pub(crate) fn fit(&mut self, keymaps: &mut Keymaps) -> Vec<SystemError> {
+        let mut errors = Vec::new();
+        for machine in Machine::ALL {
+            let keymap = keymaps.get_mut(machine);
+            let mut fitting = Keymap::new();
+            for (key, device_keys) in std::mem::take(keymap) {
+                fitting.insert(key.clone(), device_keys);
+                if let Err(e) = self.system_keys(machine).remap(&fitting, &self.kbd) {
+                    errors.push(e);
+                    fitting.remove(&key);
+                }
+            }
+            *keymap = fitting;
+        }
+        errors.extend(self.remap(keymaps).err());
+        errors
+    }
+
     /// Returns the keys of a [`Machine`] as the file of the system maps them, whatever
     /// [`remap`](Self::remap) changed.
     pub fn system_keys(&self, machine: Machine) -> DeviceKeys {

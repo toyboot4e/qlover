@@ -86,6 +86,10 @@ Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to overr
 
 `{PLOVER:set_config:'chord_mode':'arpeggiate','undo_levels':10}` changes settings of the profile and saves them, by their names above or by Plover's.
 
-A profile with a missing or invalid system or dictionary does not keep qlover from starting: it runs with the rest and shows the errors in its messages.
+Problems do not keep qlover from starting. It runs with the rest and shows the errors in its messages:
+
+- An unknown field or an invalid value is ignored, and so is an invalid entry of a list, such as one dictionary, or a steno key of a keymap that does not fit the system. Its line stays in the file until you fix it, except that a change to a list or a keymap in the app writes the whole of it without the invalid entries.
+- A file that is not TOML starts qlover with the default settings, and is not written to until it is fixed. If qlover runs already, it keeps the settings it has.
+- A missing or invalid system or dictionary is left out.
 
 `qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any.

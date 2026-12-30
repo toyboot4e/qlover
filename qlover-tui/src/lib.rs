@@ -66,7 +66,7 @@ fn run_app(app: &mut App, hid: &mut HidApi, terminal: &mut DefaultTerminal) -> i
 ///
 /// Returns an error if the configuration cannot be read, or devices or the terminal cannot be used.
 pub fn run(args: &Args) -> anyhow::Result<()> {
-    let (setup, problems) = Setup::start(args.load_config()?, args.profile.as_deref())?;
+    let (setup, problems) = Setup::start(args.start_config()?, args.profile.as_deref())?;
     let mut hid = HidApi::new().context("unable to initialize HID")?;
 
     let remote = Remote::listen_or_log(setup.config.dir());

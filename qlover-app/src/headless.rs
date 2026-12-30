@@ -52,11 +52,19 @@ fn warn_of(permission: &Permission) {
 }
 
 /// Applies an update that was read again to the engine, or logs why there is none.
-fn reload(engine: &mut Engine, update: Result<Update, ConfigError>, what: &str) {
-    match update {
+fn reload(
+    engine: &mut Engine,
+    session: &mut Session,
+    read: fn(&mut Session) -> Result<Update, ConfigError>,
+    what: &str,
+) {
+    match read(session) {
         Ok(update) => {
             update.apply(engine);
             println!("{what} reloaded");
+            for problem in session.take_problems() {
+                print_error(&problem);
+            }
         }
         Err(e) => log::error!("{what} not reloaded: {e}"),
     }
@@ -76,6 +84,9 @@ fn set_config(engine: &mut Engine, session: &mut Session, options: &str) {
                 println!("{message}");
                 if let Err(e) = change.saved {
                     log::error!("{message}, but not saved: {e}");
+                }
+                for problem in session.take_problems() {
+                    print_error(&problem);
                 }
             }
             Err(e) => log::error!("not changed, {message}: {e}"),
@@ -109,12 +120,24 @@ impl Cli {
             | EngineRequest::Configure
             | EngineRequest::Focus => println!("{request:?} needs the TUI or the GUI"),
             EngineRequest::ReloadDictionaries => {
-                reload(engine, session.reload_dictionaries(), "dictionaries");
+                reload(
+                    engine,
+                    session,
+                    Session::reload_dictionaries,
+                    "dictionaries",
+                );
             }
-            EngineRequest::ReloadConfig => reload(engine, session.reload(), "configuration"),
+            EngineRequest::ReloadConfig => {
+                reload(engine, session, Session::reload, "configuration")
+            }
             EngineRequest::SetConfig(options) => set_config(engine, session, &options),
             EngineRequest::ReconnectMachine => {
-                reload(engine, session.reload_dictionaries(), "dictionaries");
+                reload(
+                    engine,
+                    session,
+                    Session::reload_dictionaries,
+                    "dictionaries",
+                );
                 self.reconnect = true;
             }
         }
@@ -161,7 +184,7 @@ impl Cli {
 pub(crate) fn run(args: &Args) -> ! {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    let config = args.load_config().unwrap_or_else(|e| exit_with(&e));
+    let config = args.start_config().unwrap_or_else(|e| exit_with(&e));
     let (setup, problems) =
         Setup::start(config, args.profile.as_deref()).unwrap_or_else(|e| exit_with(&e));
     for problem in problems {

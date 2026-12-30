@@ -3452,3 +3452,17 @@ fn the_selected_dictionary_follows_the_keys(
     names.remove(at);
     prop_assert_eq!(&order(&gui), &names);
 }
+
+#[test]
+fn a_field_ignored_by_a_reload_shows() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let path = dir.path().join("config.toml");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("typo = 1\n{text}")).unwrap();
+    let app = gui.harness.state_mut();
+    let update = app.session.reload().map_err(Into::into);
+    app.reloaded(update, "configuration");
+    let is_told = |e: &Entry| matches!(e, Entry::Error(e) if e.contains("line 1 of "));
+    assert_eq!(app.messages.iter().filter(|m| is_told(&m.1)).count(), 1);
+}

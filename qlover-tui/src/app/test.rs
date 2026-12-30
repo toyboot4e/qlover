@@ -1292,3 +1292,16 @@ fn steno_stays_as_it_was_in_the_next_run() {
         assert_eq!(AppState::load(&path).steno(), enabled);
     }
 }
+
+#[test]
+fn a_field_ignored_by_a_reload_shows() {
+    let dir = directory();
+    let mut app = app(dir.path());
+    let path = dir.path().join("config.toml");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("typo = 1\n{text}")).unwrap();
+    let update = app.session.reload();
+    app.reload(update, "configuration");
+    let is_told = |e: &Entry| matches!(e, Entry::Error(e) if e.contains("line 1 of "));
+    assert_eq!(app.messages.iter().filter(|m| is_told(&m.1)).count(), 1);
+}

@@ -61,6 +61,7 @@
 
 pub mod app;
 pub mod command;
+mod lenient;
 pub mod plugin;
 mod schema;
 #[cfg(test)]
@@ -163,6 +164,18 @@ pub enum ConfigError {
         /// Error of the parser.
         #[source]
         source: toml::de::Error,
+    },
+
+    /// A field or an element of a list in the configuration file is not valid, and reads as if it
+    /// was not there.
+    #[error("line {line} of {} is ignored: {message}", path.display())]
+    Ignored {
+        /// Configuration file.
+        path: PathBuf,
+        /// Line of the error, from 1.
+        line: usize,
+        /// What is wrong.
+        message: String,
     },
 
     /// The configuration file is not valid TOML, found while editing it.
@@ -1369,8 +1382,11 @@ fn xdg_dir(value: Option<OsString>, platform: Option<PathBuf>) -> Option<PathBuf
 pub struct Config {
     /// File that the configuration was read from, which may not exist.
     path: PathBuf,
-    /// Contents of the file.
+    /// Contents of the file, without what is not valid.
     file: ConfigFile,
+    /// Errors of what is not valid in the file, which [`take_problems`](Self::take_problems)
+    /// takes.
+    problems: Vec<Arc<ConfigError>>,
 }
 
 /// Folder that holds a folder for each plugin, by where it comes from.
@@ -1421,11 +1437,13 @@ impl Config {
 
     /// Reads the configuration from a file, or from [`Config::default_path`] if `None`.
     ///
-    /// A missing file at the default path reads as an empty configuration.
+    /// A missing file at the default path reads as an empty configuration. A field that is unknown
+    /// or has a value that is not valid reads as if it was not there, and so does such an element
+    /// of a list, which [`take_problems`](Self::take_problems) tells.
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
+    /// Returns a [`ConfigError`] if the file cannot be read or is not TOML.
     pub fn load(path: Option<&Path>) -> Result<Self, ConfigError> {
         match path {
             Some(path) => Self::read(path.to_owned(), true),
@@ -1433,12 +1451,13 @@ impl Config {
         }
     }
 
-    /// Reads the [`CONFIG_FILE`] of a directory, which reads as an empty configuration if missing.
+    /// Reads the [`CONFIG_FILE`] of a directory as [`Config::load`] does. A missing one reads as an
+    /// empty configuration.
     ///
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if the directory is missing or is not one, or if the file cannot
-    /// be read or is not valid.
+    /// be read or is not TOML.
     pub fn load_dir(dir: &Path) -> Result<Self, ConfigError> {
         let read_error = |source| ConfigError::Read {
             path: dir.to_owned(),
@@ -1458,11 +1477,31 @@ impl Config {
             Err(e) if !required && e.kind() == io::ErrorKind::NotFound => String::new(),
             Err(source) => return Err(ConfigError::Read { path, source }),
         };
-        let file = toml::from_str(&text).map_err(|source| ConfigError::Parse {
+        let (file, errors) = lenient::read(&text).map_err(|source| ConfigError::Parse {
             path: path.clone(),
             source,
         })?;
-        Ok(Self { path, file })
+        let ignored = |e: toml::de::Error| ConfigError::Ignored {
+            path: path.clone(),
+            line: 1 + e.span().map_or(0, |span| {
+                text.bytes()
+                    .take(span.start)
+                    .filter(|b| *b == b'\n')
+                    .count()
+            }),
+            message: e.message().to_owned(),
+        };
+        let problems = errors.into_iter().map(ignored).map(Arc::new).collect();
+        Ok(Self {
+            path,
+            file,
+            problems,
+        })
+    }
+
+    /// Returns the errors of what was left out of the configuration since the last call.
+    pub fn take_problems(&mut self) -> Vec<Arc<ConfigError>> {
+        std::mem::take(&mut self.problems)
     }
 
     /// Reads the file of the configuration again, which reads as an empty configuration if it is
@@ -1470,7 +1509,7 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
+    /// Returns a [`ConfigError`] if the file cannot be read or is not TOML.
     pub fn reload(&self) -> Result<Self, ConfigError> {
         Self::read(self.path.clone(), false)
     }
@@ -1718,14 +1757,41 @@ impl Config {
     /// cannot be read or is not valid, or what the file changes in its keymaps does not fit
     /// it.
     pub fn load_system(&self, profile: &Profile) -> Result<DataSystem, ConfigError> {
+        let mut unfit = Vec::new();
+        let system = self.clone().fit_system(profile, &mut unfit)?;
+        unfit.into_iter().next().map_or(Ok(system), Err)
+    }
+
+    /// Reads the system of a profile as [`Config::load_system`] does, but leaves out what does not
+    /// fit it in the keymaps, as [`take_problems`](Self::take_problems) tells.
+    pub(crate) fn load_fitting_system(
+        &mut self,
+        profile: &Profile,
+    ) -> Result<DataSystem, ConfigError> {
+        let mut unfit = Vec::new();
+        let system = self.fit_system(profile, &mut unfit);
+        self.problems.extend(unfit.into_iter().map(Arc::new));
+        system
+    }
+
+    /// Reads the system of a profile as [`Config::load_system`] does, but leaves out the steno keys
+    /// in the keymaps of the file that do not fit it, whose errors it adds to the others.
+    fn fit_system(
+        &mut self,
+        profile: &Profile,
+        problems: &mut Vec<ConfigError>,
+    ) -> Result<DataSystem, ConfigError> {
         let found = self.find_system(&profile.system)?;
         let mut system = found.read()?;
-        system
-            .remap(&self.keymaps(&found.name))
-            .map_err(|source| ConfigError::Keymap {
-                system: found.name,
-                source,
-            })?;
+        let name = self.keymaps_name(&found.name).map(str::to_owned);
+        if let Some(keymaps) = name.and_then(|name| self.file.keymap.get_mut(&name)) {
+            for source in system.fit(keymaps) {
+                problems.push(ConfigError::Keymap {
+                    system: found.name.clone(),
+                    source,
+                });
+            }
+        }
         if let Some(name) = system.program_file() {
             let path = system.files().path(Path::new(name));
             let module = fs::read(&path).map_err(|source| ConfigError::Read {
@@ -1769,6 +1835,7 @@ impl Config {
     /// The profile is the given name, or else the default one, as in [`Config::profile_name`]. A
     /// system or dictionary shared by profiles is reported once.
     pub fn check(&self, profile: Option<&str>) -> Vec<ConfigError> {
+        let mut config = self.clone();
         let mut problems = Vec::new();
         if let Err(e) = self.profile(self.profile_name(profile)) {
             problems.push(e);
@@ -1783,7 +1850,8 @@ impl Config {
         let listed = self.file.profiles.values().map(|p| self.resolve(p));
         for profile in listed.chain(unlisted) {
             let seen = checked_systems.contains(&profile.system);
-            let system = match self.load_system(&profile) {
+            // The keymap of a system fits from the first time on.
+            let system = match config.fit_system(&profile, &mut problems) {
                 Ok(system) => system,
                 Err(e) => {
                     if !seen {
@@ -2374,19 +2442,22 @@ impl Setup {
     ///
     /// A dictionary that cannot be read is empty. Without its system, the profile has only empty
     /// dictionaries and keys that no device presses. The first profile of the file takes the place
-    /// of a default one that the file does not define.
+    /// of a default one that the file does not define, or of the given one if the file has other
+    /// problems. Those are among the problems too.
     ///
     /// # Errors
     ///
-    /// Returns [`ConfigError::UnknownProfile`] if the file does not define the given profile.
+    /// Returns [`ConfigError::UnknownProfile`] if the file is valid but does not define the given
+    /// profile.
     pub fn start(
-        config: Config,
+        mut config: Config,
         profile: Option<&str>,
-    ) -> Result<(Self, Vec<ConfigError>), ConfigError> {
+    ) -> Result<(Self, Vec<Arc<ConfigError>>), ConfigError> {
+        let known = config.take_problems();
         let mut problems = Vec::new();
         let mut profile_name = config.profile_name(profile).to_owned();
         let read = match config.profile(&profile_name) {
-            Err(e) if profile.is_none() => {
+            Err(e) if profile.is_none() || !known.is_empty() => {
                 problems.push(e);
                 let first = config.file.profiles.keys().next();
                 profile_name = first.map_or(DEFAULT_PROFILE, String::as_str).to_owned();
@@ -2394,7 +2465,7 @@ impl Setup {
             }
             read => read?,
         };
-        let system = config.load_system(&read);
+        let system = config.fit_system(&read, &mut problems);
         let system_missing = system.is_err();
         let system = system.unwrap_or_else(|e| {
             problems.push(e);
@@ -2428,20 +2499,23 @@ impl Setup {
             dicts: Dictionaries { stack },
             system_missing,
         };
-        Ok((setup, problems))
+        let problems = problems.into_iter().map(Arc::new);
+        Ok((setup, known.into_iter().chain(problems).collect()))
     }
 
     /// Picks a profile of a [`Config`] by name, or else its default one, and reads its system
     /// and dictionaries.
     ///
+    /// What does not fit the system in its keymaps is left out, as [`Config::take_problems`] tells.
+    ///
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if the profile is unknown, or its system or a dictionary cannot be
     /// read or is not valid.
-    pub fn load(config: Config, profile: Option<&str>) -> Result<Self, ConfigError> {
+    pub fn load(mut config: Config, profile: Option<&str>) -> Result<Self, ConfigError> {
         let profile_name = config.profile_name(profile).to_owned();
         let profile = config.profile(&profile_name)?;
-        let system = config.load_system(&profile)?;
+        let system = config.load_fitting_system(&profile)?;
         let dicts = profile.load_dictionaries(&system)?;
         Ok(Self {
             config,
@@ -2483,19 +2557,21 @@ pub struct Report {
     ///
     /// A missing file at the default path reads as an empty one.
     pub exists: bool,
-    /// Problems found, from [`Config::load`] or else [`Config::check`].
-    pub problems: Vec<ConfigError>,
+    /// Problems found, from [`Config::load`] and [`Config::check`].
+    pub problems: Vec<Arc<ConfigError>>,
 }
 
 impl Report {
     /// Loads and checks the configuration that [`Args`] pick.
     pub fn new(args: &Args) -> Self {
         let (path, problems) = match args.load_config() {
-            Ok(config) => {
-                let problems = config.check(args.profile.as_deref());
+            Ok(mut config) => {
+                let mut problems = config.take_problems();
+                let found = config.check(args.profile.as_deref());
+                problems.extend(found.into_iter().map(Arc::new));
                 (Some(config.path), problems)
             }
-            Err(e) => (args.config_path(), vec![e]),
+            Err(e) => (args.config_path(), vec![Arc::new(e)]),
         };
         let exists = path.as_deref().is_some_and(Path::exists);
         Self {
@@ -2526,7 +2602,7 @@ impl fmt::Display for Report {
         }
         for problem in &self.problems {
             writeln!(f, "error: {problem}")?;
-            let mut source = std::error::Error::source(problem);
+            let mut source = std::error::Error::source(&**problem);
             while let Some(e) = source {
                 writeln!(f, "  caused by: {e}")?;
                 source = e.source();
@@ -2633,6 +2709,24 @@ Options:
             Some(ConfigLocation::File(path)) => Config::load(Some(path)),
             Some(ConfigLocation::Dir(dir)) => Config::load_dir(dir),
         }
+    }
+
+    /// Reads the configuration that the options pick, to start with. A file that is not TOML reads
+    /// as an empty one, with its error among the [problems](Config::take_problems), and is not written
+    /// to until it is fixed.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read.
+    pub fn start_config(&self) -> Result<Config, ConfigError> {
+        self.load_config().or_else(|e| match e {
+            ConfigError::Parse { ref path, .. } => Ok(Config {
+                path: path.clone(),
+                file: ConfigFile::default(),
+                problems: vec![Arc::new(e)],
+            }),
+            e => Err(e),
+        })
     }
 
     /// Returns the configuration file that the options pick, if the platform has a configuration
@@ -2749,11 +2843,14 @@ Options:
     ///
     /// # Errors
     ///
-    /// Returns an error if the profile cannot be loaded, keyboards lack something that it needs, or
-    /// the file cannot be written.
+    /// Returns an error if the profile cannot be loaded whole, keyboards lack something that it
+    /// needs, or the file cannot be written.
     #[cfg(not(target_family = "wasm"))]
     pub fn export(&self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-        let setup = Setup::load(self.load_config()?, self.profile.as_deref())?;
+        let mut setup = Setup::load(self.load_config()?, self.profile.as_deref())?;
+        if let Some(problem) = setup.config.take_problems().into_iter().next() {
+            return Err(problem.into());
+        }
         let table = crate::table::write(&setup, !self.no_word_list)?;
         fs::write(path, &table)?;
         println!("{}: {} bytes", path.display(), table.len());
