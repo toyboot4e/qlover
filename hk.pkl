@@ -72,6 +72,14 @@ hooks {
         fix = true
         stash = "git"
     }
+    ["pre-push"] {
+        steps {
+            // A commit made here would not be in the push, so this has no fix.
+            ["qlover_defaults"] {
+                check = "scripts/check-defaults.sh"
+            }
+        }
+    }
     ["commit-msg"] {
         steps {
             ["conventional_commit"] {

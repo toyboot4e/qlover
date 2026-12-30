@@ -165,6 +165,11 @@ check-targets:
 metrics:
     @bun .github/metrics.ts measure
 
+# Updates qlover-defaults in `flake.lock` to its latest commit on GitHub, and commits that.
+update-defaults:
+    nix flake update qlover-defaults
+    git diff --quiet flake.lock || git commit -m "build: update qlover-defaults" flake.lock
+
 # Applies the formatters and lint fixes of the commit hook to all files.
 fix:
     hk fix --all
