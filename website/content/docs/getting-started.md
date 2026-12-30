@@ -36,7 +36,7 @@ nix run github:toyboot4e/qlover#with-defaults # GUI
 nix run github:toyboot4e/qlover#tui-with-defaults # TUI only
 ```
 
-Plover HID keyboards work once they are plugged in. To stroke on the keyboard of your computer or on a Gemini PR
+Plover HID keyboards work once they are plugged in. To stroke on an ordinary keyboard or on a Gemini PR
 keyboard, turn it on in the list of the devices: click the status in the bar of the GUI, or press `i` in the terminal
 frontend. There, `e` opens the settings, `m` switches the chord mode and `q` quits.
 

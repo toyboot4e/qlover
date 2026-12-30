@@ -1,8 +1,7 @@
 ---
 source: qlover-tui/src/view/test.rs
 ---
-" qlover   Profile default  [x] Enable steno                 "
-"○ no steno keyboard                                         "
+" qlover   Profile default  [x] Enable steno  ○ Plover HID   "
 "╭ Dictionaries ────────────────────────────────────────────╮"
 "│ ● user.json  0 entries                                   │"
 "│ ● main.json  7 entries                                   │"
@@ -13,6 +12,7 @@ source: qlover-tui/src/view/test.rs
 "╰──────────────────────────────────────────────────────────╯"
 "╭ Strokes  Messages ────── 5 strokes  [x] paper tape  Save ╮"
 "│ #STKPWHRAO*EUFRPBLGTSDZ                                  │"
+"│    K    A          T     " cat"                          │"
 "│   TK     O        G      " dog"                          │"
 "│     PW  A          T     " PWAT"                         │"
 "│    K    A          T     " cat"                          │"

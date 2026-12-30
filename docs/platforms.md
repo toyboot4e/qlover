@@ -21,12 +21,12 @@ Strokes come from all of these machines at once, each with its own chords and [k
 |--------------|------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `plover-hid` | Plover HID protocol over USB                               | Linux: [access to `/dev/hidraw*`](trouble_shooting.md#permissions)                                                                                                       |
 | `gemini-pr`  | Gemini PR protocol over a serial port                      | Linux: [access to the port](trouble_shooting.md#permissions), often by the group `dialout` or `uucp`                                                                     |
-| `keyboard`   | The keyboard of the computer, with Plover's default keymap | macOS: [Accessibility permission](trouble_shooting.md#permissions). Linux: [read access to `/dev/input`, write access to `/dev/uinput`](trouble_shooting.md#permissions) |
+| `keyboard`   | Every ordinary keyboard, with Plover's default keymap      | macOS: [Accessibility permission](trouble_shooting.md#permissions). Linux: [read access to `/dev/input`, write access to `/dev/uinput`](trouble_shooting.md#permissions) |
 
-The list of the devices turns each machine on and off, and shows its devices with whether they are connected. The GUI opens it from the status in the bar and has it in the settings, and the TUI opens it with `i`. The [configuration](config.md) has the same as `plover_hid`, `gemini_pr` with `serial_ports`, and `keyboard`:
+The bar shows which machines are on. The list of the devices turns each on and off, and shows its devices with whether they are connected. The GUI opens it from the bar and has it in the settings, and the TUI opens it with `i`. The [configuration](config.md) has the same as `plover_hid`, `gemini_pr` and `keyboard`:
 
 - Every Plover HID device is read, also one plugged in later.
-- The keyboard of the computer is off at first, as it types no letters while it is on.
-- Gemini PR reads only the serial ports that you pick. Any USB serial port is in the list, as nothing tells whether it is a Gemini PR keyboard before it strokes. Opening the port of another device can restart it, such as an Arduino.
+- Ordinary keyboards, built in or not, are read together. They are off at first, as they type no letters while they are on. On Linux, one plugged in later is read once you turn them off and on.
+- Gemini PR is off at first. It opens every USB serial port, as nothing tells whether one is a Gemini PR keyboard before it strokes. That can restart another device, such as an Arduino. `serial_ports` in the configuration adds ports that are not USB.
 
 While `keyboard` and output are on, its letters, digits and punctuation are strokes in every application. Keys held with a modifier work as usual, and so do all keys once `Enable steno` is off, with `ctrl+o` in the TUI. The GUI and the TUI remember it for the next run, in `state.toml` in `$XDG_STATE_HOME/qlover`, or else in the state or local data directory of the platform.

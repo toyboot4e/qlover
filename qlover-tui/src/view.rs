@@ -7,7 +7,7 @@ use jiff::civil::Time;
 use qlover::{
     EntryField,
     config::{DEFAULT_PROFILE, DictionaryConfig, Setting},
-    input::{self, DeviceRow, Health, Machine},
+    input::{self, DeviceRow, DeviceState, Health},
     model::{
         board::{BoardKey, KEY},
         entries::FoundEntry,
@@ -963,17 +963,12 @@ fn window_content(app: &App, window: &Window) -> Content {
                         switch(inputs.has_machine(machine), &row.label())
                     }
                     DeviceRow::Device(status) => {
-                        let mut line = if status.device.machine == Machine::PloverHid {
-                            let dot = match status.error() {
-                                Some(_) => " ●  ".red(),
-                                None => " ●  ".green(),
-                            };
-                            Line::from(vec![dot, row.label().into()])
-                        } else {
-                            switch(inputs.has(&status.device), &row.label())
+                        let dot = match status.state {
+                            DeviceState::Failed(_) => " ●  ".red(),
+                            DeviceState::Connected => " ●  ".green(),
+                            _ => " ○  ".dim(),
                         };
-                        line.spans.insert(0, "    ".into());
-                        line
+                        Line::from(vec!["    ".into(), dot, row.label().into()])
                     }
                 };
                 if let Some(note) = row.note() {

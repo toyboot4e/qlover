@@ -384,24 +384,25 @@ fn another_profile_of_the_system_keeps_the_translations() {
 
 #[test]
 fn devices_and_a_board_reach_the_engine_and_the_frontend() {
-    let dir = directory("[profiles.default]\ndictionaries = []\n", 0);
+    let dir = directory(
+        "[profiles.default]\ndictionaries = []\nserial_ports = [\"/dev/ttyS0\"]\n",
+        0,
+    );
     let (mut session, mut engine) = start(dir.path());
     let before = session.board();
-    let serial_ports = vec!["/dev/ttyACM0".to_owned()];
     for setting in [
         Setting::PloverHid(false),
-        Setting::GeminiPr(false),
+        Setting::GeminiPr(true),
         Setting::Keyboard(true),
-        Setting::SerialPorts(serial_ports.clone()),
         Setting::Board(BoardShape::UniV4),
     ] {
         apply(session.set(setting).unwrap(), &mut engine);
     }
     let expected = Inputs {
         plover_hid: false,
-        gemini_pr: false,
+        gemini_pr: true,
         keyboard: true,
-        serial_ports,
+        serial_ports: vec!["/dev/ttyS0".to_owned()],
     };
     assert_eq!(engine.inputs(), &expected);
     assert_ne!(session.board(), before);

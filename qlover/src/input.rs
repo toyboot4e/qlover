@@ -40,8 +40,8 @@ pub enum Machine {
         schemars(description = "Serial device that speaks the Gemini PR protocol.")
     )]
     GeminiPr,
-    /// Keyboard of the computer, as in [`keyboard`].
-    #[cfg_attr(test, schemars(description = "Keyboard of the computer."))]
+    /// Ordinary keyboards, built in or not, as in [`keyboard`].
+    #[cfg_attr(test, schemars(description = "Ordinary keyboards, built in or not."))]
     Keyboard,
 }
 
@@ -103,11 +103,13 @@ impl Machine {
 pub struct Inputs {
     /// Whether to read every device of Plover HID.
     pub plover_hid: bool,
-    /// Whether to read the serial ports.
+    /// Whether to read every serial port as Gemini PR, as nothing else tells which ones speak it.
+    ///
+    /// It is off at first, as opening the port of another device can restart it.
     pub gemini_pr: bool,
-    /// Whether to read the keyboard of the computer.
+    /// Whether to read every ordinary keyboard.
     pub keyboard: bool,
-    /// Serial ports to read as Gemini PR, by their names.
+    /// Serial ports that are not at USB, by their names, which are not found by themselves.
     pub serial_ports: Vec<String>,
 }
 
@@ -115,7 +117,7 @@ impl Default for Inputs {
     fn default() -> Self {
         Self {
             plover_hid: true,
-            gemini_pr: true,
+            gemini_pr: false,
             keyboard: false,
             serial_ports: Vec::new(),
         }
@@ -123,7 +125,7 @@ impl Default for Inputs {
 }
 
 impl Inputs {
-    /// Returns whether to read devices of a kind, of which [`Inputs::serial_ports`] picks some.
+    /// Returns whether to read devices of a kind.
     pub fn has_machine(&self, machine: Machine) -> bool {
         match machine {
             Machine::PloverHid => self.plover_hid,
@@ -132,11 +134,19 @@ impl Inputs {
         }
     }
 
+    /// Returns what a user interface calls the kinds of devices to read.
+    pub fn label(&self) -> String {
+        let machines = Machine::ALL.into_iter().filter(|m| self.has_machine(*m));
+        let labels = machines.map(Machine::label).collect::<Vec<_>>();
+        if labels.is_empty() {
+            return "no protocol is on".to_owned();
+        }
+        labels.join(", ")
+    }
+
     /// Returns whether to read a device.
     pub fn has(&self, device: &DeviceInfo) -> bool {
-        let picked =
-            device.machine != Machine::GeminiPr || self.serial_ports.contains(&device.path);
-        picked && self.has_machine(device.machine)
+        self.has_machine(device.machine)
     }
 }
 
@@ -155,11 +165,11 @@ pub struct DeviceInfo {
 }
 
 impl DeviceInfo {
-    /// Returns the keyboard of the computer.
+    /// Returns the ordinary keyboards, which are read together as one device.
     pub fn keyboard() -> Self {
         Self {
             machine: Machine::Keyboard,
-            name: "This computer's keyboard".to_owned(),
+            name: Machine::Keyboard.label().to_owned(),
             path: String::new(),
         }
     }

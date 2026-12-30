@@ -37,7 +37,7 @@ fn a_summary_names_the_devices_that_decide_it(
     let (names, expected) = match (connected, failed, silent) {
         (Some(names), ..) => (names, Health::Connected),
         (None, Some(names), _) => (names[..1].to_vec(), Health::Failed),
-        (None, None, Some(names)) => (names[..1].to_vec(), Health::Waiting),
+        (None, None, Some(names)) => (names[..1].to_vec(), Health::Connected),
         (None, None, None) => (vec!["no steno keyboard".to_owned()], Health::Waiting),
     };
     prop_assert_eq!(health, expected);
@@ -66,6 +66,10 @@ fn rows_have_the_devices_below_their_kind(
         keyboard,
         serial_ports: Vec::new(),
     };
+    let label = inputs.label();
+    for (machine, on) in Machine::ALL.into_iter().zip(on) {
+        prop_assert_eq!(label.split(", ").any(|l| l == machine.label()), on);
+    }
     let rows = rows(&devices, &inputs);
     let mut kinds = Vec::new();
     let mut listed = Vec::new();

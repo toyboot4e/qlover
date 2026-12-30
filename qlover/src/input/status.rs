@@ -41,10 +41,6 @@ impl DeviceStatus {
     /// Returns a few words on the state, or `None` if there is nothing to tell.
     pub fn note(&self) -> Option<&'static str> {
         match self.state {
-            // Nothing tells what is at a port before it strokes.
-            DeviceState::Off if self.device.machine == Machine::GeminiPr => {
-                Some("unknown serial device")
-            }
             DeviceState::Connected if self.device.machine != Machine::Keyboard => Some("connected"),
             DeviceState::Off | DeviceState::Connected => None,
             DeviceState::Missing => Some("not plugged in"),
@@ -57,10 +53,10 @@ impl DeviceStatus {
 /// Row of the list of devices in a user interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceRow<'a> {
-    /// Kind of device, which the user turns on and off, with the state of the keyboard of the
-    /// computer if it is that.
+    /// Kind of device, which the user turns on and off, with the state of the ordinary
+    /// keyboards if it is those.
     Machine(Machine, Option<&'a DeviceStatus>),
-    /// Device of the kind above it. The user turns those at serial ports on and off.
+    /// Device of the kind above it.
     Device(&'a DeviceStatus),
 }
 
@@ -68,7 +64,6 @@ impl DeviceRow<'_> {
     /// Returns what the row is called.
     pub fn label(&self) -> String {
         match self {
-            Self::Machine(Machine::Keyboard, _) => DeviceInfo::keyboard().name,
             Self::Machine(machine, _) => machine.label().to_owned(),
             // The kind is above it.
             Self::Device(status) if status.device.machine == Machine::PloverHid => {
@@ -112,9 +107,9 @@ pub fn rows<'a>(devices: &'a [DeviceStatus], inputs: &Inputs) -> Vec<DeviceRow<'
 /// How well the devices work together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Health {
-    /// At least one can stroke.
+    /// At least one is read, even if no stroke came that tells that it speaks Gemini PR.
     Connected,
-    /// None can stroke yet.
+    /// None is there.
     Waiting,
     /// None can stroke, as one cannot be used.
     Failed,
@@ -133,10 +128,11 @@ pub fn summary(devices: &[DeviceStatus]) -> (String, Health) {
     if let Some(failed) = devices.iter().find(|d| d.error().is_some()) {
         return (format!("cannot use {}", failed.device), Health::Failed);
     }
-    let silent = devices.iter().find(|d| d.state == DeviceState::Silent);
-    let text = match silent {
-        Some(silent) => format!("no strokes yet from {}", silent.device),
-        None => "no steno keyboard".to_owned(),
-    };
-    (text, Health::Waiting)
+    match devices.iter().find(|d| d.state == DeviceState::Silent) {
+        Some(silent) => (
+            format!("no strokes yet from {}", silent.device),
+            Health::Connected,
+        ),
+        None => ("no steno keyboard".to_owned(), Health::Waiting),
+    }
 }

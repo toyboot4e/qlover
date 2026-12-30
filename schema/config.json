@@ -213,8 +213,8 @@
           "type": "boolean"
         },
         "gemini_pr": {
-          "default": true,
-          "description": "Whether strokes come from the Gemini PR devices at the serial ports.",
+          "default": false,
+          "description": "Whether strokes come from Gemini PR devices, by opening every USB serial port.",
           "type": "boolean"
         },
         "key_delay_ms": {
@@ -225,7 +225,7 @@
         },
         "keyboard": {
           "default": false,
-          "description": "Whether strokes come from the keyboard of the computer too, which then types no letters.",
+          "description": "Whether strokes come from every ordinary keyboard too, which then types no letters.",
           "type": "boolean"
         },
         "keyboard_layout": {
@@ -266,7 +266,7 @@
         },
         "serial_ports": {
           "default": [],
-          "description": "Serial ports of Gemini PR devices, such as `/dev/ttyACM0`.",
+          "description": "Serial ports of Gemini PR devices that are not at USB, such as `/dev/ttyS0`.",
           "items": {
             "type": "string"
           },

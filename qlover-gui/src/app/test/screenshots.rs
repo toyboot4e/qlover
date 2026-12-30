@@ -181,14 +181,13 @@ const SCREENS: &[Screen] = &[
             let devices = vec![
                 status(hid("Javelin".to_owned()), DeviceState::Connected),
                 status(DeviceInfo::keyboard(), DeviceState::Off),
-                status(port("/dev/ttyACM0", "Arduino Uno"), DeviceState::Off),
-                status(port("/dev/ttyACM1", "Steno board"), DeviceState::Silent),
+                status(port("/dev/ttyACM0", "Arduino Uno"), DeviceState::Silent),
+                status(port("/dev/ttyACM1", "Steno board"), DeviceState::Connected),
             ];
             gui.events.send(Event::Devices(devices)).unwrap();
-            let ports = vec!["/dev/ttyACM1".to_owned()];
-            gui.harness.state_mut().set(Setting::SerialPorts(ports));
+            gui.harness.state_mut().set(Setting::GeminiPr(true));
             gui.run();
-            gui.click("Javelin (Plover HID)");
+            gui.click("Plover HID, Gemini PR");
         },
     },
     // Windows asks for none.

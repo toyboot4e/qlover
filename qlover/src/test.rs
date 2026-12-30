@@ -1054,7 +1054,10 @@ fn every_device_to_read_is_connected(
                         (true, false) if plugged[i] => Some(DeviceState::Failed(
                             ConnectError::Failed(device.path.clone()),
                         )),
-                        (true, false) => (i > 2).then_some(DeviceState::Missing),
+                        (true, false) => {
+                            let named = engine.inputs().serial_ports.contains(&device.path);
+                            (i > 2 && named).then_some(DeviceState::Missing)
+                        }
                     };
                     prop_assert_eq!(state, expected.as_ref(), "{}", device);
                 }
@@ -1079,7 +1082,7 @@ fn a_serial_port_counts_as_a_keyboard_once_it_strokes() {
     let mut engine = engine();
     let port = DeviceInfo::serial_port("a");
     engine.set_inputs(Inputs {
-        serial_ports: vec!["a".to_owned()],
+        gemini_pr: true,
         ..Inputs::default()
     });
     let (events, link) = DeviceLink::new(port.clone());

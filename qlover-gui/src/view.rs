@@ -19,7 +19,7 @@ use qlover::{
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
-    input::{self, DeviceRow, Health, Machine, chord::ChordMode},
+    input::{self, DeviceRow, DeviceState, Health, Machine, chord::ChordMode},
     model::{
         board::{BoardShape, KEY, Place, key_places},
         entries::{EntryFilter, FoundEntry},
@@ -971,7 +971,7 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
 fn is_elsewhere(setting: &Setting) -> bool {
     matches!(
         setting,
-        Setting::GeminiPr(_) | Setting::SerialPorts(_) | Setting::Keyboard(_) | Setting::Board(_)
+        Setting::GeminiPr(_) | Setting::Keyboard(_) | Setting::Board(_)
     )
 }
 
@@ -988,7 +988,6 @@ fn draw_devices(app: &mut App, ui: &mut Ui) {
         ui.weak("Plug in a Plover HID keyboard, or tick what you stroke on:");
     }
     let mut turned_machine = None;
-    let mut turned_device = None;
     for row in input::rows(&app.devices, &inputs) {
         ui.horizontal(|ui| {
             match row {
@@ -998,18 +997,12 @@ fn draw_devices(app: &mut App, ui: &mut Ui) {
                         turned_machine = Some((machine, on));
                     }
                 }
-                DeviceRow::Device(status) if status.device.machine == Machine::GeminiPr => {
-                    ui.add_space(INDENT);
-                    let mut on = inputs.has(&status.device);
-                    if ui.checkbox(&mut on, row.label()).changed() {
-                        turned_device = Some((status.device.clone(), on));
-                    }
-                }
                 DeviceRow::Device(status) => {
                     ui.add_space(INDENT);
-                    let color = match status.error() {
-                        Some(_) => palette(ui).bad,
-                        None => palette(ui).good,
+                    let color = match status.state {
+                        DeviceState::Failed(_) => palette(ui).bad,
+                        DeviceState::Connected => palette(ui).good,
+                        _ => ui.visuals().weak_text_color(),
                     };
                     // As wide as the box of the others.
                     let size = egui::Vec2::splat(ui.spacing().icon_width);
@@ -1025,9 +1018,6 @@ fn draw_devices(app: &mut App, ui: &mut Ui) {
     }
     if let Some((machine, on)) = turned_machine {
         app.turn_machine(machine, on);
-    }
-    if let Some((device, on)) = turned_device {
-        app.turn_device(&device, on);
     }
 }
 
@@ -2216,10 +2206,7 @@ fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
             let choices = systems.map(Setting::System).collect::<Vec<_>>();
             draw_choices(app, ui, setting, &choices);
         }
-        Setting::PloverHid(_)
-        | Setting::GeminiPr(_)
-        | Setting::SerialPorts(_)
-        | Setting::Keyboard(_) => {
+        Setting::PloverHid(_) | Setting::GeminiPr(_) | Setting::Keyboard(_) => {
             ui.vertical(|ui| draw_devices(app, ui));
         }
         Setting::KeyboardLayout(ref layout) => {

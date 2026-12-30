@@ -348,8 +348,6 @@ fn step(setting: Setting, up: bool, systems: &[SystemSource]) -> Setting {
             SpacePlacement::Before => SpacePlacement::After,
             SpacePlacement::After => SpacePlacement::Before,
         }),
-        // The list of the devices changes them.
-        Setting::SerialPorts(_) => setting,
         Setting::PloverHid(on) => Setting::PloverHid(!on),
         Setting::GeminiPr(on) => Setting::GeminiPr(!on),
         Setting::Keyboard(on) => Setting::Keyboard(!on),
@@ -877,9 +875,7 @@ impl App {
                     | KeyCode::Enter
                     | KeyCode::Char('-' | '+' | ' ') => {
                         let setting = settings[*selected].clone();
-                        if matches!(setting, Setting::SerialPorts(_)) {
-                            self.open(Window::Devices { selected: 0 });
-                        } else if !self.open_choices(&setting, true) {
+                        if !self.open_choices(&setting, true) {
                             let up = !matches!(code, KeyCode::Left | KeyCode::Char('-'));
                             self.step_setting(&setting, up);
                         }
@@ -1305,22 +1301,13 @@ impl App {
         }
     }
 
-    /// Makes the profile read what a row of the devices shows, or not. A device of Plover HID stays
-    /// as it is, as they are all on or off.
+    /// Makes the profile read the kind of device of a row of the devices, or not. A row of one
+    /// device has nothing to change.
     fn toggle_device(&mut self, row: usize) {
         let inputs = self.session.inputs();
-        let setting = match input::rows(&self.devices, &inputs).get(row) {
-            Some(&DeviceRow::Machine(machine, _)) => {
-                Some(Setting::of_machine(machine, !inputs.has_machine(machine)))
-            }
-            Some(DeviceRow::Device(status)) => {
-                let on = !inputs.has(&status.device);
-                Setting::of_device(&status.device, on, inputs.clone())
-            }
-            None => None,
-        };
-        if let Some(setting) = setting {
-            self.set(setting);
+        let row = input::rows(&self.devices, &inputs).get(row).copied();
+        if let Some(DeviceRow::Machine(machine, _)) = row {
+            self.set(Setting::of_machine(machine, !inputs.has_machine(machine)));
         }
     }
 
@@ -1363,9 +1350,10 @@ impl App {
         }
     }
 
-    /// Returns a few words on the devices that can stroke, or on why none can.
+    /// Returns the kinds of devices that are read, and how well the devices work.
     pub(crate) fn connection(&self) -> (String, Health) {
-        input::summary(&self.devices)
+        let (_, health) = input::summary(&self.devices);
+        (self.session.inputs().label(), health)
     }
 
     /// Returns the permissions that typing and the devices lack.

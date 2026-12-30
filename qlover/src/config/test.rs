@@ -1,5 +1,4 @@
 use std::{
-    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     time::Duration,
@@ -1435,7 +1434,6 @@ pub(super) fn setting() -> impl Strategy<Value = Setting> {
         any::<bool>().prop_map(Setting::PloverHid),
         any::<bool>().prop_map(Setting::GeminiPr),
         any::<bool>().prop_map(Setting::Keyboard),
-        prop::collection::vec("[a-z/\"]{1,9}", 0..3).prop_map(Setting::SerialPorts),
         prop::sample::select(&BoardShape::ALL).prop_map(Setting::Board),
         prop::sample::select(&ChordMode::ALL).prop_map(Setting::ChordMode),
         prop::sample::select(&SpacePlacement::ALL).prop_map(Setting::SpacePlacement),
@@ -1539,9 +1537,8 @@ fn a_user_interface_names_each_setting_and_its_value() {
         shown.collect::<Vec<_>>(),
         [
             "Use Plover HID keyboards: on",
-            "Use Gemini PR keyboards: on",
-            "Gemini PR serial ports: none",
-            "Use this computer's keyboard: off",
+            "Use Gemini PR keyboards: off",
+            "Use ordinary keyboards: off",
             "Keyboard display: Steno machine",
             "System: english",
             "Chord mode: first-up",
@@ -1559,8 +1556,6 @@ fn a_user_interface_names_each_setting_and_its_value() {
     );
     let folder = Setting::System(SystemSource("systems/mine".into()));
     assert_eq!(folder.to_string(), "systems/mine");
-    let ports = Setting::SerialPorts(vec!["/dev/ttyACM0".to_owned(), "COM3".to_owned()]);
-    assert_eq!(ports.to_string(), "/dev/ttyACM0, COM3");
 }
 
 #[test]
@@ -1798,47 +1793,19 @@ fn profiles_grow_from_a_missing_file() {
     assert_eq!(read.profile_name(None), "work");
 }
 
-/// Checks that turning devices and kinds of them on and off reads those turned on last, and that a
-/// kind turned on again reads the ports picked before.
+/// Checks that a kind of device is read once its setting is on, whatever the others are.
 #[proptest]
 fn devices_turn_on_and_off_by_their_settings(
-    #[strategy(prop::collection::vec((0..7usize, any::<bool>()), 0..16))] steps: Vec<(usize, bool)>,
+    #[strategy(prop::collection::vec((0..3usize, any::<bool>()), 0..8))] steps: Vec<(usize, bool)>,
 ) {
-    let hid = DeviceInfo {
-        machine: Machine::PloverHid,
-        name: "Javelin".to_owned(),
-        path: "a".to_owned(),
-    };
-    let devices = [
-        hid,
-        DeviceInfo::keyboard(),
-        DeviceInfo::serial_port("/dev/ttyACM0"),
-        DeviceInfo::serial_port("COM3"),
-    ];
     let mut profile = Profile::default();
-    let mut picked = [true, false, false, false];
-    let mut machines = [true, true, false];
+    let mut expected = [true, false, false];
     for (i, on) in steps {
-        if let Some(&machine) = i.checked_sub(4).and_then(|i| Machine::ALL.get(i)) {
-            Setting::of_machine(machine, on).apply(&mut profile);
-            machines[i - 4] = on;
-        } else {
-            let setting = Setting::of_device(&devices[i], on, profile.inputs());
-            prop_assert_eq!(setting.is_none(), i == 0);
-            if let Some(setting) = setting {
-                setting.apply(&mut profile);
-                match i {
-                    1 => machines[2] = on,
-                    _ => picked[i] = on,
-                }
-            }
-        }
-        let [hid, gemini, keyboard] = machines;
-        let expected = [hid, keyboard, gemini && picked[2], gemini && picked[3]];
+        Setting::of_machine(Machine::ALL[i], on).apply(&mut profile);
+        expected[i] = on;
         let inputs = profile.inputs();
-        prop_assert_eq!(devices.each_ref().map(|d| inputs.has(d)), expected);
-        let distinct = inputs.serial_ports.iter().collect::<HashSet<_>>().len();
-        prop_assert_eq!(distinct, inputs.serial_ports.len());
+        prop_assert_eq!(Machine::ALL.map(|m| inputs.has_machine(m)), expected);
+        prop_assert_eq!(inputs.has(&DeviceInfo::serial_port("COM3")), expected[1]);
     }
 }
 
@@ -1850,10 +1817,7 @@ fn a_device_shows_by_its_name() {
     assert_eq!(port.to_string(), "Arduino Uno (COM3)");
     port.name = "USB Serial Device (COM3)".to_owned();
     assert_eq!(port.to_string(), "USB Serial Device (COM3)");
-    assert_eq!(
-        DeviceInfo::keyboard().to_string(),
-        "This computer's keyboard"
-    );
+    assert_eq!(DeviceInfo::keyboard().to_string(), "Keyboard");
 }
 
 #[proptest]

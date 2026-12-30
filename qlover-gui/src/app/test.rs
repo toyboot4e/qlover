@@ -28,7 +28,7 @@ use qlover::{
         plugin::Plugin,
     },
     input::{
-        ConnectError, DeviceInfo, DeviceState, DeviceStatus, Machine, chord::ChordMode,
+        ConnectError, DeviceInfo, DeviceState, DeviceStatus, Health, Machine, chord::ChordMode,
         plover_hid::Bitmask,
     },
     model::{
@@ -300,7 +300,7 @@ fn strokes_show_with_the_outlines_of_the_last_words() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Strokes");
-    assert!(gui.shows("no steno keyboard"));
+    assert!(gui.shows("Plover HID"));
     gui.stroke("KAT");
     gui.stroke("TKOG");
     assert!(gui.shows("KAT/TKOG"));
@@ -1460,21 +1460,20 @@ fn a_failure_to_connect_shows_with_its_reason() {
     let devices = |state| Event::Devices(vec![status(hid("Uni v4".to_owned()), state)]);
     send(&mut gui, Event::NotConnected(error.clone()));
     send(&mut gui, devices(DeviceState::Failed(error)));
-    assert!(gui.shows("cannot use Uni v4 (Plover HID)"));
+    assert_eq!(gui.app().connection().1, Health::Failed);
     gui.click("Messages (1)");
     let (time, _) = gui.app().messages.back().unwrap();
     assert!(gui.shows(&time.strftime("%H:%M:%S").to_string()));
     assert!(gui.shows("no permission"));
     send(&mut gui, devices(DeviceState::Connected));
-    assert!(!gui.shows("cannot use"));
-    assert!(gui.shows("Uni v4 (Plover HID)"));
+    assert_eq!(gui.app().connection().1, Health::Connected);
 }
 
 #[test]
 fn devices_turn_on_and_off_in_their_list() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.click("no steno keyboard");
+    gui.click("Plover HID");
     assert!(gui.shows("looking for devices"));
     let port = DeviceInfo {
         name: "Arduino Uno".to_owned(),
@@ -1492,12 +1491,14 @@ fn devices_turn_on_and_off_in_their_list() {
     };
     send(&mut gui, None, DeviceState::Off);
     assert!(gui.shows("Plug in a Plover HID keyboard"));
-    gui.click("Arduino Uno (/dev/ttyACM0)");
-    assert_eq!(gui.worker.engine.inputs().serial_ports, ["/dev/ttyACM0"]);
+    assert!(!gui.shows("Arduino Uno (/dev/ttyACM0)"));
+    gui.click("Gemini PR");
+    assert!(gui.worker.engine.inputs().gemini_pr);
+    assert!(gui.shows("Arduino Uno (/dev/ttyACM0)"));
     // The list stays open.
-    gui.click("This computer's keyboard");
+    gui.click("Keyboard");
     assert!(gui.worker.engine.inputs().keyboard);
-    gui.click("This computer's keyboard");
+    gui.click("Keyboard");
     assert!(!gui.worker.engine.inputs().keyboard);
     gui.click("Gemini PR");
     assert!(!gui.shows("Arduino Uno (/dev/ttyACM0)"));
@@ -1507,7 +1508,7 @@ fn devices_turn_on_and_off_in_their_list() {
     assert!(!gui.shows("Plug in a Plover HID keyboard"));
     gui.click("Plover HID");
     send(&mut gui, None, DeviceState::Silent);
-    assert!(gui.shows("no strokes yet from Arduino Uno"));
+    assert!(gui.shows("no strokes yet"));
     send(
         &mut gui,
         Some(hid("Javelin".to_owned())),
@@ -1515,7 +1516,6 @@ fn devices_turn_on_and_off_in_their_list() {
     );
     assert!(gui.shows("not plugged in"));
     assert!(!gui.shows("Plug in a Plover HID keyboard"));
-    assert!(gui.shows("Javelin (Plover HID)"), "in the bar");
     assert!(gui.shows("Javelin"), "in the list");
     assert!(gui.shows("connected"));
 }
@@ -2021,7 +2021,7 @@ fn the_bar_wraps_its_parts_one_by_one(
         let parts = [
             list("Profile").rect(),
             gui.harness.get_by_label("Enable steno").rect(),
-            gui.harness.get_by_label("no steno keyboard").rect(),
+            gui.harness.get_by_label("Plover HID").rect(),
         ];
         let settings = gui.harness.get_by_label("Settings").rect();
         let is_first = |rect: &Rect| (rect.center().y - settings.center().y).abs() < 3.0;

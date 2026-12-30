@@ -11,7 +11,7 @@
 //! [profiles.main]
 //! system = "english"
 //! plover_hid = true
-//! gemini_pr = true
+//! gemini_pr = false
 //! serial_ports = []
 //! keyboard = false
 //! board = "steno-machine"
@@ -37,10 +37,10 @@
 //! keep_running = true
 //! ```
 //!
-//! `plover_hid` reads every Plover HID device, `gemini_pr` those at the ports of `serial_ports`,
-//! such as `/dev/ttyACM0`, and `keyboard` that of the computer, as in [`Inputs`]. `board` is the
-//! keyboard that strokes show on, `steno-machine`, `uni-v4`, `polyglot`, `asterisk`,
-//! `mejiro-31` or `keyboard`.
+//! `plover_hid` reads every Plover HID device, `gemini_pr` every USB serial port and those of
+//! `serial_ports`, such as `/dev/ttyS0`, and `keyboard` every ordinary one, as in [`Inputs`].
+//! `board` is the keyboard that strokes show on, `steno-machine`, `uni-v4`, `polyglot`,
+//! `asterisk`, `mejiro-31` or `keyboard`.
 //!
 //! `system` names a system file as in [`data`](crate::model::systems::data): one of a
 //! [`plugin`], as `<plugin>/<system>` or `<system>` alone, or one of the user, as
@@ -94,7 +94,7 @@ use crate::{
         plugin::{PLUGIN_FILE, Plugin, PluginCommand, PluginError},
     },
     input::{
-        DeviceInfo, Inputs, Machine,
+        Inputs, Machine,
         chord::{ChordMode, Repeat},
     },
     model::{
@@ -411,11 +411,11 @@ pub struct Profile {
     pub system: SystemSource,
     /// Whether strokes come from every Plover HID device.
     pub plover_hid: bool,
-    /// Whether strokes come from the Gemini PR devices at the serial ports.
+    /// Whether strokes come from Gemini PR devices, by opening every USB serial port.
     pub gemini_pr: bool,
-    /// Serial ports of Gemini PR devices, such as `/dev/ttyACM0`.
+    /// Serial ports of Gemini PR devices that are not at USB, such as `/dev/ttyS0`.
     pub serial_ports: Vec<String>,
-    /// Whether strokes come from the keyboard of the computer too, which then types no letters.
+    /// Whether strokes come from every ordinary keyboard too, which then types no letters.
     pub keyboard: bool,
     /// Keyboard that strokes show on.
     pub board: BoardShape,
@@ -467,7 +467,7 @@ impl Default for Profile {
         Self {
             system: SystemSource::default(),
             plover_hid: true,
-            gemini_pr: true,
+            gemini_pr: false,
             serial_ports: Vec::new(),
             keyboard: false,
             board: BoardShape::default(),
@@ -498,9 +498,7 @@ pub enum Setting {
     PloverHid(bool),
     /// Whether strokes come from the Gemini PR devices at the serial ports.
     GeminiPr(bool),
-    /// Serial ports of Gemini PR devices.
-    SerialPorts(Vec<String>),
-    /// Whether strokes come from the keyboard of the computer too.
+    /// Whether strokes come from every ordinary keyboard too.
     Keyboard(bool),
     /// Keyboard that strokes show on.
     Board(BoardShape),
@@ -538,7 +536,6 @@ impl Setting {
             Self::PloverHid(_) => "plover_hid",
             Self::GeminiPr(_) => "gemini_pr",
             Self::Keyboard(_) => "keyboard",
-            Self::SerialPorts(_) => "serial_ports",
             Self::Board(_) => "board",
             Self::ChordMode(_) => "chord_mode",
             Self::SpacePlacement(_) => "space_placement",
@@ -561,8 +558,7 @@ impl Setting {
             Self::System(_) => "System",
             Self::PloverHid(_) => "Use Plover HID keyboards",
             Self::GeminiPr(_) => "Use Gemini PR keyboards",
-            Self::Keyboard(_) => "Use this computer's keyboard",
-            Self::SerialPorts(_) => "Gemini PR serial ports",
+            Self::Keyboard(_) => "Use ordinary keyboards",
             Self::Board(_) => "Keyboard display",
             Self::ChordMode(_) => "Chord mode",
             Self::SpacePlacement(_) => "Spaces go",
@@ -582,11 +578,7 @@ impl Setting {
     /// Returns the title of the settings that a user interface shows this one with.
     pub fn section(&self) -> &'static str {
         match self {
-            Self::PloverHid(_)
-            | Self::GeminiPr(_)
-            | Self::SerialPorts(_)
-            | Self::Keyboard(_)
-            | Self::Board(_) => "Device",
+            Self::PloverHid(_) | Self::GeminiPr(_) | Self::Keyboard(_) | Self::Board(_) => "Device",
             Self::System(_)
             | Self::ChordMode(_)
             | Self::DoubleTapRepeat(_)
@@ -611,31 +603,14 @@ impl Setting {
         }
     }
 
-    /// Returns the setting that turns a device on or off, or `None` for one of Plover HID, which
-    /// are all on or off.
-    pub fn of_device(device: &DeviceInfo, on: bool, inputs: Inputs) -> Option<Self> {
-        match device.machine {
-            Machine::PloverHid => None,
-            Machine::Keyboard => Some(Self::Keyboard(on)),
-            Machine::GeminiPr => {
-                let mut ports = inputs.serial_ports;
-                ports.retain(|port| *port != device.path);
-                if on {
-                    ports.push(device.path.clone());
-                }
-                Some(Self::SerialPorts(ports))
-            }
-        }
-    }
-
     /// Returns which devices the setting has no effect on, for a user interface to tell, or `None`
     /// if it does not depend on the device.
     pub fn note(&self) -> Option<&'static str> {
         match self {
             Self::ChordMode(_) => Some(
                 "The chord mode is not for Gemini PR, whose keyboards decide it themselves. \
-                 Arpeggiate, where space ends a stroke of keys pressed one by one, is for this \
-                 computer's keyboard only.",
+                 Arpeggiate, where space ends a stroke of keys pressed one by one, is for ordinary \
+                 keyboards only.",
             ),
             Self::DoubleTapRepeat(_) | Self::RepeatDelayMs(_) | Self::RepeatIntervalMs(_) => {
                 Some("Repeating is not for Gemini PR, which does not tell when keys are held.")
@@ -666,7 +641,6 @@ impl Setting {
             Self::PloverHid(on) => profile.plover_hid = on,
             Self::GeminiPr(on) => profile.gemini_pr = on,
             Self::Keyboard(on) => profile.keyboard = on,
-            Self::SerialPorts(ports) => profile.serial_ports = ports,
             Self::Board(shape) => profile.board = shape,
             Self::ChordMode(mode) => profile.chord_mode = mode,
             Self::SpacePlacement(placement) => profile.space_placement = placement,
@@ -689,7 +663,6 @@ impl Setting {
         let number = |n: u64| i64::try_from(n).unwrap_or(i64::MAX).into();
         Some(match *self {
             Self::System(ref source) => source.to_string().into(),
-            Self::SerialPorts(ref ports) => ports.iter().collect::<toml_edit::Array>().into(),
             Self::KeyboardLayout(ref layout) => layout.as_deref()?.into(),
             Self::Board(shape) => shape.name().into(),
             Self::ChordMode(mode) => mode.name().into(),
@@ -712,8 +685,6 @@ impl fmt::Display for Setting {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::System(source) => write!(f, "{source}"),
-            Self::SerialPorts(ports) if ports.is_empty() => f.write_str("none"),
-            Self::SerialPorts(ports) => f.write_str(&ports.join(", ")),
             Self::KeyboardLayout(layout) => {
                 f.write_str(layout.as_deref().unwrap_or("of the environment"))
             }
@@ -899,7 +870,6 @@ impl Profile {
         [
             Setting::PloverHid(self.plover_hid),
             Setting::GeminiPr(self.gemini_pr),
-            Setting::SerialPorts(self.serial_ports.clone()),
             Setting::Keyboard(self.keyboard),
             Setting::Board(self.board),
             Setting::System(self.system.clone()),

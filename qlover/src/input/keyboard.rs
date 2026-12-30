@@ -1,4 +1,4 @@
-//! Keyboard of the computer as a steno machine, by default with the keys of Plover's keymap.
+//! Every ordinary keyboard as a steno machine, by default with the keys of Plover's keymap.
 //!
 //! While strokes are typed, the keys of [`KEYS`] do not reach other applications. Held with a
 //! modifier, they do as usual, so that shortcuts work.

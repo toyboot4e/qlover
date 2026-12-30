@@ -1,7 +1,7 @@
 ---
 source: qlover-tui/src/view/test.rs
 ---
-" qlover   Profile default  [x] Enable steno  ○ no steno keyboard                                              "
+" qlover   Profile default  [x] Enable steno  ○ Plover HID                                                     "
 "╭ Steno machine ──────────────────────────────────╮╭ Strokes  Messages ───── 5 strokes  [ ] paper tape  Save ╮"
 "│  S   T   P   H   *       *   F   P   L   T   D  ││ KAT           " cat"                                    │"
 "│ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀     ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀ ││ TKOG          " dog"                                    │"

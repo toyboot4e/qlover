@@ -22,7 +22,7 @@ use qlover::{
         app::{AppSetting, AppSettings, Appearance},
         plugin::PluginCommand,
     },
-    input::{self, ConnectError, DeviceInfo, DeviceStatus, Health, Machine},
+    input::{self, ConnectError, DeviceStatus, Health, Machine},
     model::{
         board::Board,
         dictionary::Builtin,
@@ -585,9 +585,10 @@ impl App {
         }
     }
 
-    /// Returns a few words on the devices that can stroke, or on why none can.
+    /// Returns the kinds of devices that are read, and how well the devices work.
     pub(crate) fn connection(&self) -> (String, Health) {
-        input::summary(&self.devices)
+        let (_, health) = input::summary(&self.devices);
+        (self.session.inputs().label(), health)
     }
 
     /// Returns the permissions that typing and the devices lack.
@@ -1306,13 +1307,6 @@ impl App {
             Err(e) => self.fail("strokes not saved", e),
         }
         self.log_tab = LogTab::Messages;
-    }
-
-    /// Makes the profile read a device or not.
-    pub(crate) fn turn_device(&mut self, device: &DeviceInfo, on: bool) {
-        if let Some(setting) = Setting::of_device(device, on, self.session.inputs()) {
-            self.set(setting);
-        }
     }
 
     /// Makes the profile read a kind of device or not.
