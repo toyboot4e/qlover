@@ -1520,6 +1520,9 @@ impl App {
                 {
                     self.fail("failed to type", e);
                 }
+                if let Some(error) = self.engine.take_log_error() {
+                    self.error(error);
+                }
                 // Before any window opens, which sets the translations aside.
                 if self.window.is_none() {
                     let found = self.engine.suggest();

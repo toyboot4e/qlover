@@ -193,6 +193,8 @@ pub struct Session {
     systems: Vec<SystemSource>,
     /// Plugins that the systems come from.
     plugins: Vec<Arc<Plugin>>,
+    /// Errors of the plugins that are not valid.
+    plugin_errors: Vec<Arc<ConfigError>>,
     /// Dictionary files in the folder of the system, and its default ones from elsewhere.
     system_files: Vec<DictionarySource>,
     /// Keys of a device in the system in use.
@@ -212,6 +214,11 @@ fn shortest_end<'a>(name: &'a str, others: &[String]) -> &'a str {
         .map(|(i, _)| &name[i + 1..])
         .find(|end| !end.is_empty() && !others.iter().any(|other| has_end(other, end)))
         .unwrap_or(name)
+}
+
+/// Returns the errors of the plugins of a configuration, which clones of a [`Session`] share.
+fn plugin_errors(config: &Config) -> Vec<Arc<ConfigError>> {
+    config.plugin_errors().into_iter().map(Arc::new).collect()
 }
 
 /// Changes that take back an edit of a dictionary file.
@@ -234,6 +241,7 @@ impl Session {
             files: setup.system.files().clone(),
             systems: setup.config.systems(),
             plugins: setup.config.plugins(),
+            plugin_errors: plugin_errors(&setup.config),
             system_files: DictionarySource::of_system(&setup.system),
             keymap: if setup.system_missing {
                 DeviceKeymap::by_name(setup.system.keyboard())
@@ -296,6 +304,12 @@ impl Session {
     /// Returns the plugins as of when the configuration was last read, sorted by name.
     pub fn plugins(&self) -> &[Arc<Plugin>] {
         &self.plugins
+    }
+
+    /// Returns the errors of the plugins that are not valid, as of when
+    /// [`plugins`](Self::plugins) were read.
+    pub fn plugin_errors(&self) -> &[Arc<ConfigError>] {
+        &self.plugin_errors
     }
 
     /// Returns whether the plugin with the default system is installed.
@@ -422,6 +436,7 @@ impl Session {
             }
             Err(e) => {
                 self.plugins = self.config.plugins();
+                self.plugin_errors = plugin_errors(&self.config);
                 self.systems = self.config.systems();
                 Err(e)
             }

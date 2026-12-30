@@ -30,7 +30,7 @@ pub use git::InstallError;
 
 use std::{
     collections::{BTreeMap, HashSet},
-    fs,
+    fs, io,
     path::{Component, Path, PathBuf},
     sync::Arc,
 };
@@ -238,18 +238,27 @@ pub(super) fn leaves(path: &Path) -> bool {
     false
 }
 
-/// Reads the plugins in folders, sorted by name, and the errors of those that are not valid.
+/// Reads the plugins in folders, sorted by name, and the errors of those that are not valid and of
+/// folders that cannot be read.
 ///
 /// The first folder with a plugin of a name takes precedence.
 pub(super) fn read_plugins(dirs: &[PluginsDir]) -> (Vec<Arc<Plugin>>, Vec<ConfigError>) {
     let mut names = HashSet::new();
     let mut plugins = Vec::new();
     let mut errors = Vec::new();
-    for entry in dirs
-        .iter()
-        .filter_map(|dir| fs::read_dir(dir.path()).ok())
-        .flat_map(|entries| entries.filter_map(Result::ok))
-    {
+    let mut entries = Vec::new();
+    for dir in dirs {
+        let read = fs::read_dir(dir.path()).and_then(Iterator::collect::<io::Result<Vec<_>>>);
+        match read {
+            Ok(read) => entries.extend(read),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(source) => errors.push(ConfigError::Read {
+                path: dir.path().to_owned(),
+                source,
+            }),
+        }
+    }
+    for entry in entries {
         let dir = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         // A hidden one may be half installed.

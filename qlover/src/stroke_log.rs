@@ -45,6 +45,8 @@ pub struct StrokeLog {
     file: Option<File>,
     /// Whether writing failed, which ends the log until the options change.
     failed: bool,
+    /// Why it failed, until a frontend takes it.
+    error: Option<String>,
 }
 
 impl StrokeLog {
@@ -82,9 +84,16 @@ impl StrokeLog {
             .iter()
             .try_for_each(|line| self.write(line, MAX_BYTES))
         {
-            log::error!("cannot log to {}: {e}", self.options.path.display());
+            let error = format!("cannot log to {}: {e}", self.options.path.display());
+            log::error!("{error}");
             self.failed = true;
+            self.error = Some(error);
         }
+    }
+
+    /// Returns why writing failed, once.
+    pub(crate) fn take_error(&mut self) -> Option<String> {
+        self.error.take()
     }
 
     /// Writes a line with the time, starting another file if it would reach a size in bytes.

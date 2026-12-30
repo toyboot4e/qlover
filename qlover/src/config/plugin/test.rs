@@ -4,6 +4,7 @@ use proptest::prelude::*;
 use test_strategy::proptest;
 
 use super::{PluginError, PluginFile, leaves};
+use crate::config::{ConfigError, PluginsDir};
 
 /// Checks that a path leaves its folder when any start of it has more `..` than names.
 #[proptest]
@@ -48,6 +49,25 @@ fn invalid_plugins_are_errors() {
     }
     let outside = PluginFile::from_toml("format = 1\n[systems]\na = \"b/../../a.toml\"\n");
     assert!(matches!(outside, Err(PluginError::Outside(_))));
+}
+
+#[test]
+fn what_cannot_be_read_does_not_hide_the_other_plugins() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = dir.path().join("plugins");
+    for (name, text) in [("good", "format = 1\n"), ("broken", "format")] {
+        std::fs::create_dir_all(plugins.join(name)).unwrap();
+        std::fs::write(plugins.join(name).join("plugin.toml"), text).unwrap();
+    }
+    let file = dir.path().join("file");
+    std::fs::write(&file, "").unwrap();
+    let dirs = [file.clone(), dir.path().join("missing"), plugins].map(PluginsDir::User);
+    let (found, errors) = super::read_plugins(&dirs);
+    assert_eq!(found.iter().map(|p| p.name()).collect::<Vec<_>>(), ["good"]);
+    let [ConfigError::Read { path, .. }, ConfigError::Plugin { .. }] = &errors[..] else {
+        panic!("{errors:?}");
+    };
+    assert_eq!(*path, file);
 }
 
 /// Checks that a source needs a safe name without another meaning, and a full hash.

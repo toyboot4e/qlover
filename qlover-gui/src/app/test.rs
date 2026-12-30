@@ -880,6 +880,19 @@ fn a_plugin_installs_from_its_url() {
     assert_eq!(gui.app().unread_errors, 1);
 }
 
+/// Checks that a log that cannot be written is an error, once.
+#[test]
+fn strokes_that_cannot_be_logged_are_an_error() {
+    let dir = directory();
+    let config = "[profiles.default]\nlog_strokes = true\ndictionaries = [\"main.json\"]\n";
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    let mut gui = Gui::new(dir.path());
+    fs::create_dir(gui.app().session.log_path()).unwrap();
+    gui.stroke("KAT");
+    gui.stroke("KAT");
+    assert_eq!(gui.app().unread_errors, 1);
+}
+
 /// Checks that each system has its way to get git, which shows until an installation finds it.
 #[test]
 fn an_installation_without_git_tells_how_to_get_it() {

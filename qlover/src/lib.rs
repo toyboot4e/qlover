@@ -307,6 +307,11 @@ impl Engine {
         self.chords.set_repeat(repeat);
     }
 
+    /// Returns why the strokes or translations could not be logged, once.
+    pub fn take_log_error(&mut self) -> Option<String> {
+        self.log.take_error()
+    }
+
     /// Changes how many strokes undo can erase at least.
     pub fn set_undo_levels(&mut self, levels: usize) {
         self.translator.undo_levels = levels;

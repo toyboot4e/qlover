@@ -1396,6 +1396,11 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     let dirs = app.session.config().plugins_dirs();
     let installing = app.is_installing();
     let mut draw = |ui: &mut Ui| {
+        for error in app.session.plugin_errors() {
+            let error = anyhow::Chain::new(&**error);
+            let error = error.map(ToString::to_string).collect::<Vec<_>>();
+            ui.colored_label(palette(ui).bad, error.join(": "));
+        }
         let action = draw_plugins(ui, app.session.plugins(), &dirs);
         let install = draw_plugin_install(ui, &mut app.plugin_url, installing);
         if !installing && !app.session.has_default_plugin() {

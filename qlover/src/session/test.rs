@@ -840,9 +840,14 @@ fn reloading_the_plugins_reads_new_and_changed_ones() {
     };
 
     install("another", ENGLISH_TOML);
-    assert!(!has(&session, "another"));
+    let broken = dir.path().join("plugins/broken");
+    fs::create_dir_all(&broken).unwrap();
+    fs::write(broken.join("plugin.toml"), "format").unwrap();
+    assert!(!has(&session, "another") && session.plugin_errors().is_empty());
     assert!(session.reload_plugins().is_err());
     assert!(has(&session, "another") && !has(&session, "mine"));
+    assert_eq!(session.plugin_errors().len(), 1);
+    fs::remove_dir_all(&broken).unwrap();
 
     install("mine", ENGLISH_TOML);
     session.reload_plugins().unwrap().apply(&mut engine);

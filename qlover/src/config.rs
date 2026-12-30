@@ -1446,6 +1446,12 @@ impl Config {
         dirs
     }
 
+    /// Returns the errors of the plugins that are not valid and of the folders of plugins that
+    /// cannot be read.
+    pub fn plugin_errors(&self) -> Vec<ConfigError> {
+        plugin::read_plugins(&self.plugins_dirs()).1
+    }
+
     /// Returns the valid plugins, sorted by name.
     pub fn plugins(&self) -> Vec<Arc<Plugin>> {
         plugin::read_plugins(&self.plugins_dirs()).0
@@ -1638,11 +1644,15 @@ impl Config {
         if let Err(e) = self.profile(self.profile_name(profile)) {
             problems.push(e);
         }
-        problems.extend(plugin::read_plugins(&self.plugins_dirs()).1);
+        problems.extend(self.plugin_errors());
         let mut checked_systems = Vec::new();
         let mut checked = Vec::new();
-        for profile in self.file.profiles.values() {
-            let profile = self.resolve(profile);
+        // The file may leave out the default profile, or not exist.
+        let unlisted = !self.file.profiles.contains_key(DEFAULT_PROFILE)
+            && self.profile_name(profile) == DEFAULT_PROFILE;
+        let unlisted = unlisted.then(Profile::default);
+        let listed = self.file.profiles.values().map(|p| self.resolve(p));
+        for profile in listed.chain(unlisted) {
             let seen = checked_systems.contains(&profile.system);
             let system = match self.load_system(&profile) {
                 Ok(system) => system,

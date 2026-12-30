@@ -47,6 +47,8 @@ pub(crate) enum Event {
     Suggestions(Vec<Suggestion>),
     /// Typing into the focused application failed, with the reason.
     OutputFailed(String),
+    /// Writing the log of strokes and translations failed, with the reason.
+    LogFailed(String),
     /// Typing lacks a permission, or none anymore.
     OutputPermission(Option<Permission>),
     /// Typing was resumed or suspended.
@@ -135,6 +137,7 @@ impl Worker {
             {
                 events.push(Event::OutputFailed(format!("failed to type: {e}")));
             }
+            events.extend(self.engine.take_log_error().map(Event::LogFailed));
             events.push(Event::Suggestions(self.engine.suggest()));
         }
         events.push(Event::Command(command));

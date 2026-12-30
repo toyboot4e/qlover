@@ -763,7 +763,9 @@ impl App {
             Event::EntryInfo(outline_info, text_info) => {
                 self.entry_info = (outline_info, text_info);
             }
-            Event::OutputFailed(reason) => self.push(Entry::Error(reason)),
+            Event::OutputFailed(reason) | Event::LogFailed(reason) => {
+                self.push(Entry::Error(reason));
+            }
             Event::OutputPermission(missing) => {
                 self.push(match &missing {
                     Some(permission) => Entry::Error(format!("not typing: {permission}")),

@@ -144,6 +144,9 @@ fn a_log_that_cannot_be_written_stops() {
     fs::create_dir(dir.path().join("none")).unwrap();
     write();
     assert!(!options.path.exists());
+    let error = log.take_error().unwrap();
+    assert!(error.starts_with("cannot log to "), "{error}");
+    assert_eq!(log.take_error(), None);
     log.set_options(LogOptions {
         translations: true,
         ..options.clone()

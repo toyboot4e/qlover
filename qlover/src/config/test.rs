@@ -1150,6 +1150,23 @@ fn report_of_a_missing_file_says_that_the_defaults_apply() {
     );
 }
 
+/// Checks that the default profile is checked even if no file lists it.
+#[test]
+fn the_default_profile_is_checked_without_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::load_dir(dir.path()).unwrap();
+    assert!(config.check(None).is_empty());
+    let plugin = dir.path().join("plugins/another");
+    fs::create_dir_all(&plugin).unwrap();
+    let toml = "format = 1\n\n[systems]\nenglish = \"english.toml\"\n";
+    fs::write(plugin.join("plugin.toml"), toml).unwrap();
+    let problems = config.check(None);
+    assert!(
+        matches!(problems[..], [ConfigError::AmbiguousSystem { .. }]),
+        "{problems:?}"
+    );
+}
+
 #[proptest]
 fn saved_dictionaries_keep_their_paths_in_any_order(
     #[strategy(prop::collection::vec(any::<bool>(), 0..=4))] before: Vec<bool>,
