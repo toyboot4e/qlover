@@ -107,10 +107,16 @@ const DICTIONARY_ROW: f32 = 32.0;
 const ROW_GAP: f32 = 2.0;
 
 /// Width of a card below which the names of the tabs get smaller, to stay on one line.
-const NARROW_TABS: f32 = 390.0;
+const NARROW_TABS: f32 = 400.0;
 
 /// Height of the line under the name of the open tab.
 const TAB_LINE: f32 = 2.0;
+
+/// Space above and below the name of a tab, which can be clicked too.
+const TAB_PADDING: f32 = 10.0;
+
+/// Seconds that the name of a tab takes to light up or go dark.
+const TAB_FADE: f32 = 0.12;
 
 /// Shortest that the log gets before the window scrolls.
 const MIN_LOG: f32 = 120.0;
@@ -382,41 +388,56 @@ fn choice<'a>(ui: &mut Ui, selected: bool, text: impl egui::IntoAtoms<'a>) -> eg
 }
 
 /// Draws the names of tabs with a line below, as wide as the card that they are in.
-fn draw_tab_row(ui: &mut Ui, names: impl FnOnce(&mut Ui)) {
-    let line = ui.max_rect().x_range().expand(CARD_MARGIN);
-    let row = ui.scope(|ui| {
-        let colors = palette(ui);
-        ui.visuals_mut().widgets.inactive.fg_stroke.color = colors.weak;
-        let spacing = ui.spacing_mut();
-        spacing.button_padding.x = 0.0;
-        spacing.item_spacing.x = 20.0;
-        ui.horizontal_wrapped(names);
-    });
-    let y = row.response.rect.bottom();
+///
+/// The names have a padding to click on, which goes over the margin of the card at the sides and
+/// by `raise` at the top, so that the first name lines up with what is below.
+fn draw_tab_row(ui: &mut Ui, padding: f32, raise: f32, names: impl FnOnce(&mut Ui)) {
+    let inside = ui.available_rect_before_wrap();
+    let mut area = inside.expand2(vec2(padding, 0.0));
+    area.set_top(inside.top() - raise);
+    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
+    row.spacing_mut().button_padding = vec2(padding, TAB_PADDING);
+    row.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    row.horizontal_wrapped(names);
+    let y = row.min_rect().bottom();
+    // The area itself would widen the card.
+    let taken = egui::Rect::from_min_max(inside.min, pos2(inside.right(), y));
+    ui.allocate_rect(taken, Sense::hover());
+    let line = inside.x_range().expand(CARD_MARGIN);
     ui.painter().hline(line, y, (1.0, palette(ui).border));
 }
 
-/// Draws the name of a tab in [`draw_tab_row`], which is underlined if the tab is open.
+/// Draws the name of a tab in [`draw_tab_row`], which is underlined if the tab is open and lights
+/// up under the pointer.
 fn tab_name<'a>(ui: &mut Ui, open: bool, text: impl egui::IntoAtoms<'a>) -> egui::Response {
-    let accent = palette(ui).accent;
+    let colors = palette(ui);
+    let id = ui.next_auto_id();
+    let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
+    let fade = |what, on| ui.ctx().animate_bool_with_time(id.with(what), on, TAB_FADE);
+    let (hover, shown) = (fade("hover", hovered), fade("open", open));
+    let color = colors.weak.lerp_to_gamma(colors.text, hover.max(shown));
+    let visuals = ui.visuals_mut();
+    visuals.widgets.inactive.fg_stroke.color = color;
+    visuals.widgets.hovered.fg_stroke.color = color;
+    let behind = ui.painter().add(egui::Shape::Noop);
     let name = egui::Button::selectable(open, text)
         .fill(Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE);
     let name = ui.add(name);
-    if open {
-        let mut line = name.rect;
-        // Between two pixels, the line would look thinner under some names than under others.
-        line.set_bottom(
-            ui.painter().round_to_pixel_center(line.bottom()) - 0.5 / ui.pixels_per_point(),
-        );
-        line.set_top(line.bottom() - TAB_LINE);
-        ui.painter().rect_filled(line, 0.0, accent);
-    }
+    let light = name.rect.shrink2(vec2(1.0, 5.0));
+    let fill = colors.key.gamma_multiply(hover);
+    ui.painter()
+        .set(behind, egui::Shape::rect_filled(light, 6.0, fill));
+    let painter = ui.painter();
+    let mut line = name.rect.shrink2(vec2(ui.spacing().button_padding.x, 0.0));
+    // Between two pixels, the line would look thinner under some names than under others.
+    let pixel = 1.0 / ui.pixels_per_point();
+    line.set_bottom(painter.round_to_pixel_center(line.bottom()) - 0.5 * pixel);
+    line.set_top(line.bottom() - TAB_LINE);
+    painter.rect_filled(line, 0.0, colors.accent.gamma_multiply(shown));
     if name.has_focus() {
-        let outline = name.rect.expand2(vec2(4.0, -TAB_LINE));
         let inside = egui::StrokeKind::Inside;
-        ui.painter()
-            .rect_stroke(outline, 4.0, (1.0, accent), inside);
+        painter.rect_stroke(light, 6.0, (1.0, colors.accent), inside);
     }
     name
 }
@@ -1265,10 +1286,9 @@ fn draw_entry_error(app: &App, ui: &mut Ui) {
 }
 
 /// Draws the names of the tabs, which switch to them.
-fn draw_tab_names(app: &mut App, ui: &mut Ui) {
+fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
     let bad = palette(ui).bad;
-    if ui.available_width() < NARROW_TABS {
-        ui.spacing_mut().item_spacing.x = 12.0;
+    if narrow {
         ui.style_mut().override_font_id = Some(FontId::proportional(13.0));
     }
     let mut tab = |app: &mut App, tab, text: RichText| {
@@ -1300,7 +1320,11 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
         app.unread_errors = 0;
     }
     card(ui, "", |ui| {
-        draw_tab_row(ui, |ui| draw_tab_names(app, ui));
+        let narrow = ui.available_width() < NARROW_TABS;
+        let padding = if narrow { 7.0 } else { 12.0 };
+        draw_tab_row(ui, padding, CARD_MARGIN, |ui| {
+            draw_tab_names(app, ui, narrow)
+        });
         match app.log_tab {
             LogTab::Lookup => return draw_lookup(app, ui, bottom, scrolls),
             LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
@@ -1457,7 +1481,8 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
         let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
         sections.dedup();
         let shown = app.settings_section.unwrap_or(sections[0]);
-        draw_tab_row(ui, |ui| {
+        let raise = ui.spacing().item_spacing.y;
+        draw_tab_row(ui, 10.0, raise, |ui| {
             for section in sections {
                 if tab_name(ui, section == shown, section).clicked() {
                     app.settings_section = Some(section);

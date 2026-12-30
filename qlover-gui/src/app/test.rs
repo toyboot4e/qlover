@@ -1370,7 +1370,7 @@ fn the_plugin_folder_of_the_user_is_created_to_open() {
 }
 
 /// Checks that the names of the tabs stay on one line within the window, however many errors
-/// there are.
+/// there are, and leave no gap that a click would miss.
 #[proptest(cases = 24)]
 fn the_tabs_fit_on_one_line(
     #[strategy(420.0..1400.0f32)] width: f32,
@@ -1389,8 +1389,9 @@ fn the_tabs_fit_on_one_line(
     let tabs = ["Lookup", "Dictionaries", "Plugins", "Strokes", &messages];
     let tabs = tabs.map(|tab| gui.harness.get_by_label(tab).rect());
     for pair in tabs.windows(2) {
-        prop_assert!(pair[0].right() <= pair[1].left());
+        prop_assert!((pair[0].right() - pair[1].left()).abs() < 1.0);
         prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
+        prop_assert!(pair[0].height() >= 32.0, "{}", pair[0].height());
     }
     // The margins of the window and of the card are the same on both sides.
     let margin = if width < 700.0 { tabs[0].left() } else { 37.0 };
@@ -3008,9 +3009,10 @@ fn a_suggestion_takes_one_row(
             (19.5..24.0).contains(&(second.top() - first.top())),
             "{first} {second}"
         );
-        // Two rows show in full, above the margins of the cards.
+        // Two rows show in full, above the margin of their card. The tabs start at the edge of
+        // the next one.
         if rect("Lookup").top() > rect("Suggestions").top() {
-            prop_assert!(rect("Lookup").top() - second.bottom() >= 28.0);
+            prop_assert!(rect("Lookup").top() - second.bottom() >= 14.0);
         }
     }
 }
