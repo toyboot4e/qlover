@@ -178,10 +178,19 @@ impl Formatter {
     /// even when a mode replaced it.
     fn words(&self) -> &str {
         let first = self.marks.first().and_then(Mark::edit);
-        let space = first
-            .filter(|_| !self.paper.trimmed)
-            .map_or(0, |e| e.space.len());
-        &self.paper.text[space..]
+        let Some(first) = first.filter(|_| !self.paper.trimmed) else {
+            return &self.paper.text;
+        };
+        // Later edits may have erased the space, or a part of it.
+        let (mut space, mut len) = (char_len(&first.space), first.written_len());
+        for edit in self.marks[1..].iter().filter_map(Mark::edit) {
+            len = len.saturating_sub(char_len(&edit.erased));
+            space = space.min(len);
+            len += edit.written_len();
+        }
+        let mut words = self.paper.text.chars();
+        words.by_ref().take(space).for_each(drop);
+        words.as_str()
     }
 
     /// Returns the typed text with the space after the last word, if spaces go there.

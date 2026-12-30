@@ -225,6 +225,21 @@ fn undoing_every_stroke_erases_the_text(
     prop_assert_eq!(text, "");
 }
 
+/// Checks that the last word is whole after the text before it was erased with its space.
+#[proptest]
+fn a_word_after_erased_text_is_whole(
+    #[strategy("[a-z]{2,6}")] word: String,
+    #[strategy(3..9usize)] count: usize,
+    #[strategy(formatter())] formatter: Formatter,
+) {
+    let count = count + formatter.space.len();
+    let erase = format!("{{:erase:{count}}}{word}");
+    let mut engine = engine_with(&[("KAT", "cat"), ("TKOG", &erase)], formatter);
+    type_strokes(&mut engine, &["KAT", "TKOG"]);
+    let last = engine.formatter.last_word();
+    prop_assert_eq!(last.map(str::to_lowercase), Some(word));
+}
+
 /// Checks that erasing leaves the start of the text, and attaches what follows.
 #[proptest]
 fn erases_characters(
