@@ -4020,6 +4020,7 @@ dependencies = [
  "proptest",
  "qlover-core",
  "regex",
+ "regex-automata",
  "rustc-hash 2.1.5",
  "schemars",
  "serde",

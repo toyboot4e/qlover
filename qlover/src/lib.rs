@@ -20,6 +20,7 @@ pub mod remote;
 pub mod session;
 pub mod state;
 pub mod stroke_log;
+pub mod table;
 
 #[cfg(test)]
 mod test;

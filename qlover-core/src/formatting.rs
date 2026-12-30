@@ -34,7 +34,7 @@ use crate::{
     translation::Translation,
 };
 
-/// Number of marks kept beyond those that undo can take back.
+/// Number of marks that a [`Formatter`] keeps beyond those that undo can take back, by default.
 const SPARE_MARKS: usize = 128;
 
 /// Number of characters kept beyond those that the kept marks wrote.
@@ -95,6 +95,8 @@ pub struct Formatter {
     pub options: FormatOptions,
     /// Text written for a space at the start.
     pub space: String,
+    /// Number of marks kept beyond those that undo can take back.
+    pub spare_marks: usize,
     /// Text typed so far, without the space after the last word.
     paper: Paper,
     /// Marks that made the text, oldest first.
@@ -115,6 +117,7 @@ impl Formatter {
         Self {
             options: FormatOptions::default(),
             space: " ".to_owned(),
+            spare_marks: SPARE_MARKS,
             paper: Paper::default(),
             marks: Vec::new(),
             typed_spaces_after: false,
@@ -653,8 +656,8 @@ impl Formatter {
 
     /// Forgets old marks and text, but none of a number of marks that undo can reach.
     fn forget(&mut self, reachable: usize) {
-        let kept = reachable + SPARE_MARKS;
-        if self.marks.len() < kept + SPARE_MARKS {
+        let kept = reachable + self.spare_marks;
+        if self.marks.len() < kept + self.spare_marks {
             return;
         }
         let end = (self.marks.len() - kept).min(self.first_open());
@@ -663,6 +666,19 @@ impl Formatter {
         let written = written.map(Edit::written_len).sum::<usize>();
         self.paper.keep_last(written + SPARE_CHARS);
     }
+}
+
+/// Returns the patterns that the conditionals of dictionary text have, such as `[aeiou]` of
+/// `{=[aeiou]/an/a}`.
+pub fn conditional_patterns(text: &str) -> Vec<String> {
+    let commands = pieces(text).into_iter().filter_map(|piece| {
+        let inside = piece.trim_matches(' ').strip_prefix('{')?;
+        match Command::parse(&unescape(inside.strip_suffix('}')?)) {
+            Command::Choose([pattern, ..]) => Some(pattern),
+            _ => None,
+        }
+    });
+    commands.collect()
 }
 
 /// Text to write before the cases and modes apply.

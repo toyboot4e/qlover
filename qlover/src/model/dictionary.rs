@@ -27,11 +27,11 @@ struct BankFile {
 
 /// Spells a stroke by the text of the chord in each bank of keys, as Pinchord does.
 #[derive(Debug, Clone)]
-struct Banks {
+pub(crate) struct Banks {
     /// Layout that the outlines are in.
     layout: StenoKeyboardLayout,
     /// Keys of each bank with the texts of their chords, in the order of the text.
-    banks: Vec<(Stroke, FxHashMap<Stroke, String>)>,
+    pub(crate) banks: Vec<(Stroke, FxHashMap<Stroke, String>)>,
 }
 
 impl Banks {
@@ -76,9 +76,9 @@ pub struct StenoDictionary {
     longest_outline: usize,
     /// Entries of one stroke that translate only right after a translation by this dictionary, as
     /// the `dict` of a `.modal` dictionary.
-    sustained: FxHashMap<Outline, Output>,
+    pub(crate) sustained: FxHashMap<Outline, Output>,
     /// Spells the strokes without an entry.
-    banks: Option<Banks>,
+    pub(crate) banks: Option<Banks>,
 }
 
 impl Serialize for StenoDictionary {

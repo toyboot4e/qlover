@@ -29,11 +29,11 @@ pub enum OrthographyError {
 #[derive(Debug, Clone, Default)]
 pub struct Orthography {
     /// Patterns, matched from the start in any case, and their replacements, in order.
-    rules: Vec<(Regex, String)>,
+    pub(crate) rules: Vec<(Regex, String)>,
     /// Suffixes also tried as another suffix, as `able` as `ible`.
-    aliases: FxHashMap<String, String>,
+    pub(crate) aliases: FxHashMap<String, String>,
     /// Rank of each word of the word list, lower for more common words.
-    words: FxHashMap<String, u32>,
+    pub(crate) words: FxHashMap<String, u32>,
 }
 
 impl Orthography {

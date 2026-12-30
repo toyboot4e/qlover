@@ -24,7 +24,7 @@ use crate::{
 const ALPHABET: &[&str] = &["KAT", "HROG", "KATS", "-S", "-D", "TKOG", "A", "PH"];
 
 /// Dictionary text with every kind of meta.
-const TEXTS: &[&str] = &[
+pub(crate) const TEXTS: &[&str] = &[
     "cat",
     "dog",
     "try",

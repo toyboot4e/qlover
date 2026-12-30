@@ -2369,6 +2369,21 @@ impl fmt::Display for Report {
     }
 }
 
+/// Exits after a subcommand, printing its error and the causes of that, if any.
+#[cfg(not(target_family = "wasm"))]
+fn exit_with<E: Into<Box<dyn std::error::Error>>>(result: Result<(), E>) -> ! {
+    let Err(e) = result.map_err(Into::into) else {
+        process::exit(0);
+    };
+    eprintln!("error: {e}");
+    let mut source = e.source();
+    while let Some(e) = source {
+        eprintln!("  caused by: {e}");
+        source = e.source();
+    }
+    process::exit(1);
+}
+
 /// Subcommand of qlover.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -2382,6 +2397,8 @@ pub enum Command {
     SendCommand(String),
     /// Installs or updates plugins.
     Plugin(PluginCommand),
+    /// Writes the profile as a [table](crate::table) for a keyboard.
+    Export(PathBuf),
     /// Prints [`Args::VERSION`].
     Version,
 }
@@ -2404,6 +2421,8 @@ pub struct Args {
     pub config: Option<ConfigLocation>,
     /// Profile to use, instead of the default one of the configuration.
     pub profile: Option<String>,
+    /// Whether [`Command::Export`] leaves out the word list of the orthography.
+    pub no_word_list: bool,
 }
 
 impl Args {
@@ -2417,6 +2436,7 @@ Commands:
   headless            Run without a window, printing strokes and messages
   doctor              Check the configuration and its dictionaries, then exit
   send-command <CMD>  Have the running qlover do {PLOVER:<CMD>}, such as lookup
+  export <FILE>       Write the system and dictionaries for the firmware of a keyboard
   plugin install <URL>    Clone a plugin and fetch its sources, with git
   plugin reinstall <URL>  Install a plugin in place of the one there, with its changes lost;
                           the name of an installed one works too
@@ -2427,6 +2447,7 @@ Options:
   --config <FILE>     Configuration file, instead of <config dir>/qlover/config.toml
   --config-dir <DIR>  Directory of config.toml, instead of <config dir>/qlover
   --profile <NAME>    Profile to use, instead of the default one
+  --no-word-list      Leave the word list out of an export, which takes 4 bytes for each word
   -h, --help          Print this help
   -V, --version       Print the version";
 
@@ -2501,6 +2522,12 @@ Options:
                     let command = parser.value()?.string()?;
                     parsed.command = Some(Command::SendCommand(command));
                 }
+                Value(value) if parsed.command.is_none() && value == "export" => {
+                    parsed.command = Some(Command::Export(parser.value()?.into()));
+                }
+                Long("no-word-list") => {
+                    parsed.no_word_list = true;
+                }
                 Value(value) if parsed.command.is_none() && value == "plugin" => {
                     let command = match parser.value()?.string()?.as_str() {
                         "install" => PluginCommand::Install(parser.value()?.string()?),
@@ -2533,18 +2560,8 @@ Options:
                 println!("{}", Self::VERSION);
                 process::exit(0);
             }
-            Some(Command::Plugin(command)) => {
-                if let Err(e) = command.run() {
-                    eprintln!("error: {e}");
-                    let mut source = std::error::Error::source(&e);
-                    while let Some(e) = source {
-                        eprintln!("  caused by: {e}");
-                        source = e.source();
-                    }
-                    process::exit(1);
-                }
-                process::exit(0);
-            }
+            Some(Command::Plugin(command)) => exit_with(command.run()),
+            Some(Command::Export(path)) => exit_with(self.export(path)),
             Some(Command::SendCommand(command)) => {
                 let path = self.config_path().unwrap_or_default();
                 let dir = path.parent().unwrap_or(Path::new(""));
@@ -2555,6 +2572,21 @@ Options:
                 process::exit(0);
             }
         }
+    }
+
+    /// Writes the profile that the options pick as a [table](crate::table), and prints its size.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the profile cannot be loaded, keyboards lack something that it needs, or
+    /// the file cannot be written.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn export(&self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+        let setup = Setup::load(self.load_config()?, self.profile.as_deref())?;
+        let table = crate::table::write(&setup, !self.no_word_list)?;
+        fs::write(path, &table)?;
+        println!("{}: {} bytes", path.display(), table.len());
+        Ok(())
     }
 
     /// Parses the arguments of the process, printing the help and exiting if they ask for it or

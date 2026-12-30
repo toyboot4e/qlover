@@ -236,6 +236,12 @@ impl StenoKeyboardLayout {
         })
     }
 
+    /// Returns the keys whose letters are unique, in a row, so that a stroke with one of them needs
+    /// no hyphen.
+    pub fn implicit_hyphen_keys(&self) -> Stroke {
+        self.implicit_hyphen_keys
+    }
+
     /// _O(min(64, n))_ Parses a [`Stroke`] from its notation, which lists keys in steno order.
     ///
     /// The notation must be a subsequence of the keys, where a `-` skips to the right-side keys.

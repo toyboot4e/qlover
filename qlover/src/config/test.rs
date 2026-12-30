@@ -5,7 +5,7 @@ use std::{
 };
 
 use proptest::prelude::*;
-use qlover_core::spelling::Spelling;
+use qlover_core::{spelling::Spelling, table::Table};
 use test_strategy::proptest;
 
 use super::{
@@ -588,6 +588,7 @@ fn args_parse_config_and_profile() {
             command: None,
             config: Some(ConfigLocation::File("c.toml".into())),
             profile: Some("p".to_owned()),
+            no_word_list: false,
         })
     );
     assert_eq!(Args::parse(["--help"]).unwrap(), None);
@@ -644,7 +645,7 @@ fn args_parse_doctor_among_the_options(#[strategy(0..=2usize)] at: usize, profil
 fn args_take_at_most_one_known_command(
     #[strategy(prop::collection::vec(
         prop::sample::select(vec![
-            "tui", "headless", "doctor", "send-command", "check", "plugin", "install", "reinstall", "update",
+            "tui", "headless", "doctor", "send-command", "check", "export", "plugin", "install", "reinstall", "update",
             "fetch",
         ]),
         0..4,
@@ -658,6 +659,7 @@ fn args_take_at_most_one_known_command(
         ["headless"] => Some(Some(Command::Headless)),
         ["doctor"] => Some(Some(Command::Doctor)),
         ["send-command", command] => Some(Some(Command::SendCommand(command.to_owned()))),
+        ["export", path] => Some(Some(Command::Export(path.into()))),
         ["plugin", "install", url] => plugin(PluginCommand::Install(url.to_owned())),
         ["plugin", "reinstall", url] => plugin(PluginCommand::Reinstall(url.to_owned())),
         ["plugin", "update"] => plugin(PluginCommand::Update(None)),
@@ -667,6 +669,35 @@ fn args_take_at_most_one_known_command(
     };
     let parsed = Args::parse(&words).ok();
     prop_assert_eq!(parsed.map(|args| args.unwrap().command), expected);
+}
+
+#[test]
+fn export_writes_a_table_with_or_without_the_word_list() {
+    let (dir, path) = write_config("[profiles.default]\nsystem = \"test\"\ndictionaries = []\n");
+    let system = dir.path().join("systems/test");
+    fs::create_dir_all(&system).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/plugins/test/english");
+    for file in fs::read_dir(plugin).unwrap().map(Result::unwrap) {
+        fs::copy(file.path(), system.join(file.file_name())).unwrap();
+    }
+    fs::write(system.join("american_english_words.txt"), "cat 10\n").unwrap();
+    let table = dir.path().join("table.bin");
+    let export = |options: &[&str]| {
+        let mut args = vec![
+            "--config",
+            path.to_str().unwrap(),
+            "export",
+            table.to_str().unwrap(),
+        ];
+        args.extend(options);
+        let args = Args::parse(&args).unwrap().unwrap();
+        args.export(&table).unwrap();
+        fs::read(&table).unwrap()
+    };
+    let [with, without] = [export(&[]), export(&["--no-word-list"])];
+    let rank = |bytes: &[u8]| Table::new(bytes).unwrap().rank("cat");
+    assert_eq!(rank(&with), Some(10));
+    assert_eq!(rank(&without), None);
 }
 
 #[proptest]

@@ -1,0 +1,88 @@
+//! Keys of a USB keyboard, by which a keyboard types on a computer with the US layout.
+
+#[cfg(test)]
+mod test;
+
+use crate::key::{Key, Modifiers};
+
+/// Key to press and release on a USB keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Tap {
+    /// Usage of the key in the keyboard page of the USB HID usage tables.
+    pub usage: u8,
+    /// Modifiers held with it, as in the first byte of a boot keyboard report.
+    pub modifiers: u8,
+}
+
+/// Bit of the left shift key in [`Tap::modifiers`].
+const SHIFT: u8 = 1 << 1;
+
+/// Characters of the keys from usage `0x1E` on, without and with shift.
+///
+/// The spaces are for keys that type no character, or that [`usage_of`] knows.
+const SYMBOLS: [&[u8]; 2] = [
+    b"1234567890     -=[]\\ ;'`,./",
+    b"!@#$%^&*()     _+{}| :\"~<>?",
+];
+
+/// Usage of the first key in [`SYMBOLS`].
+const FIRST_SYMBOL: u8 = 0x1E;
+
+/// Returns the usage of a character, and whether it needs shift.
+fn usage_of(c: char) -> Option<(u8, bool)> {
+    let byte = u8::try_from(c).ok()?;
+    match byte {
+        b'a'..=b'z' => return Some((0x04 + byte - b'a', false)),
+        b'A'..=b'Z' => return Some((0x04 + byte - b'A', true)),
+        b' ' => return Some((0x2C, false)),
+        _ => {}
+    }
+    SYMBOLS.iter().zip([false, true]).find_map(|(row, shift)| {
+        let i = row.iter().position(|&symbol| symbol == byte)?;
+        // The usage after `|` is of a key that US keyboards lack.
+        Some((FIRST_SYMBOL + u8::try_from(i).ok()?, shift))
+    })
+}
+
+impl Tap {
+    /// Returns the [`Tap`] of a [`Key`] with [`Modifiers`], or `None` for a character without a
+    /// key.
+    pub fn of(key: Key, modifiers: Modifiers) -> Option<Self> {
+        let (usage, shift) = match key {
+            Key::Return => (0x28, false),
+            Key::Escape => (0x29, false),
+            Key::Backspace => (0x2A, false),
+            Key::Tab => (0x2B, false),
+            Key::F(n @ 1..=12) => (0x39 + n, false),
+            Key::F(_) => return None,
+            Key::Insert => (0x49, false),
+            Key::Home => (0x4A, false),
+            Key::PageUp => (0x4B, false),
+            Key::Delete => (0x4C, false),
+            Key::End => (0x4D, false),
+            Key::PageDown => (0x4E, false),
+            Key::Right => (0x4F, false),
+            Key::Left => (0x50, false),
+            Key::Down => (0x51, false),
+            Key::Up => (0x52, false),
+            // `LANG1` and `LANG2`.
+            Key::ImeOn => (0x90, false),
+            Key::ImeOff => (0x91, false),
+            Key::Char(c) | Key::Press(c) => usage_of(c)?,
+        };
+        let held = [
+            (Modifiers::CTRL, 1 << 0),
+            (Modifiers::SHIFT, SHIFT),
+            (Modifiers::ALT, 1 << 2),
+            (Modifiers::SUPER, 1 << 3),
+        ];
+        let held = held
+            .iter()
+            .filter(|(modifier, _)| modifiers.contains(*modifier));
+        let held = held.fold(0, |bits, (_, bit)| bits | bit);
+        Some(Self {
+            usage,
+            modifiers: if shift { held | SHIFT } else { held },
+        })
+    }
+}
