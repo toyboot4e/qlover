@@ -45,7 +45,7 @@ keep_running = true # in the menu bar or the system tray once the window closes,
 
 The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. qlover writes it into a new file. A tag in place of `release`, such as `v0.1.0`, picks the fields of that version.
 
-`keymap` names the keys of a Plover HID device, which the other machines report their keys by too. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system.
+`keymap` names the keys of a Plover HID device, which the other machines report their keys by too: [keys.md](keys.md) shows those of a keyboard. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system.
 
 ## Systems and plugins
 

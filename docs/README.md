@@ -3,6 +3,7 @@
 Notes for qlover's developers. User documentation lives in [`website/`](../website/).
 
 - [config.md](config.md): the configuration file, plugins and dictionaries
+- [keys.md](keys.md): how a key press becomes text, and which Plover HID key each key of a keyboard stands for
 - [nix.md](nix.md): how to install qlover with plugins in Nix and Home Manager
 - [platforms.md](platforms.md): what works on each platform, and the permissions that it needs
 - [plover-compat.md](plover-compat.md): what qlover keeps from Plover, and what it drops
