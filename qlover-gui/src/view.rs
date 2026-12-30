@@ -119,9 +119,6 @@ const TAB_PADDING: f32 = 12.0;
 /// fills more.
 const TAB_FILL: f32 = 0.12;
 
-/// Opacity of the line under a tab that the pointer is on, next to that of the open one.
-const TAB_HOVER_LINE: f32 = 0.5;
-
 /// Seconds that the name of a tab takes to light up or go dark.
 const TAB_FADE: f32 = 0.12;
 
@@ -463,13 +460,8 @@ fn tab_name<'a>(
         .lerp_to_gamma(selected, shown);
     painter.set(behind, egui::Shape::rect_filled(area, rounding, fill));
     let line = area.with_min_y(area.bottom() - TAB_LINE);
-    painter.rect_filled(
-        line,
-        0.0,
-        colors
-            .accent
-            .gamma_multiply(shown.max(hover * TAB_HOVER_LINE)),
-    );
+    let hovered_line = colors.control_border.gamma_multiply(hover);
+    painter.rect_filled(line, 0.0, hovered_line.lerp_to_gamma(colors.accent, shown));
     if name.has_focus() {
         let inside = egui::StrokeKind::Inside;
         painter.rect_stroke(area, rounding, (1.0, colors.accent), inside);
