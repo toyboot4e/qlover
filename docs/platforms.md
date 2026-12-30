@@ -49,7 +49,7 @@ The permission belongs to the application that started qlover. With `cargo run` 
 
 ### Permissions on Linux
 
-qlover shows the command to run, but never runs it. The command uses `sudo` because it changes the system, while qlover itself needs no root.
+qlover suggests a command, but never runs it. It is a possible solution, not the only one: your distribution may have its own way to grant the access, which is better then. The command uses `sudo` because it changes the system, while qlover itself needs no root.
 
 For `/dev/uinput`, through which a program acts as a keyboard, and for a HID device, the command adds a udev rule:
 

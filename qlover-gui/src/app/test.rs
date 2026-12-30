@@ -1230,7 +1230,7 @@ fn the_command_that_grants_a_permission_is_copied() {
         .unwrap();
     gui.run();
     assert!(gui.shows(&command));
-    assert!(gui.shows("What this does"));
+    assert!(gui.shows("Documentation"));
     assert!(!gui.shows("Open System Settings"));
     gui.harness.get_by_label("Copy command").click();
     gui.harness.step();

@@ -66,20 +66,22 @@ impl fmt::Display for Permission {
 }
 
 impl Permission {
-    /// Returns what the user should do to grant the permission.
+    /// Returns what the user can do to grant the permission.
     pub fn advice(&self) -> &'static str {
         match self {
             Self::Accessibility => {
                 "allow qlover, or the terminal it runs in, in System Settings → Privacy & Security → Accessibility"
             }
-            Self::Uinput | Self::Hidraw { .. } => "add a udev rule with this command:",
+            Self::Uinput | Self::Hidraw { .. } => {
+                "a possible solution, which may not suit your system, is to add a udev rule:"
+            }
             Self::InputDevices | Self::SerialPort { .. } => {
-                "join the group with this command, then log out and in again:"
+                "a possible solution, which may not suit your system, is to join the group, then log out and in again:"
             }
         }
     }
 
-    /// Returns the shell command that grants the permission, or `None` if none can.
+    /// Returns a shell command that may grant the permission, or `None` if none can.
     pub fn command(&self) -> Option<String> {
         match self {
             Self::Accessibility => None,
