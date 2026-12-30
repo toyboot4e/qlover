@@ -69,8 +69,8 @@ run-new *args:
 run-without-git *args:
     just runner={{ quote(without_git) }} run-new {{ args }}
 
-# Saves pictures of every screen of the GUI, or only the `common` or `by_platform` ones, without opening a window.
-screenshots only="" to="screenshots":
+# Saves pictures of `all` screens of the GUI, or those that differ `by_platform`, without opening a window.
+screenshots which="all" to="screenshots":
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p {{ quote(to) }}
@@ -81,7 +81,7 @@ screenshots only="" to="screenshots":
     mkdir -p "$home/qlover/plugins"
     cp -R qlover/testdata/plugins/test "$home/qlover/plugins/test"
     env -u QLOVER_PLUGINS XDG_DATA_HOME="$home" QLOVER_SCREENSHOTS="$to" \
-        cargo test --quiet -p qlover-gui --features screenshots {{ quote("screenshots::" + only) }} -- --ignored
+        cargo test --quiet -p qlover-gui --features screenshots {{ quote("screenshots::" + which) }} -- --ignored
     echo "saved to $to"
 
 # Runs the tests with nextest, then the doctests, which nextest cannot run.
