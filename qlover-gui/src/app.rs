@@ -5,7 +5,8 @@ mod test;
 
 use std::{
     collections::VecDeque,
-    fmt, fs, io,
+    fmt, fs,
+    io::{self, BufRead, BufReader, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::mpsc,
@@ -19,6 +20,7 @@ use qlover::{
     config::{
         Args, ConfigError, DictionaryConfig, DictionarySource, PluginsDir, Setting,
         app::{AppSetting, AppSettings, Appearance},
+        plugin::PluginCommand,
     },
     input::{ConnectError, DeviceInfo},
     model::{
@@ -217,11 +219,15 @@ pub(crate) struct App {
     /// URL of the plugin to install in its text field.
     pub plugin_url: String,
     /// Installation of a plugin under way, which sends its result.
-    installing: Option<mpsc::Receiver<anyhow::Result<()>>>,
+    installing: Option<mpsc::Receiver<Installation>>,
     /// Why the last installation failed, if it did.
     pub install_error: Option<anyhow::Error>,
-    /// Installs the plugin of a URL. Tests replace it.
-    pub install_plugin: fn(&str) -> anyhow::Result<()>,
+    /// Installs the plugin of a URL, passing on each line that it prints. Tests replace it.
+    pub install_plugin: InstallPlugin,
+    /// Returns the folder for the plugin of a URL if something is there. Tests replace it.
+    pub taken_dir: fn(&str) -> Option<PathBuf>,
+    /// Folder of the plugin that the user is asked whether to replace, if any.
+    pub replaced_plugin: Option<PathBuf>,
     /// Dictionary to add in its text field.
     pub new_dictionary: String,
     /// Dictionary selected in the list, which stays selected as it moves.
@@ -383,23 +389,49 @@ fn has_git() -> bool {
     git.output().is_ok_and(|output| output.status.success())
 }
 
-/// Installs the plugin of a URL with the command of qlover, and returns once it is there.
-fn install_plugin(url: &str) -> anyhow::Result<()> {
-    let output = Command::new(std::env::current_exe()?)
-        .args(["plugin", "install", url])
+/// Function that runs a command, `install` or `reinstall`, on the URL of a plugin, passing on each
+/// line that it prints.
+type InstallPlugin = fn(&str, &str, &dyn Fn(String)) -> anyhow::Result<()>;
+
+/// What the installation of a plugin tells.
+enum Installation {
+    /// It printed a line.
+    Line(String),
+    /// It ended.
+    Done(anyhow::Result<()>),
+}
+
+/// Runs a command of `qlover plugin` on the URL of a plugin, and returns once the plugin is there.
+fn install_plugin(command: &str, url: &str, print: &dyn Fn(String)) -> anyhow::Result<()> {
+    let mut child = Command::new(std::env::current_exe()?)
+        .args(["plugin", command, url])
         // The user does not see a terminal that git would ask for a password in.
         .env("GIT_TERMINAL_PROMPT", "0")
         // A download that stalls would go on forever: these are bytes per second, and seconds.
         .env("GIT_HTTP_LOW_SPEED_LIMIT", "1")
         .env("GIT_HTTP_LOW_SPEED_TIME", "30")
         .stdin(Stdio::null())
-        .output()?;
-    if !output.status.success() {
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    // Read next to the other one, as the command waits while either is full.
+    let errors = thread::spawn(move || {
+        let mut errors = Vec::new();
+        stderr.map(|mut stderr| stderr.read_to_end(&mut errors));
+        String::from_utf8_lossy(&errors).trim().to_owned()
+    });
+    for line in stdout.into_iter().flat_map(|s| BufReader::new(s).lines()) {
+        print(line?);
+    }
+    let errors = errors.join().unwrap_or_default();
+    if !child.wait()?.success() {
         if !has_git() {
             return Err(GitMissing.into());
         }
-        anyhow::bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
+        anyhow::bail!("{errors}");
     }
+    errors.lines().for_each(|line| print(line.to_owned()));
     Ok(())
 }
 
@@ -429,6 +461,8 @@ impl App {
             installing: None,
             install_error: None,
             install_plugin,
+            taken_dir: PluginCommand::taken_dir,
+            replaced_plugin: None,
             new_dictionary: String::new(),
             selected_dictionary: None,
             undone_next: Vec::new(),
@@ -1460,21 +1494,40 @@ impl App {
         self.reload(what, |session| Ok(session.reload_dictionaries()?));
     }
 
-    /// Installs the plugin of the URL in the text field in another thread, as it is downloaded. All
-    /// of the window goes on meanwhile.
+    /// Installs the plugin of the URL in the text field, or asks whether to replace the one there.
     pub(crate) fn install_plugin(&mut self) {
+        self.replaced_plugin = (self.taken_dir)(self.plugin_url.trim());
+        if self.replaced_plugin.is_none() {
+            self.run_install("install");
+        }
+    }
+
+    /// Installs the plugin of the URL in the text field in the place of the one there.
+    pub(crate) fn replace_plugin(&mut self) {
+        self.replaced_plugin = None;
+        self.run_install("reinstall");
+    }
+
+    /// Runs a command to install a plugin in another thread, as it is downloaded. All of the window
+    /// goes on meanwhile.
+    fn run_install(&mut self, command: &'static str) {
         if self.is_installing() {
             return;
         }
         let (tx, result) = mpsc::channel();
         let (install, ctx) = (self.install_plugin, self.ctx.clone());
         let url = self.plugin_url.trim().to_owned();
+        self.push(Entry::Message(format!("qlover plugin {command} {url}")));
         thread::spawn(move || {
-            // The window may be closed by now.
-            let _ = tx.send(install(&url));
-            if let Some(ctx) = ctx {
-                ctx.request_repaint();
-            }
+            let send = |event| {
+                // The window may be closed by now.
+                let _ = tx.send(event);
+                if let Some(ctx) = &ctx {
+                    ctx.request_repaint();
+                }
+            };
+            let installed = install(command, &url, &|line| send(Installation::Line(line)));
+            send(Installation::Done(installed));
         });
         self.installing = Some(result);
         self.install_error = None;
@@ -1485,21 +1538,24 @@ impl App {
         self.installing.is_some()
     }
 
-    /// Reads the plugins again if one was installed, or logs why it was not.
+    /// Logs what the installation of a plugin prints. Once it ends, reads the plugins again, or
+    /// logs why it failed.
     fn finish_installing(&mut self) {
-        let Some(result) = self.installing.as_ref().map(mpsc::Receiver::try_recv) else {
-            return;
-        };
-        let installed = match result {
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(e) => Err(e.into()),
-            Ok(installed) => installed,
+        let installed = loop {
+            let Some(result) = self.installing.as_ref().map(mpsc::Receiver::try_recv) else {
+                return;
+            };
+            match result {
+                Ok(Installation::Line(line)) => self.push(Entry::Message(line)),
+                Ok(Installation::Done(installed)) => break installed,
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(e) => break Err(e.into()),
+            }
         };
         self.installing = None;
         match installed {
             Ok(()) => {
                 self.plugin_url.clear();
-                self.push(Entry::Message("plugin installed".to_owned()));
                 self.reload_plugins();
             }
             Err(e) => {

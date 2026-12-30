@@ -44,6 +44,15 @@ pub enum InstallError {
         /// How it ended.
         status: ExitStatus,
     },
+    /// A folder that is not needed anymore cannot be removed.
+    #[error("cannot remove {}", path.display())]
+    Remove {
+        /// Folder.
+        path: PathBuf,
+        /// Error of the removal.
+        #[source]
+        source: io::Error,
+    },
     /// A folder cannot be made or moved.
     #[error("cannot write {}", path.display())]
     Write {
@@ -64,10 +73,18 @@ impl PluginCommand {
     pub fn run(&self) -> Result<(), InstallError> {
         let plugins = || Config::default_plugins_dir().ok_or(InstallError::NoDataDir);
         match self {
-            Self::Install(url) => install(url, &plugins()?),
+            Self::Install(url) => install(url, &plugins()?, false),
+            Self::Reinstall(url) => install(url, &plugins()?, true),
             Self::Update(name) => update(name.as_deref(), &plugins()?),
             Self::Fetch(dir) => fetch_sources(dir),
         }
+    }
+
+    /// Returns the folder that [`Install`](Self::Install) would put the plugin of a URL into, if
+    /// something is there already.
+    pub fn taken_dir(url: &str) -> Option<PathBuf> {
+        let dir = Config::default_plugins_dir()?.join(plugin_name(url)?);
+        fs::symlink_metadata(&dir).is_ok().then_some(dir)
     }
 }
 
@@ -109,16 +126,61 @@ fn create_dir(path: &Path) -> Result<(), InstallError> {
     })
 }
 
-/// Makes a folder with a function that fills it, so that it does not exist unless complete.
+/// Removes a folder with what is in it, if it exists.
+fn remove_dir(path: &Path) -> Result<(), InstallError> {
+    match fs::remove_dir_all(path) {
+        Err(source) if source.kind() != io::ErrorKind::NotFound => Err(InstallError::Remove {
+            path: path.to_owned(),
+            source,
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Removes a folder, whose failure is only worth a warning.
+fn clean_up(path: &Path) {
+    if let Err(e) = remove_dir(path) {
+        let cause = std::error::Error::source(&e).map(ToString::to_string);
+        eprintln!("warning: {e}: {}", cause.unwrap_or_default());
+    }
+}
+
+/// Moves a folder.
+fn move_dir(from: &Path, to: &Path) -> Result<(), InstallError> {
+    fs::rename(from, to).map_err(|source| InstallError::Write {
+        path: to.to_owned(),
+        source,
+    })
+}
+
+/// Moves a folder to the place of another one, which goes back if that fails.
+fn replace_dir(from: &Path, to: &Path, old: &Path) -> Result<(), InstallError> {
+    remove_dir(old)?;
+    move_dir(to, old)?;
+    if let Err(e) = move_dir(from, to) {
+        if move_dir(old, to).is_err() {
+            eprintln!("warning: the earlier one is in {}", old.display());
+        }
+        return Err(e);
+    }
+    clean_up(old);
+    Ok(())
+}
+
+/// Makes a folder with a function that fills it, so that it does not exist unless complete. One
+/// that exists is replaced only then, if it may be.
 ///
 /// # Errors
 ///
-/// Returns [`InstallError::Exists`] if the folder exists, or the error of the function.
+/// Returns [`InstallError::Exists`] if the folder exists and may not be replaced, or the error of
+/// the function.
 fn make_dir(
     path: &Path,
+    replace: bool,
     fill: impl FnOnce(&Path) -> Result<(), InstallError>,
 ) -> Result<(), InstallError> {
-    if fs::symlink_metadata(path).is_ok() {
+    let exists = fs::symlink_metadata(path).is_ok();
+    if exists && !replace {
         return Err(InstallError::Exists(path.to_owned()));
     }
     let parent = path.parent().unwrap_or(Path::new(""));
@@ -126,25 +188,27 @@ fn make_dir(
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let partial = parent.join(format!(".{name}.partial"));
     // One is left if qlover was stopped before.
-    let _ = fs::remove_dir_all(&partial);
+    remove_dir(&partial)?;
     create_dir(&partial)?;
     let filled = fill(&partial).and_then(|()| {
-        fs::rename(&partial, path).map_err(|source| InstallError::Write {
-            path: path.to_owned(),
-            source,
-        })
+        if exists {
+            replace_dir(&partial, path, &parent.join(format!(".{name}.old")))
+        } else {
+            move_dir(&partial, path)
+        }
     });
     if filled.is_err() {
-        let _ = fs::remove_dir_all(&partial);
+        clean_up(&partial);
     }
     filled
 }
 
-/// Clones the plugin of a URL into a folder of plugins and fetches its sources.
-fn install(url: &str, plugins: &Path) -> Result<(), InstallError> {
+/// Clones the plugin of a URL into a folder of plugins and fetches its sources, in place of the one
+/// there if it may be replaced.
+fn install(url: &str, plugins: &Path, replace: bool) -> Result<(), InstallError> {
     let name = plugin_name(url).ok_or_else(|| InstallError::Url(url.to_owned()))?;
     let dir = plugins.join(name);
-    make_dir(&dir, |partial| {
+    make_dir(&dir, replace, |partial| {
         run(partial, &["clone", "--quiet", "--", url, "."])?;
         fetch_sources(partial)
     })?;
@@ -207,7 +271,7 @@ fn fetch_sources(dir: &Path) -> Result<(), InstallError> {
         let path = sources.join(name);
         if !path.join(".git").exists() {
             println!("fetching {name}");
-            make_dir(&path, |partial| {
+            make_dir(&path, false, |partial| {
                 run(partial, &["init", "--quiet"])?;
                 check_out(partial, source)
             })?;

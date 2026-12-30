@@ -499,6 +499,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     let window_focus = draw_window(app, &ui.ctx().clone());
     let mut lookup_focus = None;
     draw_profile_removal(app, &ui.ctx().clone());
+    draw_plugin_replacement(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
     block_while_loading(app, ui.ctx());
     egui::Panel::top("bar")
@@ -1601,6 +1602,35 @@ fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
         app.remove_profile();
     } else if cancel || modal.should_close() {
         app.removing_profile = false;
+    }
+}
+
+/// Asks whether to replace a plugin that is there already, if the user installs it again.
+fn draw_plugin_replacement(app: &mut App, ctx: &egui::Context) {
+    let Some(dir) = &app.replaced_plugin else {
+        return;
+    };
+    let modal = egui::Modal::new(egui::Id::unique("replace plugin")).show(ctx, |ui| {
+        ui.set_width(360.0);
+        let name = dir.file_name().unwrap_or_default().to_string_lossy();
+        ui.heading(format!("Replace {name}?"));
+        ui.label(
+            "It is there already. A new copy replaces it, and changes in its folder are lost:",
+        );
+        ui.weak(dir.display().to_string());
+        ui.add_space(8.0);
+        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+            let replace = RichText::new("Replace").color(palette(ui).bad);
+            let replace = ui.button(replace).clicked();
+            (replace, ui.button("Cancel").clicked())
+        })
+        .inner
+    });
+    let (replace, cancel) = modal.inner;
+    if replace {
+        app.replace_plugin();
+    } else if cancel || modal.should_close() {
+        app.replaced_plugin = None;
     }
 }
 

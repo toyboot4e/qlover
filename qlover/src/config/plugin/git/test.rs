@@ -75,7 +75,7 @@ impl Repositories {
     }
 
     fn install(&self) -> Result<(), InstallError> {
-        install(self.plugin().to_str().unwrap(), &self.plugins())
+        install(self.plugin().to_str().unwrap(), &self.plugins(), false)
     }
 
     /// Returns the text of the source file of the installed plugin.
@@ -129,6 +129,73 @@ fn a_failed_installation_leaves_nothing() {
         Err(InstallError::Plugin(e)) if matches!(*e, ConfigError::Plugin { .. })
     ));
     assert_eq!(fs::read_dir(repositories.plugins()).unwrap().count(), 0);
+}
+
+/// Checks that a plugin is replaced as a whole, but stays if the new one cannot be had, and that
+/// leftovers of a run that was stopped do no harm.
+#[test]
+fn a_reinstallation_replaces_the_plugin_once_complete() {
+    let repositories = Repositories::new("old");
+    let url = repositories.plugin();
+    let reinstall = || install(url.to_str().unwrap(), &repositories.plugins(), true);
+    reinstall().unwrap();
+    let mine = repositories.plugins().join("steno/mine");
+    fs::write(&mine, "").unwrap();
+
+    repositories.pin(&"0".repeat(40));
+    assert!(reinstall().is_err());
+    assert_eq!(repositories.installed(), "old");
+    assert!(mine.exists());
+
+    for leftover in [".steno.partial", ".steno.old"] {
+        fs::create_dir(repositories.plugins().join(leftover)).unwrap();
+        fs::write(repositories.plugins().join(leftover).join("file"), "").unwrap();
+    }
+    repositories.release("new");
+    reinstall().unwrap();
+    assert_eq!(repositories.installed(), "new");
+    assert!(!mine.exists());
+    assert_eq!(fs::read_dir(repositories.plugins()).unwrap().count(), 1);
+}
+
+/// Checks that a link to a plugin elsewhere is replaced, and not what it leads to.
+#[cfg(unix)]
+#[test]
+fn a_reinstallation_leaves_the_target_of_a_link() {
+    let repositories = Repositories::new("old");
+    let checkout = repositories.dir.path().join("checkout");
+    fs::create_dir(&checkout).unwrap();
+    fs::write(checkout.join("file"), "").unwrap();
+    fs::create_dir_all(repositories.plugins()).unwrap();
+    std::os::unix::fs::symlink(&checkout, repositories.plugins().join("steno")).unwrap();
+    let url = repositories.plugin();
+    install(url.to_str().unwrap(), &repositories.plugins(), true).unwrap();
+    assert_eq!(repositories.installed(), "old");
+    assert!(checkout.join("file").exists());
+}
+
+/// Checks that a leftover that cannot be removed is an error of its own.
+#[cfg(unix)]
+#[test]
+fn a_leftover_that_cannot_be_removed_is_an_error() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repositories = Repositories::new("old");
+    let partial = repositories.plugins().join(".steno.partial");
+    fs::create_dir_all(partial.join("folder")).unwrap();
+    fs::write(partial.join("folder/file"), "").unwrap();
+    let set_mode = |mode| {
+        let folder = partial.join("folder");
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    set_mode(0o500);
+    // The superuser may remove it nonetheless.
+    let removable = fs::remove_file(partial.join("folder/file")).is_ok();
+    let installed = repositories.install();
+    if !removable {
+        set_mode(0o700);
+        assert!(matches!(installed, Err(InstallError::Remove { path, .. }) if path == partial));
+    }
 }
 
 #[test]

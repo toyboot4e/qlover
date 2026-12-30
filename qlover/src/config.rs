@@ -2384,6 +2384,7 @@ Commands:
   doctor              Check the configuration and its dictionaries, then exit
   send-command <CMD>  Have the running qlover do {PLOVER:<CMD>}, such as lookup
   plugin install <URL>    Clone a plugin and fetch its sources, with git
+  plugin reinstall <URL>  Install a plugin in place of the one there, with its changes lost
   plugin update [<NAME>]  Pull the installed plugins, or one, and fetch their sources
   plugin fetch <FOLDER>   Fetch the sources of a plugin in any folder
 
@@ -2468,6 +2469,7 @@ Options:
                 Value(value) if parsed.command.is_none() && value == "plugin" => {
                     let command = match parser.value()?.string()?.as_str() {
                         "install" => PluginCommand::Install(parser.value()?.string()?),
+                        "reinstall" => PluginCommand::Reinstall(parser.value()?.string()?),
                         "update" => PluginCommand::Update(None),
                         "fetch" => PluginCommand::Fetch(parser.value()?.into()),
                         other => return Err(format!("unknown plugin command {other:?}").into()),

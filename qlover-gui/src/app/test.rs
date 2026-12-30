@@ -98,6 +98,7 @@ impl Gui {
         harness.state_mut().pick_file = |_| None;
         harness.state_mut().pick_folder = |_| None;
         harness.state_mut().show_folder = |_| Ok(());
+        harness.state_mut().taken_dir = |_| None;
         theme::apply(&harness.ctx);
         // The application finds arrows in the fonts of the system, which tests do not depend on.
         let tofu = eframe::epaint::text::MissingGlyphPolicy::Tofu;
@@ -827,10 +828,14 @@ fn the_plugins_reload_with_the_system_in_use() {
 fn a_plugin_installs_from_its_url() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.harness.state_mut().install_plugin = |url| {
+    gui.harness.state_mut().install_plugin = |command, url, print| {
+        assert_eq!(command, "install");
         std::thread::sleep(std::time::Duration::from_millis(200));
         match url {
-            "https://example.com/good" => Ok(()),
+            "https://example.com/good" => {
+                print("fetching words".to_owned());
+                Ok(())
+            }
             _ => Err(io::Error::other(format!("nothing at {url}")).into()),
         }
     };
@@ -872,12 +877,44 @@ fn a_plugin_installs_from_its_url() {
     gui.harness.key_press(Key::Enter);
     gui.harness.step();
     finish(&mut gui);
-    assert_eq!(
-        last(&gui),
-        Some(Entry::Message("plugins loaded".to_owned()))
-    );
+    let messages = gui.app().messages.iter().rev().map(|m| m.1.clone());
+    let expected = [
+        "plugins loaded",
+        "fetching words",
+        "qlover plugin install https://example.com/good",
+    ];
+    let expected = expected.map(|line| Entry::Message(line.to_owned()));
+    assert_eq!(messages.take(3).collect::<Vec<_>>(), expected);
     assert_eq!(gui.app().plugin_url, "");
     assert_eq!(gui.app().unread_errors, 1);
+}
+
+/// Checks that a plugin that is there already is replaced only once the user confirms.
+#[test]
+fn an_installed_plugin_is_replaced_once_confirmed() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let app = gui.harness.state_mut();
+    app.taken_dir = |_| Some(PathBuf::from("plugins/mine"));
+    app.install_plugin = |command, url, _| {
+        assert_eq!((command, url), ("reinstall", "https://example.com/mine"));
+        Ok(())
+    };
+    app.plugin_url = "https://example.com/mine".to_owned();
+    gui.click("Plugins");
+    for replace in [false, true] {
+        gui.click("Install");
+        assert!(gui.shows("Replace mine?"));
+        assert!(!gui.app().is_installing());
+        gui.harness
+            .get_by_label(if replace { "Replace" } else { "Cancel" })
+            .click();
+        gui.harness.run_steps(3);
+        gui.wait_for_plugin();
+        assert!(!gui.shows("Replace mine?"));
+        assert_eq!(gui.app().plugin_url.is_empty(), replace);
+    }
+    assert_eq!(gui.app().unread_errors, 0);
 }
 
 /// Checks that a log that cannot be written is an error, once.
@@ -913,9 +950,9 @@ fn an_installation_without_git_tells_how_to_get_it() {
         gui.click("Plugins");
         for has_git in [false, true] {
             gui.harness.state_mut().install_plugin = if has_git {
-                |_| Err(io::Error::other("offline").into())
+                |_, _, _| Err(io::Error::other("offline").into())
             } else {
-                |_| Err(GitMissing.into())
+                |_, _, _| Err(GitMissing.into())
             };
             gui.harness.state_mut().plugin_url = "url".to_owned();
             gui.run();
@@ -981,7 +1018,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     if installed {
         return;
     }
-    gui.harness.state_mut().install_plugin = |url| {
+    gui.harness.state_mut().install_plugin = |_, url, _| {
         assert_eq!(url, "https://github.com/toyboot4e/qlover-defaults");
         Err(io::Error::other("offline").into())
     };
@@ -992,7 +1029,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
 
     let system = dir.path().join("systems");
     fs::rename(system.join("english"), system.join("none")).unwrap();
-    gui.harness.state_mut().install_plugin = |_| Ok(());
+    gui.harness.state_mut().install_plugin = |_, _, _| Ok(());
     gui.click("Install qlover-defaults");
     gui.wait_for_plugin();
     assert!(!gui.shows("Welcome to qlover"));
@@ -1002,7 +1039,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
 fn a_button_fills_in_the_url_of_the_default_plugin() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.harness.state_mut().install_plugin = |url| {
+    gui.harness.state_mut().install_plugin = |_, url, _| {
         assert_eq!(url, "https://github.com/toyboot4e/qlover-defaults");
         Ok(())
     };

@@ -138,6 +138,8 @@ All of them run `git`, which has to be installed:
 
 - `qlover plugin install <url>` clones a plugin into `<data>/qlover/plugins` and fetches its sources. If anything fails,
   it leaves nothing behind.
+- `qlover plugin reinstall <url>` does so in place of the plugin there, which stays until the new one is complete. Its
+  changes are lost. The GUI asks before.
 - `qlover plugin update [<name>]` pulls the plugins there, or one of them, and fetches the sources whose commit changed.
 - `qlover plugin fetch <folder>` fetches the sources of a plugin in any folder, such as a checkout to work on.
 

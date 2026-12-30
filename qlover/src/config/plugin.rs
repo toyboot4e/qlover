@@ -215,6 +215,8 @@ pub enum PluginCommand {
     /// Clones a plugin into the folder of plugins of the user and fetches its sources, given its
     /// URL.
     Install(String),
+    /// Installs a plugin like [`Install`](Self::Install), in place of the one that is there.
+    Reinstall(String),
     /// Pulls a plugin of the user, or else all, and fetches the sources, given its name.
     Update(Option<String>),
     /// Fetches the sources of a plugin, given its folder.
