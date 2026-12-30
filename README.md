@@ -25,7 +25,7 @@ nix run github:toyboot4e/qlover#with-defaults -- tui # TUI
 
 ## Configuration
 
-qlover comes without steno systems. Install [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing and Pinchord, with `qlover`, which needs `git` for it:
+qlover comes without steno systems. Install [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing, Pinchord and Mejiro, with `qlover`, which needs `git` for it:
 
 ```sh
 qlover plugin install https://github.com/toyboot4e/qlover-defaults

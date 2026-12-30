@@ -49,7 +49,7 @@ The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) 
 
 ## Systems and plugins
 
-`system` defaults to `english`. qlover comes without systems. They come in plugins, such as [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing and Pinchord. Install it with `qlover`, which needs `git` for it:
+`system` defaults to `english`. qlover comes without systems. They come in plugins, such as [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing, Pinchord and Mejiro. Install it with `qlover`, which needs `git` for it:
 
 ```sh
 qlover plugin install https://github.com/toyboot4e/qlover-defaults

@@ -5,8 +5,8 @@ they live, and how a user picks one.
 
 Built so far: `system.toml` with keys, the Plover HID keymap, the undo stroke, suffix keys, affix keys, orthography
 and default dictionaries, read by `DataSystem`. Profiles pick a system and fall back to its default dictionaries.
-[Plugins](plugins.md) bring systems and their programs. No system is part of qlover: English Stenotype, Lapwing and
-Pinchord live in [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), and the tests use small ones in
+[Plugins](plugins.md) bring systems and their programs. No system is part of qlover: English Stenotype, Lapwing,
+Pinchord and Mejiro live in [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), and the tests use small ones in
 `qlover/testdata/plugins/test`.
 
 ## Goals
