@@ -1489,7 +1489,7 @@ fn draw_strokes(app: &mut App, ui: &mut Ui, bottom: f32) {
             app.save_paper_tape();
         }
         let count = RichText::new(format!("{} strokes", app.strokes));
-        ui.add(egui::Label::new(count.size(12.0).color(colors.weak)).truncate());
+        ui.add(egui::Label::new(count.color(colors.weak)).truncate());
     });
     if app.paper_tape {
         let keys = app.session.layout().paper_tape_header();
@@ -3053,7 +3053,7 @@ fn take_undo_keys(app: &mut App, ctx: &egui::Context) {
 
 /// Draws a text field of a window with its label.
 fn field(ui: &mut Ui, label: &str, text: &mut String) -> egui::Response {
-    let name = ui.label(RichText::new(label).size(12.0).color(palette(ui).weak));
+    let name = ui.label(label);
     let (margin, width) = (field_margin(ui), ui.available_width());
     let id = format!("{label} in {:?}", ui.layer_id());
     framed_field(ui, &id, TextEdit::singleline(text), margin, width).labelled_by(name.id)
