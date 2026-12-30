@@ -1,6 +1,6 @@
 //! Drawing of the GUI.
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Layout, Margin,
@@ -14,8 +14,8 @@ use eframe::egui::{
 use qlover::{
     EngineRequest, EntryField,
     config::{
-        Args, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, DEFAULT_PROFILE, DictionarySource, PluginsDir,
-        Setting, SpacePlacement,
+        Args, ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, DEFAULT_PROFILE, DictionarySource,
+        PluginsDir, Setting, SpacePlacement,
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
@@ -1439,10 +1439,10 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
 /// What the user asks for in the tab of the plugins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PluginsAction<'a> {
-    /// Updates a plugin, or all.
-    Update(Option<&'a Plugin>),
-    /// Installs a plugin again.
-    Reinstall(&'a Plugin),
+    /// Updates the plugin of a folder, or all.
+    Update(Option<&'a Path>),
+    /// Installs the plugin of a folder again.
+    Reinstall(&'a Path),
     /// Shows a folder in the file manager.
     Open(&'a PluginsDir),
     /// Reads the plugins again.
@@ -1459,13 +1459,9 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     let installing = app.is_installing();
     let updating = app.is_updating();
     let plugins = app.session.plugins().to_vec();
+    let errors = app.session.plugin_errors().to_vec();
     let mut draw = |ui: &mut Ui| {
-        for error in app.session.plugin_errors() {
-            let error = anyhow::Chain::new(&**error);
-            let error = error.map(ToString::to_string).collect::<Vec<_>>();
-            draw_error(ui, &error.join(": "));
-        }
-        let action = draw_plugins(ui, &plugins, &dirs, installing);
+        let action = draw_plugins(ui, &plugins, &errors, &dirs, installing);
         let install = draw_plugin_install(ui, &mut app.plugin_url, installing, updating);
         // The welcome tells it already.
         if !app.shows_welcome() {
@@ -1498,11 +1494,9 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         draw(ui)
     };
     match action {
-        Some(PluginsAction::Update(plugin)) => {
-            app.update_plugins(plugin.map(|plugin| plugin.name().to_owned()));
-        }
-        Some(PluginsAction::Reinstall(plugin)) => {
-            app.reinstall_plugin(plugin.name().to_owned(), plugin.dir().to_owned());
+        Some(PluginsAction::Update(dir)) => app.update_plugins(dir.map(folder_name)),
+        Some(PluginsAction::Reinstall(dir)) => {
+            app.reinstall_plugin(folder_name(dir), dir.to_owned());
         }
         Some(PluginsAction::Open(dir)) => app.show_plugins_dir(dir),
         Some(PluginsAction::Reload) => app.reload_plugins(),
@@ -1511,29 +1505,80 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     }
 }
 
-/// Returns whether a plugin is a git checkout in the folder of the user, which qlover can update.
-fn can_update(plugin: &Plugin, dirs: &[PluginsDir]) -> bool {
-    let is_of_user = dirs.iter().any(|dir| {
-        matches!(dir, PluginsDir::User(path) if plugin.dir().parent() == Some(path.as_path()))
-    });
-    is_of_user && plugin.dir().join(".git").exists()
+/// Returns the name of a folder, which is that of the plugin in it.
+fn folder_name(dir: &Path) -> String {
+    let name = dir.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
 }
 
-/// Draws the plugins with their systems, and the folders that they are looked for in. Folders of
-/// the program show only if they exist. Plugins that qlover can update have buttons for it, which
-/// are disabled while it installs or updates some.
+/// Returns whether the plugin of a folder is a git checkout of the user, which qlover can update.
+fn can_update(plugin: &Path, dirs: &[PluginsDir]) -> bool {
+    let is_of_user = dirs.iter().any(
+        |dir| matches!(dir, PluginsDir::User(path) if plugin.parent() == Some(path.as_path())),
+    );
+    is_of_user && plugin.join(".git").exists()
+}
+
+/// Draws the buttons to update the plugin of a folder, if qlover can.
+///
+/// Returns what the user asks for, if anything.
+fn draw_plugin_buttons<'a>(
+    ui: &mut Ui,
+    plugin: &'a Path,
+    dirs: &[PluginsDir],
+    installing: bool,
+) -> Option<PluginsAction<'a>> {
+    if !can_update(plugin, dirs) {
+        return None;
+    }
+    ui.horizontal(|ui| {
+        ui.add_space(INDENT);
+        let update = ui
+            .add_enabled(!installing, egui::Button::new("Update"))
+            .on_hover_text("as `qlover plugin update` does");
+        let reinstall = ui
+            .add_enabled(!installing, egui::Button::new("Reinstall…"))
+            .on_hover_text("replace it with a new copy, if it does not update");
+        if update.clicked() {
+            Some(PluginsAction::Update(Some(plugin)))
+        } else {
+            reinstall
+                .clicked()
+                .then_some(PluginsAction::Reinstall(plugin))
+        }
+    })
+    .inner
+}
+
+/// Draws the plugins with their systems, those that are not valid with their errors, and the
+/// folders that they are looked for in. Folders of the program show only if they exist. Plugins
+/// that qlover can update have buttons for it, which are disabled while it installs or updates
+/// some.
 ///
 /// Returns what the user asks for, if anything.
 pub(crate) fn draw_plugins<'a>(
     ui: &mut Ui,
     plugins: &'a [Arc<Plugin>],
+    errors: &'a [Arc<ConfigError>],
     dirs: &'a [PluginsDir],
     installing: bool,
 ) -> Option<PluginsAction<'a>> {
-    if plugins.is_empty() {
+    if plugins.is_empty() && errors.is_empty() {
         ui.weak("no plugins");
     }
     let mut action = None;
+    for error in errors {
+        let dir = error.plugin_dir();
+        if let Some(dir) = dir {
+            ui.label(RichText::new(folder_name(dir)).strong());
+        }
+        let error = anyhow::Chain::new(&**error);
+        let error = error.map(ToString::to_string).collect::<Vec<_>>();
+        draw_error(ui, &error.join(": "));
+        if let Some(dir) = dir {
+            action = draw_plugin_buttons(ui, dir, dirs, installing).or(action);
+        }
+    }
     for plugin in plugins {
         let row = ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(plugin.name()).strong());
@@ -1541,23 +1586,7 @@ pub(crate) fn draw_plugins<'a>(
         });
         let dir = plugin.dir().display();
         row.response.on_hover_text(format!("loaded from {dir}"));
-        if can_update(plugin, dirs) {
-            ui.horizontal(|ui| {
-                ui.add_space(INDENT);
-                let update = ui
-                    .add_enabled(!installing, egui::Button::new("Update"))
-                    .on_hover_text("as `qlover plugin update` does");
-                if update.clicked() {
-                    action = Some(PluginsAction::Update(Some(plugin)));
-                }
-                let reinstall = ui
-                    .add_enabled(!installing, egui::Button::new("Reinstall…"))
-                    .on_hover_text("replace it with a new copy, if it does not update");
-                if reinstall.clicked() {
-                    action = Some(PluginsAction::Reinstall(plugin));
-                }
-            });
-        }
+        action = draw_plugin_buttons(ui, plugin.dir(), dirs, installing).or(action);
     }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
@@ -1568,7 +1597,6 @@ pub(crate) fn draw_plugins<'a>(
             if reload.on_hover_text("read the plugins again").clicked() {
                 action = Some(PluginsAction::Reload);
             }
-            // One that qlover cannot read is not among the plugins, but an update may mend it.
             let has_user_dir = dirs
                 .iter()
                 .any(|dir| matches!(dir, PluginsDir::User(path) if path.is_dir()));

@@ -745,7 +745,7 @@ fn the_plugins_show_with_their_systems() {
     let plugin = Arc::new(Plugin::read("test".to_owned(), dir).unwrap());
     for plugins in [vec![], vec![plugin]] {
         let harness = Harness::new_ui(|ui| {
-            view::draw_plugins(ui, &plugins, &[], false);
+            view::draw_plugins(ui, &plugins, &[], &[], false);
         });
         let shows = |label: &str| harness.query_by_label(label).is_some();
         assert_eq!(shows("no plugins"), plugins.is_empty());
@@ -779,7 +779,7 @@ fn the_plugin_folders_show_and_open(
     });
     let dirs = dirs.collect::<Vec<_>>();
     let draw = |ui: &mut eframe::egui::Ui, opened: &mut Vec<PathBuf>| {
-        if let Some(PluginsAction::Open(dir)) = view::draw_plugins(ui, &[], &dirs, false) {
+        if let Some(PluginsAction::Open(dir)) = view::draw_plugins(ui, &[], &[], &dirs, false) {
             opened.push(dir.path().to_owned());
         }
     };
@@ -921,18 +921,32 @@ fn an_installed_plugin_is_replaced_once_confirmed() {
     assert_eq!(gui.app().unread_errors, 0);
 }
 
-/// Checks that only git checkouts in the folder of the user have buttons to update them, which do
-/// nothing while others are installed.
+/// Checks that only git checkouts in the folder of the user have buttons to update them, valid or
+/// not, which do nothing while others are installed.
 #[proptest(cases = 24)]
-fn the_checkouts_of_the_user_update(is_of_user: bool, is_checkout: bool, installing: bool) {
+fn the_checkouts_of_the_user_update(
+    is_of_user: bool,
+    is_checkout: bool,
+    is_valid: bool,
+    installing: bool,
+) {
     let root = directory();
     let folder = root.path().join("plugins/mine");
     fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("plugin.toml"), "format = 1\n").unwrap();
+    let toml = if is_valid {
+        "format = 1\n"
+    } else {
+        "format = 0\n"
+    };
+    fs::write(folder.join("plugin.toml"), toml).unwrap();
     if is_checkout {
         fs::create_dir(folder.join(".git")).unwrap();
     }
-    let plugins = [Arc::new(Plugin::read("mine".to_owned(), folder).unwrap())];
+    let (plugins, errors) = match Plugin::read("mine".to_owned(), folder) {
+        Ok(plugin) => (vec![Arc::new(plugin)], vec![]),
+        Err(e) => (vec![], vec![Arc::new(e)]),
+    };
+    prop_assert_eq!(errors.is_empty(), is_valid);
     let plugins_dir = root.path().join("plugins");
     let dirs = [if is_of_user {
         PluginsDir::User(plugins_dir)
@@ -940,20 +954,21 @@ fn the_checkouts_of_the_user_update(is_of_user: bool, is_checkout: bool, install
         PluginsDir::Variable(plugins_dir)
     }];
     let draw = |ui: &mut eframe::egui::Ui, asked: &mut Vec<String>| match view::draw_plugins(
-        ui, &plugins, &dirs, installing,
+        ui, &plugins, &errors, &dirs, installing,
     ) {
-        Some(PluginsAction::Update(Some(plugin))) => {
-            asked.push(format!("update {}", plugin.name()));
+        Some(PluginsAction::Update(Some(dir))) => {
+            asked.push(format!("update {}", dir.file_name().unwrap().display()));
         }
         Some(PluginsAction::Update(None)) => asked.push("update".to_owned()),
-        Some(PluginsAction::Reinstall(plugin)) => {
-            asked.push(format!("reinstall {}", plugin.name()));
+        Some(PluginsAction::Reinstall(dir)) => {
+            asked.push(format!("reinstall {}", dir.file_name().unwrap().display()));
         }
         _ => {}
     };
     let mut harness = Harness::new_ui_state(draw, Vec::new());
     harness.set_size(vec2(800.0, 800.0));
     harness.run();
+    prop_assert!(harness.query_by_label("mine").is_some());
     let mut expected = Vec::new();
     for (label, shows, asks) in [
         ("Update", is_of_user && is_checkout, "update mine"),

@@ -85,7 +85,7 @@ use thiserror::Error;
 use crate::{
     config::{
         app::{AppSetting, AppSettings},
-        plugin::{Plugin, PluginCommand, PluginError},
+        plugin::{PLUGIN_FILE, Plugin, PluginCommand, PluginError},
     },
     input::{
         DeviceInfo, Machine, MachineConfig,
@@ -313,6 +313,18 @@ pub enum ConfigError {
         #[source]
         source: io::Error,
     },
+}
+
+impl ConfigError {
+    /// Returns the folder of the plugin that cannot be read, if that is the error.
+    pub fn plugin_dir(&self) -> Option<&Path> {
+        match self {
+            Self::Read { path, .. } | Self::Plugin { path, .. } if path.ends_with(PLUGIN_FILE) => {
+                path.parent()
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Returns the system that a source names among those of plugins, or `None` if there is none.
