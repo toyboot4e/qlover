@@ -54,6 +54,12 @@ const STATUS_WIDTH: f32 = 130.0;
 /// Width of the buttons that macOS draws over the bar to close, minimize and zoom the window.
 const WINDOW_BUTTONS: f32 = 68.0;
 
+/// Height of a row of settings without buttons, which are close to each other as they are one list.
+const DENSE_ROW: f32 = 22.0;
+
+/// Space between those rows.
+const DENSE_GAP: f32 = 2.0;
+
 /// Space before the settings of a section, which tells its heading from them.
 const INDENT: f32 = 14.0;
 
@@ -420,6 +426,89 @@ fn profile_label(app: &App, name: &str) -> String {
         format!("{name} (default)")
     } else {
         name.to_owned()
+    }
+}
+
+/// Choice of one among others, with a mark that is filled if it is selected.
+///
+/// It is for choices that stay in sight. A list that drops down marks the selected item instead.
+struct Radio {
+    /// Whether it is the one.
+    selected: bool,
+    /// What it stands for, cut if it is too long.
+    text: String,
+    /// What it reacts to.
+    sense: Sense,
+    /// Identity, if it is not to depend on the place.
+    id: Option<Id>,
+}
+
+impl Radio {
+    /// Creates a choice that can be clicked.
+    fn new(selected: bool, text: impl Into<String>) -> Self {
+        Self {
+            selected,
+            text: text.into(),
+            sense: Sense::click(),
+            id: None,
+        }
+    }
+}
+
+impl egui::Widget for Radio {
+    fn ui(self, ui: &mut Ui) -> egui::Response {
+        let colors = palette(ui);
+        let (mark, gap) = (ui.spacing().icon_width, ui.spacing().icon_spacing);
+        // Among others in rows that wrap, it may go to the next one.
+        let room = if ui.layout().main_wrap() {
+            ui.max_rect().width()
+        } else {
+            ui.available_width()
+        };
+        let text = egui::WidgetText::from(self.text.as_str()).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Truncate),
+            (room - mark - gap).max(0.0),
+            egui::TextStyle::Button,
+        );
+        let height = text.size().y.max(ui.spacing().interact_size.y);
+        let (auto_id, area) = ui.allocate_space(vec2(mark + gap + text.size().x, height));
+        let choice = ui.interact(area, self.id.unwrap_or(auto_id), self.sense);
+        choice.widget_info(|| {
+            let role = egui::accesskit::Role::RadioButton;
+            egui::WidgetInfo::selected(role, ui.is_enabled(), self.selected, &self.text)
+        });
+        let hover = ui.ctx().animate_bool_with_time(
+            choice.id.with("hover"),
+            choice.hovered() || choice.has_focus(),
+            TAB_FADE,
+        );
+        let painter = ui.painter();
+        let center = pos2(area.left() + mark / 2.0, area.center().y);
+        let ring = if self.selected {
+            colors.accent
+        } else {
+            colors.control_border.lerp_to_gamma(colors.hover, hover)
+        };
+        painter.circle_stroke(center, mark / 2.0 - 1.0, (1.5, ring));
+        if self.selected {
+            painter.circle_filled(center, mark / 4.0, colors.accent);
+        }
+        let at = pos2(
+            area.left() + mark + gap,
+            area.center().y - text.size().y / 2.0,
+        );
+        painter.galley(at, text, colors.text);
+        if choice.has_focus() {
+            let outside = egui::StrokeKind::Outside;
+            painter.rect_stroke(
+                area.expand2(vec2(3.0, 0.0)),
+                4.0,
+                (1.0, colors.accent),
+                outside,
+            );
+        }
+        choice
     }
 }
 
@@ -1088,6 +1177,8 @@ fn draw_devices(app: &mut App, ui: &mut Ui) {
         ui.weak("looking for devices");
         return;
     }
+    ui.spacing_mut().interact_size.y = DENSE_ROW;
+    ui.spacing_mut().item_spacing.y = DENSE_GAP;
     let inputs = app.session.inputs();
     let mut devices = app.devices.iter().map(|status| status.device.machine);
     if inputs.plover_hid && devices.all(|machine| machine != Machine::PloverHid) {
@@ -1525,9 +1616,10 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
         let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
         sections.dedup();
         let shown = app.settings_section.unwrap_or(sections[0]);
-        let title = format!("Profile settings: {}", app.shown_profile());
         draw_heading(ui, HEADING_HEIGHT, |ui| {
-            ui.add(egui::Label::new(card_title(ui, &title)).truncate());
+            ui.label(card_title(ui, "Settings of current profile"));
+            let name = RichText::new(app.shown_profile()).size(15.0).strong();
+            ui.add(egui::Label::new(name).truncate());
         });
         // The tabs touch the line of the heading.
         let raise = ui.spacing().item_spacing.y;
@@ -1538,7 +1630,8 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui) {
                 }
             }
         });
-        ui.spacing_mut().interact_size.y = ROW;
+        ui.spacing_mut().interact_size.y = DENSE_ROW;
+        ui.spacing_mut().item_spacing.y = DENSE_GAP;
         settings.retain(|setting| setting.section() == shown);
         if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
             draw_log_path(app, ui);
@@ -1565,11 +1658,13 @@ fn draw_other_settings(app: &mut App, ui: &mut Ui) {
     card(ui, "", |ui| draw_keymap(app, ui));
     card(ui, "Application", |ui| {
         let settings = app.session.config().app();
+        let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
+        ui.spacing_mut().interact_size.y = DENSE_ROW;
         ui.horizontal(|ui| {
             ui.label(AppSetting::Appearance(settings.appearance).label());
             for appearance in Appearance::ALL {
                 let selected = settings.appearance == appearance;
-                if choice(ui, selected, appearance.name()).clicked() && !selected {
+                if ui.add(Radio::new(selected, appearance.name())).clicked() && !selected {
                     app.set_app(AppSetting::Appearance(appearance));
                 }
             }
@@ -1593,6 +1688,7 @@ fn draw_other_settings(app: &mut App, ui: &mut Ui) {
                 app.set_app(setting(on));
             }
         }
+        ui.spacing_mut().item_spacing.y = gap;
         draw_section(ui, "Configuration folder");
         let dir = app.session.config().dir().display().to_string();
         ui.horizontal_wrapped(|ui| {
@@ -2173,94 +2269,108 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
     let (mut add_new, mut add_copy) = (false, false);
     let names = config.profile_names();
     let mut buttons = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        for (i, name) in names.iter().enumerate() {
-            let is_named = |p: &&mut NamedProfile| match &p.profile {
-                ProfileToName::Old(old) => old == name,
-                ProfileToName::New { .. } => false,
-            };
-            if let Some(profile) = named.as_mut().filter(is_named) {
-                let (field, end) = draw_named_profile(ui, profile, loads);
-                finished = finished.or(end);
-                buttons.push(field);
-                continue;
-            }
-            let button = draw_profile_button(ui, i, profile_label(app, name), *name == shown);
-            if button.clicked() && *name != current {
-                switch = Some((*name).to_owned());
-            }
-            // The first click may have started to switch to the profile, which blocks the second.
-            let twice = loads
-                && ui.input(|i| {
-                    let at = i.pointer.interact_pos();
-                    i.pointer
-                        .button_double_clicked(egui::PointerButton::Primary)
-                        && at.is_some_and(|at| button.rect.contains(at))
-                });
-            let by_key = button.has_focus()
-                && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F2));
-            if twice || by_key || button.double_clicked() || button.secondary_clicked() {
-                named = Some(NamedProfile {
-                    profile: ProfileToName::Old((*name).to_owned()),
-                    typed: (*name).to_owned(),
-                    takes_focus: true,
-                });
-            }
-            if button.has_focus() {
-                let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::ALT, key));
-                if pressed(Key::ArrowLeft) {
-                    moved = i.checked_sub(1).map(|to| (i, to));
-                } else if pressed(Key::ArrowRight) && i + 1 < names.len() {
-                    moved = Some((i, i + 1));
-                }
-            }
-            buttons.push(button);
+    let default = config.profile_name(None);
+    let (mut save, mut remove) = (false, false);
+    ui.spacing_mut().item_spacing.y = DENSE_GAP;
+    for (i, name) in names.iter().enumerate() {
+        let is_named = |p: &&mut NamedProfile| match &p.profile {
+            ProfileToName::Old(old) => old == name,
+            ProfileToName::New { .. } => false,
+        };
+        if let Some(profile) = named.as_mut().filter(is_named) {
+            let (field, end) = draw_named_profile(ui, profile, loads);
+            finished = finished.or(end);
+            buttons.push(field);
+            continue;
         }
-        moved = moved.or(profile_dropped(ui, &buttons));
-        match &mut named {
-            Some(profile) if matches!(profile.profile, ProfileToName::New { .. }) => {
-                finished = finished.or(draw_named_profile(ui, profile, loads).1);
-            }
-            _ => {
-                // Filled as the others are, it would look like a profile of that name.
-                ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-                let add = ui.button(RichText::new("+ New").color(palette(ui).accent));
-                add_new = add
-                    .on_hover_text("add a profile with the default settings")
+        let is_shown = *name == shown;
+        let size = vec2(ui.available_width(), ROW);
+        let layout = Layout::right_to_left(Align::Center);
+        let button = ui.allocate_ui_with_layout(size, layout, |ui| {
+            if is_shown {
+                let small = ui.spacing().button_padding * vec2(0.6, 1.0);
+                let padding = std::mem::replace(&mut ui.spacing_mut().button_padding, small);
+                let text = |text| RichText::new(text).size(13.0);
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let is_only = names.len() == 1;
+                remove = ui
+                    .add_enabled(!is_only, egui::Button::new(text("Remove…")))
+                    .on_hover_text(format!("remove {name}"))
                     .clicked();
+                add_copy = ui
+                    .button(text("Clone…"))
+                    .on_hover_text(format!("add a clone of {name}"))
+                    .clicked();
+                save = ui
+                    .add_enabled(*name != default, egui::Button::new(text("Make default")))
+                    .on_hover_text(format!("start qlover with {name}"))
+                    .on_disabled_hover_text(format!("qlover already starts with {name}"))
+                    .clicked();
+                ui.spacing_mut().button_padding = padding;
+            }
+            let layout = Layout::left_to_right(Align::Center);
+            ui.with_layout(layout, |ui| {
+                draw_profile_button(ui, i, profile_label(app, name), is_shown)
+            })
+            .inner
+        });
+        let button = button.inner;
+        if button.clicked() && *name != current {
+            switch = Some((*name).to_owned());
+        }
+        // The first click may have started to switch to the profile, which blocks the second.
+        let twice = loads
+            && ui.input(|i| {
+                let at = i.pointer.interact_pos();
+                i.pointer
+                    .button_double_clicked(egui::PointerButton::Primary)
+                    && at.is_some_and(|at| button.rect.contains(at))
+            });
+        let by_key =
+            button.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F2));
+        if twice || by_key || button.double_clicked() || button.secondary_clicked() {
+            named = Some(NamedProfile {
+                profile: ProfileToName::Old((*name).to_owned()),
+                typed: (*name).to_owned(),
+                takes_focus: true,
+            });
+        }
+        if button.has_focus() {
+            let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::ALT, key));
+            if pressed(Key::ArrowUp) {
+                moved = i.checked_sub(1).map(|to| (i, to));
+            } else if pressed(Key::ArrowDown) && i + 1 < names.len() {
+                moved = Some((i, i + 1));
             }
         }
-    });
+        buttons.push(button);
+    }
+    moved = moved.or(profile_dropped(ui, &buttons));
+    match &mut named {
+        Some(profile) if matches!(profile.profile, ProfileToName::New { .. }) => {
+            finished = finished.or(draw_named_profile(ui, profile, loads).1);
+        }
+        _ => {
+            let text = RichText::new("+ New").color(palette(ui).accent);
+            // The column would stretch it.
+            let add = ui.horizontal(|ui| ui.button(text)).inner;
+            add_new = add
+                .on_hover_text("add a profile with the default settings")
+                .clicked();
+        }
+    }
     let moved = moved.filter(|(from, to)| from != to && *from < names.len());
     let moved = moved.map(|(from, to)| (names[from].to_owned(), to));
     if let Some((name, to)) = moved {
         app.move_profile(&name, to);
         ui.memory_mut(|m| m.request_focus(buttons[to].id));
     }
-    let config = app.session.config();
-    let only = config.profile_names().len() == 1;
-    let name = app.shown_profile().to_owned();
-    let is_default = config.profile_name(None) == name;
-    ui.horizontal(|ui| {
-        let button = ui
-            .add_enabled(!is_default, egui::Button::new("Make default"))
-            .on_hover_text(format!("start qlover with {name}"))
-            .on_disabled_hover_text(format!("qlover already starts with {name}"));
-        if button.clicked() {
-            app.save_default_profile();
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let remove = ui.add_enabled(!only, egui::Button::new("Remove…"));
-            let remove = remove.on_hover_text(format!("remove {name}"));
-            if remove.clicked() {
-                app.removing_profile = true;
-            }
-            let copy = ui.button("Clone…");
-            add_copy = copy
-                .on_hover_text(format!("add a clone of {name}"))
-                .clicked();
-        });
-    });
+    if save {
+        app.save_default_profile();
+    }
+    if remove {
+        app.removing_profile = true;
+    }
     // It comes before a switch, whose result would replace the session without the change.
     if let (Some(profile), Some(end)) = (&mut named, finished) {
         let typed = profile.typed.trim();
@@ -2329,12 +2439,13 @@ fn draw_named_profile(
     (field, end)
 }
 
-/// Draws the button of a profile by its index, which follows the pointer while it is dragged.
+/// Draws the choice of a profile by its index, which follows the pointer while it is dragged.
 fn draw_profile_button(ui: &mut Ui, index: usize, label: String, selected: bool) -> egui::Response {
-    let new = |label: String| {
-        egui::Button::selectable(selected, label)
-            .frame_when_inactive(true)
-            .sense(Sense::click_and_drag())
+    let new = |label: String| Radio {
+        sense: Sense::click_and_drag(),
+        // The focus stays at its place in the list, whichever is selected.
+        id: Some(Id::unique(("profile", index))),
+        ..Radio::new(selected, label)
     };
     let button = ui.add(new(label.clone()));
     button.dnd_set_drag_payload(DraggedProfile(index));
@@ -2347,10 +2458,10 @@ fn draw_profile_button(ui: &mut Ui, index: usize, label: String, selected: bool)
             .order(egui::Order::Tooltip)
             .interactable(false)
             .fixed_pos(button.rect.min + (at - from))
-            .show(ui.ctx(), |ui| ui.add(new(label)));
+            .show(ui.ctx(), |ui| ui.add(Radio::new(selected, label)));
     }
     button.on_hover_text(
-        "double-click it or press F2 to rename it; drag it, or press Alt and an arrow key, to move it",
+        "double-click it or press F2 to rename it; drag it, or press Alt and up or down, to move it",
     )
 }
 
@@ -2359,7 +2470,7 @@ fn draw_profile_button(ui: &mut Ui, index: usize, label: String, selected: bool)
 fn profile_dropped(ui: &Ui, buttons: &[egui::Response]) -> Option<(usize, usize)> {
     let from = egui::DragAndDrop::payload::<DraggedProfile>(ui.ctx())?.0;
     let at = ui.input(|i| i.pointer.interact_pos())?;
-    let distance = |i: &usize| buttons[*i].rect.distance_sq_to_pos(at);
+    let distance = |i: &usize| (buttons[*i].rect.center().y - at.y).abs();
     let to = (0..buttons.len()).min_by(|a, b| distance(a).total_cmp(&distance(b)))?;
     if to != from {
         let stroke = (2.0, palette(ui).accent);
@@ -2440,7 +2551,7 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
     ui.horizontal_wrapped(|ui| {
         for value in choices {
             let selected = *value == setting;
-            if choice(ui, selected, value.to_string()).clicked() && !selected {
+            if ui.add(Radio::new(selected, value.to_string())).clicked() && !selected {
                 app.set(value.clone());
             }
         }

@@ -862,7 +862,7 @@ fn the_settings_are_in_the_middle(#[strategy(420.0..2400.0f32)] width: f32) {
     gui.open_settings();
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    let left = gui.harness.get_by_label("Make default").rect().left();
+    let left = gui.harness.get_by_label("+ New").rect().left();
     let next = gui.harness.get_by_label("Application").rect().left();
     let right = gui.harness.get_by_label("Choose…").rect().right();
     prop_assert!((left - (width - right)).abs() < 2.0, "{left} {right}");
@@ -1850,7 +1850,9 @@ fn the_profile_in_use_is_renamed() {
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
     for (typed, name) in [("quiet", "default"), (" work ", "work")] {
-        let button = gui.harness.get_by_role_and_label(Role::Button, "default");
+        let button = gui
+            .harness
+            .get_by_role_and_label(Role::RadioButton, "default");
         button.focus();
         gui.run();
         gui.press(Key::F2);
@@ -1939,7 +1941,7 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     let picked = |gui: &Gui| {
         ChordMode::ALL.map(|mode| {
             let label = Setting::ChordMode(mode).to_string();
-            let button = gui.harness.get_by_role_and_label(Role::Button, &label);
+            let button = gui.harness.get_by_role_and_label(Role::RadioButton, &label);
             button.accesskit_node().toggled() == Some(Toggled::True)
         })
     };
@@ -1970,8 +1972,14 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
         (old.to_string(), new.to_string(), Reading::Setting(new))
     };
     let picked = |gui: &Gui, label: &str| {
-        let mut buttons = gui.harness.get_all_by_role_and_label(Role::Button, label);
+        let mut buttons = gui
+            .harness
+            .get_all_by_role_and_label(Role::RadioButton, label);
         buttons.any(|b| b.accesskit_node().toggled() == Some(Toggled::True))
+    };
+    let headed = |gui: &Gui| {
+        let mut labels = gui.harness.get_all_by_label("quiet");
+        labels.any(|label| label.accesskit_node().role() == Role::Label)
     };
     prop_assert!(picked(&gui, &old) && !picked(&gui, &new));
     let (go, wait) = mpsc::channel::<()>();
@@ -1989,11 +1997,11 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
     gui.harness.run();
     prop_assert!(picked(&gui, &new) && !picked(&gui, &old));
     prop_assert_eq!(gui.can_click("Make default"), profile);
-    prop_assert_eq!(gui.shows("Profile settings: quiet"), profile);
+    prop_assert_eq!(headed(&gui), profile);
     go.send(()).unwrap();
     gui.run();
     prop_assert_eq!(gui.can_click("Make default"), profile && !fails);
-    prop_assert_eq!(gui.shows("Profile settings: quiet"), profile && !fails);
+    prop_assert_eq!(headed(&gui), profile && !fails);
     prop_assert_eq!(picked(&gui, &new), !fails);
     prop_assert_eq!(picked(&gui, &old), fails);
 }
@@ -2012,7 +2020,7 @@ fn a_profile_is_renamed_in_its_place(
     let mut names = ["default", "quiet"].map(str::to_owned);
     if right {
         gui.harness
-            .get_by_role_and_label(Role::Button, &names[index])
+            .get_by_role_and_label(Role::RadioButton, &names[index])
             .click_secondary();
     } else {
         // The steps of the harness are too long for one otherwise.
@@ -2020,7 +2028,7 @@ fn a_profile_is_renamed_in_its_place(
         gui.harness.ctx.options_mut(options);
         for _ in 0..2 {
             gui.harness
-                .get_by_role_and_label(Role::Button, &names[index])
+                .get_by_role_and_label(Role::RadioButton, &names[index])
                 .click();
         }
     }
@@ -2050,8 +2058,11 @@ fn a_profile_is_dropped_beside_the_others() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
-    let place =
-        |gui: &Gui, name: &str| gui.harness.get_by_role_and_label(Role::Button, name).rect();
+    let place = |gui: &Gui, name: &str| {
+        gui.harness
+            .get_by_role_and_label(Role::RadioButton, name)
+            .rect()
+    };
     let from = place(&gui, "default").center();
     let to = place(&gui, "quiet").right_center() + vec2(60.0, 12.0);
     gui.harness.drag_at(from);
@@ -2075,7 +2086,7 @@ fn profiles_are_moved_by_dragging_and_by_keys() {
         names.collect::<Vec<_>>()
     };
     let place = |gui: &Gui, name: &str| {
-        let button = gui.harness.get_by_role_and_label(Role::Button, name);
+        let button = gui.harness.get_by_role_and_label(Role::RadioButton, name);
         button.rect().center()
     };
     let (from, to) = (place(&gui, "default"), place(&gui, "quiet"));
@@ -2091,10 +2102,10 @@ fn profiles_are_moved_by_dragging_and_by_keys() {
 
     // The moved profile keeps the focus, so that the keys go on with it.
     for (key, expected) in [
-        (Key::ArrowRight, ["quiet", "default"]),
-        (Key::ArrowLeft, ["default", "quiet"]),
-        (Key::ArrowLeft, ["default", "quiet"]),
-        (Key::ArrowRight, ["quiet", "default"]),
+        (Key::ArrowDown, ["quiet", "default"]),
+        (Key::ArrowUp, ["default", "quiet"]),
+        (Key::ArrowUp, ["default", "quiet"]),
+        (Key::ArrowDown, ["quiet", "default"]),
     ] {
         gui.harness.key_press_modifiers(Modifiers::ALT, key);
         gui.run();
@@ -2246,12 +2257,16 @@ fn a_click_on_another_profile_keeps_the_name(is_new: bool) {
     if is_new {
         gui.click("+ New");
     } else {
-        let button = gui.harness.get_by_role_and_label(Role::Button, "default");
+        let button = gui
+            .harness
+            .get_by_role_and_label(Role::RadioButton, "default");
         button.click_secondary();
         gui.run();
     }
     gui.type_text("fresh");
-    let other = gui.harness.get_by_role_and_label(Role::Button, "quiet");
+    let other = gui
+        .harness
+        .get_by_role_and_label(Role::RadioButton, "quiet");
     other.click();
     gui.run();
     let config = Config::load_dir(dir.path()).unwrap();
@@ -3142,17 +3157,29 @@ fn a_dictionary_of_the_system_has_a_short_name() {
     assert!(gui.shows("system:words.json"));
 }
 
-/// Checks that the buttons of the profiles do not cover each other.
+/// Checks that the buttons of a profile cover neither each other nor its name, however long it is.
 #[proptest(cases = 24)]
-fn the_buttons_of_the_profiles_stay_apart(#[strategy(420.0..1400.0f32)] width: f32) {
+fn the_buttons_of_the_profiles_stay_apart(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy("[a-z]{1,60}")] name: String,
+) {
     let dir = directory();
+    let mut config = Config::load_dir(dir.path()).unwrap();
+    let name = format!("z{name}");
+    config.rename_profile("default", &name).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
     gui.click("Settings");
-    let rects = ["Make default", "Clone…", "Remove…"].map(|b| gui.harness.get_by_label(b).rect());
+    let choices = gui.harness.get_all_by_role(Role::RadioButton);
+    let mut choices = choices.map(|c| (c.accesskit_node().label(), c.rect()));
+    let choice = choices.find(|(label, _)| label.as_ref().is_some_and(|l| l.starts_with(&name)));
+    let mut rects = vec![choice.unwrap().1];
+    let buttons = ["Make default", "Clone…", "Remove…"];
+    rects.extend(buttons.map(|b| gui.harness.get_by_label(b).rect()));
     for pair in rects.windows(2) {
         prop_assert!(pair[0].right() <= pair[1].left(), "{:?}", pair);
+        prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
     }
 }
 
