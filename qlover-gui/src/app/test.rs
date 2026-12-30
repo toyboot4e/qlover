@@ -2659,10 +2659,10 @@ fn a_dictionary_is_dragged_to_its_place(
     }
 }
 
-/// Checks that the end of the dictionaries scrolls up to the middle of the window, if they do not
-/// fit in it.
+/// Checks that the dictionaries scroll up to their end and no further, if they do not fit in the
+/// window.
 #[test]
-fn the_dictionaries_scroll_past_their_end() {
+fn the_dictionaries_scroll_to_their_end() {
     let dir = directory();
     let (mut gui, _) = with_dictionaries(dir.path());
     let bottom = |gui: &Gui| {
@@ -2675,7 +2675,8 @@ fn the_dictionaries_scroll_past_their_end() {
     gui.harness.set_size(vec2(1000.0, 300.0));
     gui.run();
     gui.scroll(5000.0);
-    assert!((100.0..200.0).contains(&bottom(&gui)), "{}", bottom(&gui));
+    // The row to type a path is below the button.
+    assert!((220.0..260.0).contains(&bottom(&gui)), "{}", bottom(&gui));
 }
 
 /// Checks that nothing scrolls when the user grabs a dictionary, even one that shows in part.

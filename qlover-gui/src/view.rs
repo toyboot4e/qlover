@@ -1742,12 +1742,7 @@ fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     ScrollArea::vertical()
         .id_salt(LogTab::Dictionaries)
         .auto_shrink(false)
-        .show(&mut child, |ui| {
-            draw(app, ui);
-            if ui.min_rect().height() > height {
-                ui.add_space(height / 2.0);
-            }
-        });
+        .show(&mut child, |ui| draw(app, ui));
 }
 
 /// Row that the user drags in a list.
