@@ -1,6 +1,6 @@
 //! Drawing of the GUI.
 
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Layout, Margin,
@@ -1315,7 +1315,7 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PluginsAction<'a> {
     /// Shows a folder in the file manager.
-    Open(&'a Path),
+    Open(&'a PluginsDir),
     /// Reads the plugins again.
     Reload,
 }
@@ -1384,14 +1384,16 @@ pub(crate) fn draw_plugins<'a>(
             PluginsDir::Program(_) if !exists => continue,
             PluginsDir::Program(_) => ("Built in", "comes with qlover"),
         };
+        // Opening the one of the user creates it.
+        let can_open = exists || matches!(dir, PluginsDir::User(_));
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let open = ui
-                    .add_enabled(exists, egui::Button::new("Open"))
+                    .add_enabled(can_open, egui::Button::new("Open"))
                     .on_hover_text("show it in the file manager")
-                    .on_disabled_hover_text("it does not exist yet");
+                    .on_disabled_hover_text("it does not exist");
                 if open.clicked() {
-                    action = Some(PluginsAction::Open(dir.path()));
+                    action = Some(PluginsAction::Open(dir));
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.label(origin).on_hover_text(hint);

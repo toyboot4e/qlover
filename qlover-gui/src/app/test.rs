@@ -734,7 +734,7 @@ fn the_plugins_show_with_their_systems() {
 }
 
 /// Checks that the folders show in their order, but those of the program only if they exist, and
-/// that each opens if it exists.
+/// that each opens if it exists or is that of the user.
 #[proptest(cases = 24)]
 fn the_plugin_folders_show_and_open(
     #[strategy(prop::collection::vec((0..3usize, any::<bool>()), 0..5))] dirs: Vec<(usize, bool)>,
@@ -752,14 +752,14 @@ fn the_plugin_folders_show_and_open(
             fs::create_dir(&path).unwrap();
         }
         if exists || origin != 2 {
-            shown.push((path.clone(), exists));
+            shown.push((path.clone(), exists || origin == 1));
         }
         origins[origin](path)
     });
     let dirs = dirs.collect::<Vec<_>>();
     let draw = |ui: &mut eframe::egui::Ui, opened: &mut Vec<PathBuf>| {
         if let Some(PluginsAction::Open(dir)) = view::draw_plugins(ui, &[], &dirs) {
-            opened.push(dir.to_owned());
+            opened.push(dir.path().to_owned());
         }
     };
     let mut harness = Harness::new_ui_state(draw, Vec::new());
@@ -783,8 +783,8 @@ fn the_plugin_folders_show_and_open(
         harness.get_all_by_label("Open").nth(i).unwrap().click();
         harness.run();
     }
-    let existing = shown.iter().filter(|(_, exists)| *exists);
-    prop_assert!(harness.state().iter().eq(existing.map(|(path, _)| path)));
+    let openable = shown.iter().filter(|(_, opens)| *opens);
+    prop_assert!(harness.state().iter().eq(openable.map(|(path, _)| path)));
 }
 
 #[test]
@@ -805,17 +805,21 @@ fn the_plugins_reload_with_the_system_in_use() {
 }
 
 #[test]
-fn the_plugin_folder_opens_in_the_file_manager() {
+fn the_plugin_folder_of_the_user_is_created_to_open() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     let app = gui.harness.state_mut();
     app.show_folder = |dir| fs::write(dir.join("shown"), "");
-    app.show_plugins_dir(dir.path());
-    assert!(dir.path().join("shown").exists());
+    let user = dir.path().join("data/plugins");
+    app.show_plugins_dir(&PluginsDir::User(user.clone()));
+    assert!(user.join("shown").exists());
     assert_eq!(app.unread_errors, 0);
-    app.show_folder = |_| Err(io::Error::other("no file manager"));
-    app.show_plugins_dir(dir.path());
-    assert!(app.unread_errors > 0);
+    let missing = dir.path().join("missing");
+    app.show_plugins_dir(&PluginsDir::Variable(missing.clone()));
+    assert!(!missing.exists());
+    assert_eq!(app.unread_errors, 1);
+    app.show_plugins_dir(&PluginsDir::User(dir.path().join("config.toml")));
+    assert_eq!(app.unread_errors, 2);
 }
 
 /// Checks that the names of the tabs stay on one line within the window, however many errors

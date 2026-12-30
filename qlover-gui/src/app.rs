@@ -5,7 +5,7 @@ mod test;
 
 use std::{
     collections::VecDeque,
-    fmt, io,
+    fmt, fs, io,
     path::{Path, PathBuf},
     process::Command,
     sync::mpsc,
@@ -17,7 +17,7 @@ use jiff::{ZonedDateTime, civil::Time};
 use qlover::{
     EngineCommand, EngineRequest, EntryField,
     config::{
-        Args, ConfigError, DictionaryConfig, DictionarySource, Setting,
+        Args, ConfigError, DictionaryConfig, DictionarySource, PluginsDir, Setting,
         app::{AppSetting, AppSettings, Appearance},
     },
     input::{ConnectError, DeviceInfo},
@@ -1350,9 +1350,14 @@ impl App {
         self.show_folder_of(&path, "configuration");
     }
 
-    /// Shows the directory of plugins in the file manager.
-    pub(crate) fn show_plugins_dir(&mut self, dir: &Path) {
-        if let Err(e) = (self.show_folder)(dir) {
+    /// Shows a directory of plugins in the file manager. That of the user is created if it does not
+    /// exist, for the user to put plugins into.
+    pub(crate) fn show_plugins_dir(&mut self, dir: &PluginsDir) {
+        let created = match dir {
+            PluginsDir::User(path) => fs::create_dir_all(path),
+            _ => Ok(()),
+        };
+        if let Err(e) = created.and_then(|()| (self.show_folder)(dir.path())) {
             self.fail("plugin folder not opened", e);
         }
     }
