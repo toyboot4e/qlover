@@ -1206,8 +1206,13 @@ fn draw_entry(ui: &mut Ui, entry: &Entry, paper_tape: bool) {
 /// Draws the heading of a section of a card, which stands out from the settings under it.
 fn draw_section(ui: &mut Ui, title: &str) {
     ui.add_space(14.0);
-    ui.label(RichText::new(title).size(15.0).color(palette(ui).accent));
+    ui.label(section_title(ui, title));
     ui.separator();
+}
+
+/// Returns the heading of a section of a card as it shows.
+fn section_title(ui: &Ui, title: &str) -> RichText {
+    RichText::new(title).size(15.0).color(palette(ui).accent)
 }
 
 /// Draws the profiles, the settings of the one in use, and those of the application.
@@ -1300,13 +1305,22 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
     });
 }
 
+/// What the user asks for in the tab of the plugins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PluginsAction<'a> {
+    /// Shows a folder in the file manager.
+    Open(&'a Path),
+    /// Reads the plugins again.
+    Reload,
+}
+
 /// Draws the plugins down to a height of the window. They scroll by themselves unless the window
 /// does.
 fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     let height = height_left(ui, bottom);
     let dirs = app.session.config().plugins_dirs();
     let draw = |ui: &mut Ui| draw_plugins(ui, app.session.plugins(), &dirs);
-    let opened = if scrolls {
+    let action = if scrolls {
         ScrollArea::vertical()
             .id_salt(LogTab::Plugins)
             .auto_shrink(false)
@@ -1316,20 +1330,22 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         ui.set_min_height(height);
         draw(ui)
     };
-    if let Some(dir) = opened {
-        app.show_plugins_dir(dir);
+    match action {
+        Some(PluginsAction::Open(dir)) => app.show_plugins_dir(dir),
+        Some(PluginsAction::Reload) => app.reload_plugins(),
+        None => {}
     }
 }
 
 /// Draws the plugins with their systems and folders, the folders that they are looked for in, and
 /// how to install one. Folders of the program show only if they exist.
 ///
-/// Returns the folder that the user opens, if any.
+/// Returns what the user asks for, if anything.
 pub(crate) fn draw_plugins<'a>(
     ui: &mut Ui,
     plugins: &[Arc<Plugin>],
     dirs: &'a [PluginsDir],
-) -> Option<&'a Path> {
+) -> Option<PluginsAction<'a>> {
     if plugins.is_empty() {
         ui.weak("no plugins");
     }
@@ -1341,8 +1357,19 @@ pub(crate) fn draw_plugins<'a>(
         let dir = plugin.dir().display();
         row.response.on_hover_text(format!("loaded from {dir}"));
     }
-    draw_section(ui, "Plugin folders");
-    let mut opened = None;
+    let mut action = None;
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.set_min_height(ROW);
+        ui.label(section_title(ui, "Plugin folders"));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let reload = ui.button("Reload");
+            if reload.on_hover_text("read the plugins again").clicked() {
+                action = Some(PluginsAction::Reload);
+            }
+        });
+    });
+    ui.separator();
     for (i, dir) in dirs.iter().enumerate() {
         let exists = dir.path().is_dir();
         let (origin, hint) = match dir {
@@ -1358,7 +1385,7 @@ pub(crate) fn draw_plugins<'a>(
                     .on_hover_text("show it in the file manager")
                     .on_disabled_hover_text("it does not exist yet");
                 if open.clicked() {
-                    opened = Some(dir.path());
+                    action = Some(PluginsAction::Open(dir.path()));
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.label(origin).on_hover_text(hint);
@@ -1372,9 +1399,9 @@ pub(crate) fn draw_plugins<'a>(
     ui.horizontal_wrapped(|ui| {
         ui.weak("To add one, run");
         ui.monospace("qlover plugin install <URL>");
-        ui.weak("and start qlover again.");
+        ui.weak("and reload.");
     });
-    opened
+    action
 }
 
 /// Draws the title of the settings, with the profile looking as it does selected among the others.

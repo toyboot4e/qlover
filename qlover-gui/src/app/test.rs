@@ -40,7 +40,8 @@ use test_strategy::proptest;
 
 use super::{App, DictionaryAction, Entry, LOG_CAPACITY, LogTab, Reading, TrayAction, Window};
 use crate::{
-    theme, view,
+    theme,
+    view::{self, PluginsAction},
     worker::{Control, Event, Worker},
 };
 
@@ -726,7 +727,9 @@ fn the_plugin_folders_show_and_open(
     });
     let dirs = dirs.collect::<Vec<_>>();
     let draw = |ui: &mut eframe::egui::Ui, opened: &mut Vec<PathBuf>| {
-        opened.extend(view::draw_plugins(ui, &[], &dirs).map(Path::to_owned));
+        if let Some(PluginsAction::Open(dir)) = view::draw_plugins(ui, &[], &dirs) {
+            opened.push(dir.to_owned());
+        }
     };
     let mut harness = Harness::new_ui_state(draw, Vec::new());
     harness.set_size(vec2(800.0, 800.0));
@@ -751,6 +754,23 @@ fn the_plugin_folders_show_and_open(
     }
     let existing = shown.iter().filter(|(_, exists)| *exists);
     prop_assert!(harness.state().iter().eq(existing.map(|(path, _)| path)));
+}
+
+#[test]
+fn the_plugins_reload_with_the_system_in_use() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Plugins");
+    let system = dir.path().join("systems/english/system.toml");
+    let toml = fs::read_to_string(&system).unwrap();
+    fs::write(&system, "not a system").unwrap();
+    gui.click("Reload");
+    assert_eq!(gui.app().unread_errors, 1);
+    fs::write(&system, toml).unwrap();
+    gui.click("Reload");
+    assert_eq!(gui.app().unread_errors, 1);
+    let last = gui.app().messages.back().map(|m| m.1.clone());
+    assert_eq!(last, Some(Entry::Message("plugins loaded".to_owned())));
 }
 
 #[test]

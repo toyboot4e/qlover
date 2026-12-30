@@ -1379,6 +1379,12 @@ impl App {
         self.reload(what, |session| Ok(session.reload_dictionaries()?));
     }
 
+    /// Reads the plugins again, with the system in use.
+    pub(crate) fn reload_plugins(&mut self) {
+        let what = Reading::Other("plugins".to_owned());
+        self.reload(what, |session| Ok(session.reload_plugins()?));
+    }
+
     /// Reads files for the session in another thread, and then goes on with them.
     fn reload(
         &mut self,

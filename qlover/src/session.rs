@@ -395,6 +395,28 @@ impl Session {
         self.switch_profile(&profile)
     }
 
+    /// Reads the plugins again, with the configuration and the system in use, which drops the
+    /// translations.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Setup::reload`] does, and changes nothing but the plugins and
+    /// systems to pick from.
+    pub fn reload_plugins(&mut self) -> Result<Update, ConfigError> {
+        match Setup::reload(&self.config, &self.profile_name) {
+            Ok(setup) => {
+                let (session, start) = Self::new(setup);
+                *self = session;
+                Ok(Update::System(start))
+            }
+            Err(e) => {
+                self.plugins = self.config.plugins();
+                self.systems = self.config.systems();
+                Err(e)
+            }
+        }
+    }
+
     /// Reads the configuration file again and switches to one of its profiles, by name.
     ///
     /// The translations survive unless the profile has another system or keymap.

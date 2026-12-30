@@ -818,6 +818,45 @@ fn a_missing_system_is_read_once_it_is_there() {
 }
 
 #[test]
+fn reloading_the_plugins_reads_new_and_changed_ones() {
+    let config = "[profiles.default]\nsystem = \"mine/steno\"\ndictionaries = [\"d0.json\"]\n";
+    let dir = directory(config, 1);
+    let (mut session, mut engine) = start_without_system(dir.path());
+    let install = |name: &str, system: &str| {
+        let plugin = dir.path().join("plugins").join(name);
+        fs::create_dir_all(&plugin).unwrap();
+        let toml = "format = 1\n\n[systems]\nsteno = \"steno.toml\"\n";
+        fs::write(plugin.join("plugin.toml"), toml).unwrap();
+        fs::write(plugin.join("steno.toml"), system).unwrap();
+    };
+    let has = |session: &Session, name: &str| {
+        let system = SystemSource(format!("{name}/steno").into());
+        let listed = session.plugins().iter().any(|p| p.name() == name);
+        assert_eq!(
+            session.systems().contains(&system),
+            listed || name == "mine"
+        );
+        listed
+    };
+
+    install("another", ENGLISH_TOML);
+    assert!(!has(&session, "another"));
+    assert!(session.reload_plugins().is_err());
+    assert!(has(&session, "another") && !has(&session, "mine"));
+
+    install("mine", ENGLISH_TOML);
+    session.reload_plugins().unwrap().apply(&mut engine);
+    assert!(has(&session, "another") && has(&session, "mine"));
+    assert_eq!(stroke(&mut engine, "KAT"), text(" d0"));
+
+    let name = "name = \"Test Steno\"";
+    assert!(ENGLISH_TOML.contains(name));
+    install("mine", &ENGLISH_TOML.replace(name, "name = \"Changed\""));
+    session.reload_plugins().unwrap().apply(&mut engine);
+    assert_eq!(engine.system.name(), "Changed");
+}
+
+#[test]
 fn another_system_in_place_of_a_missing_one_brings_its_dictionaries() {
     let dir = directory("[profiles.default]\nsystem = \"mine\"\n", 0);
     let (mut session, mut engine) = start_without_system(dir.path());
