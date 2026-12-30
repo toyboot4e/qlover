@@ -23,7 +23,7 @@ use proptest::prelude::*;
 use qlover::{
     Engine, EngineCommand,
     config::{
-        Config, PluginsDir, Setting, Setup,
+        Config, PluginsDir, Setting, Setup, SystemSource,
         app::{AppSetting, AppSettings, Appearance},
         plugin::Plugin,
     },
@@ -32,6 +32,7 @@ use qlover::{
         board::BoardShape,
         dictionary::{Outline, Output},
         formatting::OutputCommand,
+        keys::LetterWithSide,
         suggestions::Suggestion,
         translation::Diff,
     },
@@ -337,6 +338,7 @@ fn a_click_on_a_key_changes_what_it_presses() {
     ] {
         gui.click("Reset keymap…");
         assert!(gui.shows("Reset the Keyboard keymap?"));
+        assert!(gui.shows("Your changes are lost, in every profile with the system english."));
         cancel(&mut gui);
         assert!(!gui.shows("Reset the Keyboard keymap?"));
         assert!(gui.shows("q presses # instead of S-"));
@@ -353,6 +355,26 @@ fn a_click_on_a_key_changes_what_it_presses() {
             Entry::Message("Keyboard key space presses nothing".to_owned()),
         ]
     );
+}
+
+#[test]
+fn the_keymap_follows_the_system() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    assert!(gui.shows("Keymap of"));
+    let s = LetterWithSide::parse("S-");
+    let bit = Machine::Keyboard.key_bit("space").unwrap();
+    let app = gui.harness.state_mut();
+    app.keymap_machine = Some(Machine::Keyboard);
+    app.set_key(Machine::Keyboard, bit, s);
+    for (system, changed) in [("other", false), ("english", true)] {
+        let app = gui.harness.state_mut();
+        app.set(Setting::System(SystemSource(system.into())));
+        gui.run();
+        assert_eq!(gui.app().session.system_name().to_string(), system);
+        assert_eq!(gui.shows("space presses S- instead of nothing"), changed);
+    }
 }
 
 #[test]

@@ -1362,7 +1362,8 @@ fn section_title(ui: &Ui, title: &str) -> RichText {
 fn draw_settings(app: &mut App, ui: &mut Ui) {
     card(ui, "Profile", |ui| draw_profiles(app, ui));
     card(ui, "", |ui| {
-        draw_settings_title(app, ui);
+        let profile = profile_label(app, app.session.profile_name());
+        draw_title_of(ui, "Settings of", &profile);
         ui.spacing_mut().interact_size.y = ROW;
         let mut section = "";
         for setting in app.session.settings() {
@@ -1382,7 +1383,11 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
             });
         }
     });
-    card(ui, "Keymap", |ui| draw_keymap(app, ui));
+    card(ui, "", |ui| {
+        let system = app.session.system_name().to_string();
+        draw_title_of(ui, "Keymap of", &system);
+        draw_keymap(app, ui);
+    });
     card(ui, "Application", |ui| {
         let settings = app.session.config().app();
         ui.horizontal(|ui| {
@@ -1472,7 +1477,7 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
     });
     ui.weak(
         "Click a key to pick the steno key that it presses. The last stroke is lit, and a dot marks \
-         the keys that you changed.",
+         the keys that you changed. Every profile with this system has the same keymap.",
     );
     let places = key_places(machine);
     let edge = |of: fn(&Place) -> u16| places.iter().map(|(_, p)| of(p)).max().unwrap_or(0);
@@ -1837,18 +1842,18 @@ fn draw_defaults_url(ui: &mut Ui, url: &mut String) {
     });
 }
 
-/// Draws the title of the settings, with the profile looking as it does selected among the others.
-fn draw_settings_title(app: &App, ui: &mut Ui) {
+/// Draws the title of a card about a profile or a system, whose name looks as it does selected
+/// among the others.
+fn draw_title_of(ui: &mut Ui, title: &str, name: &str) {
     ui.horizontal(|ui| {
-        ui.label(card_title(ui, "Settings of"));
+        ui.label(card_title(ui, title));
         let selection = ui.visuals().selection;
         Frame::new()
             .fill(selection.bg_fill)
             .corner_radius(8)
             .inner_margin(Margin::symmetric(8, 3))
             .show(ui, |ui| {
-                let name = RichText::new(profile_label(app, app.session.profile_name()));
-                ui.label(name.color(selection.stroke.color));
+                ui.label(RichText::new(name).color(selection.stroke.color));
             });
     });
 }
@@ -1886,7 +1891,10 @@ fn draw_keymap_reset(app: &mut App, ctx: &egui::Context) {
     let modal = egui::Modal::new(egui::Id::unique("reset keymap")).show(ctx, |ui| {
         ui.set_width(300.0);
         ui.heading(format!("Reset the {} keymap?", machine.label()));
-        ui.label("Your changes are lost, in every profile with this system.");
+        let system = app.session.system_name();
+        ui.label(format!(
+            "Your changes are lost, in every profile with the system {system}."
+        ));
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
             let reset = RichText::new("Reset").color(palette(ui).bad);
