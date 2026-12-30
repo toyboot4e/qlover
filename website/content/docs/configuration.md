@@ -91,6 +91,8 @@ profile.
 | `--config <FILE>`  | The configuration file |
 | `--profile <NAME>` | The default profile    |
 
+`qlover config-dir` and `qlover config-file` print the directory and the file that qlover uses, also with these options.
+
 ## Checking the configuration
 
 qlover starts even if the system or a dictionary of the profile is missing or invalid. It runs with the rest and shows the errors in its messages.

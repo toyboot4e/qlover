@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use std::{fs, path::Path, process::Command};
+use std::{ffi::OsStr, fs, path::Path, process::Command};
 
 use qlover::config::PLUGINS_VAR;
 
@@ -32,6 +32,46 @@ fn doctor_reports_an_invalid_file_and_fails() {
         "{text}"
     );
     assert!(text.ends_with("\n1 problem found\n"), "{text}");
+}
+
+#[test]
+fn the_configuration_commands_print_what_the_doctor_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("other.toml");
+    fs::write(&file, "").unwrap();
+    let run = |command: &str, options: &[&OsStr]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_qlover"))
+            .arg(command)
+            .args(options)
+            .current_dir(dir.path())
+            .env("XDG_CONFIG_HOME", dir.path())
+            .output()
+            .unwrap();
+        (
+            String::from_utf8(output.stdout).unwrap(),
+            output.status.success(),
+        )
+    };
+    let options: [&[&OsStr]; 3] = [
+        &[],
+        &["--config".as_ref(), file.as_ref()],
+        &["--config-dir".as_ref(), dir.path().as_ref()],
+    ];
+    for options in options {
+        let (printed, success) = run("config-file", options);
+        assert!(success);
+        let path = Path::new(printed.trim_end());
+        let (report, _) = run("doctor", options);
+        let read = report.lines().next().unwrap();
+        assert!(
+            read.starts_with(&format!("config: {}", path.display())),
+            "{read}"
+        );
+        let parent = format!("{}\n", path.parent().unwrap().display());
+        assert_eq!(run("config-dir", options), (parent, true));
+    }
+    let (relative, _) = run("config-dir", &["--config".as_ref(), "other.toml".as_ref()]);
+    assert!(Path::new(relative.trim_end()).is_absolute(), "{relative}");
 }
 
 #[test]

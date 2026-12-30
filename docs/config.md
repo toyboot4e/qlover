@@ -82,7 +82,7 @@ Copy Plover's `american_english_words.txt` into the configuration directory to s
 
 ## Other configurations
 
-Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. `--version` prints the version, which also shows in the settings of the GUI and the help of the TUI.
+Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. `qlover config-dir` and `qlover config-file` print the directory and the file that qlover uses, also with these options. `--version` prints the version, which also shows in the settings of the GUI and the help of the TUI.
 
 ## Changes and problems
 

@@ -1444,7 +1444,7 @@ impl Config {
 
     /// Returns the path of the configuration file in the configuration directory of the user.
     pub fn default_path() -> Option<PathBuf> {
-        Self::default_dir().map(|dir| dir.join(CONFIG_FILE))
+        Self::default_dir().map(|dir| file_in(&dir))
     }
 
     /// Reads the configuration from a file, or from [`Config::default_path`] if `None`.
@@ -1479,7 +1479,7 @@ impl Config {
         if !metadata.is_dir() {
             return Err(read_error(io::ErrorKind::NotADirectory.into()));
         }
-        Self::read(dir.join(CONFIG_FILE), false)
+        Self::read(file_in(dir), false)
     }
 
     /// Reads a configuration file, which reads as an empty configuration if missing and optional.
@@ -1550,7 +1550,7 @@ impl Config {
 
     /// Returns the directory of the file, which system and dictionary paths are relative to.
     pub fn dir(&self) -> &Path {
-        self.path.parent().unwrap_or(Path::new(""))
+        dir_of(&self.path)
     }
 
     /// Returns the name of the profile to use: the given one, or else the default one.
@@ -2643,6 +2643,16 @@ fn exit_with<E: Into<Box<dyn std::error::Error>>>(result: Result<(), E>) -> ! {
     process::exit(1);
 }
 
+/// Returns the configuration file of a directory.
+fn file_in(dir: &Path) -> PathBuf {
+    dir.join(CONFIG_FILE)
+}
+
+/// Returns the directory of a configuration file.
+fn dir_of(path: &Path) -> &Path {
+    path.parent().unwrap_or(Path::new(""))
+}
+
 /// Subcommand of qlover.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -2652,6 +2662,10 @@ pub enum Command {
     Headless,
     /// Checks the configuration and prints a [`Report`] instead of running.
     Doctor,
+    /// Prints the directory of the configuration.
+    ConfigDir,
+    /// Prints the configuration file, which may not exist.
+    ConfigFile,
     /// Sends a command to the qlover that runs with the configuration.
     SendCommand(String),
     /// Installs or updates plugins.
@@ -2694,6 +2708,8 @@ Commands:
   tui                 Run in the terminal
   headless            Run without a window, printing strokes and messages
   doctor              Check the configuration and its dictionaries, then exit
+  config-dir          Print the directory of the configuration, then exit
+  config-file         Print the path of the configuration file, then exit
   send-command <CMD>  Have the running qlover do {PLOVER:<CMD>}, such as lookup
   export <FILE>       Write the system and dictionaries for the firmware of a keyboard
   plugin install <URL>    Clone a plugin and fetch its sources, with git
@@ -2747,7 +2763,7 @@ Options:
         match &self.config {
             None => Config::default_path(),
             Some(ConfigLocation::File(path)) => Some(path.clone()),
-            Some(ConfigLocation::Dir(dir)) => Some(dir.join(CONFIG_FILE)),
+            Some(ConfigLocation::Dir(dir)) => Some(file_in(dir)),
         }
     }
 
@@ -2795,6 +2811,12 @@ Options:
                 Value(value) if parsed.command.is_none() && value == "doctor" => {
                     parsed.command = Some(Command::Doctor);
                 }
+                Value(value) if parsed.command.is_none() && value == "config-dir" => {
+                    parsed.command = Some(Command::ConfigDir);
+                }
+                Value(value) if parsed.command.is_none() && value == "config-file" => {
+                    parsed.command = Some(Command::ConfigFile);
+                }
                 Value(value) if parsed.command.is_none() && value == "send-command" => {
                     let command = parser.value()?.string()?;
                     parsed.command = Some(Command::SendCommand(command));
@@ -2837,11 +2859,13 @@ Options:
                 println!("{}", Self::VERSION);
                 process::exit(0);
             }
+            Some(Command::ConfigDir) => exit_with(self.print_config_path(dir_of)),
+            Some(Command::ConfigFile) => exit_with(self.print_config_path(|path| path)),
             Some(Command::Plugin(command)) => exit_with(command.run()),
             Some(Command::Export(path)) => exit_with(self.export(path)),
             Some(Command::SendCommand(command)) => {
                 let path = self.config_path().unwrap_or_default();
-                let dir = path.parent().unwrap_or(Path::new(""));
+                let dir = dir_of(&path);
                 if let Err(e) = crate::remote::send(dir, command) {
                     eprintln!("error: no running qlover found for {}: {e}", dir.display());
                     process::exit(1);
@@ -2849,6 +2873,17 @@ Options:
                 process::exit(0);
             }
         }
+    }
+
+    /// Prints what a function takes from the absolute path of the configuration file.
+    #[cfg(not(target_family = "wasm"))]
+    fn print_config_path(
+        &self,
+        of: impl Fn(&Path) -> &Path,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = self.config_path().ok_or(ConfigError::NoConfigDir)?;
+        println!("{}", of(&std::path::absolute(path)?).display());
+        Ok(())
     }
 
     /// Writes the profile that the options pick as a [table](crate::table), and prints its size.

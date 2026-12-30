@@ -723,7 +723,7 @@ fn args_parse_doctor_among_the_options(#[strategy(0..=2usize)] at: usize, profil
 fn args_take_at_most_one_known_command(
     #[strategy(prop::collection::vec(
         prop::sample::select(vec![
-            "tui", "headless", "doctor", "send-command", "check", "export", "plugin", "install", "reinstall", "update",
+            "tui", "headless", "doctor", "config-dir", "config-file", "send-command", "check", "export", "plugin", "install", "reinstall", "update",
             "fetch",
         ]),
         0..4,
@@ -736,6 +736,8 @@ fn args_take_at_most_one_known_command(
         ["tui"] => Some(Some(Command::Tui)),
         ["headless"] => Some(Some(Command::Headless)),
         ["doctor"] => Some(Some(Command::Doctor)),
+        ["config-dir"] => Some(Some(Command::ConfigDir)),
+        ["config-file"] => Some(Some(Command::ConfigFile)),
         ["send-command", command] => Some(Some(Command::SendCommand(command.to_owned()))),
         ["export", path] => Some(Some(Command::Export(path.into()))),
         ["plugin", "install", url] => plugin(PluginCommand::Install(url.to_owned())),
