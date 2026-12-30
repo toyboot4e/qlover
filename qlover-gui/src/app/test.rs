@@ -1,3 +1,6 @@
+#[cfg(feature = "screenshots")]
+mod screenshots;
+
 use std::{
     collections::BTreeSet,
     fs, io,
@@ -913,6 +916,7 @@ fn an_installed_plugin_is_replaced_once_confirmed() {
         gui.wait_for_plugin();
         assert!(!gui.shows("Replace mine?"));
         assert_eq!(gui.app().plugin_url.is_empty(), replace);
+        assert_eq!(gui.shows("Installed mine"), replace);
     }
     assert_eq!(gui.app().unread_errors, 0);
 }
@@ -1029,10 +1033,21 @@ fn a_start_without_a_system_offers_the_default_plugin() {
 
     let system = dir.path().join("systems");
     fs::rename(system.join("english"), system.join("none")).unwrap();
-    gui.harness.state_mut().install_plugin = |_, _, _| Ok(());
+    let app = gui.harness.state_mut();
+    app.install_plugin = |command, _, _| {
+        assert_eq!(command, "reinstall");
+        Ok(())
+    };
+    // One that is broken is there but does not count as installed.
+    app.taken_dir = |_| Some(PathBuf::from("plugins/qlover-defaults"));
     gui.click("Install qlover-defaults");
+    assert!(gui.shows("Replace qlover-defaults?"));
+    gui.click("Replace");
     gui.wait_for_plugin();
     assert!(!gui.shows("Welcome to qlover"));
+    assert!(gui.shows("qlover-defaults is installed"));
+    gui.click("Close");
+    assert!(!gui.shows("qlover-defaults is installed"));
 }
 
 #[test]

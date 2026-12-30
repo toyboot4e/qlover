@@ -80,6 +80,11 @@ impl PluginCommand {
         }
     }
 
+    /// Returns the name that the plugin of a URL installs under: its end, without `.git`.
+    pub fn plugin_name(url: &str) -> Option<&str> {
+        plugin_name(url)
+    }
+
     /// Returns the folder that [`Install`](Self::Install) would put the plugin of a URL into, if
     /// something is there already.
     pub fn taken_dir(url: &str) -> Option<PathBuf> {

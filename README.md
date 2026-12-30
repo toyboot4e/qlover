@@ -55,6 +55,8 @@ Debug builds link the large dependencies of the GUI dynamically, except on Windo
 
 `just run-test` runs the GUI with the test configuration and dictionaries in `qlover/testdata`. `just run-as windows` runs it with its window as on Windows, or on `linux` or `macos`: only what qlover draws changes, not the frame of the window, the tray, the dialogs or typing. `just run-new` runs it as for a new user, without configuration or plugins, and `just run-without-git` does so without `git` too.
 
+`just screenshots` saves pictures of every screen of the GUI to `target/screenshots`, wide and narrow, dark and light, without opening a window.
+
 ## License
 
 [CC0 1.0](LICENSE). Steno systems have licenses of their own.

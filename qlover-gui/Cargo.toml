@@ -11,10 +11,13 @@ workspace = true
 default = ["dynamic"]
 # Links the large dependencies dynamically in debug builds, for faster rebuilds.
 dynamic = ["dep:qlover-gui-dylib"]
+# Builds the test that saves pictures of the window, which `just screenshots` runs.
+screenshots = ["dep:egui_system_font_provider", "egui_kittest/wgpu"]
 
 [dependencies]
 anyhow = "1.0.105"
 eframe = "0.38.1"
+egui_system_font_provider = { version = "0.38.1", optional = true }
 env_logger = "0.11.13"
 jiff = "1.1.1"
 log = "0.4.35"

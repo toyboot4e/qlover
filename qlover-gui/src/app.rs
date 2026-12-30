@@ -220,6 +220,8 @@ pub(crate) struct App {
     pub plugin_url: String,
     /// Installation of a plugin under way, which sends its result.
     installing: Option<mpsc::Receiver<Installation>>,
+    /// Plugin that the last installation installed, until the user closes the notice of it.
+    pub installed: Option<Installed>,
     /// Why the last installation failed, if it did.
     pub install_error: Option<anyhow::Error>,
     /// Installs the plugin of a URL, passing on each line that it prints. Tests replace it.
@@ -393,6 +395,17 @@ fn has_git() -> bool {
 /// line that it prints.
 type InstallPlugin = fn(&str, &str, &dyn Fn(String)) -> anyhow::Result<()>;
 
+/// Plugin that was just installed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Installed {
+    /// Name of the plugin.
+    pub name: String,
+    /// Whether it was installed from the welcome.
+    pub from_welcome: bool,
+    /// Why the system in use does not load with it, if it does not.
+    pub problem: Option<String>,
+}
+
 /// What the installation of a plugin tells.
 enum Installation {
     /// It printed a line.
@@ -459,6 +472,7 @@ impl App {
             config_dir: String::new(),
             plugin_url: String::new(),
             installing: None,
+            installed: None,
             install_error: None,
             install_plugin,
             taken_dir: PluginCommand::taken_dir,
@@ -1530,6 +1544,7 @@ impl App {
             send(Installation::Done(installed));
         });
         self.installing = Some(result);
+        self.installed = None;
         self.install_error = None;
     }
 
@@ -1555,8 +1570,22 @@ impl App {
         self.installing = None;
         match installed {
             Ok(()) => {
-                self.plugin_url.clear();
-                self.reload_plugins();
+                let url = std::mem::take(&mut self.plugin_url);
+                let name = PluginCommand::plugin_name(url.trim()).unwrap_or(url.trim());
+                let mut installed = Installed {
+                    name: name.to_owned(),
+                    from_welcome: self.shows_welcome(),
+                    problem: None,
+                };
+                self.load(
+                    Reading::Other("plugins".to_owned()),
+                    |session| Ok(session.reload_plugins()?),
+                    |app, update: anyhow::Result<Update>| {
+                        installed.problem = update.as_ref().err().map(|e| format!("{e:#}"));
+                        app.installed = Some(installed);
+                        app.reloaded(update, "plugins");
+                    },
+                );
             }
             Err(e) => {
                 self.push(Entry::Error(format!("plugin not installed: {e:#}")));

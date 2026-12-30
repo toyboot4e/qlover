@@ -69,6 +69,21 @@ run-new *args:
 run-without-git *args:
     just runner={{ quote(without_git) }} run-new {{ args }}
 
+# Saves pictures of every screen of the GUI to a folder, without opening a window.
+screenshots to="target/screenshots":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p {{ quote(to) }}
+    to=$(cd {{ quote(to) }} && pwd)
+    # The pictures do not depend on the plugins of the computer.
+    home=$(mktemp -d)
+    trap 'rm -rf "$home"' EXIT
+    mkdir -p "$home/qlover/plugins"
+    cp -R qlover/testdata/plugins/test "$home/qlover/plugins/test"
+    env -u QLOVER_PLUGINS XDG_DATA_HOME="$home" QLOVER_SCREENSHOTS="$to" \
+        cargo test --quiet -p qlover-gui --features screenshots screenshots
+    echo "saved to $to"
+
 # Runs the tests with nextest, then the doctests, which nextest cannot run.
 test *args:
     cargo nextest run {{ args }}

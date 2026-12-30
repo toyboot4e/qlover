@@ -546,6 +546,8 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         }
         if app.shows_welcome() {
             draw_welcome(app, ui);
+        } else if app.installed.as_ref().is_some_and(|i| i.from_welcome) {
+            draw_welcome_end(app, ui);
         }
         let height = ui.available_height();
         if ui.available_width() < WIDE {
@@ -655,6 +657,30 @@ fn draw_welcome(app: &mut App, ui: &mut Ui) {
             ui.weak(format!("from {DEFAULT_PLUGIN_URL}"));
         });
         draw_install_error(app, ui);
+    });
+}
+
+/// Draws that the plugin of the welcome is installed, in the place of the welcome.
+fn draw_welcome_end(app: &mut App, ui: &mut Ui) {
+    let Some(installed) = app.installed.clone() else {
+        return;
+    };
+    card(ui, "", |ui| {
+        ui.horizontal(|ui| {
+            let title = format!("{} is installed", installed.name);
+            ui.label(card_title(ui, &title).color(palette(ui).good));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.button("Close").clicked() {
+                    app.installed = None;
+                }
+            });
+        });
+        match &installed.problem {
+            Some(problem) => draw_error(ui, problem),
+            None => {
+                ui.label("qlover is ready for your strokes. The settings have the other systems.");
+            }
+        }
     });
 }
 
@@ -1431,6 +1457,12 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         // The welcome tells it already.
         if !app.shows_welcome() {
             draw_install_error(app, ui);
+        }
+        if let Some(installed) = &app.installed {
+            ui.colored_label(palette(ui).good, format!("Installed {}", installed.name));
+            if let Some(problem) = &installed.problem {
+                draw_error(ui, problem);
+            }
         }
         if !installing && !app.session.has_default_plugin() {
             draw_defaults_url(ui, &mut app.plugin_url);
