@@ -573,12 +573,26 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     app.set_focus(focus.filter(|_| ui.input(|i| i.focused)));
 }
 
+/// Draws an error on as many lines as it needs, without the lines that quote a file.
+fn draw_error(ui: &mut Ui, error: &str) {
+    let is_quote = |line: &&str| {
+        let line = line
+            .trim_start()
+            .trim_start_matches(|c: char| c.is_ascii_digit());
+        line.trim_start().starts_with('|')
+    };
+    let lines = error.lines().filter(|line| !is_quote(line));
+    let text = lines.collect::<Vec<_>>().join("\n");
+    // A column would justify it.
+    ui.horizontal_wrapped(|ui| ui.colored_label(palette(ui).bad, text));
+}
+
 /// Draws why the last plugin was not installed, if it was not.
 fn draw_install_error(app: &App, ui: &mut Ui) {
     match &app.install_error {
         Some(e) if e.is::<GitMissing>() => draw_git_advice(ui),
         Some(e) => {
-            ui.colored_label(palette(ui).bad, format!("Not installed: {e:#}"));
+            draw_error(ui, &format!("Not installed: {e:#}"));
         }
         None => {}
     }
@@ -1399,16 +1413,16 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         for error in app.session.plugin_errors() {
             let error = anyhow::Chain::new(&**error);
             let error = error.map(ToString::to_string).collect::<Vec<_>>();
-            ui.colored_label(palette(ui).bad, error.join(": "));
+            draw_error(ui, &error.join(": "));
         }
         let action = draw_plugins(ui, app.session.plugins(), &dirs);
         let install = draw_plugin_install(ui, &mut app.plugin_url, installing);
-        if !installing && !app.session.has_default_plugin() {
-            draw_defaults_url(ui, &mut app.plugin_url);
-        }
         // The welcome tells it already.
         if !app.session.needs_default_plugin() {
             draw_install_error(app, ui);
+        }
+        if !installing && !app.session.has_default_plugin() {
+            draw_defaults_url(ui, &mut app.plugin_url);
         }
         install.or(action)
     };
