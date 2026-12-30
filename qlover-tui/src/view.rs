@@ -7,7 +7,7 @@ use jiff::civil::Time;
 use qlover::{
     EntryField,
     config::{DEFAULT_PROFILE, DictionaryConfig, Setting},
-    input::{DeviceStatus, Health},
+    input::{self, DeviceRow, Health, Machine},
     model::{
         board::{BoardKey, KEY},
         entries::FoundEntry,
@@ -957,25 +957,38 @@ fn window_content(app: &App, window: &Window) -> Content {
         }
         Window::Devices { selected } => {
             let inputs = app.session.inputs();
-            let line = |(i, status): (usize, &DeviceStatus)| {
-                let name = status.device.to_string();
-                let mut line = if status.is_optional() {
-                    switch(inputs.has(&status.device), &name)
-                } else {
-                    Line::from(vec![" ●  ".green(), name.into()])
+            let line = |(i, row): (usize, DeviceRow<'_>)| {
+                let mut line = match row {
+                    DeviceRow::Machine(machine, _) => {
+                        switch(inputs.has_machine(machine), &row.label())
+                    }
+                    DeviceRow::Device(status) => {
+                        let mut line = if status.device.machine == Machine::PloverHid {
+                            let dot = match status.error() {
+                                Some(_) => " ●  ".red(),
+                                None => " ●  ".green(),
+                            };
+                            Line::from(vec![dot, row.label().into()])
+                        } else {
+                            switch(inputs.has(&status.device), &row.label())
+                        };
+                        line.spans.insert(0, "    ".into());
+                        line
+                    }
                 };
-                if let Some(note) = status.note() {
+                if let Some(note) = row.note() {
                     line.push_span(format!("  {note}").dim());
                 }
                 (highlight(line, i == *selected), Some(Target::Row(i)))
             };
-            let mut lines = app.devices.iter().enumerate().map(line).collect::<Vec<_>>();
+            let rows = input::rows(&app.devices, &inputs).into_iter().enumerate();
+            let mut lines = rows.map(line).collect::<Vec<_>>();
             if lines.is_empty() {
                 lines.push(text_line("looking for devices"));
             }
             lines.push(text_line(""));
             lines.push(text_line(
-                "Any Plover HID keyboard is read once it is plugged in.",
+                "Plover HID keyboards are read once they are plugged in.",
             ));
             (
                 "Devices",

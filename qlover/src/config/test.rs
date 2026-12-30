@@ -1417,6 +1417,8 @@ pub(super) fn setting() -> impl Strategy<Value = Setting> {
     let ms = 0..5000u64;
     prop_oneof![
         "[a-z/]{1,9}".prop_map(|s| Setting::System(SystemSource(s.into()))),
+        any::<bool>().prop_map(Setting::PloverHid),
+        any::<bool>().prop_map(Setting::GeminiPr),
         any::<bool>().prop_map(Setting::Keyboard),
         prop::collection::vec("[a-z/\"]{1,9}", 0..3).prop_map(Setting::SerialPorts),
         prop::sample::select(&BoardShape::ALL).prop_map(Setting::Board),
@@ -1521,8 +1523,10 @@ fn a_user_interface_names_each_setting_and_its_value() {
     assert_eq!(
         shown.collect::<Vec<_>>(),
         [
-            "Use this computer's keyboard: off",
+            "Use Plover HID keyboards: on",
+            "Use Gemini PR keyboards: on",
             "Gemini PR serial ports: none",
+            "Use this computer's keyboard: off",
             "Keyboard display: Steno machine",
             "System: english",
             "Chord mode: first-up",
@@ -1751,10 +1755,11 @@ fn profiles_grow_from_a_missing_file() {
     assert_eq!(read.profile_name(None), "work");
 }
 
-/// Checks that turning devices on and off reads those turned on last, and leaves the others.
+/// Checks that turning devices and kinds of them on and off reads those turned on last, and that a
+/// kind turned on again reads the ports picked before.
 #[proptest]
 fn devices_turn_on_and_off_by_their_settings(
-    #[strategy(prop::collection::vec((0..4usize, any::<bool>()), 0..12))] steps: Vec<(usize, bool)>,
+    #[strategy(prop::collection::vec((0..7usize, any::<bool>()), 0..16))] steps: Vec<(usize, bool)>,
 ) {
     let hid = DeviceInfo {
         machine: Machine::PloverHid,
@@ -1768,14 +1773,25 @@ fn devices_turn_on_and_off_by_their_settings(
         DeviceInfo::serial_port("COM3"),
     ];
     let mut profile = Profile::default();
-    let mut expected = [true, false, false, false];
+    let mut picked = [true, false, false, false];
+    let mut machines = [true, true, false];
     for (i, on) in steps {
-        let setting = Setting::of_device(&devices[i], on, profile.inputs());
-        prop_assert_eq!(setting.is_none(), i == 0);
-        if let Some(setting) = setting {
-            setting.apply(&mut profile);
-            expected[i] = on;
+        if let Some(&machine) = i.checked_sub(4).and_then(|i| Machine::ALL.get(i)) {
+            Setting::of_machine(machine, on).apply(&mut profile);
+            machines[i - 4] = on;
+        } else {
+            let setting = Setting::of_device(&devices[i], on, profile.inputs());
+            prop_assert_eq!(setting.is_none(), i == 0);
+            if let Some(setting) = setting {
+                setting.apply(&mut profile);
+                match i {
+                    1 => machines[2] = on,
+                    _ => picked[i] = on,
+                }
+            }
         }
+        let [hid, gemini, keyboard] = machines;
+        let expected = [hid, keyboard, gemini && picked[2], gemini && picked[3]];
         let inputs = profile.inputs();
         prop_assert_eq!(devices.each_ref().map(|d| inputs.has(d)), expected);
         let distinct = inputs.serial_ports.iter().collect::<HashSet<_>>().len();

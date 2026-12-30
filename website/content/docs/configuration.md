@@ -22,8 +22,10 @@ default_profile = "main"
 
 [profiles.main]
 system = "english" # or "lapwing", "pinchord"
+plover_hid = true # every Plover HID keyboard
+gemini_pr = true # Gemini PR keyboards at the ports below
+serial_ports = []
 keyboard = false # stroke on the keyboard of the computer too
-serial_ports = [] # those of Gemini PR keyboards
 board = "steno-machine" # or "uni-v4", "mejiro-31", "keyboard"
 chord_mode = "first-up" # or "all-keys-up"
 dictionaries = ["user.json", "system:main.json", "builtin:numbers"] # first wins
@@ -69,7 +71,8 @@ to the configuration file.
 ## Machines
 
 qlover reads several devices at once. Every keyboard that speaks the Plover HID protocol is read once it is
-plugged in. `serial_ports` has the ports of keyboards that speak Gemini PR, such as `"/dev/ttyACM0"`.
+plugged in, unless `plover_hid = false`. `serial_ports` has the ports of keyboards that speak Gemini PR, such
+as `"/dev/ttyACM0"`, which `gemini_pr = false` leaves alone.
 `keyboard = true` turns the keyboard of your computer into a steno machine too, with Plover's default keymap.
 Its letters, digits and punctuation are then strokes in every application until you turn off steno. Keys held
 with a modifier work as usual.

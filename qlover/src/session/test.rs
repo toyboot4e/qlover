@@ -389,6 +389,8 @@ fn devices_and_a_board_reach_the_engine_and_the_frontend() {
     let before = session.board();
     let serial_ports = vec!["/dev/ttyACM0".to_owned()];
     for setting in [
+        Setting::PloverHid(false),
+        Setting::GeminiPr(false),
         Setting::Keyboard(true),
         Setting::SerialPorts(serial_ports.clone()),
         Setting::Board(BoardShape::UniV4),
@@ -396,6 +398,8 @@ fn devices_and_a_board_reach_the_engine_and_the_frontend() {
         apply(session.set(setting).unwrap(), &mut engine);
     }
     let expected = Inputs {
+        plover_hid: false,
+        gemini_pr: false,
         keyboard: true,
         serial_ports,
     };

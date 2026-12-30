@@ -905,8 +905,8 @@ enum DeviceStep {
     Plug(usize),
     /// A device cannot be opened anymore, or can again.
     Break(usize),
-    /// The user picks which devices to read: the keyboard, and each serial port.
-    Pick(bool, [bool; 2]),
+    /// The user picks which devices to read: each kind of [`Machine::ALL`], and each serial port.
+    Pick([bool; 3], [bool; 2]),
     /// The engine looks for devices.
     Connect,
     /// The engine drops its devices.
@@ -920,7 +920,7 @@ fn every_device_to_read_is_connected(
     #[strategy(prop::collection::vec(prop_oneof![
         (0..5usize).prop_map(DeviceStep::Plug),
         (0..5usize).prop_map(DeviceStep::Break),
-        any::<(bool, [bool; 2])>().prop_map(|(keyboard, ports)| DeviceStep::Pick(keyboard, ports)),
+        any::<([bool; 3], [bool; 2])>().prop_map(|(kinds, ports)| DeviceStep::Pick(kinds, ports)),
         Just(DeviceStep::Connect),
         Just(DeviceStep::Connect),
         Just(DeviceStep::Disconnect),
@@ -954,9 +954,11 @@ fn every_device_to_read_is_connected(
                 }
             }
             DeviceStep::Break(i) => broken[i] = !broken[i],
-            DeviceStep::Pick(keyboard, ports) => {
+            DeviceStep::Pick([plover_hid, gemini_pr, keyboard], ports) => {
                 let ports = ["c", "d"].into_iter().zip(ports).filter(|(_, on)| *on);
                 engine.set_inputs(Inputs {
+                    plover_hid,
+                    gemini_pr,
                     keyboard,
                     serial_ports: ports.map(|(port, _)| port.to_owned()).collect(),
                 });

@@ -15,7 +15,7 @@ use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
     config::{Args, ConfigError, Setting, Setup, SpacePlacement, SystemSource},
     hidapi::HidApi,
-    input::{self, ConnectError, DeviceInfo, DeviceStatus, Health, chord::ChordMode},
+    input::{self, ConnectError, DeviceInfo, DeviceRow, DeviceStatus, Health, chord::ChordMode},
     model::{
         board::{Board, BoardShape},
         entries::{EntryFilter, FoundEntry},
@@ -284,7 +284,7 @@ pub(crate) enum Window {
     RemoveProfile(String),
     /// Lists the devices, to turn them on and off.
     Devices {
-        /// Position of the selected device.
+        /// Position of the selected row of [`input::rows`].
         selected: usize,
     },
     /// Asks for a dictionary to add.
@@ -350,6 +350,8 @@ fn step(setting: Setting, up: bool, systems: &[SystemSource]) -> Setting {
         }),
         // The list of the devices changes them.
         Setting::SerialPorts(_) => setting,
+        Setting::PloverHid(on) => Setting::PloverHid(!on),
+        Setting::GeminiPr(on) => Setting::GeminiPr(!on),
         Setting::Keyboard(on) => Setting::Keyboard(!on),
         Setting::StartCapitalized(on) => Setting::StartCapitalized(!on),
         Setting::StartAttached(on) => Setting::StartAttached(!on),
@@ -952,13 +954,12 @@ impl App {
             Window::Devices { selected } => match code {
                 KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
                 KeyCode::Down | KeyCode::Char('j') => {
-                    *selected = (*selected + 1).min(self.devices.len().saturating_sub(1));
+                    let rows = input::rows(&self.devices, &self.session.inputs()).len();
+                    *selected = (*selected + 1).min(rows.saturating_sub(1));
                 }
                 KeyCode::Enter | KeyCode::Char(' ') => {
-                    if let Some(status) = self.devices.get(*selected) {
-                        let device = status.device.clone();
-                        self.toggle_device(&device);
-                    }
+                    let row = *selected;
+                    self.toggle_device(row);
                 }
                 KeyCode::Char('i' | 'q') => self.close(),
                 _ => {}
@@ -1304,11 +1305,21 @@ impl App {
         }
     }
 
-    /// Makes the profile read a device or not. One of Plover HID is always read.
-    fn toggle_device(&mut self, device: &DeviceInfo) {
+    /// Makes the profile read what a row of the devices shows, or not. A device of Plover HID stays
+    /// as it is, as they are all on or off.
+    fn toggle_device(&mut self, row: usize) {
         let inputs = self.session.inputs();
-        let on = !inputs.has(device);
-        if let Some(setting) = Setting::of_device(device, on, inputs) {
+        let setting = match input::rows(&self.devices, &inputs).get(row) {
+            Some(&DeviceRow::Machine(machine, _)) => {
+                Some(Setting::of_machine(machine, !inputs.has_machine(machine)))
+            }
+            Some(DeviceRow::Device(status)) => {
+                let on = !inputs.has(&status.device);
+                Setting::of_device(&status.device, on, inputs.clone())
+            }
+            None => None,
+        };
+        if let Some(setting) = setting {
             self.set(setting);
         }
     }

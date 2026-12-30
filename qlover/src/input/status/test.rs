@@ -1,8 +1,8 @@
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{DeviceState, DeviceStatus, Health, summary};
-use crate::input::{ConnectError, DeviceInfo};
+use super::{DeviceRow, DeviceState, DeviceStatus, Health, rows, summary};
+use crate::input::{ConnectError, DeviceInfo, Inputs, Machine};
 
 /// Any device with its state.
 fn status() -> impl Strategy<Value = DeviceStatus> {
@@ -44,4 +44,47 @@ fn a_summary_names_the_devices_that_decide_it(
     for name in names {
         prop_assert!(text.contains(&name), "{}", text);
     }
+}
+
+/// Checks that every kind of device can be turned on, and that the devices of those that are on
+/// come below their kind, each once.
+#[proptest]
+fn rows_have_the_devices_below_their_kind(
+    #[strategy(prop::collection::vec((prop::sample::select(&Machine::ALL), status()), 1..6))]
+    devices: Vec<(Machine, DeviceStatus)>,
+    on: [bool; 3],
+) {
+    let devices = devices.into_iter().map(|(machine, mut status)| {
+        status.device.machine = machine;
+        status
+    });
+    let devices = devices.collect::<Vec<_>>();
+    let [plover_hid, gemini_pr, keyboard] = on;
+    let inputs = Inputs {
+        plover_hid,
+        gemini_pr,
+        keyboard,
+        serial_ports: Vec::new(),
+    };
+    let rows = rows(&devices, &inputs);
+    let mut kinds = Vec::new();
+    let mut listed = Vec::new();
+    for row in rows {
+        match row {
+            DeviceRow::Machine(machine, _) => kinds.push(machine),
+            DeviceRow::Device(status) => {
+                prop_assert_eq!(kinds.last(), Some(&status.device.machine));
+                listed.push(status);
+            }
+        }
+    }
+    prop_assert_eq!(kinds, Machine::ALL);
+    let expected = devices.iter().filter(|d| match d.device.machine {
+        Machine::PloverHid => plover_hid,
+        Machine::GeminiPr => gemini_pr,
+        Machine::Keyboard => false,
+    });
+    let mut expected = expected.collect::<Vec<_>>();
+    expected.sort_by_key(|d| d.device.machine == Machine::GeminiPr);
+    prop_assert_eq!(listed, expected);
 }

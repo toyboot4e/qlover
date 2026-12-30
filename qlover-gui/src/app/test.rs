@@ -1499,6 +1499,13 @@ fn devices_turn_on_and_off_in_their_list() {
     assert!(gui.worker.engine.inputs().keyboard);
     gui.click("This computer's keyboard");
     assert!(!gui.worker.engine.inputs().keyboard);
+    gui.click("Gemini PR");
+    assert!(!gui.shows("Arduino Uno (/dev/ttyACM0)"));
+    gui.click("Gemini PR");
+    gui.click("Plover HID");
+    assert!(!gui.worker.engine.inputs().plover_hid);
+    assert!(!gui.shows("Plug in a Plover HID keyboard"));
+    gui.click("Plover HID");
     send(&mut gui, None, DeviceState::Silent);
     assert!(gui.shows("no strokes yet from Arduino Uno"));
     send(
@@ -1508,8 +1515,9 @@ fn devices_turn_on_and_off_in_their_list() {
     );
     assert!(gui.shows("not plugged in"));
     assert!(!gui.shows("Plug in a Plover HID keyboard"));
-    let javelin = gui.harness.query_all_by_label("Javelin (Plover HID)");
-    assert_eq!(javelin.count(), 2, "in the bar and in the list");
+    assert!(gui.shows("Javelin (Plover HID)"), "in the bar");
+    assert!(gui.shows("Javelin"), "in the list");
+    assert!(gui.shows("connected"));
 }
 
 #[test]

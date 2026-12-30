@@ -16,7 +16,7 @@ mod status;
 #[cfg(not(target_family = "wasm"))]
 pub use link::{ConnectError, DeviceEvent, DeviceLink, devices, open};
 #[cfg(not(target_family = "wasm"))]
-pub use status::{DeviceState, DeviceStatus, Health, summary};
+pub use status::{DeviceRow, DeviceState, DeviceStatus, Health, rows, summary};
 
 use std::fmt;
 
@@ -98,23 +98,45 @@ impl Machine {
     }
 }
 
-/// Devices to read besides those of Plover HID, which are always read.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+/// Devices to read.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Inputs {
+    /// Whether to read every device of Plover HID.
+    pub plover_hid: bool,
+    /// Whether to read the serial ports.
+    pub gemini_pr: bool,
     /// Whether to read the keyboard of the computer.
     pub keyboard: bool,
     /// Serial ports to read as Gemini PR, by their names.
     pub serial_ports: Vec<String>,
 }
 
+impl Default for Inputs {
+    fn default() -> Self {
+        Self {
+            plover_hid: true,
+            gemini_pr: true,
+            keyboard: false,
+            serial_ports: Vec::new(),
+        }
+    }
+}
+
 impl Inputs {
-    /// Returns whether to read a device.
-    pub fn has(&self, device: &DeviceInfo) -> bool {
-        match device.machine {
-            Machine::PloverHid => true,
-            Machine::GeminiPr => self.serial_ports.contains(&device.path),
+    /// Returns whether to read devices of a kind, of which [`Inputs::serial_ports`] picks some.
+    pub fn has_machine(&self, machine: Machine) -> bool {
+        match machine {
+            Machine::PloverHid => self.plover_hid,
+            Machine::GeminiPr => self.gemini_pr,
             Machine::Keyboard => self.keyboard,
         }
+    }
+
+    /// Returns whether to read a device.
+    pub fn has(&self, device: &DeviceInfo) -> bool {
+        let picked =
+            device.machine != Machine::GeminiPr || self.serial_ports.contains(&device.path);
+        picked && self.has_machine(device.machine)
     }
 }
 

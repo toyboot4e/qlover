@@ -212,6 +212,11 @@
           "description": "Whether a chord stroked and then held repeats.",
           "type": "boolean"
         },
+        "gemini_pr": {
+          "default": true,
+          "description": "Whether strokes come from the Gemini PR devices at the serial ports.",
+          "type": "boolean"
+        },
         "key_delay_ms": {
           "default": 0,
           "description": "Milliseconds to wait after each key typed.",
@@ -240,6 +245,11 @@
         "log_translations": {
           "default": false,
           "description": "Whether translations are logged to the file.",
+          "type": "boolean"
+        },
+        "plover_hid": {
+          "default": true,
+          "description": "Whether strokes come from every Plover HID device.",
           "type": "boolean"
         },
         "repeat_delay_ms": {

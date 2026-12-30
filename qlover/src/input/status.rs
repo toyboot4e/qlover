@@ -3,12 +3,12 @@
 #[cfg(test)]
 mod test;
 
-use super::{ConnectError, DeviceInfo, Machine};
+use super::{ConnectError, DeviceInfo, Inputs, Machine};
 
 /// Whether a device is read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeviceState {
-    /// It is plugged in, but [`Inputs`](super::Inputs) leave it out.
+    /// It is plugged in, but [`Inputs`] leave it out.
     Off,
     /// It is to be read, but not plugged in.
     Missing,
@@ -30,11 +30,6 @@ pub struct DeviceStatus {
 }
 
 impl DeviceStatus {
-    /// Returns whether the user turns the device on and off, unlike those of Plover HID.
-    pub fn is_optional(&self) -> bool {
-        self.device.machine != Machine::PloverHid
-    }
-
     /// Returns the error of a device that cannot be used.
     pub fn error(&self) -> Option<&ConnectError> {
         match &self.state {
@@ -46,15 +41,72 @@ impl DeviceStatus {
     /// Returns a few words on the state, or `None` if there is nothing to tell.
     pub fn note(&self) -> Option<&'static str> {
         match self.state {
+            // Nothing tells what is at a port before it strokes.
             DeviceState::Off if self.device.machine == Machine::GeminiPr => {
-                Some("for Gemini PR keyboards")
+                Some("unknown serial device")
             }
+            DeviceState::Connected if self.device.machine != Machine::Keyboard => Some("connected"),
             DeviceState::Off | DeviceState::Connected => None,
             DeviceState::Missing => Some("not plugged in"),
             DeviceState::Silent => Some("no strokes yet"),
             DeviceState::Failed(_) => Some("cannot be used"),
         }
     }
+}
+
+/// Row of the list of devices in a user interface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceRow<'a> {
+    /// Kind of device, which the user turns on and off, with the state of the keyboard of the
+    /// computer if it is that.
+    Machine(Machine, Option<&'a DeviceStatus>),
+    /// Device of the kind above it. The user turns those at serial ports on and off.
+    Device(&'a DeviceStatus),
+}
+
+impl DeviceRow<'_> {
+    /// Returns what the row is called.
+    pub fn label(&self) -> String {
+        match self {
+            Self::Machine(Machine::Keyboard, _) => DeviceInfo::keyboard().name,
+            Self::Machine(machine, _) => machine.label().to_owned(),
+            // The kind is above it.
+            Self::Device(status) if status.device.machine == Machine::PloverHid => {
+                status.device.name.clone()
+            }
+            Self::Device(status) => status.device.to_string(),
+        }
+    }
+
+    /// Returns a few words on the state of the device, or `None` if there is nothing to tell.
+    pub fn note(&self) -> Option<&'static str> {
+        match self {
+            Self::Machine(_, status) => status.and_then(DeviceStatus::note),
+            Self::Device(status) => status.note(),
+        }
+    }
+}
+
+/// Lists every kind of device, each with its devices below while [`Inputs`] have it on.
+///
+/// The list is empty before the engine looked for devices.
+pub fn rows<'a>(devices: &'a [DeviceStatus], inputs: &Inputs) -> Vec<DeviceRow<'a>> {
+    if devices.is_empty() {
+        return Vec::new();
+    }
+    let mut rows = Vec::new();
+    for machine in Machine::ALL {
+        let mut found = devices.iter().filter(|d| d.device.machine == machine);
+        if machine == Machine::Keyboard {
+            rows.push(DeviceRow::Machine(machine, found.next()));
+            continue;
+        }
+        rows.push(DeviceRow::Machine(machine, None));
+        if inputs.has_machine(machine) {
+            rows.extend(found.map(DeviceRow::Device));
+        }
+    }
+    rows
 }
 
 /// How well the devices work together.

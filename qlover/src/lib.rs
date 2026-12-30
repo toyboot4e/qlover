@@ -212,7 +212,7 @@ pub struct Engine {
     suspended: Option<(Translator, Formatter)>,
     /// State from before an [`EntryField`] took the focus, or `None` while none has it.
     set_aside: Option<SetAside>,
-    /// Devices that [`Engine::connect`] connects to besides those of Plover HID.
+    /// Devices that [`Engine::connect`] connects to.
     inputs: Inputs,
     /// Steno keys that the keys of each kind of device press.
     device_keys: [DeviceKeys; Machine::ALL.len()],
@@ -344,7 +344,7 @@ impl Engine {
             .store(arpeggiate, Ordering::Relaxed);
     }
 
-    /// Returns the devices that [`Engine::connect`] connects to besides those of Plover HID.
+    /// Returns the devices that [`Engine::connect`] connects to.
     pub fn inputs(&self) -> &Inputs {
         &self.inputs
     }
@@ -759,7 +759,8 @@ impl Engine {
                 self.inputs
                     .serial_ports
                     .iter()
-                    .map(|p| DeviceInfo::serial_port(p)),
+                    .map(|p| DeviceInfo::serial_port(p))
+                    .filter(|port| self.inputs.has(port)),
             );
         for device in others {
             if !found.iter().any(|d| d.is_same(&device)) {

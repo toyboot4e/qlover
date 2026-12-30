@@ -16,8 +16,10 @@ default_profile = "main"
 
 [profiles.main]
 system = "english" # or "qlover-defaults/english", with the name of the plugin
+plover_hid = true # every Plover HID keyboard
+gemini_pr = true # Gemini PR keyboards at the ports below
+serial_ports = ["/dev/ttyACM0"]
 keyboard = false # stroke on the keyboard of the computer too
-serial_ports = ["/dev/ttyACM0"] # those of Gemini PR keyboards
 board = "steno-machine" # keyboard display, or "uni-v4", "polyglot", "asterisk", "mejiro-31", "keyboard"
 chord_mode = "first-up" # or "all-keys-up", or "arpeggiate" for `keyboard`: space ends a stroke. Not for Gemini PR
 double_tap_repeat = false # not for Gemini PR: a chord stroked, then held, repeats

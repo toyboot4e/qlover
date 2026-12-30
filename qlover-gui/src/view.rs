@@ -19,7 +19,7 @@ use qlover::{
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
-    input::{DeviceStatus, Health, Machine, chord::ChordMode},
+    input::{self, DeviceRow, Health, Machine, chord::ChordMode},
     model::{
         board::{BoardShape, KEY, Place, key_places},
         entries::{EntryFilter, FoundEntry},
@@ -969,46 +969,64 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
 
 /// Returns whether a setting shows without opening the settings, or with another one there.
 fn is_elsewhere(setting: &Setting) -> bool {
-    matches!(setting, Setting::SerialPorts(_) | Setting::Board(_))
+    matches!(
+        setting,
+        Setting::GeminiPr(_) | Setting::SerialPorts(_) | Setting::Keyboard(_) | Setting::Board(_)
+    )
 }
 
-/// Draws the devices with whether each is read. Those of Plover HID always are, and the user turns
-/// the others on and off.
+/// Draws each kind of device with a switch, and below it its devices with their states. The user
+/// picks those at serial ports.
 fn draw_devices(app: &mut App, ui: &mut Ui) {
     if app.devices.is_empty() {
         ui.weak("looking for devices");
         return;
     }
-    if app.devices.iter().all(DeviceStatus::is_optional) {
+    let inputs = app.session.inputs();
+    let mut devices = app.devices.iter().map(|status| status.device.machine);
+    if inputs.plover_hid && devices.all(|machine| machine != Machine::PloverHid) {
         ui.weak("Plug in a Plover HID keyboard, or tick what you stroke on:");
     }
-    let inputs = app.session.inputs();
-    let mut turned = None;
-    for status in &app.devices {
-        let device = &status.device;
+    let mut turned_machine = None;
+    let mut turned_device = None;
+    for row in input::rows(&app.devices, &inputs) {
         ui.horizontal(|ui| {
-            if status.is_optional() {
-                let mut on = inputs.has(device);
-                if ui.checkbox(&mut on, device.to_string()).changed() {
-                    turned = Some((device.clone(), on));
+            match row {
+                DeviceRow::Machine(machine, _) => {
+                    let mut on = inputs.has_machine(machine);
+                    if ui.checkbox(&mut on, row.label()).changed() {
+                        turned_machine = Some((machine, on));
+                    }
                 }
-            } else {
-                let color = match status.error() {
-                    Some(_) => palette(ui).bad,
-                    None => palette(ui).good,
-                };
-                // As wide as the box of the others.
-                let size = egui::Vec2::splat(ui.spacing().icon_width);
-                let (area, _) = ui.allocate_exact_size(size, Sense::hover());
-                ui.painter().circle_filled(area.center(), 4.0, color);
-                ui.label(device.to_string());
+                DeviceRow::Device(status) if status.device.machine == Machine::GeminiPr => {
+                    ui.add_space(INDENT);
+                    let mut on = inputs.has(&status.device);
+                    if ui.checkbox(&mut on, row.label()).changed() {
+                        turned_device = Some((status.device.clone(), on));
+                    }
+                }
+                DeviceRow::Device(status) => {
+                    ui.add_space(INDENT);
+                    let color = match status.error() {
+                        Some(_) => palette(ui).bad,
+                        None => palette(ui).good,
+                    };
+                    // As wide as the box of the others.
+                    let size = egui::Vec2::splat(ui.spacing().icon_width);
+                    let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+                    ui.painter().circle_filled(area.center(), 4.0, color);
+                    ui.label(row.label());
+                }
             }
-            if let Some(note) = status.note() {
+            if let Some(note) = row.note() {
                 ui.weak(note);
             }
         });
     }
-    if let Some((device, on)) = turned {
+    if let Some((machine, on)) = turned_machine {
+        app.turn_machine(machine, on);
+    }
+    if let Some((device, on)) = turned_device {
         app.turn_device(&device, on);
     }
 }
@@ -1380,11 +1398,11 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
         let profile = profile_label(app, app.session.profile_name());
         draw_title_of(ui, "Settings of", &profile);
         ui.spacing_mut().interact_size.y = ROW;
-        let (mut section, mut last_note) = ("", None);
-        for setting in app.session.settings() {
-            if is_elsewhere(&setting) {
-                continue;
-            }
+        let mut section = "";
+        let mut settings = app.session.settings();
+        settings.retain(|setting| !is_elsewhere(setting));
+        let notes = settings.iter().map(Setting::note).collect::<Vec<_>>();
+        for (i, setting) in settings.into_iter().enumerate() {
             if section != setting.section() {
                 section = setting.section();
                 draw_section(ui, section);
@@ -1392,13 +1410,12 @@ fn draw_settings(app: &mut App, ui: &mut Ui) {
                     draw_log_path(app, ui);
                 }
             }
-            let note = setting.note().filter(|note| last_note != Some(*note));
             ui.horizontal(|ui| {
                 ui.add_space(INDENT);
                 draw_setting(app, ui, setting);
             });
-            if let Some(note) = note {
-                last_note = Some(note);
+            // Settings in a row share a note, below the last of them.
+            if let Some(note) = notes[i].filter(|_| notes.get(i + 1) != Some(&notes[i])) {
                 ui.horizontal(|ui| {
                     ui.add_space(INDENT);
                     ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
@@ -2199,7 +2216,10 @@ fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
             let choices = systems.map(Setting::System).collect::<Vec<_>>();
             draw_choices(app, ui, setting, &choices);
         }
-        Setting::Keyboard(_) | Setting::SerialPorts(_) => {
+        Setting::PloverHid(_)
+        | Setting::GeminiPr(_)
+        | Setting::SerialPorts(_)
+        | Setting::Keyboard(_) => {
             ui.vertical(|ui| draw_devices(app, ui));
         }
         Setting::KeyboardLayout(ref layout) => {

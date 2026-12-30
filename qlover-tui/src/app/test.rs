@@ -677,7 +677,9 @@ fn every_setting_steps_there_and_back_by_each_key() {
         }
         // A switch goes around either way.
         let values = match before[i] {
-            Setting::Keyboard(_)
+            Setting::PloverHid(_)
+            | Setting::GeminiPr(_)
+            | Setting::Keyboard(_)
             | Setting::SpacePlacement(_)
             | Setting::StartCapitalized(_)
             | Setting::StartAttached(_)
@@ -715,7 +717,9 @@ fn a_board_and_a_system_show_at_once() {
     stroke(&mut app, "KAT");
     let before = app.board.clone();
     press(&mut app, KeyCode::Char('e'));
-    press(&mut app, KeyCode::Down);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Down);
+    }
     let next = |app: &mut App| {
         for key in [KeyCode::Down, KeyCode::Enter, KeyCode::Down, KeyCode::Enter] {
             press(app, key);
@@ -729,7 +733,7 @@ fn a_board_and_a_system_show_at_once() {
     next(&mut app);
     assert_ne!(app.board, english);
     assert_eq!(app.paper, "");
-    assert_eq!(app.window, Some(Window::Settings { selected: 3 }));
+    assert_eq!(app.window, Some(Window::Settings { selected: 5 }));
 }
 
 #[test]
@@ -879,7 +883,8 @@ fn profiles_are_renamed_and_moved_by_keys() {
     assert_eq!(names(), ["default", "quieter"]);
 }
 
-/// Checks that the keys turn on and off the devices that they select, but for one of Plover HID.
+/// Checks that the keys turn on and off the kinds of devices and the serial port that they select,
+/// but not a single device of Plover HID, and that the devices show while their kind is on.
 #[proptest(cases = 32)]
 fn devices_turn_on_and_off_in_their_window(
     #[strategy(prop::collection::vec(prop::sample::select(vec![
@@ -894,19 +899,34 @@ fn devices_turn_on_and_off_in_their_window(
     let mut app = app(dir.path());
     app.devices = devices();
     press(&mut app, KeyCode::Char('i'));
-    let (mut row, mut on) = (0, [true, false, false]);
+    // Plover HID, Gemini PR, its port and the keyboard.
+    let (mut row, mut on) = (0, [true, true, false, false]);
     for key in keys {
         press(&mut app, key);
         match key {
             KeyCode::Up => row = usize::saturating_sub(row, 1),
-            KeyCode::Down => row = (row + 1).min(2),
-            _ if row > 0 => on[row] = !on[row],
-            _ => {}
+            KeyCode::Down => {
+                let last = 2 + usize::from(on[0]) + usize::from(on[1]);
+                row = (row + 1).min(last);
+            }
+            _ => {
+                let rows = [
+                    (true, Some(0)),
+                    (on[0], None),
+                    (true, Some(1)),
+                    (on[1], Some(2)),
+                    (true, Some(3)),
+                ];
+                let mut shown = rows.into_iter().filter(|(shown, _)| *shown);
+                if let Some((_, Some(i))) = shown.nth(row) {
+                    on[i] = !on[i];
+                }
+            }
         }
         prop_assert_eq!(&app.window, &Some(Window::Devices { selected: row }));
         for inputs in [&app.session.inputs(), app.engine.inputs()] {
             let read = app.devices.iter().map(|d| inputs.has(&d.device));
-            prop_assert_eq!(read.collect::<Vec<_>>(), on);
+            prop_assert_eq!(read.collect::<Vec<_>>(), [on[0], on[3], on[1] && on[2]]);
         }
     }
 }

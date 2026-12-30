@@ -43,7 +43,7 @@ use crate::{
 /// Settings of a [`Profile`] that an [`Engine`] takes at any time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    /// Devices to connect to besides those of Plover HID.
+    /// Devices to connect to.
     pub inputs: Inputs,
     /// What the keys of each kind of device press.
     pub device_keys: [DeviceKeys; Machine::ALL.len()],
@@ -289,7 +289,7 @@ impl Session {
         &self.dictionaries
     }
 
-    /// Returns the devices in use besides those of Plover HID.
+    /// Returns the devices in use.
     pub fn inputs(&self) -> Inputs {
         self.profile.inputs()
     }
