@@ -1711,6 +1711,7 @@ fn can_update(plugin: &Path, dirs: &[PluginsDir]) -> bool {
 fn draw_plugin_row<'a>(
     ui: &mut Ui,
     plugin: &'a Path,
+    page: Option<&str>,
     systems: &str,
     dirs: &[PluginsDir],
     installing: bool,
@@ -1735,7 +1736,15 @@ fn draw_plugin_row<'a>(
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let name = RichText::new(folder_name(plugin)).strong();
-                LongText::new(ui, ("plugin", plugin), name).show(ui);
+                match page {
+                    Some(page) => {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                        ui.hyperlink_to(name, page).on_hover_text(page);
+                    }
+                    None => {
+                        LongText::new(ui, ("plugin", plugin), name).show(ui);
+                    }
+                }
                 let systems = RichText::new(systems).weak();
                 LongText::new(ui, ("systems", plugin), systems).show(ui);
             });
@@ -1765,7 +1774,7 @@ pub(crate) fn draw_plugins<'a>(
     let mut action = None;
     for error in errors {
         if let Some(dir) = error.plugin_dir() {
-            action = draw_plugin_row(ui, dir, "", dirs, installing).or(action);
+            action = draw_plugin_row(ui, dir, None, "", dirs, installing).or(action);
         }
         let error = anyhow::Chain::new(&**error);
         let error = error.map(ToString::to_string).collect::<Vec<_>>();
@@ -1773,7 +1782,8 @@ pub(crate) fn draw_plugins<'a>(
     }
     for plugin in plugins {
         let systems = plugin.system_names().collect::<Vec<_>>().join(", ");
-        action = draw_plugin_row(ui, plugin.dir(), &systems, dirs, installing).or(action);
+        action =
+            draw_plugin_row(ui, plugin.dir(), plugin.page(), &systems, dirs, installing).or(action);
     }
     ui.add_space(8.0);
     ui.horizontal(|ui| {

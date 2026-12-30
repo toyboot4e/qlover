@@ -120,6 +120,53 @@ pub struct Plugin {
     pub(super) systems: BTreeMap<String, PathBuf>,
     /// Sources by their names.
     sources: BTreeMap<String, Source>,
+    /// Web page of the repository that it was cloned from.
+    page: Option<String>,
+}
+
+/// Returns the URL that a git repository was cloned from, from the text of its configuration.
+fn origin_of(git_config: &str) -> Option<&str> {
+    let mut lines = git_config.lines().map(str::trim);
+    lines.find(|line| *line == "[remote \"origin\"]")?;
+    let mut fields = lines
+        .take_while(|line| !line.starts_with('['))
+        .filter_map(|line| line.split_once('='));
+    let (_, url) = fields.find(|(key, _)| key.trim() == "url")?;
+    Some(url.trim())
+}
+
+/// Returns the web page of a git repository, by the URL to clone it from, or `None` for one that is
+/// not on a host.
+///
+/// It is without the user and password that the URL can have.
+fn page_of(url: &str) -> Option<String> {
+    let (scheme, host, path) = match url.split_once("://") {
+        Some((scheme, rest)) => {
+            let (host, path) = rest.split_once('/')?;
+            match scheme {
+                "http" | "https" => (scheme, host, path),
+                // The port is not that of the web server.
+                "ssh" => (
+                    "https",
+                    host.rsplit_once(':').map_or(host, |(host, _)| host),
+                    path,
+                ),
+                _ => return None,
+            }
+        }
+        // As in `git@github.com:user/repository`, unlike a path of Windows.
+        None => {
+            let (host, path) = url.split_once(':')?;
+            if !host.contains('@') || host.contains(['/', '\\']) {
+                return None;
+            }
+            ("https", host, path)
+        }
+    };
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    (!host.is_empty() && !path.is_empty()).then(|| format!("{scheme}://{host}/{path}"))
 }
 
 impl Plugin {
@@ -136,7 +183,10 @@ impl Plugin {
         })?;
         let file =
             PluginFile::from_toml(&text).map_err(|source| ConfigError::Plugin { path, source })?;
+        // Only a clone has it, and nothing else needs it.
+        let git_config = fs::read_to_string(dir.join(".git/config")).unwrap_or_default();
         Ok(Self {
+            page: origin_of(&git_config).and_then(page_of),
             name,
             dir,
             systems: file.systems,
@@ -152,6 +202,11 @@ impl Plugin {
     /// Returns the folder of the plugin.
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// Returns the URL of the web page of the repository that it was cloned from, if there is one.
+    pub fn page(&self) -> Option<&str> {
+        self.page.as_deref()
     }
 
     /// Returns the names of the systems, sorted.

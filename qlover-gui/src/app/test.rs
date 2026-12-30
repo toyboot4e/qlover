@@ -832,6 +832,25 @@ fn the_configuration_folder_in_use_opens() {
 }
 
 #[test]
+fn the_name_of_a_cloned_plugin_links_to_its_page() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("plugin.toml"), "format = 1\n").unwrap();
+    let links = || {
+        let plugin = Plugin::read("mine".to_owned(), dir.path().to_owned()).unwrap();
+        let plugins = [Arc::new(plugin)];
+        let harness = Harness::new_ui(|ui| {
+            view::draw_plugins(ui, &plugins, &[], &[], false);
+        });
+        harness.query_all_by_role(Role::Link).count()
+    };
+    assert_eq!(links(), 0);
+    fs::create_dir(dir.path().join(".git")).unwrap();
+    let config = "[remote \"origin\"]\n\turl = git@example.com:me/mine.git\n";
+    fs::write(dir.path().join(".git/config"), config).unwrap();
+    assert_eq!(links(), 1);
+}
+
+#[test]
 fn the_plugins_show_with_their_systems() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../qlover/testdata/plugins/test");
     let plugin = Arc::new(Plugin::read("test".to_owned(), dir).unwrap());
