@@ -4854,29 +4854,22 @@ fn the_folders_in_the_settings_reload() {
     assert!(gui.app().unread_errors > 0);
 }
 
-/// Checks that the settings slide up as they close, over what is behind them, and end up gone.
+/// Checks that the settings and what they cover never show together, and that neither moves as they
+/// take turns.
 #[test]
-fn the_settings_slide_away() {
+fn the_settings_take_the_place_of_the_rest_at_once() {
     let dir = directory();
-    // The usual frames of the tests are longer than the slide.
+    // The usual frames of the tests are longer than the fade.
     let setup = Setup::load(Config::load_dir(dir.path()).unwrap(), None).unwrap();
     let mut gui = Gui::with_steps(OperatingSystem::default(), setup, 0.02);
-    gui.harness.state_mut().settings_page = SettingsPage::Application;
-    gui.harness.state_mut().show_settings = true;
-    gui.harness.run_steps(30);
-    let top = |gui: &Gui| {
-        gui.harness
-            .query_by_label("Appearance")
-            .map(|a| a.rect().top())
-    };
-    let mut tops = vec![top(&gui).unwrap()];
-    gui.harness.key_press(Key::Escape);
-    for _ in 0..30 {
+    for (label, open) in [("Profiles", true), ("Lookup", false), ("Profiles", true)] {
+        gui.harness.state_mut().show_settings = open;
         gui.harness.step();
-        assert!(gui.app().show_settings || gui.shows("Lookup"));
-        tops.extend(top(&gui));
+        let place = gui.harness.get_by_label(label).rect();
+        for _ in 0..10 {
+            assert_ne!(gui.shows("Profiles"), gui.shows("Lookup"));
+            gui.harness.step();
+            assert_eq!(gui.harness.get_by_label(label).rect(), place);
+        }
     }
-    assert!(tops.is_sorted_by(|a, b| a >= b), "{tops:?}");
-    assert!(tops.last() < tops.first(), "{tops:?}");
-    assert_eq!(top(&gui), None);
 }

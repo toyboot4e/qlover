@@ -40,11 +40,8 @@ const BODY_MARGIN: f32 = 14.0;
 /// Narrowest window with the board next to the tabs.
 const WIDE: f32 = 752.0;
 
-/// Seconds that the settings take to come and go.
-const SETTINGS_SLIDE: f32 = 0.12;
-
-/// How far the settings slide.
-const SLIDE_HEIGHT: f32 = 24.0;
+/// Seconds that the settings, or what they covered, take to fade in.
+const SETTINGS_FADE: f32 = 0.08;
 
 /// Name of whether something had the keyboard focus in the last frame.
 const HAD_FOCUS: &str = "had focus";
@@ -117,27 +114,19 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         bottom: BODY_MARGIN as i8,
     });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
-        let area = ui.available_rect_before_wrap();
         let shown = ui.ctx().animate_bool_with_time(
             Id::unique("settings"),
             app.show_settings,
-            SETTINGS_SLIDE,
+            SETTINGS_FADE,
         );
-        if !app.show_settings {
+        // Only what the user goes to is drawn, as two pages over each other cannot be read.
+        if app.show_settings {
+            ui.multiply_opacity(shown);
+            draw_settings(app, ui);
+        } else {
+            ui.multiply_opacity(1.0 - shown);
             lookup_focus = draw_main(app, ui);
         }
-        if shown == 0.0 && !app.show_settings {
-            return;
-        }
-        // They slide out from below the bar, and back over what is behind them.
-        let area = area.translate(vec2(0.0, (shown - 1.0) * SLIDE_HEIGHT));
-        let over = egui::UiBuilder::new().max_rect(area).id_salt("settings");
-        let mut over = ui.new_child(over);
-        over.multiply_opacity(shown);
-        if !app.show_settings {
-            over.disable();
-        }
-        draw_settings(app, &mut over);
     });
     // Strokes made in another application belong to its text.
     let focus = window_focus.or(lookup_focus);

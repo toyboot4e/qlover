@@ -35,7 +35,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - The buttons of a row are at its right, in the same order in each row.
 - A text field has its buttons at the right, and enter does what the button that takes the text does (`draw_field_row`).
 - A window or dialog has a heading with a cross, and closes by the cross, the button to cancel or escape. (`draw_window_heading`)
-- The card of the settings hangs from their button, which looks like a tab of it while they are open. It fills the window, and slides out from below the bar and back. (`the_settings_hang_from_their_button`, `the_settings_fill_the_window`)
+- The card of the settings hangs from their button, which looks like a tab of it while they are open. It fills the window, and fades in, as does what was there once it closes. Nothing moves. (`the_settings_hang_from_their_button`, `the_settings_fill_the_window`)
 - The profiles and their settings scroll by themselves if they are beside each other, below the names of the sections. (`each_column_of_the_settings_scrolls_by_itself`)
 - The settings close by their button and by escape, once nothing is over them. (`escape_closes_the_settings_after_what_is_over_them`)
 - Tabs are not directly below other tabs. The devices of a keymap are radio buttons.

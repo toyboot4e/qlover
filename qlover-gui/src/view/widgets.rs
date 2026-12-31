@@ -716,6 +716,8 @@ pub(super) fn draw_tab_row(ui: &mut Ui, raise: f32, count: usize, names: impl Fn
     };
     ui.data_mut(|d| d.insert_temp(id, drawn));
     if share(drawn) != padding {
+        ui.ctx()
+            .request_discard("the tabs were laid out for other widths");
         ui.ctx().request_repaint();
     }
     inside.set_bottom(row.min_rect().bottom());
