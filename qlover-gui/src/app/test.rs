@@ -84,6 +84,11 @@ impl Gui {
 
     /// Starts the GUI as on a system, with a setup.
     fn of(os: OperatingSystem, setup: Setup) -> Self {
+        Self::with_steps(os, setup, 0.25)
+    }
+
+    /// Returns the window with the seconds from one frame to the next.
+    fn with_steps(os: OperatingSystem, setup: Setup, seconds: f32) -> Self {
         let (session, start) = Session::new(setup);
         let (events, rx) = mpsc::channel();
         let (tx, controls) = mpsc::channel();
@@ -95,6 +100,7 @@ impl Gui {
             .with_os(os)
             .with_size(vec2(1000.0, 1100.0))
             .with_max_steps(16)
+            .with_step_dt(seconds)
             .build_ui_state(
                 |ui, app: &mut App| {
                     app.receive(&ui.ctx().clone());
@@ -1007,7 +1013,8 @@ fn the_plugin_folders_show_and_open(
     });
     let dirs = dirs.collect::<Vec<_>>();
     let draw = |ui: &mut eframe::egui::Ui, opened: &mut Vec<PathBuf>| {
-        if let Some(PluginsAction::Open(dir)) = view::plugins::draw_plugin_folders(ui, &dirs) {
+        if let Some(PluginsAction::Open(dir)) = view::plugins::draw_plugin_folders(ui, &dirs, false)
+        {
             opened.push(dir.path().to_owned());
         }
     };
@@ -4761,4 +4768,54 @@ fn the_settings_fill_the_window(
         };
         prop_assert!(cards.any(fills), "{page:?}");
     }
+}
+
+/// Checks that the buttons beside the folders in the settings read what is in them again.
+#[test]
+fn the_folders_in_the_settings_reload() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Application);
+    let path = dir.path().join("config.toml");
+    let config = fs::read_to_string(&path).unwrap();
+    let changed = config.replace(
+        "[profiles.default]\n",
+        "[profiles.default]\nundo_levels = 7\n",
+    );
+    fs::write(&path, changed).unwrap();
+    gui.click("Reload the configuration");
+    let expected = Setting::UndoLevels(7.try_into().unwrap());
+    assert!(gui.app().session.settings().contains(&expected));
+
+    let system = dir.path().join("systems/english/system.toml");
+    fs::write(&system, "not a system").unwrap();
+    gui.click("Reload the plugins");
+    assert!(gui.app().unread_errors > 0);
+}
+
+/// Checks that the settings slide up as they close, over what is behind them, and end up gone.
+#[test]
+fn the_settings_slide_away() {
+    let dir = directory();
+    // The usual frames of the tests are longer than the slide.
+    let setup = Setup::load(Config::load_dir(dir.path()).unwrap(), None).unwrap();
+    let mut gui = Gui::with_steps(OperatingSystem::default(), setup, 0.02);
+    gui.harness.state_mut().settings_page = SettingsPage::Application;
+    gui.harness.state_mut().show_settings = true;
+    gui.harness.run_steps(30);
+    let top = |gui: &Gui| {
+        gui.harness
+            .query_by_label("Appearance")
+            .map(|a| a.rect().top())
+    };
+    let mut tops = vec![top(&gui).unwrap()];
+    gui.harness.key_press(Key::Escape);
+    for _ in 0..30 {
+        gui.harness.step();
+        assert!(gui.app().show_settings || gui.shows("Lookup"));
+        tops.extend(top(&gui));
+    }
+    assert!(tops.is_sorted_by(|a, b| a >= b), "{tops:?}");
+    assert!(tops.last() < tops.first(), "{tops:?}");
+    assert_eq!(top(&gui), None);
 }

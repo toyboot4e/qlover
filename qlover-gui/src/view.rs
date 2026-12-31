@@ -40,6 +40,12 @@ const BODY_MARGIN: f32 = 14.0;
 /// Narrowest window with the board next to the tabs.
 const WIDE: f32 = 752.0;
 
+/// Seconds that the settings take to come and go.
+const SETTINGS_SLIDE: f32 = 0.12;
+
+/// How far the settings slide.
+const SLIDE_HEIGHT: f32 = 24.0;
+
 /// Name of whether something had the keyboard focus in the last frame.
 const HAD_FOCUS: &str = "had focus";
 
@@ -111,42 +117,66 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         bottom: BODY_MARGIN as i8,
     });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
-        if app.show_settings {
-            draw_settings(app, ui);
+        let area = ui.available_rect_before_wrap();
+        let shown = ui.ctx().animate_bool_with_time(
+            Id::unique("settings"),
+            app.show_settings,
+            SETTINGS_SLIDE,
+        );
+        if !app.show_settings {
+            lookup_focus = draw_main(app, ui);
+        }
+        if shown == 0.0 && !app.show_settings {
             return;
         }
-        if app.shows_welcome() {
-            draw_welcome(app, ui);
-        } else if app.installed.as_ref().is_some_and(|i| i.from_welcome) {
-            draw_welcome_end(app, ui);
+        // They slide out from below the bar, and back over what is behind them.
+        let area = area.translate(vec2(0.0, (shown - 1.0) * SLIDE_HEIGHT));
+        let over = egui::UiBuilder::new().max_rect(area).id_salt("settings");
+        let mut over = ui.new_child(over);
+        over.multiply_opacity(shown);
+        if !app.show_settings {
+            over.disable();
         }
-        let height = ui.available_height();
-        if !has_columns(app.session.config().app().layout, ui.ctx()) {
-            ScrollArea::vertical().show(ui, |ui| {
-                let bottom = ui.cursor().top() + height;
-                draw_board(app, ui);
-                // Their height does not depend on what they hold, which would scroll the window.
-                let bottom = bottom.max(ui.cursor().top() + MIN_TABS);
-                lookup_focus = draw_tabs(app, ui, bottom);
-            });
-            return;
-        }
-        ui.columns(2, |columns| {
-            ScrollArea::vertical()
-                .id_salt("left")
-                .show(&mut columns[0], |ui| {
-                    draw_board(app, ui);
-                });
-            let right = &mut columns[1];
-            let bottom = right.cursor().top() + height;
-            lookup_focus = draw_tabs(app, right, bottom);
-        });
+        draw_settings(app, &mut over);
     });
     // Strokes made in another application belong to its text.
     let focus = window_focus.or(lookup_focus);
     app.set_focus(focus.filter(|_| ui.input(|i| i.focused)));
     let has_focus = ui.memory(|m| m.focused().is_some());
     ui.data_mut(|d| d.insert_temp(Id::unique(HAD_FOCUS), has_focus));
+}
+
+/// Draws the board with the tabs, below what a new user needs. Returns the field of the lookup with
+/// the focus.
+fn draw_main(app: &mut App, ui: &mut Ui) -> Option<EntryField> {
+    let mut lookup_focus = None;
+    if app.shows_welcome() {
+        draw_welcome(app, ui);
+    } else if app.installed.as_ref().is_some_and(|i| i.from_welcome) {
+        draw_welcome_end(app, ui);
+    }
+    let height = ui.available_height();
+    if !has_columns(app.session.config().app().layout, ui.ctx()) {
+        ScrollArea::vertical().show(ui, |ui| {
+            let bottom = ui.cursor().top() + height;
+            draw_board(app, ui);
+            // Their height does not depend on what they hold, which would scroll the window.
+            let bottom = bottom.max(ui.cursor().top() + MIN_TABS);
+            lookup_focus = draw_tabs(app, ui, bottom);
+        });
+        return lookup_focus;
+    }
+    ui.columns(2, |columns| {
+        ScrollArea::vertical()
+            .id_salt("left")
+            .show(&mut columns[0], |ui| {
+                draw_board(app, ui);
+            });
+        let right = &mut columns[1];
+        let bottom = right.cursor().top() + height;
+        lookup_focus = draw_tabs(app, right, bottom);
+    });
+    lookup_focus
 }
 
 /// Returns the size of what is below the bar.

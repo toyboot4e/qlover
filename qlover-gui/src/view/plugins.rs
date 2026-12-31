@@ -189,7 +189,7 @@ pub(super) fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32) {
         if !installing && !app.session.has_default_plugin() {
             draw_defaults_url(ui, &mut app.plugin_url);
         }
-        let folder = draw_plugin_folders(ui, &dirs);
+        let folder = draw_plugin_folders(ui, &dirs, false);
         install.or(action).or(folder)
     };
     let action = ScrollArea::vertical()
@@ -346,12 +346,13 @@ pub(crate) fn draw_plugins<'a>(
 }
 
 /// Draws the folders that plugins are looked for in. Folders of the program show only if they
-/// exist.
+/// exist. Each has a button to read the plugins again if it `reloads` them.
 ///
 /// Returns what the user asks for, if anything.
 pub(crate) fn draw_plugin_folders<'a>(
     ui: &mut Ui,
     dirs: &'a [PluginsDir],
+    reloads: bool,
 ) -> Option<PluginsAction<'a>> {
     let mut action = None;
     draw_section(ui, "Plugin folders");
@@ -373,6 +374,13 @@ pub(crate) fn draw_plugin_folders<'a>(
                     .on_disabled_hover_text("It does not exist");
                 if open.clicked() {
                     action = Some(PluginsAction::Open(dir));
+                }
+                if reloads {
+                    let reload = ui.button("Reload");
+                    set_label(ui, &reload, "Reload the plugins");
+                    if reload.on_hover_text("Read the plugins again").clicked() {
+                        action = Some(PluginsAction::Reload);
+                    }
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.label(origin).on_hover_text(hint);

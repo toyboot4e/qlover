@@ -21,8 +21,8 @@ use super::{
     widgets::{
         CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title, card_with_margin,
         check_row, choice_row, draw_card_line, draw_field_row, draw_group, draw_items, draw_link,
-        draw_section, draw_tab_row, drop_down, focus_field, focus_stroke, join_card_tab, light_row,
-        palette, set_label, tab_name,
+        draw_section, draw_tab_row, drop_down, focus_field, focus_stroke, is_macos, join_card_tab,
+        light_row, palette, set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -259,7 +259,20 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     .chain(app.has_tray.then_some(keep_running))
     {
         let label = setting(on).label();
-        if check_row(ui, &mut on, label).changed() {
+        let mut check = check_row(ui, &mut on, label);
+        if matches!(setting(on), AppSetting::KeepRunning(_)) {
+            check = check.on_hover_ui(|ui| {
+                ui.horizontal(|ui| {
+                    draw_icon(ui);
+                    ui.label(if is_macos(ui.ctx()) {
+                        "Look for this bird in the menu bar, at the top right of the screen"
+                    } else {
+                        "Look for this bird in the system tray, beside the clock"
+                    });
+                });
+            });
+        }
+        if check.changed() {
             app.set_app(setting(on));
         }
     }
@@ -271,6 +284,12 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
             let open = ui.button("Open folder");
             if open.on_hover_text("Show it in the file manager").clicked() {
                 app.show_config_dir();
+            }
+            let reload = ui.button("Reload");
+            set_label(ui, &reload, "Reload the configuration");
+            let hint = "Read the configuration and the dictionaries again";
+            if reload.on_hover_text(hint).clicked() {
+                app.reload_config();
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.label("In use");
@@ -295,8 +314,10 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         app.switch_config_dir();
     }
     let dirs = app.session.config().plugins_dirs();
-    if let Some(PluginsAction::Open(dir)) = draw_plugin_folders(ui, &dirs) {
-        app.show_plugins_dir(dir);
+    match draw_plugin_folders(ui, &dirs, true) {
+        Some(PluginsAction::Open(dir)) => app.show_plugins_dir(dir),
+        Some(PluginsAction::Reload) => app.reload_plugins(),
+        _ => {}
     }
     let size = vec2(ui.available_width(), CARD_MARGIN);
     let (space, _) = ui.allocate_exact_size(size, Sense::hover());

@@ -20,7 +20,7 @@ pub(crate) struct Palette {
     pub shadow: Color32,
     /// What is active: pressed keys, links and the best outline.
     pub accent: Color32,
-    /// Outline of what has the keyboard focus, which is as bright as that under the pointer.
+    /// Outline of what has the keyboard focus, brighter than the accent as it is thin.
     pub focus: Color32,
     /// Text on [`accent`](Self::accent).
     pub on_accent: Color32,
@@ -59,7 +59,7 @@ const DARK: Palette = Palette {
     shadow: Color32::from_black_alpha(0x60),
     control_border: Color32::from_rgb(0x55, 0x5e, 0x74),
     accent: Color32::from_rgb(0x5e, 0xd3, 0xb8),
-    focus: Color32::from_rgb(0x5e, 0xd3, 0xb8),
+    focus: Color32::from_rgb(0x7c, 0xec, 0xd2),
     on_accent: Color32::from_rgb(0x0c, 0x24, 0x1e),
     hover: Color32::from_rgb(0x6c, 0xb8, 0xf5),
     key: Color32::from_rgb(0x2f, 0x35, 0x43),
@@ -80,7 +80,7 @@ const LIGHT: Palette = Palette {
     shadow: Color32::from_black_alpha(0x18),
     control_border: Color32::from_rgb(0xa9, 0xb3, 0xc3),
     accent: Color32::from_rgb(0x0c, 0x7d, 0x68),
-    focus: Color32::from_rgb(0x10, 0x9c, 0x82),
+    focus: Color32::from_rgb(0x14, 0xb3, 0x95),
     on_accent: Color32::from_rgb(0xff, 0xff, 0xff),
     hover: Color32::from_rgb(0x1f, 0x7f, 0xd1),
     key: Color32::from_rgb(0xe6, 0xea, 0xf0),

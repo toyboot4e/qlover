@@ -973,10 +973,7 @@ impl App {
             // The suggestions always show.
             EngineRequest::Suggestions | EngineRequest::Focus => self.show(ctx),
             EngineRequest::ReloadDictionaries => self.reload_dictionaries(),
-            EngineRequest::ReloadConfig => {
-                let what = Reading::Other("configuration".to_owned());
-                self.reload(what, |session| Ok(session.reload()?));
-            }
+            EngineRequest::ReloadConfig => self.reload_config(),
             EngineRequest::SetConfig(options) => match Setting::from_command(&options) {
                 Ok(settings) => settings.into_iter().for_each(|s| self.set(s)),
                 Err(e) => self.fail("settings not changed", e),
@@ -1926,6 +1923,12 @@ impl App {
     pub(crate) fn reload_plugins(&mut self) {
         let what = Reading::Other("plugins".to_owned());
         self.reload(what, |session| Ok(session.reload_plugins()?));
+    }
+
+    /// Reads the configuration and the files of the profile in use again.
+    pub(crate) fn reload_config(&mut self) {
+        let what = Reading::Other("configuration".to_owned());
+        self.reload(what, |session| Ok(session.reload()?));
     }
 
     /// Reads files for the session in another thread, and then goes on with them.
