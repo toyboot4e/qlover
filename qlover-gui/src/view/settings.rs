@@ -14,7 +14,6 @@ use qlover::{
 
 use super::{
     bar::{draw_devices, layout_row},
-    dictionaries::draw_create_button,
     icon::{draw_icon, mark},
     keymap::draw_keymap,
     plugins::draw_plugins_page,
@@ -204,7 +203,6 @@ fn draw_dictionary_summary(app: &mut App, ui: &mut Ui) {
         if edit.on_hover_text("Show them in their tab").clicked() {
             app.show_dictionaries();
         }
-        draw_create_button(app, ui);
     });
 }
 
