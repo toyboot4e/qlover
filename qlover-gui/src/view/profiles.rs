@@ -3,8 +3,8 @@
 use eframe::egui::{self, Align, Id, Key, Layout, Modifiers, RichText, Sense, TextEdit, Ui, vec2};
 
 use super::widgets::{
-    DENSE_GAP, ROW, Radio, confirm, entered, field_margin, focus_field, framed_field,
-    paint_shown_row, palette, profile_label, set_label,
+    CARD_MARGIN, DENSE_GAP, DENSE_ROW, ROW, Radio, confirm, entered, field_margin, focus_field,
+    framed_field, next_row, paint_shown_row, palette, profile_label, set_label,
 };
 use crate::app::{App, NamedProfile, ProfileToName};
 
@@ -27,6 +27,12 @@ pub(super) fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// Space at the end of the row of the profile in use for the button that renames it.
+const RENAME_WIDTH: f32 = 76.0;
+
+/// Opacity of the color of the row under the pointer.
+const ROW_HOVER: f32 = 0.08;
+
 /// Position of the profile that the user drags to another place.
 struct DraggedProfile(usize);
 
@@ -46,6 +52,8 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
     let mut moved = None;
     let (mut add_new, mut add_copy) = (false, false);
     let names = config.profile_names();
+    let is_new = |p: &NamedProfile| matches!(p.profile, ProfileToName::New { .. });
+    let names_new = named.as_ref().is_some_and(is_new);
     let mut buttons = Vec::new();
     let default = config.profile_name(None);
     let (mut save, mut remove) = (false, false);
@@ -65,12 +73,15 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
             buttons.push(field);
             continue;
         }
-        let size = vec2(ui.available_width(), ROW);
+        let row = next_row(ui);
+        let end = if is_shown { RENAME_WIDTH } else { 0.0 };
+        let size = vec2(ui.available_width() - end, ROW);
         let layout = Layout::left_to_right(Align::Center);
         let button = ui.allocate_ui_with_layout(size, layout, |ui| {
-            draw_profile_button(ui, i, profile_label(app, name), is_shown)
+            draw_profile_button(ui, i, profile_label(app, name), is_shown, row)
         });
         let button = button.inner;
+        let renames = is_shown && draw_rename_button(ui, row, names_new);
         if button.clicked() && *name != current {
             switch = Some((*name).to_owned());
         }
@@ -84,7 +95,7 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
             });
         let by_key =
             button.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F2));
-        if twice || by_key || button.double_clicked() || button.secondary_clicked() {
+        if renames || twice || by_key || button.double_clicked() || button.secondary_clicked() {
             named = Some(NamedProfile {
                 profile: ProfileToName::Old((*name).to_owned()),
                 typed: (*name).to_owned(),
@@ -102,9 +113,7 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
         buttons.push(button);
     }
     moved = moved.or(profile_dropped(ui, &buttons));
-    let is_new = |p: &&mut NamedProfile| matches!(p.profile, ProfileToName::New { .. });
-    let new = named.as_mut().filter(is_new);
-    let names_new = new.is_some();
+    let new = named.as_mut().filter(|p| is_new(p));
     if let Some(profile) = new {
         finished = finished.or(draw_named_profile(ui, profile, loads).1);
     }
@@ -228,8 +237,29 @@ fn draw_named_profile(
     (field, end)
 }
 
-/// Draws the choice of a profile by its index, which follows the pointer while it is dragged.
-fn draw_profile_button(ui: &mut Ui, index: usize, label: String, selected: bool) -> egui::Response {
+/// Draws the button that renames the profile in use, at the end of its row. Returns whether the
+/// user clicks it.
+fn draw_rename_button(ui: &mut Ui, row: egui::Rect, names_new: bool) -> bool {
+    let inside = row.shrink2(vec2(CARD_MARGIN, 0.0));
+    let layout = Layout::right_to_left(Align::Center);
+    let mut end = ui.new_child(egui::UiBuilder::new().max_rect(inside).layout(layout));
+    end.spacing_mut().interact_size.y = DENSE_ROW;
+    end.spacing_mut().button_padding = vec2(6.0, 2.0);
+    let text = RichText::new("Rename…").size(13.0);
+    end.add_enabled(!names_new, egui::Button::new(text))
+        .on_disabled_hover_text(NAME_FIRST)
+        .clicked()
+}
+
+/// Draws the choice of a profile by its index, which follows the pointer while it is dragged. All
+/// of its row can be clicked.
+fn draw_profile_button(
+    ui: &mut Ui,
+    index: usize,
+    label: String,
+    selected: bool,
+    row: egui::Rect,
+) -> egui::Response {
     let new = |label: String| Radio {
         sense: Sense::click_and_drag(),
         // The focus stays at its place in the list, whichever is selected.
@@ -237,6 +267,12 @@ fn draw_profile_button(ui: &mut Ui, index: usize, label: String, selected: bool)
         ..Radio::new(selected, label)
     };
     let button = ui.add(new(label.clone()));
+    let place = button.rect.min;
+    let button = ui.interact(row, button.id, button.sense);
+    if button.hovered() && !selected {
+        let color = palette(ui).hover.gamma_multiply(ROW_HOVER);
+        ui.painter().rect_filled(row, 0.0, color);
+    }
     button.dnd_set_drag_payload(DraggedProfile(index));
     if button.dragged()
         && let Some((at, from)) =
@@ -246,7 +282,7 @@ fn draw_profile_button(ui: &mut Ui, index: usize, label: String, selected: bool)
         egui::Area::new(Id::unique("dragged profile"))
             .order(egui::Order::Tooltip)
             .interactable(false)
-            .fixed_pos(button.rect.min + (at - from))
+            .fixed_pos(place + (at - from))
             .show(ui.ctx(), |ui| ui.add(Radio::new(selected, label)));
     }
     button.on_hover_text(
@@ -265,7 +301,7 @@ fn profile_dropped(ui: &Ui, buttons: &[egui::Response]) -> Option<(usize, usize)
         let stroke = (2.0, palette(ui).accent);
         let rect = buttons[to].rect;
         ui.painter()
-            .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Outside);
+            .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
     }
     ui.input(|i| i.pointer.any_released()).then_some((from, to))
 }

@@ -4305,3 +4305,36 @@ fn the_layout_follows_the_shape_of_the_window_or_the_setting(
         _ => {}
     }
 }
+
+/// Checks that a profile is picked anywhere in its row, up to the line beside the list.
+#[proptest(cases = 16)]
+fn the_whole_row_of_a_profile_is_clickable(#[strategy(0.0..1.0f32)] across: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Profiles);
+    let name = gui
+        .harness
+        .get_by_role_and_label(Role::RadioButton, "quiet")
+        .rect();
+    let left = gui.harness.get_by_label("+ New…").rect().left() - 10.0;
+    let at = pos2(left + across * 330.0, name.center().y);
+    gui.harness.hover_at(at);
+    gui.run();
+    gui.harness.drag_at(at);
+    gui.harness.drop_at(at);
+    gui.run();
+    prop_assert_eq!(gui.app().session.profile_name(), "quiet");
+}
+
+#[test]
+fn the_profile_in_use_is_renamed_by_its_button() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Profiles);
+    gui.click("quiet");
+    gui.click("Rename…");
+    gui.type_text("work");
+    gui.press(Key::Enter);
+    assert_eq!(gui.app().session.profile_name(), "work");
+    assert!(gui.shows("Rename…"));
+}

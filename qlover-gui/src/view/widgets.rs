@@ -394,12 +394,18 @@ pub(super) fn button_text_width(ui: &Ui, text: &str) -> f32 {
     text.size().x
 }
 
+/// Returns the area of the next row of a card, from edge to edge.
+pub(super) fn next_row(ui: &Ui) -> egui::Rect {
+    let top = ui.cursor().top();
+    let sides = ui.max_rect().x_range().expand(CARD_MARGIN);
+    egui::Rect::from_x_y_ranges(sides, top..=top + ROW)
+}
+
 /// Fills the next row of a card from edge to edge, as the open one of a list. It has the line of an
 /// open tab on the right if what it opens is `beside` it.
 pub(super) fn paint_shown_row(ui: &Ui, beside: bool) {
     let accent = palette(ui).accent;
-    let left = ui.max_rect().x_range().expand(CARD_MARGIN);
-    let row = egui::Rect::from_x_y_ranges(left, ui.cursor().top()..=ui.cursor().top() + ROW);
+    let row = next_row(ui);
     ui.painter()
         .rect_filled(row, 0.0, accent.gamma_multiply(TAB_FILL));
     if beside {
