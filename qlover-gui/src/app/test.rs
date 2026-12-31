@@ -1280,8 +1280,9 @@ fn the_plugins_of_the_user_update_and_uninstall(
     prop_assert_eq!(harness.state(), &expected);
 }
 
-/// Checks that the optional sources of a plugin show with a checkbox, in a list to open if they are
-/// many, that each asks to fetch or remove its source, and that only those of the user do.
+/// Checks that the optional sources of a plugin show with a checkbox, in a list to open anywhere in
+/// its row if they are many, that each asks to fetch or remove its source, and that only those of
+/// the user do.
 #[proptest(cases = 24)]
 fn optional_sources_are_fetched_and_removed(
     #[strategy(prop::collection::vec(any::<bool>(), 1..12))] fetched: Vec<bool>,
@@ -1335,7 +1336,12 @@ fn optional_sources_are_fetched_and_removed(
     if fetched.len() > 8 {
         let there = fetched.iter().filter(|&&f| f).count();
         let title = format!("{} optional, {there} downloaded", fetched.len());
-        harness.get_by_label(&title).click();
+        let row = harness.get_by_label(&title).rect();
+        let end = pos2(780.0, row.center().y);
+        harness.hover_at(end);
+        harness.run();
+        harness.drag_at(end);
+        harness.drop_at(end);
         harness.run();
     }
     let description = format!("about {clicked}");

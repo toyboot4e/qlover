@@ -504,6 +504,26 @@ pub(super) fn check_row(ui: &mut Ui, on: &mut bool, label: &str) -> egui::Respon
     check
 }
 
+/// Draws a title that opens and closes what is below it, all of whose row can be clicked and lights
+/// up. Returns what `body` does if it is open.
+pub(super) fn collapsing_row<R>(
+    ui: &mut Ui,
+    id: impl egui::AsIdSalt,
+    title: String,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> Option<R> {
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let list = ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = ROW;
+        egui::CollapsingHeader::new(title)
+            .id_salt(id)
+            .show(ui, body)
+    });
+    let list = list.inner;
+    fill_row(ui, behind, &list.header_response, false);
+    list.body_returned
+}
+
 /// Draws one of a few choices in its row below their label, all of which can be clicked. It has the
 /// color of what is open if it is `selected`, and lights up otherwise.
 pub(super) fn choice_row(ui: &mut Ui, selected: bool, text: impl Into<String>) -> egui::Response {

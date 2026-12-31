@@ -14,9 +14,9 @@ use qlover::config::{
 };
 
 use super::widgets::{
-    DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row, confirm, draw_error,
-    draw_field_row, draw_group, draw_link, draw_section, draw_section_line, palette, section_title,
-    set_label,
+    DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row, collapsing_row, confirm,
+    draw_error, draw_field_row, draw_group, draw_link, draw_section, draw_section_line, palette,
+    section_title, set_label,
 };
 use crate::app::{App, GitMissing, InstallFailure};
 
@@ -352,11 +352,7 @@ fn draw_sources<'a>(
         1..=OPEN_SOURCES => ui.indent(("sources", plugin.dir()), draw).inner,
         _ => {
             let title = format!("{count} optional, {fetched} downloaded");
-            egui::CollapsingHeader::new(title)
-                .id_salt(("sources", plugin.dir()))
-                .show(ui, draw)
-                .body_returned
-                .flatten()
+            collapsing_row(ui, ("sources", plugin.dir()), title, draw).flatten()
         }
     }
 }
