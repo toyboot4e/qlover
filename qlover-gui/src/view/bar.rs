@@ -1,5 +1,7 @@
 //! Bar at the top of the window, with the lists that drop down from it.
 
+mod layout;
+
 use eframe::egui::{
     self, Align, Align2, Color32, Frame, Layout, Margin, RichText, Sense, Ui,
     containers::menu::{MenuButton, MenuConfig},
@@ -12,19 +14,17 @@ use qlover::{
     input::{self, DeviceRow, DeviceStatus, Health},
 };
 
+use self::layout::Contents;
 use super::{
     fits_columns, has_columns,
     widgets::{
         BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
         button_text_width, capitalized, check_row, choice_name, choice_row_with_space, draw_items,
-        draw_link, hide_frames, is_macos, paint_card_tab, palette, profile_label, profile_systems,
-        set_label, show_frames, soft_control, tab_padding,
+        draw_link, from_right, hide_frames, is_macos, paint_card_tab, palette, profile_label,
+        profile_systems, set_label, show_frames, soft_control, tab_padding,
     },
 };
 use crate::app::{App, SettingsPage};
-
-/// Space that the connection has at least in a wide bar, which cuts longer ones.
-const STATUS_WIDTH: f32 = 130.0;
 
 /// Height of all that is in the bar, which is easier to click than a usual
 /// [`ROW`]. With the margins, the bar is as high as macOS centers the buttons of
@@ -43,9 +43,6 @@ const LAYOUT_SYMBOL: egui::Vec2 = vec2(18.0, 15.0);
 /// Width of the list of the layouts.
 const LAYOUTS_WIDTH: f32 = 190.0;
 
-/// Narrowest button with that symbol and the letter.
-const LAYOUT_BUTTON: f32 = 28.0;
-
 /// Space that this symbol takes in a list, with the letter.
 const LAYOUT_SPACE: f32 = 36.0;
 
@@ -57,9 +54,6 @@ const AUTO_LETTER: f32 = 12.0;
 
 /// How far that letter moves the symbol, so that both are in the middle.
 const AUTO_SHIFT: f32 = 5.0;
-
-/// Narrowest line of the bar with a name beside that gear.
-const NAMED_GEAR: f32 = 480.0;
 
 /// Size of the switch of the output.
 const SWITCH: egui::Vec2 = vec2(28.0, 16.0);
@@ -118,64 +112,51 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     let id = ui.scope_id().with("widths");
     // As they were last drawn: the switch, and the button of the settings.
     let last = ui.data(|d| d.get_temp::<[f32; 2]>(id)).unwrap_or_default();
-    let [output, settings] = last;
     let mut widths = last;
-    let gap = ui.spacing().item_spacing.x;
     let buttons = window_buttons(ui.ctx());
-    let start = if buttons > 0.0 { buttons + gap } else { 0.0 };
-    let line = ui.available_width();
-    let mut rest = line - start - output - settings - 3.0 * gap;
-    let least = if hides_permission(app) {
-        PERMISSION_WIDTH
-    } else {
-        DOT_BUTTON
-    };
-    // In a narrow bar, the name of the profile matters more than the button of the layout.
-    let (sides, spacing) = (ui.spacing().button_padding.x, ui.spacing());
-    let sides = sides.min(tab_padding(line));
-    let arrow = spacing.icon_width + spacing.icon_spacing;
-    let name = button_text_width(ui, app.shown_profile()) + arrow + 2.0 * sides;
-    // The names of what is connected tell more than that of the settings.
-    let others = start + output + name.ceil().max(MIN_PROFILE) + 2.0 * DOT_BUTTON + 4.0 * gap;
-    let gear_name = button_text_width(ui, "Settings") + 2.0 * ui.spacing().button_padding.x;
-    // A failure, which comes and goes, does not move the buttons.
-    let connected = status_width(ui, &capitalized(&app.connection().0));
-    let names_gear = line >= NAMED_GEAR && others + gear_name + connected <= line;
-    let spare = rest - name.ceil().clamp(MIN_PROFILE, LIST_WIDTH) - least;
-    // Without frames, the buttons at the right can do without the space between them.
-    let button_gap = if spare >= DOT_BUTTON + gap { gap } else { 0.0 };
-    let layout_width = (spare + gap - 2.0 * button_gap).min(DOT_BUTTON);
-    let has_layout = layout_width >= LAYOUT_BUTTON;
-    if has_layout {
-        rest += gap - 2.0 * button_gap - layout_width;
+    let gap = ui.spacing().item_spacing.x;
+    // In a narrow bar, the names need the space.
+    let padding = ui.spacing().button_padding.x;
+    let sides = padding.min(tab_padding(ui.available_width()));
+    let arrow = ui.spacing().icon_width + ui.spacing().icon_spacing;
+    let bar = Contents {
+        line: ui.available_width(),
+        gap,
+        start: if buttons > 0.0 { buttons + gap } else { 0.0 },
+        profile: (button_text_width(ui, app.shown_profile()) + arrow + 2.0 * sides).ceil(),
+        output: last[0],
+        settings: last[1],
+        settings_name: button_text_width(ui, "Settings") + 2.0 * padding,
+        // A failure, which comes and goes, does not move the buttons.
+        connection: status_width(ui, &capitalized(&app.connection().0)),
+        least_status: if hides_permission(app) {
+            PERMISSION_WIDTH
+        } else {
+            DOT_BUTTON
+        },
     }
-    // A long name takes what the others leave, but does not hide the connection.
-    let widest = (rest - STATUS_WIDTH).max(LIST_WIDTH.min(rest - least));
-    let widest = widest.max(MIN_PROFILE);
+    .lay_out();
     // What can be clicked shows by `soft` instead.
     hide_frames(ui);
-    // In a narrow bar, the names need the space.
     ui.spacing_mut().button_padding.x = sides;
     ui.horizontal(|ui| {
         if buttons > 0.0 {
             ui.add_space(buttons);
         }
         ui.horizontal(|ui| {
-            ui.set_max_width(widest);
+            ui.set_max_width(bar.profile);
             ui.spacing_mut().combo_width = MIN_PROFILE;
             draw_profile_list(app, ui);
         });
         let switch = ui.horizontal(|ui| draw_output_switch(app, ui));
         widths[0] = switch.response.rect.width();
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        from_right(ui, |ui| {
             let right = ui.max_rect().right();
-            if has_layout {
-                ui.spacing_mut().item_spacing.x = button_gap;
-            }
-            let settings = draw_settings_button(app, ui, names_gear);
+            ui.spacing_mut().item_spacing.x = bar.button_gap;
+            let settings = draw_settings_button(app, ui, bar.names_settings);
             widths[1] = right - settings.rect.left();
-            if has_layout {
-                draw_layout_button(app, ui, layout_width);
+            if let Some(width) = bar.layout_button {
+                draw_layout_button(app, ui, width);
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = gap;
