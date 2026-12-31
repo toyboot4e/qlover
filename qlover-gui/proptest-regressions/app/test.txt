@@ -16,3 +16,4 @@ cc 3bb97b83e2971ec7973f99ed84f471aaedfc639b1826012e6b895a04e4d761c5 # shrinks to
 cc ecde243b035b64192bb40ee70ce2e78dd812c1c8bd013e34dc3f9e774594ffa6 # shrinks to input = _ThePathOfANewDictionaryStaysWideArgs { width: 551.6642 }
 cc 37e7f6ba70673736ebb818f93f667e0e28d8ccf5949d0ab42f9a7faf180a32c3 # shrinks to input = _ControlsStayWhereTheyAreArgs { events: [Failed("aw n  shw jdy     g   x   e y  ia vr  e mtkru     y f x  f  mph  we tsyd  cn xkmf rl   q  c")], width: 1000.0, os: Mac }
 cc 1bbbe24a93543c4ed8aef2ebf96cf793586a696a79d55df2c3a58d84ada7b9b5 # shrinks to input = _TheWindowCanBeUsedWhileAProfileIsReadArgs { acts: [Look, Switch(true), Delay(342), Add, Theme(true), Switch(true)] }
+cc 7a2a00ca7efdbc64dee8bec6dafb0be025e6051a56d44aac037a655a5d314970 # shrinks to input = _TheSystemStaysApartFromTheDevicesOfTheKeymapArgs { width: 895.4874, name: "a", scale: 1.0 }

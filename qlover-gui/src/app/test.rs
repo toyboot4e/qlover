@@ -4033,7 +4033,8 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
     }
     prop_assert!(device.right() <= system.left() || device.bottom() <= system.top());
     let reset = gui.harness.get_by_label("Reset keymap…").rect();
-    prop_assert!((width - 37.0 - reset.right()).abs() < 0.5, "{reset}");
+    // The edges of the card and of the button are each rounded to a pixel.
+    prop_assert!((width - 37.0 - reset.right()).abs() < 1.0, "{reset}");
     prop_assert!(
         (reset.center().y - system.center().y).abs() < 1.0,
         "{reset} {system}"
