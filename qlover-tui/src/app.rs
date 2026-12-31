@@ -1493,10 +1493,15 @@ impl App {
                 translation,
                 ..
             } => {
-                if let Some(backend) = &mut self.output
-                    && let Err(e) = self.engine.send(backend.as_mut(), &output)
-                {
-                    self.fail("failed to type", e);
+                if let Some(backend) = &mut self.output {
+                    match self.engine.send(backend.as_mut(), &output) {
+                        Ok(missing) => {
+                            if let Some(message) = output::describe_missing(&missing) {
+                                self.error(message);
+                            }
+                        }
+                        Err(e) => self.fail("failed to type", e),
+                    }
                 }
                 if let Some(error) = self.engine.take_log_error() {
                     self.error(error);

@@ -89,7 +89,7 @@ impl MacOutput {
 }
 
 impl Output for MacOutput {
-    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
         for &(key, mods) in strokes {
             let flags = event_flags(mods);
             match key {
@@ -116,7 +116,7 @@ impl Output for MacOutput {
                 }
             }
         }
-        Ok(())
+        Ok(Vec::new())
     }
 }
 

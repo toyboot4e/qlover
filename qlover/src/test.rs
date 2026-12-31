@@ -73,10 +73,11 @@ struct LayoutRecorder {
 }
 
 impl output::Output for LayoutRecorder {
-    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
         let keys = strokes.iter().map(|&(key, _)| (self.layout.clone(), key));
         self.keys.extend(keys);
-        Ok(())
+        let missing = strokes.iter().map(|&(key, _)| key);
+        Ok(missing.filter(|&key| key != Key::Char('a')).collect())
     }
 
     fn set_layout(&mut self, layout: Option<&str>) -> output::Result<()> {
@@ -107,6 +108,36 @@ fn types_edits_by_the_layout_of_the_settings(
         .map(|c| (engine.keyboard_layout.clone(), Key::Char(c)))
         .collect::<Vec<_>>();
     prop_assert_eq!(backend.keys, expected);
+}
+
+/// Checks that each missing key is told once until the layout changes, whatever the edits.
+#[proptest]
+fn tells_missing_keys_once_for_each_layout(#[strategy("[a-d]{0,8}")] text: String) {
+    let mut engine = engine();
+    let mut backend = LayoutRecorder::default();
+    let half = text.len() / 2;
+    let distinct = text.chars().filter(|&c| c != 'a');
+    let distinct = distinct.collect::<std::collections::BTreeSet<_>>();
+    for layout in [None, Some("de"), None] {
+        engine.keyboard_layout = layout.map(str::to_owned);
+        let mut told = Vec::new();
+        for part in [&text[..half], &text[half..], &text] {
+            let edits = [
+                OutputCommand::Text(part.to_owned()),
+                OutputCommand::Type(part.replace('a', "")),
+            ];
+            told.extend(engine.send(&mut backend, &edits).unwrap());
+        }
+        let mut chars = told
+            .iter()
+            .map(|key| match key {
+                Key::Char(c) => *c,
+                key => panic!("told {key:?}"),
+            })
+            .collect::<Vec<_>>();
+        chars.sort_unstable();
+        prop_assert_eq!(&chars, &distinct.iter().copied().collect::<Vec<_>>());
+    }
 }
 
 #[test]

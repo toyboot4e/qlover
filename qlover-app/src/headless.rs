@@ -148,8 +148,13 @@ impl Cli {
         match command {
             EngineCommand::Translated { stroke, output, .. } => {
                 println!("{stroke}  {}", output::summary(&output));
-                if let Err(e) = self.engine.send(self.output.as_mut(), &output) {
-                    log::error!("failed to type: {e}");
+                match self.engine.send(self.output.as_mut(), &output) {
+                    Ok(missing) => {
+                        if let Some(message) = output::describe_missing(&missing) {
+                            log::warn!("{message}");
+                        }
+                    }
+                    Err(e) => log::error!("failed to type: {e}"),
                 }
                 for request in output.iter().filter_map(EngineRequest::of) {
                     self.request(request);

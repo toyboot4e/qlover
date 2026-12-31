@@ -187,7 +187,7 @@ impl KeyEvents for X11Output {
 }
 
 impl Output for X11Output {
-    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
         Ok(output::tap_linux_keys(self, strokes)?)
     }
 }

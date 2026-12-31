@@ -28,7 +28,7 @@ Known problems:
 
 - On macOS with another layout, shortcuts and text for an input method press the wrong keys. On AZERTY, `Cmd-A` arrives as `Cmd-Q`.
 - On Wayland, all text comes out wrong if `keyboard_layout` differs from the layout of the session, such as `z` for `y` between US and German. Qlover does not detect the layout.
-- On Linux, characters without a key in the layout are dropped, with a warning in the log. On US, these are `é`, `—`, emoji, kana and kanji among others.
+- On Linux, characters without a key in the layout are dropped. The Messages tab, or the log without a window, tells each one once. On US, these are `é`, `—`, emoji, kana and kanji among others.
 - On Linux, characters that need AltGr are dropped too, such as `@` on German.
 - On X11, Qlover does not follow a change of the layout while it runs.
 

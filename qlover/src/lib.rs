@@ -196,6 +196,8 @@ pub struct Engine {
     pub key_delay: std::time::Duration,
     /// Keyboard layout to type by, for [`Output::set_layout`](output::Output::set_layout).
     pub keyboard_layout: Option<String>,
+    /// Keys that [`Engine::send`] told as missing, and the keyboard layout that lacks them.
+    missing_keys: (Option<String>, Vec<output::Key>),
     /// Turns the key states of [`Engine::update_keys`] into chords.
     ///
     /// Each device read by the engine has its own, with the same settings.
@@ -245,6 +247,7 @@ impl Engine {
             system,
             key_delay: std::time::Duration::ZERO,
             keyboard_layout: None,
+            missing_keys: (None, Vec::new()),
             chords: ChordDetector::new(mode),
             log: StrokeLog::default(),
             translator: Translator::new(),
@@ -273,17 +276,36 @@ impl Engine {
 
     /// Types edits with a backend, by the keyboard layout and with the delay of the settings.
     ///
+    /// Returns the keys that the layout lacks, for [`output::describe_missing`], but each only once
+    /// until the layout changes. [`Key::Press`](output::Key::Press) is returned as
+    /// [`Key::Char`](output::Key::Char).
+    ///
     /// # Errors
     ///
     /// Returns an [`output::PlatformError`] if there is no such layout, or as [`output::send`]
     /// does.
     pub fn send(
-        &self,
+        &mut self,
         backend: &mut dyn output::Output,
         edits: &[OutputCommand],
-    ) -> output::Result<()> {
+    ) -> output::Result<Vec<output::Key>> {
         backend.set_layout(self.keyboard_layout.as_deref())?;
-        output::send(backend, edits, self.key_delay)
+        let missing = output::send(backend, edits, self.key_delay)?;
+        if self.missing_keys.0 != self.keyboard_layout {
+            self.missing_keys = (self.keyboard_layout.clone(), Vec::new());
+        }
+        let told = &mut self.missing_keys.1;
+        let first = told.len();
+        for key in missing {
+            let key = match key {
+                output::Key::Press(c) => output::Key::Char(c),
+                key => key,
+            };
+            if !told.contains(&key) {
+                told.push(key);
+            }
+        }
+        Ok(told[first..].to_vec())
     }
 
     /// Returns whether translations are typed.

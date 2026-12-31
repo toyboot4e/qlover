@@ -212,7 +212,7 @@ fn virtual_key(c: char) -> Option<(WinKey, bool)> {
 }
 
 impl Output for WindowsOutput {
-    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
         Ok(output::tap_keys(self, strokes)?)
     }
 }

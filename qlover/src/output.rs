@@ -67,10 +67,16 @@ impl PlatformError {
 /// With a delay, it waits after each key, for applications that miss keys typed too fast. Keys that
 /// share held modifiers go together, so that the modifiers stay down between them.
 ///
+/// Returns the keys that the backend cannot type, as [`Output::send_keys`] does.
+///
 /// # Errors
 ///
 /// Returns a [`PlatformError`] if the backend fails to send a key.
-pub fn send(output: &mut dyn Output, commands: &[OutputCommand], delay: Duration) -> Result<()> {
+pub fn send(
+    output: &mut dyn Output,
+    commands: &[OutputCommand],
+    delay: Duration,
+) -> Result<Vec<Key>> {
     let mut keys = Vec::new();
     for command in commands {
         match command {
@@ -102,16 +108,27 @@ pub fn send(output: &mut dyn Output, commands: &[OutputCommand], delay: Duration
         }
     }
     if keys.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     if delay.is_zero() {
         return output.send_keys(&keys);
     }
+    let mut missing = Vec::new();
     for group in keys.chunk_by(|a, b| a.1 == b.1 && !a.1.is_empty()) {
-        output.send_keys(group)?;
+        missing.extend(output.send_keys(group)?);
         thread::sleep(delay);
     }
-    Ok(())
+    Ok(missing)
+}
+
+/// Describes the keys that a backend cannot type, or returns `None` if there are none.
+pub fn describe_missing(keys: &[Key]) -> Option<String> {
+    let names = keys.iter().map(|key| match key {
+        Key::Char(c) | Key::Press(c) => c.to_string(),
+        key => format!("{key:?}"),
+    });
+    let names = names.collect::<Vec<_>>().join(" ");
+    (!keys.is_empty()).then(|| format!("cannot type {names}: not in the keyboard layout"))
 }
 
 /// Renders [`OutputCommand`]s for display, as in `⌫3 "cats"`.
@@ -128,10 +145,12 @@ pub trait Output {
     /// Taps each [`Key`] with its [`Modifiers`], toggling only the modifiers that change between
     /// keys.
     ///
+    /// Returns the keys that it skipped as the keyboard layout lacks them, in order.
+    ///
     /// # Errors
     ///
     /// Returns a [`PlatformError`] if the backend fails to send a key.
-    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<()>;
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<Vec<Key>>;
 
     /// Types by the keys of a keyboard layout, such as `de` or `de(neo)`, or `None` for that of the
     /// environment.
@@ -176,7 +195,8 @@ pub(crate) trait KeyEvents {
 
 /// Taps keys on a [`KeyEvents`] backend, toggling only the modifiers that change between keys.
 ///
-/// Keys that the backend cannot type are skipped. Every modifier is released at the end.
+/// Keys that the backend cannot type are skipped and returned. Every modifier is released at the
+/// end.
 ///
 /// # Errors
 ///
@@ -188,11 +208,12 @@ pub(crate) trait KeyEvents {
 pub(crate) fn tap_keys<K: KeyEvents>(
     keys: &mut K,
     strokes: &[(Key, Modifiers)],
-) -> std::result::Result<(), K::Error> {
+) -> std::result::Result<Vec<Key>, K::Error> {
+    let mut missing = Vec::new();
     let mut held = Modifiers::empty();
     for &(key, mods) in strokes {
         let Some((code, shift)) = keys.key_code(key, mods) else {
-            log::warn!("cannot type {key:?}");
+            missing.push(key);
             continue;
         };
         let mods = if shift { mods | Modifiers::SHIFT } else { mods };
@@ -202,7 +223,8 @@ pub(crate) fn tap_keys<K: KeyEvents>(
         keys.key_event(code, false)?;
     }
     change_modifiers(keys, held, Modifiers::empty())?;
-    keys.flush()
+    keys.flush()?;
+    Ok(missing)
 }
 
 /// Taps keys as [`tap_keys`] does, on Linux, where the key of [`Key::ImeOff`] is a toggle.
@@ -221,7 +243,7 @@ pub(crate) fn tap_keys<K: KeyEvents>(
 fn tap_linux_keys<K: KeyEvents>(
     keys: &mut K,
     strokes: &[(Key, Modifiers)],
-) -> std::result::Result<(), K::Error> {
+) -> std::result::Result<Vec<Key>, K::Error> {
     let has_off = keys.key_code(Key::ImeOff, Modifiers::empty()).is_some();
     let strokes = strokes
         .iter()

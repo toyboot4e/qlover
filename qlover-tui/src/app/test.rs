@@ -411,9 +411,38 @@ fn quits_by_stroke_and_control_c_in_a_window() {
 struct Broken;
 
 impl output::Output for Broken {
-    fn send_keys(&mut self, _: &[(output::Key, output::Modifiers)]) -> output::Result<()> {
+    fn send_keys(
+        &mut self,
+        _: &[(output::Key, output::Modifiers)],
+    ) -> output::Result<Vec<output::Key>> {
         Err(output::PlatformError::Unsupported)
     }
+}
+
+/// Backend whose keyboard layout lacks every key.
+struct Keyless;
+
+impl output::Output for Keyless {
+    fn send_keys(
+        &mut self,
+        strokes: &[(output::Key, output::Modifiers)],
+    ) -> output::Result<Vec<output::Key>> {
+        Ok(strokes.iter().map(|&(key, _)| key).collect())
+    }
+}
+
+#[test]
+fn missing_keys_show_in_the_log_once() {
+    let dir = directory();
+    let mut app = app(dir.path());
+    app.output = Some(Box::new(Keyless));
+    stroke(&mut app, "KAT");
+    stroke(&mut app, "KAT");
+    let messages = messages(&app);
+    let told = messages
+        .iter()
+        .filter(|e| matches!(e, Entry::Error(e) if e.contains("cannot type")));
+    assert_eq!(told.count(), 1);
 }
 
 #[test]

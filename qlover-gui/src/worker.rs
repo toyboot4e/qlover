@@ -127,10 +127,12 @@ impl Worker {
     pub(crate) fn command(&mut self, command: EngineCommand) -> Vec<Event> {
         let mut events = Vec::new();
         if let EngineCommand::Translated { output, .. } = &command {
-            if let Some(backend) = &mut self.output
-                && let Err(e) = self.engine.send(backend.as_mut(), output)
-            {
-                events.push(Event::OutputFailed(format!("failed to type: {e}")));
+            if let Some(backend) = &mut self.output {
+                let failure = match self.engine.send(backend.as_mut(), output) {
+                    Ok(missing) => output::describe_missing(&missing),
+                    Err(e) => Some(format!("failed to type: {e}")),
+                };
+                events.extend(failure.map(Event::OutputFailed));
             }
             events.extend(self.engine.take_log_error().map(Event::LogFailed));
             events.push(Event::Suggestions(self.engine.suggest()));

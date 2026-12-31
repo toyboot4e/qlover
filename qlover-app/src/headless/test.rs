@@ -15,9 +15,9 @@ use super::Cli;
 struct Typed(Rc<RefCell<Vec<(Key, Modifiers)>>>);
 
 impl Output for Typed {
-    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<()> {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
         self.0.borrow_mut().extend(strokes);
-        Ok(())
+        Ok(Vec::new())
     }
 }
 

@@ -20,6 +20,8 @@ enum Code {
 struct Recorder {
     events: Vec<(Code, bool)>,
     flushes: usize,
+    /// Keys that [`tap_keys`] returned.
+    missing: Vec<Key>,
     /// Whether it has no key for [`Key::ImeOff`].
     no_ime_off: bool,
 }
@@ -57,7 +59,8 @@ impl KeyEvents for Recorder {
 
 fn record(strokes: &[(Key, Modifiers)]) -> Recorder {
     let mut recorder = Recorder::default();
-    let Ok(()) = tap_keys(&mut recorder, strokes);
+    let Ok(missing) = tap_keys(&mut recorder, strokes);
+    recorder.missing = missing;
     recorder
 }
 
@@ -135,6 +138,28 @@ fn skips_keys_the_backend_cannot_type() {
         (Key::Char('a'), Modifiers::empty()),
     ]);
     assert_eq!(r.events, tap(Code::Char('a')));
+    assert_eq!(r.missing, [Key::Char('é')]);
+}
+
+/// Checks that each key is either tapped or returned as missing.
+#[proptest]
+fn no_key_is_skipped_silently(
+    #[strategy(prop::collection::vec(stroke_strategy(), 0..8))] strokes: Vec<(Key, Modifiers)>,
+) {
+    let r = record(&strokes);
+    let presses = r
+        .events
+        .iter()
+        .filter(|(code, press)| *press && !matches!(code, Code::Mod(_)));
+    prop_assert_eq!(presses.count() + r.missing.len(), strokes.len());
+}
+
+#[test]
+fn missing_keys_are_described_on_one_line() {
+    assert_eq!(describe_missing(&[]), None);
+    let keys = [Key::Char('é'), Key::Press('あ'), Key::ImeOff];
+    let expected = "cannot type é あ ImeOff: not in the keyboard layout";
+    assert_eq!(describe_missing(&keys).as_deref(), Some(expected));
 }
 
 fn stroke_strategy() -> impl Strategy<Value = (Key, Modifiers)> {
@@ -181,7 +206,7 @@ fn linux_turns_input_methods_off_from_on(
         no_ime_off,
         ..Recorder::default()
     };
-    let Ok(()) = tap_linux_keys(&mut recorder, &strokes);
+    let Ok(_) = tap_linux_keys(&mut recorder, &strokes);
     let expected = strokes.iter().flat_map(|&(key, mods)| match key {
         Key::ImeOff if no_ime_off => vec![],
         Key::ImeOff => vec![(Key::ImeOn, mods), (key, mods)],
@@ -211,9 +236,9 @@ fn keysyms_are_those_of_x11() {
 struct Sent(Vec<Vec<(Key, Modifiers)>>);
 
 impl Output for Sent {
-    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<()> {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<Vec<Key>> {
         self.0.push(strokes.to_vec());
-        Ok(())
+        Ok(Vec::new())
     }
 }
 
@@ -335,9 +360,9 @@ pub(super) fn poll_until(mut poll: impl FnMut() -> bool) -> bool {
 struct Calls(Vec<Vec<(Key, Modifiers)>>);
 
 impl Output for Calls {
-    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<()> {
+    fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<Vec<Key>> {
         self.0.push(strokes.to_vec());
-        Ok(())
+        Ok(Vec::new())
     }
 }
 
