@@ -56,14 +56,15 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 One color means one thing. All are in `Palette`, in dark and light.
 
-| Color     | Meaning                                                             |
-|-----------|---------------------------------------------------------------------|
-| `accent`  | What is open, selected, pressed or has the keyboard focus; headings |
-| `hover`   | What the pointer is on                                              |
-| `good`    | What works                                                          |
-| `waiting` | What waits, such as a device that is not plugged in                 |
-| `bad`     | What failed, and the button that loses data                         |
-| `weak`    | Hints, notes, paths and what is off                                 |
+| Color     | Meaning                                             |
+|-----------|-----------------------------------------------------|
+| `accent`  | What is open, selected or pressed; headings         |
+| `focus`   | Outline of what has the keyboard focus              |
+| `hover`   | What the pointer is on                              |
+| `good`    | What works                                          |
+| `waiting` | What waits, such as a device that is not plugged in |
+| `bad`     | What failed, and the button that loses data         |
+| `weak`    | Hints, notes, paths and what is off                 |
 
 A state has the same color wherever it shows. The dot of a device and that of the bar both get theirs from `Health` (`health_color`). A device that made no stroke yet is `good`, as it is read.
 

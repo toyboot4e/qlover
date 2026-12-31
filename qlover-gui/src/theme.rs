@@ -20,6 +20,8 @@ pub(crate) struct Palette {
     pub shadow: Color32,
     /// What is active: pressed keys, links and the best outline.
     pub accent: Color32,
+    /// Outline of what has the keyboard focus, which is as bright as that under the pointer.
+    pub focus: Color32,
     /// Text on [`accent`](Self::accent).
     pub on_accent: Color32,
     /// What the pointer is on.
@@ -54,6 +56,7 @@ const DARK: Palette = Palette {
     shadow: Color32::from_black_alpha(0x60),
     control_border: Color32::from_rgb(0x55, 0x5e, 0x74),
     accent: Color32::from_rgb(0x5e, 0xd3, 0xb8),
+    focus: Color32::from_rgb(0x5e, 0xd3, 0xb8),
     on_accent: Color32::from_rgb(0x0c, 0x24, 0x1e),
     hover: Color32::from_rgb(0x6c, 0xb8, 0xf5),
     key: Color32::from_rgb(0x2f, 0x35, 0x43),
@@ -74,6 +77,7 @@ const LIGHT: Palette = Palette {
     shadow: Color32::from_black_alpha(0x18),
     control_border: Color32::from_rgb(0xa9, 0xb3, 0xc3),
     accent: Color32::from_rgb(0x0c, 0x7d, 0x68),
+    focus: Color32::from_rgb(0x10, 0x9c, 0x82),
     on_accent: Color32::from_rgb(0xff, 0xff, 0xff),
     hover: Color32::from_rgb(0x1f, 0x7f, 0xd1),
     key: Color32::from_rgb(0xe6, 0xea, 0xf0),
@@ -122,7 +126,7 @@ impl Palette {
         widgets.hovered.fg_stroke.color = self.text;
         widgets.hovered.bg_stroke = Stroke::new(1.0, self.hover);
         widgets.active.weak_bg_fill = self.card.lerp_to_gamma(self.hover, 0.3);
-        widgets.active.bg_stroke = Stroke::new(1.0, self.accent);
+        widgets.active.bg_stroke = Stroke::new(1.0, self.focus);
         widgets.active.fg_stroke.color = self.text;
         widgets.open.weak_bg_fill = self.card;
         widgets.open.bg_fill = self.card;

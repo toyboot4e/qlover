@@ -541,7 +541,7 @@ pub(super) fn paint_shown_row(ui: &Ui, beside: bool) {
 
 /// Returns the outline of what has the keyboard focus.
 pub(super) fn focus_stroke(ui: &Ui) -> egui::Stroke {
-    egui::Stroke::new(1.0, palette(ui).accent)
+    egui::Stroke::new(1.0, palette(ui).focus)
 }
 
 /// Returns the margin of a text field as high as a button.
@@ -753,7 +753,7 @@ pub(super) fn tab_name<'a>(
     painter.rect_filled(line, 0.0, hovered_line.lerp_to_gamma(colors.accent, shown));
     if name.has_focus() {
         let inside = egui::StrokeKind::Inside;
-        painter.rect_stroke(area, rounding, (1.0, colors.accent), inside);
+        painter.rect_stroke(area, rounding, focus_stroke(ui), inside);
     }
     name
 }
