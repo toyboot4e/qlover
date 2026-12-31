@@ -446,7 +446,7 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
 }
 
 /// Opacity of the list of the keyboards, which covers a part of the one that it previews.
-const BOARDS_OPACITY: f32 = 0.75;
+const BOARDS_OPACITY: f32 = 0.5;
 
 /// Draws the list of the keyboards to show, and returns the one to preview, which is under the
 /// pointer or has the keyboard focus.
