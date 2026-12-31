@@ -42,7 +42,7 @@ pub fn ports() -> Vec<DeviceInfo> {
 /// Returns the device at a serial port, by its product name if it has one.
 fn describe(port: String, product: Option<String>) -> DeviceInfo {
     let mut device = DeviceInfo::serial_port(&port);
-    // macOS writes the spaces of a name as underscores.
+    // Some names have underscores in place of spaces.
     let product = product.map(|name| name.replace('_', " ").trim().to_owned());
     if let Some(name) = product.filter(|name| !name.is_empty()) {
         device.name = name;

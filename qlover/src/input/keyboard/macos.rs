@@ -92,7 +92,7 @@ fn run(events: &EventSender, modes: Arc<Modes>, ready: &mpsc::Sender<bool>) {
     tap.enable();
     while events.is_alive() {
         CFRunLoop::run_in_mode(default, CHECK_INTERVAL, false);
-        // macOS turns off a tap that was slow once, such as when the computer sleeps.
+        // macOS turns off a tap that is too slow to answer.
         if disabled.swap(false, Ordering::Relaxed) {
             tap.enable();
         }
