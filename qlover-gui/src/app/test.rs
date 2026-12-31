@@ -182,7 +182,15 @@ impl Gui {
     /// Opens a page of the settings in a window that shows it all.
     fn open_page(&mut self, page: SettingsPage) {
         self.open_settings();
-        self.click(page.label());
+        self.click_page(page);
+    }
+
+    /// Clicks the tab of a page of the settings, which comes before a heading of the same name.
+    fn click_page(&mut self, page: SettingsPage) {
+        let mut tabs = self.harness.query_all_by_label(page.label());
+        tabs.next().unwrap().click();
+        drop(tabs);
+        self.run();
     }
 
     /// Clicks an item of an open menu, which `behind` is not one of.
@@ -334,7 +342,7 @@ fn a_page_of_the_settings_shows_alone(
     gui.run();
     prop_assert!(gui.shows("+ New…"));
     for page in pages {
-        gui.click(SettingsPage::ALL[page].label());
+        gui.click_page(SettingsPage::ALL[page]);
         let shown = ["+ New…", "System keymap", "Appearance"].map(|label| gui.shows(label));
         prop_assert_eq!(shown, [0, 1, 2].map(|i| i == page));
     }
@@ -2192,7 +2200,8 @@ fn the_bar_stays_on_one_line(
     }
     gui.run();
     let rects = |gui: &Gui, labels: &[&str]| {
-        let rect = |label: &&str| Some(gui.harness.query_by_label(label)?.rect());
+        // The bar comes first, and a page can have a heading of the same name.
+        let rect = |label: &&str| Some(gui.harness.query_all_by_label(label).next()?.rect());
         labels.iter().filter_map(rect).collect::<Vec<_>>()
     };
     let check = |parts: &[Rect]| {

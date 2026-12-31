@@ -2444,6 +2444,9 @@ struct DraggedProfile(usize);
 /// Draws the choice of the profile, and the controls to add one, rename it in its place, make it
 /// the default, clone and remove it.
 fn draw_profiles(app: &mut App, ui: &mut Ui) {
+    draw_heading(ui, |ui| {
+        ui.label(card_title(ui, "Profiles"));
+    });
     ui.spacing_mut().interact_size.y = ROW;
     let mut named = app.named_profile.take();
     let mut finished = None;
