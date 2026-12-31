@@ -12,8 +12,8 @@ pub(crate) mod settings;
 pub(crate) mod widgets;
 
 use eframe::egui::{
-    self, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Margin, Modifiers, RichText,
-    ScrollArea, Sense, Ui, pos2, vec2,
+    self, FontId, Frame, Id, Key, KeyboardShortcut, Margin, Modifiers, RichText, ScrollArea, Sense,
+    Ui, pos2, vec2,
 };
 use qlover::{EngineRequest, EntryField, config::app::WindowLayout};
 
@@ -89,10 +89,8 @@ const CLOSE_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAN
 /// Draws the whole window.
 pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     let loads = app.loading().is_some();
-    if !loads {
-        add_dropped_files(app, ui.ctx());
-        take_undo_keys(app, &ui.ctx().clone());
-    }
+    add_dropped_files(app, ui.ctx());
+    take_undo_keys(app, &ui.ctx().clone());
     if is_macos(ui.ctx()) && ui.input_mut(|i| i.consume_shortcut(&QUIT_SHORTCUT)) {
         app.request(EngineRequest::Quit, ui.ctx());
     }
@@ -102,7 +100,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     if ui.input_mut(|i| i.consume_shortcut(&SETTINGS_SHORTCUT)) {
         app.show_settings = !app.show_settings;
     }
-    if !loads && ui.input_mut(|i| i.consume_shortcut(&LAYOUT_SHORTCUT)) {
+    if ui.input_mut(|i| i.consume_shortcut(&LAYOUT_SHORTCUT)) {
         switch_layout(app, ui.ctx());
     }
     close_settings_by_key(app, ui);
@@ -113,7 +111,6 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     draw_plugin_replacement(app, &ui.ctx().clone());
     draw_plugin_removal(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
-    block_while_loading(app, ui.ctx());
     show_loading(app, ui.ctx());
     paint_background(ui);
     egui::Panel::top("bar")
@@ -255,17 +252,6 @@ fn add_dropped_files(app: &mut App, ctx: &egui::Context) {
     }
     for file in dropped {
         app.add_dictionary(&file.path().display().to_string());
-    }
-}
-
-/// Keeps clicks and keys from all of the window while the session changes in another thread, with
-/// nothing to see.
-fn block_while_loading(app: &App, ctx: &egui::Context) {
-    if app.loading().is_some() {
-        egui::Modal::new(Id::unique("loading"))
-            .backdrop_color(Color32::TRANSPARENT)
-            .frame(Frame::NONE)
-            .show(ctx, |_| ());
     }
 }
 

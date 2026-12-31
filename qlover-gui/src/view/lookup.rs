@@ -9,7 +9,7 @@ use qlover::{
 };
 
 use super::{
-    dictionaries::{LOCK_WIDTH, draw_lock, draw_undo_buttons, file_hint, last_edit},
+    dictionaries::{LOCK_WIDTH, WHILE_READING, draw_lock, draw_undo_buttons, file_hint, last_edit},
     height_left,
     widgets::{
         LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, card_title, counted, draw_answers,
@@ -151,10 +151,15 @@ fn draw_edited_entry(app: &mut App, ui: &mut Ui, mut edited: EditedEntry) -> Opt
         text,
     } = &mut edited;
     let (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
+    let loads = app.loading().is_some();
     let source = &app.session.dictionaries()[entry.dictionary].source;
     ui.weak(format!("In {}", app.session.short_name(source)));
-    let (saves, back) = draw_answers(ui, "Back", |ui| ui.button("Save").clicked());
-    let done = ((saves || enter) && app.replace_entry(&edited)) || back;
+    let (saves, back) = draw_answers(ui, "Back", |ui| {
+        ui.add_enabled(!loads, egui::Button::new("Save"))
+            .on_disabled_hover_text(WHILE_READING)
+            .clicked()
+    });
+    let done = ((saves || (enter && !loads)) && app.replace_entry(&edited)) || back;
     draw_entry_error(app, ui);
     if done {
         app.stop_editing();
@@ -270,6 +275,7 @@ fn draw_view(
 fn draw_found_entries(app: &mut App, ui: &mut Ui) {
     let mut edit = None;
     let mut remove = None;
+    let loads = app.loading().is_some();
     for entry in &app.found_entries.0 {
         let Some(dictionary) = app.session.dictionaries().get(entry.dictionary) else {
             continue;
@@ -279,8 +285,12 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
             let width = ui.available_width() * ENTRY_SOURCE;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let name = app.session.short_name(&dictionary.source);
-                let read_only = format!("{name} is read-only");
-                let removes = ui.add_enabled(writable, egui::Button::new("×"));
+                let read_only = if loads {
+                    WHILE_READING.to_owned()
+                } else {
+                    format!("{name} is read-only")
+                };
+                let removes = ui.add_enabled(writable && !loads, egui::Button::new("×"));
                 set_label(
                     ui,
                     &removes,
@@ -292,7 +302,7 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                 if removes.clicked() {
                     remove = Some(entry.clone());
                 }
-                let edits = ui.add_enabled(writable, egui::Button::new("Edit"));
+                let edits = ui.add_enabled(writable && !loads, egui::Button::new("Edit"));
                 if edits.on_disabled_hover_text(read_only).clicked() {
                     edit = Some(entry.clone());
                 }
@@ -370,15 +380,22 @@ pub(super) fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryFie
                     let takes_focus = std::mem::take(&mut app.focus_window);
                     (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
                     draw_target(app, ui, target);
+                    let loads = app.loading().is_some();
                     let (adds, cancels) = draw_answers(ui, "Cancel", |ui| {
-                        ui.add_enabled(target.is_some(), egui::Button::new("Add"))
-                            .on_disabled_hover_text("No dictionary takes entries")
+                        let can_add = target.is_some() && !loads;
+                        ui.add_enabled(can_add, egui::Button::new("Add"))
+                            .on_disabled_hover_text(if loads {
+                                WHILE_READING
+                            } else {
+                                "No dictionary takes entries"
+                            })
                             .clicked()
                     });
-                    if adds || enter {
+                    let adds = adds || (enter && !loads);
+                    if adds {
                         app.save_entry(*target, outline, text);
                     }
-                    close |= adds || enter || cancels;
+                    close |= adds || cancels;
                 }
                 Window::View { source, filter } => {
                     if let Some(picked) = picked.take() {

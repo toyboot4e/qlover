@@ -4,6 +4,7 @@
 mod test;
 
 use std::{
+    cell::Cell,
     collections::VecDeque,
     fmt, fs,
     io::{self, BufRead, BufReader, Read},
@@ -185,6 +186,8 @@ pub(crate) struct NamedProfile {
     pub typed: String,
     /// Whether the text field still has to take the keyboard focus.
     pub takes_focus: bool,
+    /// Whether a new profile is being added under that name.
+    pub is_added: bool,
 }
 
 /// Dictionary that holds the place of one to pick later.
@@ -301,6 +304,14 @@ pub(crate) struct App {
     loading: Option<Loading>,
     /// What to do after that change, in order.
     deferred: VecDeque<Task>,
+    /// Profile that is in use once all that is done.
+    next_profile: Option<String>,
+    /// Settings that change once all that is done, in order.
+    next_settings: Vec<Setting>,
+    /// Searches of the lookup without an answer yet.
+    searches: Cell<usize>,
+    /// How many of them are in dictionaries that others took the place of.
+    old_searches: usize,
     /// Context to draw again with, once the first frame starts.
     ctx: Option<egui::Context>,
     /// Profile that the user names in the list, if any.
@@ -569,6 +580,10 @@ impl App {
             state: None,
             loading: None,
             deferred: VecDeque::new(),
+            next_profile: None,
+            next_settings: Vec::new(),
+            searches: Cell::new(0),
+            old_searches: 0,
             ctx: None,
             config_dir: String::new(),
             plugin_url: String::new(),
@@ -847,6 +862,32 @@ impl App {
                 task(self, ctx);
             }
         }
+        if self.deferred.is_empty() {
+            self.next_profile = None;
+            self.next_settings.clear();
+        }
+    }
+
+    /// Does something once no other thread changes the session, whose changes would drop it.
+    fn when_loaded(&mut self, act: impl FnOnce(&mut Self) + Send + 'static) {
+        if self.loading.is_some() {
+            self.deferred.push_back(Box::new(|app, _| act(app)));
+        } else {
+            act(self);
+        }
+    }
+
+    /// Does something to the profile that shows as the one in use once it is, or logs why not.
+    fn when_in_use(&mut self, what: &str, act: impl FnOnce(&mut Self) + Send + 'static) {
+        let (what, profile) = (what.to_owned(), self.shown_profile().to_owned());
+        self.when_loaded(move |app| {
+            if app.session.profile_name() == profile {
+                act(app);
+            } else {
+                let message = format!("not done, {what}: profile {profile} is not in use");
+                app.push(Entry::Error(message));
+            }
+        });
     }
 
     /// Returns what is being read, during which nothing may change the session.
@@ -856,14 +897,18 @@ impl App {
 
     /// Returns the profile to show as the one in use, which is the next one while it is read.
     pub(crate) fn shown_profile(&self) -> &str {
-        match self.loading() {
-            Some(Reading::Profile(name)) => name,
+        match (&self.next_profile, self.loading()) {
+            (Some(name), _) | (None, Some(Reading::Profile(name))) => name,
             _ => self.session.profile_name(),
         }
     }
 
     /// Returns the value to show for a setting, which is the next one while it is read.
     pub(crate) fn shown_setting(&self, setting: Setting) -> Setting {
+        let mut next = self.next_settings.iter().rev();
+        if let Some(next) = next.find(|next| next.key() == setting.key()) {
+            return next.clone();
+        }
         match self.loading() {
             Some(Reading::Setting(next)) if next.key() == setting.key() => match next {
                 Setting::System(system) => Setting::System(self.session.config().full_name(system)),
@@ -918,7 +963,15 @@ impl App {
                 self.suggestions = found;
             }
             Event::Suggestions(_) => {}
-            Event::FoundEntries(found, count) => self.found_entries = (found, count),
+            Event::FoundEntries(found, count) => {
+                self.searches.set(self.searches.get().saturating_sub(1));
+                // The indices of the dictionaries in it may name others now, or none.
+                if self.old_searches > 0 {
+                    self.old_searches -= 1;
+                } else {
+                    self.found_entries = (found, count);
+                }
+            }
             Event::ViewedEntries(entries) => self.viewed = Some(entries),
             Event::LastEntry(last) => self.open_add_translation(last),
             Event::EntryInfo(outline_info, text_info) => {
@@ -1036,6 +1089,7 @@ impl App {
 
     /// Finds the entries of the lookup.
     pub(crate) fn find_entries(&self) {
+        self.searches.set(self.searches.get() + 1);
         self.send(Control::FindEntries(self.lookup.clone()));
     }
 
@@ -1124,6 +1178,7 @@ impl App {
         self.edited = None;
         self.entry_error = None;
         self.found_entries = (Vec::new(), 0);
+        self.old_searches = self.searches.get();
         self.find_entries();
         match &mut self.window {
             Some(Window::AddTranslation { target, .. }) => {
@@ -1265,6 +1320,11 @@ impl App {
     /// Changes a setting and saves it to the profile.
     pub(crate) fn set(&mut self, setting: Setting) {
         let message = format!("{}: {setting}", setting.label());
+        if self.loading.is_some() {
+            self.next_settings.push(setting.clone());
+            self.when_in_use(&message, move |app| app.set(setting));
+            return;
+        }
         let done = move |app: &mut Self, changed: anyhow::Result<Change>| match changed {
             Ok(change) => {
                 let another_system = matches!(change.update, Update::System(_));
@@ -1276,8 +1336,8 @@ impl App {
             }
             Err(e) => app.fail(&format!("not changed, {message}"), e),
         };
-        // Only another system reads files. The others wait for one under way.
-        if self.loading.is_some() || matches!(setting, Setting::System(_)) {
+        // Only another system reads files.
+        if matches!(setting, Setting::System(_)) {
             let what = Reading::Setting(setting.clone());
             self.load(what, |session| Ok(session.set(setting)?), done);
         } else {
@@ -1375,6 +1435,15 @@ impl App {
 
     /// Changes a setting of the application and saves it.
     pub(crate) fn set_app(&mut self, setting: AppSetting) {
+        match self.loading() {
+            // This only reads the file, perhaps before the change of it.
+            Some(Reading::Profile(_)) => {
+                let again = setting;
+                self.when_loaded(move |app| drop(app.session.set_app(again)));
+            }
+            Some(_) => return self.when_loaded(move |app| app.set_app(setting)),
+            None => {}
+        }
         let message = format!("{}: {setting}", setting.label());
         match self.session.set_app(setting) {
             Ok(()) => self.push(Entry::Message(message)),
@@ -1408,7 +1477,13 @@ impl App {
     /// Switches to a profile of the configuration.
     pub(crate) fn switch_profile(&mut self, name: &str) {
         let name = name.to_owned();
+        self.next_profile = Some(name.clone());
         let what = Reading::Profile(name.clone());
+        // Another profile that is read only for the user to go on to this one can be dropped, as
+        // reading it changes nothing.
+        if matches!(self.loading(), Some(Reading::Profile(_))) && self.deferred.is_empty() {
+            self.loading = None;
+        }
         self.reload(what, move |session| Ok(session.switch_profile(&name)?));
     }
 
@@ -1421,11 +1496,17 @@ impl App {
             profile: ProfileToName::New,
             typed: String::new(),
             takes_focus: true,
+            is_added: false,
         });
     }
 
     /// Adds a copy of the profile in use, under a name that is not taken, and switches to it.
     pub(crate) fn clone_profile(&mut self) {
+        self.when_in_use("cloning", Self::clone_profile_in_use);
+    }
+
+    /// Adds a copy of the profile in use at once.
+    fn clone_profile_in_use(&mut self) {
         let names = self.session.config().profile_names();
         let copy = format!("{} copy", self.session.profile_name());
         let numbered = (2..).map(|i| format!("{copy} {i}"));
@@ -1447,14 +1528,22 @@ impl App {
             move |app, update| {
                 if update.is_ok() || !retries {
                     app.named_profile = None;
+                } else if let Some(profile) = &mut app.named_profile {
+                    profile.is_added = false;
                 }
                 app.reloaded(update, &what);
             },
         );
     }
 
-    /// Gives a profile another name, and returns whether it could.
+    /// Gives a profile another name, and returns whether it could, or is about to once files are
+    /// read.
     pub(crate) fn rename_profile(&mut self, name: &str, new: &str) -> bool {
+        if self.loading.is_some() {
+            let (name, new) = (name.to_owned(), new.to_owned());
+            self.when_loaded(move |app| _ = app.rename_profile(&name, &new));
+            return true;
+        }
         match self.session.rename_profile(name, new) {
             Ok(()) => {
                 let new = new.trim();
@@ -1470,9 +1559,18 @@ impl App {
 
     /// Moves a profile in the list.
     pub(crate) fn move_profile(&mut self, name: &str, to: usize) {
+        if self.loading.is_some() {
+            let name = name.to_owned();
+            return self.when_loaded(move |app| app.move_profile(&name, to));
+        }
         if let Err(e) = self.session.move_profile(name, to) {
             self.fail(&format!("not moved, profile {name}"), e);
         }
+    }
+
+    /// Asks whether to remove the profile in use.
+    pub(crate) fn ask_remove_profile(&mut self) {
+        self.when_in_use("removing", |app| app.removing_profile = true);
     }
 
     /// Removes the profile in use, which gives way to the default one.
@@ -1518,6 +1616,11 @@ impl App {
 
     /// Makes the profile in use the one that qlover starts with.
     pub(crate) fn save_default_profile(&mut self) {
+        self.when_in_use("making it the default", Self::save_profile_in_use);
+    }
+
+    /// Makes the profile in use the default one at once.
+    fn save_profile_in_use(&mut self) {
         match self.session.save_default_profile() {
             Ok(()) => {
                 let name = self.session.profile_name();
@@ -1639,6 +1742,10 @@ impl App {
     /// A change of the list of the dictionaries cannot once something else changed them, such as
     /// another profile.
     pub(crate) fn next_edit(&self, redo: bool) -> Option<&str> {
+        // The dictionaries are about to be others.
+        if self.loading.is_some() {
+            return None;
+        }
         let edits = if redo {
             &self.redone_next
         } else {
@@ -1715,8 +1822,15 @@ impl App {
         }
     }
 
-    /// Adds a dictionary by its path or name, and returns whether it could be read.
+    /// Adds a dictionary by its path or name, and returns whether it could be read, or is about to
+    /// be after other files.
     pub(crate) fn add_dictionary(&mut self, path: &str) -> bool {
+        if self.loading.is_some() {
+            let path = path.to_owned();
+            let what = format!("adding {path}");
+            self.when_in_use(&what, move |app| _ = app.add_dictionary(&path));
+            return true;
+        }
         let before = self.session.dictionaries().to_vec();
         let added = self.session.add_dictionary(path);
         let path = path.trim();

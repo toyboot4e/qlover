@@ -50,9 +50,7 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
     ui.spacing_mut().interact_size.y = ROW;
     let mut named = app.named_profile.take();
     let mut finished = None;
-    let loads = app.loading().is_some();
     let config = app.session.config();
-    let current = app.session.profile_name();
     let shown = app.shown_profile();
     let mut switch = None;
     let mut moved = None;
@@ -74,7 +72,7 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
             ProfileToName::New => false,
         };
         if let Some(profile) = named.as_mut().filter(is_named) {
-            let (field, end) = draw_named_profile(ui, profile, loads);
+            let (field, end) = draw_named_profile(ui, profile);
             finished = finished.or(end);
             buttons.push(field);
             continue;
@@ -88,24 +86,17 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
         });
         let button = button.inner;
         let renames = is_shown && draw_rename_button(ui, row, names_new);
-        if button.clicked() && *name != current {
+        if button.clicked() && *name != shown {
             switch = Some((*name).to_owned());
         }
-        // The first click may have started to switch to the profile, which blocks the second.
-        let twice = loads
-            && ui.input(|i| {
-                let at = i.pointer.interact_pos();
-                i.pointer
-                    .button_double_clicked(egui::PointerButton::Primary)
-                    && at.is_some_and(|at| button.rect.contains(at))
-            });
         let by_key =
             button.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F2));
-        if renames || twice || by_key || button.double_clicked() || button.secondary_clicked() {
+        if renames || by_key || button.double_clicked() || button.secondary_clicked() {
             named = Some(NamedProfile {
                 profile: ProfileToName::Old((*name).to_owned()),
                 typed: (*name).to_owned(),
                 takes_focus: true,
+                is_added: false,
             });
         }
         if button.has_focus() {
@@ -121,7 +112,7 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
     moved = moved.or(profile_dropped(ui, &buttons));
     let new = named.as_mut().filter(|p| is_new(p));
     if let Some(profile) = new {
-        finished = finished.or(draw_named_profile(ui, profile, loads).1);
+        finished = finished.or(draw_named_profile(ui, profile).1);
     }
     ui.add_space(6.0);
     // The new profile takes its name before anything else happens to the profiles.
@@ -170,7 +161,7 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
         app.save_default_profile();
     }
     if remove {
-        app.removing_profile = true;
+        app.ask_remove_profile();
     }
     // It comes before a switch, whose result would replace the session without the change.
     if let (Some(profile), Some(end)) = (&mut named, finished) {
@@ -183,6 +174,7 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
             ProfileToName::New if typed.is_empty() => true,
             ProfileToName::New => {
                 app.add_profile(typed, false, retries);
+                profile.is_added = true;
                 false
             }
         };
@@ -220,7 +212,6 @@ enum NamingEnd {
 fn draw_named_profile(
     ui: &mut Ui,
     profile: &mut NamedProfile,
-    loads: bool,
 ) -> (egui::Response, Option<NamingEnd>) {
     let hint = match profile.profile {
         ProfileToName::Old(_) => "Profile name",
@@ -231,8 +222,8 @@ fn draw_named_profile(
     let field = framed_field(ui, "named profile", edit, margin, width);
     set_label(ui, &field, "Profile name");
     let field = field.on_hover_text("Profile name");
-    if loads {
-        // It cannot have the focus yet.
+    if profile.is_added {
+        // It has the focus again if the name is taken.
         profile.takes_focus = true;
         return (field, None);
     }

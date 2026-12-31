@@ -31,6 +31,9 @@ const DICTIONARY_ROW: f32 = 32.0;
 /// What the order of the dictionaries is for.
 pub(super) const DICTIONARY_ORDER: &str = "The first one with the longest outline wins";
 
+/// Why a change of what is being read again is not possible.
+pub(super) const WHILE_READING: &str = "Wait until the files are read";
+
 /// What a read-only dictionary means for the user.
 const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
 
@@ -122,6 +125,8 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
     let (area, _) = ui.allocate_exact_size(size, Sense::hover());
 
     let mut action = None;
+    // The rows are about to be those of other dictionaries.
+    let loads = app.loading().is_some();
     let ctx = ui.ctx().clone();
     let held = |id: Option<egui::Id>| ids.iter().position(|row| Some(*row) == id);
     let mut dragged = None;
@@ -173,10 +178,13 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
         let builder = egui::UiBuilder::new().max_rect(row).id_salt(&names[i]);
         // A scope would have what is below the list follow the row drawn last.
         let mut child = ui.new_child(builder);
+        if loads {
+            child.disable();
+        }
         let asked = draw_dictionary(app, &mut child, i, (list, &ids), from == Some(i));
         action = action.or(asked);
     }
-    if let Some(action) = action {
+    if let Some(action) = action.filter(|_| !loads) {
         app.change_dictionaries(action);
     }
 }
@@ -470,10 +478,15 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
         let edit = app.next_edit(redo);
         let shortcut = ui.ctx().format_shortcut(&shortcut);
         let hint = format!("{label} ({shortcut}): {}", edit.unwrap_or_default());
+        let disabled = if app.loading().is_some() {
+            WHILE_READING.to_owned()
+        } else {
+            format!("Nothing to {}", label.to_lowercase())
+        };
         let button = ui
             .add_enabled(edit.is_some(), egui::Button::new(label))
             .on_hover_text(hint)
-            .on_disabled_hover_text(format!("Nothing to {}", label.to_lowercase()));
+            .on_disabled_hover_text(disabled);
         if button.clicked() {
             app.edit_again(redo);
         }
@@ -540,6 +553,9 @@ fn draw_system_dictionaries(app: &mut App, ui: &mut Ui) {
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         ui.spacing_mut().interact_size.y = ROW;
         Frame::new().inner_margin(MENU_MARGIN).show(ui, |ui| {
+            if app.loading().is_some() {
+                ui.disable();
+            }
             for (name, at) in app.session.builtins() {
                 let mut on = at.is_some();
                 if !check_row(ui, &mut on, &app.short_name(&name)).changed() {

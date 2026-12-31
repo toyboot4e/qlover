@@ -2313,8 +2313,7 @@ fn changes_wait_for_the_files_under_way(
     }
 }
 
-/// Checks that strokes show while files are read, with nothing over the window, and clicks do
-/// nothing.
+/// Checks that strokes show while files are read, and that clicks still do what they do.
 #[test]
 fn the_window_goes_on_while_files_are_read() {
     let dir = directory();
@@ -2327,7 +2326,12 @@ fn the_window_goes_on_while_files_are_read() {
     assert!(gui.shows("Loading slow files"));
     gui.harness.get_by_label("Dictionaries").click();
     gui.harness.run_steps(8);
-    assert_eq!(gui.app().log_tab, LogTab::Lookup);
+    assert_eq!(gui.app().log_tab, LogTab::Dictionaries);
+    // Its row may be that of another dictionary once the files are read.
+    let dictionaries = gui.dictionaries();
+    gui.harness.get_by_label("Remove user.json").click();
+    gui.harness.run_steps(8);
+    assert_eq!(gui.dictionaries(), dictionaries);
     let strokes = gui.app().strokes;
     let stroke = gui.worker.engine.system.keyboard().parse_stroke("KAT");
     let command = gui.worker.engine.report_stroke(stroke.unwrap());
@@ -2338,8 +2342,140 @@ fn the_window_goes_on_while_files_are_read() {
     assert_eq!(gui.app().strokes, strokes + 1);
     go.send(()).unwrap();
     gui.run();
-    gui.click("Dictionaries");
     assert_eq!(gui.app().log_tab, LogTab::Dictionaries);
+}
+
+/// What the user does while a profile is read.
+#[derive(Debug, Clone, Copy, test_strategy::Arbitrary)]
+enum Meanwhile {
+    /// Switches to a profile.
+    Switch(bool),
+    /// Changes a setting of the profile that shows.
+    Delay(#[strategy(1..500u64)] u64),
+    /// Changes the look of the application.
+    Theme(bool),
+    /// Adds a dictionary.
+    Add,
+    /// Tries to undo a change.
+    Undo,
+    /// Looks for an entry.
+    Look,
+}
+
+/// Checks that what the user does while a profile is read reaches the profile that showed then,
+/// that the list of the old one is left alone, and that late answers of the lookup are not shown.
+#[proptest(cases = 48)]
+fn the_window_can_be_used_while_a_profile_is_read(
+    #[strategy(prop::collection::vec(any::<Meanwhile>(), 1..8))] acts: Vec<Meanwhile>,
+) {
+    let dir = directory();
+    fs::write(dir.path().join("more.json"), "{}").unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
+    let config = Config::load_dir(dir.path()).unwrap();
+    let names = ["default", "quiet"];
+    let mut delays = names.map(|name| config.profile(name).unwrap().key_delay_ms);
+    let mut adds = [false; 2];
+    let old = names.map(|name| {
+        config
+            .profile(name)
+            .unwrap()
+            .dictionaries
+            .map_or(0, |d| d.len())
+    });
+    let mut used = 1;
+    let mut theme = None;
+    gui.harness.state_mut().switch_profile(names[used]);
+    for act in acts {
+        match act {
+            Meanwhile::Switch(quiet) => {
+                used = usize::from(quiet);
+                gui.harness.state_mut().switch_profile(names[used]);
+            }
+            Meanwhile::Delay(delay) => {
+                delays[used] = delay;
+                let setting = Setting::KeyDelayMs(delay);
+                gui.harness.state_mut().set(setting.clone());
+                prop_assert_eq!(gui.app().shown_setting(Setting::KeyDelayMs(0)), setting);
+            }
+            Meanwhile::Theme(dark) => {
+                let look = if dark {
+                    Appearance::Dark
+                } else {
+                    Appearance::Light
+                };
+                theme = Some(look);
+                gui.harness
+                    .state_mut()
+                    .set_app(AppSetting::Appearance(look));
+            }
+            Meanwhile::Add => {
+                if !adds[used] {
+                    prop_assert!(gui.harness.state_mut().add_dictionary("more.json"));
+                }
+                adds[used] = true;
+            }
+            Meanwhile::Undo => {
+                if gui.app().loading().is_some() {
+                    prop_assert_eq!(gui.app().next_edit(false), None);
+                }
+            }
+            Meanwhile::Look => {
+                gui.harness.state_mut().lookup.text = "d".to_owned();
+                gui.app().find_entries();
+            }
+        }
+        prop_assert_eq!(gui.app().shown_profile(), names[used]);
+    }
+    gui.run();
+    prop_assert_eq!(gui.app().unread_errors, 0);
+    prop_assert_eq!(gui.app().session.profile_name(), names[used]);
+    if let Some(theme) = theme {
+        prop_assert_eq!(gui.app().session.config().app().appearance, theme);
+    }
+    let count = gui.app().session.dictionaries().len();
+    prop_assert!(
+        gui.app()
+            .found_entries
+            .0
+            .iter()
+            .all(|e| e.dictionary < count)
+    );
+    let config = Config::load_dir(dir.path()).unwrap();
+    for (i, name) in names.into_iter().enumerate() {
+        let profile = config.profile(name).unwrap();
+        prop_assert_eq!(profile.key_delay_ms, delays[i], "{}", name);
+        let expected = old[i] + usize::from(adds[i]);
+        prop_assert_eq!(
+            profile.dictionaries.map_or(0, |d| d.len()),
+            expected,
+            "{}",
+            name
+        );
+    }
+}
+
+/// Checks that an answer to a search in the dictionaries of the old profile is not taken for one in
+/// those of the new one.
+#[test]
+fn late_answers_of_the_lookup_are_dropped() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().lookup.text = "cat".to_owned();
+    gui.app().find_entries();
+    let Control::FindEntries(filter) = gui.controls.try_recv().unwrap() else {
+        panic!("the lookup asks for entries");
+    };
+    let late = gui.worker.control(Control::FindEntries(filter)).unwrap();
+    gui.harness.state_mut().switch_profile("quiet");
+    while gui.app().loading().is_some() {
+        gui.harness.step();
+    }
+    gui.events.send(late).unwrap();
+    gui.harness.step();
+    assert!(gui.app().found_entries.0.is_empty());
+    gui.run();
+    assert_eq!(gui.app().old_searches, 0);
 }
 
 /// Checks that the settings show the chord mode of the profile switched to.
