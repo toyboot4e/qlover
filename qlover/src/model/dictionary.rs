@@ -79,6 +79,8 @@ pub struct StenoDictionary {
     pub(crate) sustained: FxHashMap<Outline, Output>,
     /// Spells the strokes without an entry.
     pub(crate) banks: Option<Banks>,
+    /// Entries of the file that were left out, if any.
+    skipped: Option<Skipped>,
 }
 
 impl Serialize for StenoDictionary {
@@ -104,6 +106,11 @@ impl StenoDictionary {
     /// Returns the number of entries.
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// Returns which entries of its file were left out when it was read, if any.
+    pub fn skipped(&self) -> Option<&Skipped> {
+        self.skipped.as_ref()
     }
 
     /// Returns whether there are no entries.
@@ -134,6 +141,7 @@ impl StenoDictionary {
             longest_outline,
             sustained: FxHashMap::default(),
             banks: None,
+            skipped: None,
         }
     }
 
@@ -162,15 +170,27 @@ impl StenoDictionary {
                 "{name} = {value} is not supported"
             )));
         }
-        let sustained = normalized(modal.dict, layout);
+        let (sustained, of_dict) = normalized(modal.dict, layout);
         if let Some(outline) = sustained.keys().find(|o| o.0.len() != 1) {
             return Err(de::Error::custom(format!(
                 "dict has an outline of several strokes: {outline}"
             )));
         }
+        let (entries, of_entry) = normalized(modal.entry, layout);
+        let read = of_entry.total + of_dict.total;
         Ok(Self {
             sustained,
-            ..Self::new(normalized(modal.entry, layout))
+            skipped: Skipped {
+                count: of_entry.count + of_dict.count,
+                total: read,
+                example: if of_entry.count > 0 {
+                    of_entry.example
+                } else {
+                    of_dict.example
+                },
+            }
+            .if_any(),
+            ..Self::new(entries)
         })
     }
 
@@ -188,12 +208,21 @@ impl StenoDictionary {
     ) -> Result<Self, serde_json::Error> {
         let files: Vec<BankFile> = serde_json::from_str(json)?;
         let empty = Self::new(FxHashMap::default());
+        let total = files.iter().map(|bank| bank.outputs.len()).sum();
         let mut banks = Vec::new();
         for BankFile { keys, outputs } in files {
             let parsed = keys::parse_keys(&keys)
                 .ok_or_else(|| de::Error::custom(format!("invalid keys {keys:?}")))?;
             let Some(keys) = layout.stroke_from_keys(&parsed) else {
-                return Ok(empty);
+                let skipped = Skipped {
+                    count: total,
+                    total,
+                    example: keys.clone(),
+                };
+                return Ok(Self {
+                    skipped: skipped.if_any(),
+                    ..empty
+                });
             };
             let outputs = outputs.into_iter().map(|(chord, text)| {
                 let stroke = layout.parse_stroke(&chord).filter(|&s| keys.contains(s));
@@ -238,7 +267,11 @@ impl StenoDictionary {
         json: &str,
         layout: &StenoKeyboardLayout,
     ) -> Result<Self, serde_json::Error> {
-        Ok(Self::new(normalized(serde_json::from_str(json)?, layout)))
+        let (entries, skipped) = normalized(serde_json::from_str(json)?, layout);
+        Ok(Self {
+            skipped: skipped.if_any(),
+            ..Self::new(entries)
+        })
     }
 
     /// _O(2^d)_ Creates the builtin numbers dictionary of a [`StenoKeyboardLayout`], where `d` is
@@ -467,12 +500,32 @@ pub fn edit_plover_json(
     Ok((text, undo))
 }
 
+/// Entries of a dictionary file that were left out, as their outlines do not fit the
+/// [`StenoKeyboardLayout`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skipped {
+    /// How many were left out.
+    pub count: usize,
+    /// How many the file has.
+    pub total: usize,
+    /// One of their outlines, or the keys of a bank.
+    pub example: String,
+}
+
+impl Skipped {
+    /// Returns `None` if nothing was left out.
+    fn if_any(self) -> Option<Self> {
+        (self.count > 0).then_some(self)
+    }
+}
+
 /// Normalizes the outlines of a file for a [`StenoKeyboardLayout`], dropping those that do not
-/// parse with a warning.
+/// parse with a warning, and returns which.
 fn normalized(
     OrderedEntries(raw): OrderedEntries,
     layout: &StenoKeyboardLayout,
-) -> FxHashMap<Outline, Output> {
+) -> (FxHashMap<Outline, Output>, Skipped) {
+    let total = raw.len();
     let mut entries = FxHashMap::default();
     let mut invalid = Vec::new();
     for (outline, output) in raw {
@@ -490,7 +543,12 @@ fn normalized(
             invalid[0]
         );
     }
-    entries
+    let skipped = Skipped {
+        count: invalid.len(),
+        total,
+        example: invalid.first().map(ToString::to_string).unwrap_or_default(),
+    };
+    (entries, skipped)
 }
 
 /// Contents of a `.modal` dictionary.

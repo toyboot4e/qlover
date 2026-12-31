@@ -28,7 +28,7 @@ use qlover::{
     input::{self, ConnectError, DeviceStatus, Health, Machine},
     model::{
         board::Board,
-        dictionary::Builtin,
+        dictionary::{Builtin, Skipped},
         entries::{EntryFilter, FoundEntry},
         keys::LetterWithSide,
         suggestions::Suggestion,
@@ -205,6 +205,18 @@ pub(crate) enum NamingEnd {
     Leave,
     /// By escape, or as the list went out of sight.
     Cancel,
+}
+
+/// What is wrong with a dictionary, for its row.
+pub(crate) struct RowProblem {
+    /// What the row tells.
+    pub text: String,
+    /// What it tells where there is little room.
+    pub short: String,
+    /// Reason, for under the pointer.
+    pub why: String,
+    /// Whether nothing of the dictionary is in use.
+    pub is_whole: bool,
 }
 
 /// Dictionary without entries, for a profile that is to have none of the system.
@@ -2229,12 +2241,43 @@ impl App {
         }
     }
 
-    /// Returns what the row of a dictionary tells if it could not be read, and why.
-    pub(crate) fn dictionary_problem(
-        &self,
-        source: &DictionarySource,
-    ) -> Option<(&'static str, String)> {
-        self.session.dictionary_error(source).map(Self::problem)
+    /// Returns what the row of a dictionary tells if not all of it could be read.
+    pub(crate) fn dictionary_problem(&self, source: &DictionarySource) -> Option<RowProblem> {
+        if let Some(e) = self.session.dictionary_error(source) {
+            let (status, why) = Self::problem(e);
+            return Some(RowProblem {
+                text: status.to_owned(),
+                short: status.to_owned(),
+                why,
+                is_whole: true,
+            });
+        }
+        let skipped = self.session.skipped_entries(source)?;
+        let Skipped {
+            count,
+            total,
+            example,
+        } = skipped;
+        let system = self.session.system_name();
+        let is_whole = count == total;
+        Some(RowProblem {
+            text: if is_whole {
+                format!("all {total} skipped")
+            } else {
+                format!("{count} of {total} skipped")
+            },
+            short: format!("{count} skipped"),
+            why: if is_whole {
+                format!(
+                    "No entry fits the keys of {system}, such as {example}. The dictionary may be for another system."
+                )
+            } else {
+                format!(
+                    "Entries that do not fit the keys of {system} are left out, such as {example}"
+                )
+            },
+            is_whole,
+        })
     }
 
     /// Returns what the name of the system in use tells if it could not be read, and why.

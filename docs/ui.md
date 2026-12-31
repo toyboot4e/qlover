@@ -54,6 +54,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - A disabled button tells why under the pointer (`on_disabled_hover_text`), unless its label does, as "Installing…".
 - What cannot be changed says so where it is listed, before the user tries: a read-only dictionary has a lock next to its name. (`read_only_dictionaries_are_marked`)
 - A dictionary or system that could not be read says so wherever its name shows as the one in use, with the reason under the pointer, and not only in the log. (`dictionaries_that_cannot_be_read_are_marked`, `a_system_that_cannot_be_read_is_marked`)
+- The row of a dictionary counts the entries that do not fit the keys of the system, with one of them under the pointer. It is only `bad` if none fits, as a few are common. (`skipped_entries_are_counted`)
 - A symbol replaces a label only where space is short, as the gear of the settings does in a narrow bar. It then tells what it does under the pointer, and has a name for screen readers (`set_label`).
 - A text field without a label beside it shows its name under the pointer, as its hint goes away once the user types.
 

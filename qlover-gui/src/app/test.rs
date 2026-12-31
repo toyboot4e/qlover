@@ -5066,6 +5066,58 @@ fn dictionaries_that_cannot_be_read_are_marked(
     prop_assert!(!gui.shows("not loaded") && !gui.shows("not found"));
 }
 
+/// Checks that the row of a dictionary counts the entries that do not fit the keys of the system,
+/// from the start, once it is read again and once it is added, and forgets them once they fit.
+#[proptest(cases = 16)]
+fn skipped_entries_are_counted(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(0..3usize)] valid: usize,
+    #[strategy(0..200usize)] invalid: usize,
+    #[strategy(0..3usize)] way: usize,
+) {
+    let dir = directory();
+    let valid_entries = ["KAT", "TKOG", "HRUP"][..valid]
+        .iter()
+        .map(ToString::to_string);
+    let entries = valid_entries.chain((0..invalid).map(|i| format!("Q{i}")));
+    let entries = entries.map(|outline| format!("\"{outline}\": \"x\""));
+    let text = format!("{{{}}}", entries.collect::<Vec<_>>().join(", "));
+    let write = |name: &str, text: &str| fs::write(dir.path().join(name), text).unwrap();
+    let mut gui = Gui::new(dir.path());
+    let name = if way == 2 { "z.json" } else { "main.json" };
+    write(name, &text);
+    match way {
+        0 => gui = Gui::new(dir.path()),
+        1 => gui.harness.state_mut().reload_dictionaries(),
+        _ => prop_assert!(gui.harness.state_mut().add_dictionary(name)),
+    }
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    gui.click("Dictionaries");
+    let marks = |gui: &Gui| {
+        let marks = gui.harness.query_all_by_label_contains(" skipped");
+        marks.map(|m| m.rect()).collect::<Vec<_>>()
+    };
+    let shown = marks(&gui);
+    prop_assert_eq!(shown.len(), usize::from(invalid > 0));
+    if invalid > 0 {
+        let row = row(&gui, name).rect();
+        prop_assert!(row.contains_rect(shown[0]));
+        let total = valid + invalid;
+        let full = if valid == 0 {
+            format!("all {total} skipped")
+        } else {
+            format!("{invalid} of {total} skipped")
+        };
+        let short = format!("{invalid} skipped");
+        prop_assert!(gui.shows(&full) || gui.harness.query_by_label(&short).is_some());
+    }
+    write(name, "{}");
+    gui.harness.state_mut().reload_dictionaries();
+    gui.run();
+    prop_assert!(marks(&gui).is_empty());
+}
+
 #[test]
 fn a_system_that_cannot_be_read_is_marked() {
     for (text, status) in [(None, "not found"), (Some("keys = 1"), "not loaded")] {

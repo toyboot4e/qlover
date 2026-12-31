@@ -26,7 +26,7 @@ use crate::{
     model::{
         board::{Board, BoardShape, DeviceKeymap},
         dictionary::{
-            Builtin, Dictionaries, EntryChange, Outline, Output, StenoDictionary, unescape,
+            Builtin, Dictionaries, EntryChange, Outline, Output, Skipped, StenoDictionary, unescape,
         },
         entries::FoundEntry,
         formatting::FormatOptions,
@@ -252,6 +252,8 @@ pub struct Session {
     system_error: Option<Arc<ConfigError>>,
     /// Dictionaries that could not be read the last time, with why.
     broken: Vec<(DictionarySource, Arc<ConfigError>)>,
+    /// Entries that were left out of the dictionaries as they were read.
+    skipped: Vec<(DictionarySource, Skipped)>,
     /// Where the files of the system in use are.
     files: SystemFiles,
     /// Systems to pick from.
@@ -284,6 +286,13 @@ fn shortest_end<'a>(name: &'a str, others: &[String]) -> &'a str {
         .unwrap_or(name)
 }
 
+/// Returns the entries that were left out of dictionaries, which have been read in the same order.
+fn skipped(sources: &[DictionaryConfig], read: &Dictionaries) -> Vec<(DictionarySource, Skipped)> {
+    let read = sources.iter().zip(&read.stack);
+    read.filter_map(|(d, dict)| Some((d.source.clone(), dict.skipped()?.clone())))
+        .collect()
+}
+
 /// Returns the errors of the plugins of a configuration, which clones of a [`Session`] share.
 fn plugin_errors(config: &Config) -> Vec<Arc<ConfigError>> {
     config.plugin_errors().into_iter().map(Arc::new).collect()
@@ -302,8 +311,10 @@ impl Session {
     /// Creates a [`Session`] of a [`Setup`], and what its [`Engine`] starts from.
     pub fn new(mut setup: Setup) -> (Self, Start) {
         setup.profile.system = setup.config.full_name(&setup.profile.system);
+        let dictionaries = setup.profile.dictionary_sources(&setup.system);
         let session = Self {
-            dictionaries: setup.profile.dictionary_sources(&setup.system),
+            skipped: skipped(&dictionaries, &setup.dicts),
+            dictionaries,
             system_missing: setup.system_missing,
             system_error: setup.system_error,
             broken: setup.broken,
@@ -351,6 +362,12 @@ impl Session {
     pub fn dictionary_error(&self, source: &DictionarySource) -> Option<&Arc<ConfigError>> {
         let mut broken = self.broken.iter();
         broken.find(|(s, _)| s == source).map(|(_, e)| e)
+    }
+
+    /// Returns which entries were left out of a dictionary of the profile as it was read, if any.
+    pub fn skipped_entries(&self, source: &DictionarySource) -> Option<&Skipped> {
+        let mut skipped = self.skipped.iter();
+        skipped.find(|(s, _)| s == source).map(|(_, s)| s)
     }
 
     /// Finds out whether the system or which dictionaries cannot be read, after reading them all
@@ -752,21 +769,28 @@ impl Session {
         if self.system_missing {
             return self.reload();
         }
-        let update = self.load_dictionaries(&self.dictionaries);
-        if update.is_ok() {
-            self.broken.clear();
-        } else {
-            self.find_broken();
+        match self.load_dictionaries(&self.dictionaries) {
+            Ok(dicts) => {
+                self.broken.clear();
+                self.skipped = skipped(&self.dictionaries, &dicts);
+                Ok(Update::Dictionaries(dicts))
+            }
+            Err(e) => {
+                self.find_broken();
+                Err(e)
+            }
         }
-        update
     }
 
     /// Reads dictionaries for the [`Engine`] to use instead of its own.
-    fn load_dictionaries(&self, dictionaries: &[DictionaryConfig]) -> Result<Update, ConfigError> {
+    fn load_dictionaries(
+        &self,
+        dictionaries: &[DictionaryConfig],
+    ) -> Result<Dictionaries, ConfigError> {
         let stack = DictionaryConfig::load_all(dictionaries, &self.keymaps.layout, &self.files)
             .into_iter()
             .collect::<Result<_, _>>()?;
-        Ok(Update::Dictionaries(Dictionaries { stack }))
+        Ok(Dictionaries { stack })
     }
 
     /// Puts dictionaries in the place of all those of the profile, as to undo changes of them.
@@ -779,10 +803,11 @@ impl Session {
         &mut self,
         dictionaries: Vec<DictionaryConfig>,
     ) -> Result<Change, ConfigError> {
-        let update = self.load_dictionaries(&dictionaries)?;
+        let dicts = self.load_dictionaries(&dictionaries)?;
         self.dictionaries = dictionaries;
         self.broken.clear();
-        Ok(self.save_dictionaries(update))
+        self.skipped = skipped(&self.dictionaries, &dicts);
+        Ok(self.save_dictionaries(Update::Dictionaries(dicts)))
     }
 
     /// Adds a profile and switches to it.
@@ -1022,6 +1047,9 @@ impl Session {
     pub fn insert_dictionary(&mut self, index: usize, text: &str) -> Result<Change, ConfigError> {
         let (source, dict) = self.read_dictionary(text)?;
         self.broken.retain(|(broken, _)| *broken != source);
+        self.skipped.retain(|(other, _)| *other != source);
+        let skipped = dict.skipped().cloned();
+        self.skipped.extend(skipped.map(|s| (source.clone(), s)));
         self.dictionaries.insert(index, source.into());
         Ok(self.save_dictionaries(Update::InsertDictionary(index, dict)))
     }

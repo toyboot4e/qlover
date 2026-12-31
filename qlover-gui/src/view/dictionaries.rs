@@ -377,7 +377,7 @@ fn draw_dictionary_contents(
 }
 
 /// Draws the name of a dictionary in the row with an [`Id`](egui::Id), with a lock if it is read-only, what
-/// is wrong if it could not be read, and the folder of a file. Returns the name.
+/// could not be read of it, and the folder of a file. Returns the name.
 fn draw_dictionary_name(
     app: &App,
     ui: &mut Ui,
@@ -385,10 +385,12 @@ fn draw_dictionary_name(
     id: egui::Id,
 ) -> egui::Response {
     let weak = palette(ui).weak;
+    let short_name = app.session.short_name(source);
+    let own_width = button_text_width(ui, &short_name);
     let text = if *source == EMPTY {
         RichText::new("Empty").color(weak)
     } else {
-        RichText::new(app.session.short_name(source))
+        RichText::new(short_name)
     };
     let is_read_only = source.writable().is_none();
     let lock = if is_read_only {
@@ -396,13 +398,22 @@ fn draw_dictionary_name(
     } else {
         0.0
     };
-    let problem = app.dictionary_problem(source);
-    let status = problem.as_ref().map_or(0.0, |(status, _)| {
-        button_text_width(ui, status) + ui.spacing().item_spacing.x
+    let left = ui.available_width() - lock;
+    let problem = app.dictionary_problem(source).map(|problem| {
+        let width = |text| button_text_width(ui, text) + ui.spacing().item_spacing.x;
+        let full = width(&problem.text);
+        let (text, width) = if own_width + full <= left {
+            (problem.text, full)
+        } else {
+            let short = width(&problem.short);
+            (problem.short, short)
+        };
+        (text, width, problem.why, problem.is_whole)
     });
+    let status = problem.as_ref().map_or(0.0, |problem| problem.1);
     // Clicks and drags are for the row.
     let name = LongText {
-        width: ui.available_width() - lock - status,
+        width: left - status,
         selectable: false,
         group: Some("dictionaries"),
         hint: file_hint(app, source),
@@ -412,8 +423,9 @@ fn draw_dictionary_name(
     if is_read_only {
         draw_lock(ui);
     }
-    if let Some((status, why)) = problem {
-        let status = RichText::new(status).color(palette(ui).bad);
+    if let Some((status, _, why, is_whole)) = problem {
+        let color = if is_whole { palette(ui).bad } else { weak };
+        let status = RichText::new(status).color(color);
         ui.add(egui::Label::new(status).selectable(false))
             .on_hover_text(why);
     }

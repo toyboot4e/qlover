@@ -550,3 +550,33 @@ fn escaped_text_is_one_line_and_reads_back(#[strategy("[nrt\\\\\n\r\t ]{0,8}")] 
     prop_assert!(!escaped.contains(['\n', '\r', '\t']));
     prop_assert_eq!(unescape(&escaped), text);
 }
+
+/// Checks that the entries whose outlines do not fit the keys are counted in each format.
+#[test]
+fn entries_that_do_not_fit_are_counted() {
+    let system = english();
+    let layout = system.keyboard();
+    let counts = |dict: StenoDictionary| {
+        let skipped = dict.skipped()?.clone();
+        Some((skipped.count, skipped.total, skipped.example))
+    };
+    let json = |text| counts(StenoDictionary::from_plover_json(text, layout).unwrap());
+    assert_eq!(json(r#"{"KAT": "cat"}"#), None);
+    let expected = Some((1, 2, "Q".to_owned()));
+    assert_eq!(json(r#"{"KAT": "cat", "Q": "x"}"#), expected);
+
+    let modal = |text| counts(modal(text).unwrap());
+    assert_eq!(
+        modal(r#"{"entry": {"KAT": "cat"}, "dict": {"-T": "t"}}"#),
+        None
+    );
+    let in_dict = r#"{"entry": {"KAT": "cat"}, "dict": {"Q": "t"}}"#;
+    assert_eq!(modal(in_dict), expected);
+    let in_both = r#"{"entry": {"Q": "x", "KAT": "cat"}, "dict": {"X": "t"}}"#;
+    assert_eq!(modal(in_both), Some((2, 3, "Q".to_owned())));
+
+    let banks = |text| counts(StenoDictionary::from_banks_json(text, layout).unwrap());
+    assert_eq!(banks(r#"[{"keys": "T-", "outputs": {"T": "t"}}]"#), None);
+    let other = r#"[{"keys": "T-", "outputs": {"T": "t"}}, {"keys": "Q-", "outputs": {"Q": "q"}}]"#;
+    assert_eq!(banks(other), Some((2, 2, "Q-".to_owned())));
+}

@@ -56,6 +56,16 @@ const SCREENS: &[Screen] = &[
         open: |gui| gui.click("Dictionaries"),
     },
     Screen {
+        name: "dictionaries-skipped",
+        differs: None,
+        start: |dir| {
+            fs::write(dir.join("user.json"), r#"{"KAT": "cat", "QX": "x"}"#).unwrap();
+            fs::write(dir.join("main.json"), r#"{"Q": "x", "QX": "y"}"#).unwrap();
+            Gui::new(dir)
+        },
+        open: |gui| gui.click("Dictionaries"),
+    },
+    Screen {
         name: "system-broken",
         differs: None,
         start: |dir| {
