@@ -1,7 +1,7 @@
 //! List of the dictionaries, with undoing their changes.
 
 use eframe::egui::{
-    self, Frame, Id, Key, KeyboardShortcut, Modifiers, RichText, ScrollArea, Sense, Ui, pos2, vec2,
+    self, Frame, Key, KeyboardShortcut, Modifiers, RichText, ScrollArea, Sense, Ui, pos2, vec2,
 };
 use qlover::config::{DictionarySource, shorten_home};
 
@@ -55,7 +55,10 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     area.horizontal(|ui| {
         split_row(
             ui,
-            |ui| draw_create_button(app, ui),
+            |ui| {
+                draw_create_button(app, ui);
+                draw_available_dictionaries(app, ui);
+            },
             |ui| {
                 ui.add(egui::Label::new(title).truncate())
                     .on_hover_text(DICTIONARY_ORDER);
@@ -215,7 +218,7 @@ pub(super) fn draw_lock(ui: &mut Ui) {
     lock.on_hover_text(READ_ONLY);
 }
 
-/// Draws the row of a dictionary, which has an [`Id`] among those of the list.
+/// Draws the row of a dictionary, which has an [`Id`](egui::Id) among those of the list.
 ///
 /// Returns the change that the user asks for by its buttons or by the keys, if any.
 fn draw_dictionary(
@@ -373,7 +376,7 @@ fn draw_dictionary_contents(
     toggled.or(asked)
 }
 
-/// Draws the name of a dictionary in the row with an [`Id`], with a lock if it is read-only, and
+/// Draws the name of a dictionary in the row with an [`Id`](egui::Id), with a lock if it is read-only, and
 /// the folder of a file. Returns the name.
 fn draw_dictionary_name(
     app: &App,
@@ -525,21 +528,12 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
     }
 }
 
-/// Draws the buttons that lead to other dictionaries, and below them the buttons that change the
+/// Draws the button that leads to the files of the user, and below it the buttons that change the
 /// entries or undo a change.
 fn draw_controls(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
-        let add =
-            ActionButton::new("Add…").hint("Pick dictionary files, or drop them on the window");
-        if add.clicked(ui) {
-            app.open_dictionaries();
-        }
-        draw_available_dictionaries(app, ui);
         draw_folder_button(app, ui);
-        let hint = "or drop files";
-        if button_text_width(ui, hint) <= ui.available_width() {
-            ui.weak(hint);
-        }
+        ui.weak("or drop files");
     });
     ui.horizontal(|ui| {
         if ui.button("Add translation…").clicked() {
@@ -567,24 +561,13 @@ fn draw_folder_button(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws the button with the dictionaries that Qlover finds by itself, whose list stays open while
-/// the user checks those that the profile is to have.
+/// Draws the button that adds dictionaries. Its list has those that Qlover finds by itself, which
+/// stays open while the user checks those that the profile is to have, and an item to pick files.
 fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
-    let button = ui.button("Available dictionaries");
-    // The list stays open whatever shows before the button, which gets another identity by that.
-    let id = Id::unique("available dictionaries");
-    let popup = egui::Popup::menu(&button)
-        .id(id)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-    // The button moves as the list above it grows, but not what the user aims at.
-    let place = id.with("place");
-    let place = if popup.is_open() {
-        ui.data_mut(|d| *d.get_temp_mut_or(place, button.rect))
-    } else {
-        ui.data_mut(|d| d.remove::<egui::Rect>(place));
-        button.rect
-    };
-    popup.anchor(place).show(|ui| {
+    let button = ui.button("Add");
+    let popup =
+        egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    popup.show(|ui| {
         show_frames(ui);
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         ui.spacing_mut().interact_size.y = ROW;
@@ -602,6 +585,13 @@ fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
                 } else {
                     app.add_dictionary(&name);
                 }
+            }
+            ui.separator();
+            ui.spacing_mut().button_padding = ui.ctx().global_style().spacing.button_padding;
+            let open = ActionButton::new("Open…").hint("Pick dictionary files");
+            if open.clicked(ui) {
+                ui.close();
+                app.open_dictionaries();
             }
         });
     });

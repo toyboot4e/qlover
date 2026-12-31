@@ -1994,7 +1994,7 @@ fn the_available_dictionaries_are_checked_in_one_list(
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Dictionaries");
-    gui.click("Available dictionaries");
+    gui.click("Add");
     // The list of the profile has checkboxes with the same names, further to the left.
     let checkbox = |gui: &Gui, label: &str| {
         let boxes = gui
@@ -4327,13 +4327,7 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
         assert!(pair[0].bottom() <= pair[1].top());
     }
     let last = rows.last().unwrap().bottom();
-    assert!(
-        last <= gui
-            .harness
-            .get_by_label("Available dictionaries")
-            .rect()
-            .top()
-    );
+    assert!(last <= gui.harness.get_by_label("Open folder").rect().top());
     let add = gui.harness.get_by_label("Add translation…").rect();
     assert!(add.height() >= 24.0);
 }
@@ -4348,9 +4342,11 @@ fn picked_files_become_dictionaries() {
     }
     // The dialog starts in the configuration directory.
     gui.harness.state_mut().pick_files = |dir| vec![dir.join("a.json"), dir.join("b.json")];
-    gui.click("Add…");
+    gui.click("Add");
+    gui.click("Open…");
     let expected = ["b.json", "a.json", "user.json", "main.json"];
     assert_eq!(order(&gui), expected);
+    assert!(!gui.shows("Open…"));
 }
 
 /// Checks that the buttons that add dictionaries stay in the window, and that the list to insert
@@ -4362,7 +4358,7 @@ fn adding_a_dictionary_takes_little_room(#[strategy(420.0..1400.0f32)] width: f3
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
     gui.click("Dictionaries");
-    for label in ["Add…", "Available dictionaries", "Open folder"] {
+    for label in ["Add", "New user dictionary", "Open folder"] {
         let button = gui.harness.get_by_label(label).rect();
         prop_assert!(button.right() <= width - 36.0, "{label}: {button}");
     }
@@ -4577,7 +4573,7 @@ fn a_dictionary_is_dragged_to_its_place(
     let start = row(&gui, &names[from]).rect().center();
     let pitch = row(&gui, &names[1]).rect().top() - row(&gui, &names[0]).rect().top();
     let end = start + vec2(0.0, pitch * (to - from as i32) as f32);
-    let below = |gui: &Gui| gui.harness.get_by_label("Available dictionaries").rect();
+    let below = |gui: &Gui| gui.harness.get_by_label("Open folder").rect();
     let place = below(&gui);
     gui.harness.drag_at(start);
     gui.run();
@@ -4638,7 +4634,7 @@ fn the_dictionaries_scroll_to_their_end() {
     let dir = directory();
     let (mut gui, _) = with_dictionaries(dir.path());
     let bottom = |gui: &Gui| {
-        let last = gui.harness.get_by_label("Available dictionaries");
+        let last = gui.harness.get_by_label("Open folder");
         last.rect().bottom()
     };
     let before = bottom(&gui);
@@ -4671,11 +4667,7 @@ fn grabbing_a_dictionary_does_not_scroll(
     let title = gui.harness.query_by_label("Dictionaries of default");
     let top = title.map_or(60.0, |title| title.rect().bottom());
     prop_assume!((top + 16.0..height - 30.0).contains(&start.y));
-    let end = gui
-        .harness
-        .get_by_label("Available dictionaries")
-        .rect()
-        .top();
+    let end = gui.harness.get_by_label("Open folder").rect().top();
     prop_assume!(start.y < end - 50.0);
     let other = names_of_rows[(index + 1) % names_of_rows.len()].clone();
     let below = |gui: &Gui| row(gui, &other).rect();
@@ -5858,7 +5850,7 @@ fn the_controls_of_the_dictionaries_stay(
     gui.run();
     gui.click("Dictionaries");
     let places = |gui: &Gui| {
-        ["Open folder", "Available dictionaries", "Add translation…"]
+        ["Open folder", "Add", "Add translation…"]
             .map(|label| gui.harness.get_by_label(label).rect())
     };
     let before = places(&gui);

@@ -46,6 +46,15 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "dictionaries-add",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Dictionaries");
+            gui.click("Add");
+        },
+    },
+    Screen {
         name: "dictionaries-insert",
         differs: None,
         start: Gui::new,
