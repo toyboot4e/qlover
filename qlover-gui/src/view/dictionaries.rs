@@ -9,8 +9,8 @@ use qlover::config::{DictionarySource, shorten_home};
 use super::{
     height_left,
     widgets::{
-        LongText, ROW, ROW_GAP, check_row, draw_field_row, draw_items, fixed_area, focus_came,
-        palette, set_label, show_frames,
+        ActionButton, LongText, ROW, ROW_GAP, check_row, draw_field_row, draw_items, fixed_area,
+        focus_came, palette, show_frames,
     },
 };
 use crate::app::{App, DictionaryAction, EMPTY, LogTab, Reading};
@@ -308,14 +308,15 @@ fn draw_dictionary(
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         let height = std::mem::replace(&mut ui.spacing_mut().interact_size.y, ROW);
         ui.add_space(4.0);
-        let remove = ui.button("×");
-        set_label(ui, &remove, &format!("Remove {name}"));
-        if remove.on_hover_text("Remove, keeping the file").clicked() {
+        let remove = ActionButton::new("×")
+            .label(format!("Remove {name}"))
+            .hint("Remove, keeping the file");
+        if remove.clicked(ui) {
             action = Some(DictionaryAction::Remove(index));
         }
         action = action.take().or(draw_replacements(app, ui, index));
-        let view = ui.button("View");
-        if view.on_hover_text("List its entries").clicked() {
+        let view = ActionButton::new("View").hint("List its entries");
+        if view.clicked(ui) {
             action = Some(DictionaryAction::View(index));
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -429,12 +430,9 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
     }
     ui.separator();
     let mut command = |ui: &mut Ui, possible, label, asked| {
-        let button = ui.add_enabled(possible, egui::Button::new(label));
         // Only the moves are ever disabled.
-        if button
-            .on_disabled_hover_text("It is at the end already")
-            .clicked()
-        {
+        let button = ActionButton::new(label).enabled(possible, "It is at the end already");
+        if button.clicked(ui) {
             action = Some(asked);
         }
     };
@@ -477,11 +475,10 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
         } else {
             format!("Nothing to {}", label.to_lowercase())
         };
-        let button = ui
-            .add_enabled(edit.is_some(), egui::Button::new(label))
-            .on_hover_text(hint)
-            .on_disabled_hover_text(disabled);
-        if button.clicked() {
+        let button = ActionButton::new(label)
+            .hint(hint)
+            .enabled(edit.is_some(), disabled);
+        if button.clicked(ui) {
             app.edit_again(redo);
         }
     }
@@ -493,11 +490,7 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
     let named = !app.new_dictionary.trim().is_empty();
     let mut path = std::mem::take(&mut app.new_dictionary);
     let edit = TextEdit::singleline(&mut path).hint_text("Path, or drop files here");
-    let add = |ui: &mut Ui| {
-        ui.add_enabled(named, egui::Button::new("Add"))
-            .on_disabled_hover_text("Enter a path first")
-            .clicked()
-    };
+    let add = ActionButton::new("Add").enabled(named, "Enter a path first");
     // Some buttons get a row of their own before the path gets too short.
     let narrow = ui.available_width() < WIDE_PATH;
     let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
@@ -505,11 +498,11 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
             draw_system_dictionaries(app, ui);
             draw_create_button(app, ui);
         }
-        let open = ui.button("Open…");
-        if open.on_hover_text("Pick dictionary files").clicked() {
+        let open = ActionButton::new("Open…").hint("Pick dictionary files");
+        if open.clicked(ui) {
             app.open_dictionaries();
         }
-        add(ui)
+        add.clicked(ui)
     });
     if narrow {
         ui.horizontal(|ui| {
@@ -531,9 +524,9 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
 
 /// Draws the button that creates a dictionary.
 fn draw_create_button(app: &mut App, ui: &mut Ui) {
-    let create = ui.button("New…");
-    let hint = "Create an empty dictionary for your own translations";
-    if create.on_hover_text(hint).clicked() {
+    let create =
+        ActionButton::new("New…").hint("Create an empty dictionary for your own translations");
+    if create.clicked(ui) {
         app.create_dictionary();
     }
 }

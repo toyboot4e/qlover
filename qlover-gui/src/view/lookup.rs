@@ -12,9 +12,9 @@ use super::{
     dictionaries::{LOCK_WIDTH, WHILE_READING, draw_lock, draw_undo_buttons, file_hint, last_edit},
     height_left,
     widgets::{
-        LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, card_title, counted, draw_answers,
-        draw_items, draw_window_heading, drop_down, entered, field_margin, fixed_area, focus_field,
-        framed_field, palette, set_label,
+        ActionButton, LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, card_title, counted,
+        draw_answers, draw_items, draw_window_heading, drop_down, entered, field_margin,
+        fixed_area, focus_field, framed_field, palette, set_label, split_row,
     },
 };
 use crate::app::{App, EditedEntry, LogTab, Window};
@@ -74,13 +74,8 @@ pub(super) fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<Ent
         .show(&mut child, |ui| draw_found_entries(app, ui));
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            draw_undo_buttons(app, ui, true);
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let edit = last_edit(app);
-                ui.add(egui::Label::new(RichText::new(edit).weak()).truncate());
-            });
-        });
+        let edit = egui::Label::new(RichText::new(last_edit(app)).weak()).truncate();
+        split_row(ui, |ui| draw_undo_buttons(app, ui, true), |ui| ui.add(edit));
     });
     focus
 }
@@ -155,9 +150,9 @@ fn draw_edited_entry(app: &mut App, ui: &mut Ui, mut edited: EditedEntry) -> Opt
     let source = &app.session.dictionaries()[entry.dictionary].source;
     ui.weak(format!("In {}", app.session.short_name(source)));
     let (saves, back) = draw_answers(ui, "Back", |ui| {
-        ui.add_enabled(!loads, egui::Button::new("Save"))
-            .on_disabled_hover_text(WHILE_READING)
-            .clicked()
+        ActionButton::new("Save")
+            .enabled(!loads, WHILE_READING)
+            .clicked(ui)
     });
     let done = ((saves || (enter && !loads)) && app.replace_entry(&edited)) || back;
     draw_entry_error(app, ui);
@@ -283,27 +278,22 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
         let writable = dictionary.source.writable().is_some();
         ui.horizontal(|ui| {
             let width = ui.available_width() * ENTRY_SOURCE;
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let end = |ui: &mut Ui| {
                 let name = app.session.short_name(&dictionary.source);
                 let read_only = if loads {
                     WHILE_READING.to_owned()
                 } else {
                     format!("{name} is read-only")
                 };
-                let removes = ui.add_enabled(writable && !loads, egui::Button::new("×"));
-                set_label(
-                    ui,
-                    &removes,
-                    &format!("Remove {} → {}", entry.outline, entry.text),
-                );
-                let removes = removes
-                    .on_hover_text("Remove from the file")
-                    .on_disabled_hover_text(&read_only);
-                if removes.clicked() {
+                let removes = ActionButton::new("×")
+                    .label(format!("Remove {} → {}", entry.outline, entry.text))
+                    .hint("Remove from the file")
+                    .enabled(writable && !loads, &read_only);
+                if removes.clicked(ui) {
                     remove = Some(entry.clone());
                 }
-                let edits = ui.add_enabled(writable && !loads, egui::Button::new("Edit"));
-                if edits.on_disabled_hover_text(read_only).clicked() {
+                let edits = ActionButton::new("Edit").enabled(writable && !loads, read_only);
+                if edits.clicked(ui) {
                     edit = Some(entry.clone());
                 }
                 // The names end at the same place whichever have it.
@@ -325,10 +315,8 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                 if !dictionary.enabled {
                     ui.weak("Off:");
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    draw_entry_texts(ui, entry);
-                });
-            });
+            };
+            split_row(ui, end, |ui| draw_entry_texts(ui, entry));
         });
     }
     if let Some(entry) = edit {
@@ -385,13 +373,12 @@ pub(super) fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryFie
                     let loads = app.loading().is_some();
                     let (adds, cancels) = draw_answers(ui, "Cancel", |ui| {
                         let can_add = target.is_some() && !loads;
-                        ui.add_enabled(can_add, egui::Button::new("Add"))
-                            .on_disabled_hover_text(if loads {
-                                WHILE_READING
-                            } else {
-                                "No dictionary takes entries"
-                            })
-                            .clicked()
+                        let why = if loads {
+                            WHILE_READING
+                        } else {
+                            "No dictionary takes entries"
+                        };
+                        ActionButton::new("Add").enabled(can_add, why).clicked(ui)
                     });
                     let adds = adds || (enter && !loads);
                     if adds {

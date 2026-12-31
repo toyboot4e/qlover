@@ -1142,11 +1142,10 @@ pub(super) fn draw_answers(
     act: impl FnOnce(&mut Ui) -> bool,
 ) -> (bool, bool) {
     let row = ui.horizontal(|ui| {
-        let row = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        from_right(ui, |ui| {
             let acts = act(ui);
             (acts, ui.button(cancel).clicked())
-        });
-        row.inner
+        })
     });
     row.inner
 }
@@ -1183,6 +1182,83 @@ pub(super) fn confirm(
     }
 }
 
+/// Button that tells what it does under the pointer, or why it is disabled.
+pub(super) struct ActionButton {
+    /// What it shows.
+    text: egui::WidgetText,
+    /// Its name for accessibility, if that is not what it shows.
+    label: Option<String>,
+    /// What it does.
+    hint: Option<egui::WidgetText>,
+    /// Why it is disabled, if it is.
+    disabled: Option<egui::WidgetText>,
+}
+
+impl ActionButton {
+    /// Creates a button that is enabled.
+    pub(super) fn new(text: impl Into<egui::WidgetText>) -> Self {
+        Self {
+            text: text.into(),
+            label: None,
+            hint: None,
+            disabled: None,
+        }
+    }
+
+    /// Names the button for accessibility.
+    pub(super) fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Tells what the button does.
+    pub(super) fn hint(mut self, hint: impl Into<egui::WidgetText>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    /// Disables the button unless it is `possible`, and tells `why` it is not.
+    pub(super) fn enabled(mut self, possible: bool, why: impl Into<egui::WidgetText>) -> Self {
+        self.disabled = (!possible).then(|| why.into());
+        self
+    }
+
+    /// Draws the button, and returns whether it was clicked.
+    pub(super) fn clicked(self, ui: &mut Ui) -> bool {
+        let mut button = ui.add_enabled(self.disabled.is_none(), egui::Button::new(self.text));
+        if let Some(label) = self.label {
+            set_label(ui, &button, &label);
+        }
+        if let Some(hint) = self.hint {
+            button = button.on_hover_text(hint);
+        }
+        if let Some(why) = self.disabled {
+            button = button.on_disabled_hover_text(why);
+        }
+        button.clicked()
+    }
+}
+
+/// Draws the rest of a row from its right end.
+pub(super) fn from_right<R>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.with_layout(Layout::right_to_left(Align::Center), contents)
+        .inner
+}
+
+/// Draws the rest of a row with `end` at its right, which is drawn from there, and then `start` in
+/// the space left. Returns what both do, with that of `start` first.
+pub(super) fn split_row<A, B>(
+    ui: &mut Ui,
+    end: impl FnOnce(&mut Ui) -> B,
+    start: impl FnOnce(&mut Ui) -> A,
+) -> (A, B) {
+    from_right(ui, |ui| {
+        let end = end(ui);
+        let start = ui.with_layout(Layout::left_to_right(Align::Center), start);
+        (start.inner, end)
+    })
+}
+
 /// Returns whether enter was pressed in a text field.
 pub(super) fn entered(ui: &Ui, field: &egui::Response) -> bool {
     field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
@@ -1214,21 +1290,17 @@ pub(super) fn draw_field_row(
     buttons: impl FnOnce(&mut Ui) -> bool,
 ) -> FieldAnswer {
     let row = ui.horizontal(|ui| {
-        let row = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let button = buttons(ui);
-            let row = ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let (margin, width) = (field_margin(ui), ui.available_width());
-                let field = framed_field(ui, name, edit, margin, width);
-                set_label(ui, &field, name);
-                let enter = entered(ui, &field);
-                field.on_hover_text(name);
-                FieldAnswer { button, enter }
-            });
-            row.inner
-        });
-        row.inner
+        split_row(ui, buttons, |ui| {
+            let (margin, width) = (field_margin(ui), ui.available_width());
+            let field = framed_field(ui, name, edit, margin, width);
+            set_label(ui, &field, name);
+            let enter = entered(ui, &field);
+            field.on_hover_text(name);
+            enter
+        })
     });
-    row.inner
+    let (enter, button) = row.inner;
+    FieldAnswer { button, enter }
 }
 
 /// Gives a text field the keyboard focus with its text selected, so that typing replaces it.
@@ -1245,12 +1317,10 @@ pub(super) fn focus_field(ui: &Ui, field: &egui::Response, text: &str) {
 pub(super) fn draw_window_heading(ui: &mut Ui, title: impl FnOnce(&mut Ui)) -> bool {
     let mut closes = false;
     draw_heading(ui, |ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let close = ui.button("×");
-            set_label(ui, &close, "Close window");
-            closes = close.on_hover_text("Close (Esc)").clicked();
-            ui.with_layout(Layout::left_to_right(Align::Center), title);
-        });
+        let close = ActionButton::new("×")
+            .label("Close window")
+            .hint("Close (Esc)");
+        ((), closes) = split_row(ui, |ui| close.clicked(ui), title);
     });
     closes
 }

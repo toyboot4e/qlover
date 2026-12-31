@@ -28,8 +28,9 @@ use plugins::{draw_plugin_removal, draw_plugin_replacement, draw_welcome, draw_w
 use profiles::draw_profile_removal;
 use settings::draw_settings;
 use widgets::{
-    BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS, ROW, SETTINGS_SHORTCUT,
-    card, counted, draw_tab_row, fixed_area, is_macos, palette, set_label, tab_name,
+    ActionButton, BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS, ROW,
+    SETTINGS_SHORTCUT, card, counted, draw_tab_row, fixed_area, is_macos, palette, set_label,
+    tab_name,
 };
 
 /// Space around the cards, except below the bar.
@@ -339,11 +340,10 @@ fn draw_strokes(app: &mut App, ui: &mut Ui, bottom: f32) {
     ui.horizontal(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
         ui.checkbox(&mut app.paper_tape, "Paper tape");
-        let save = ui.add_enabled(app.strokes > 0, egui::Button::new("Save"));
-        let save = save
-            .on_hover_text("Save the strokes to a file")
-            .on_disabled_hover_text("No strokes yet");
-        if save.clicked() {
+        let save = ActionButton::new("Save")
+            .hint("Save the strokes to a file")
+            .enabled(app.strokes > 0, "No strokes yet");
+        if save.clicked(ui) {
             app.save_paper_tape();
         }
         let count = RichText::new(counted(app.strokes, "stroke", "", "s"));

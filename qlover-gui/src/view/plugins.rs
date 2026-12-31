@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use eframe::egui::{self, Align, Layout, RichText, TextEdit, Ui};
+use eframe::egui::{self, RichText, TextEdit, Ui};
 use qlover::config::{
     ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, SystemSource,
     plugin::{OptionalSource, Plugin},
@@ -14,9 +14,9 @@ use qlover::config::{
 };
 
 use super::widgets::{
-    DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row, collapsing_row, confirm,
-    draw_error, draw_field_row, draw_group, draw_link, draw_section, draw_section_line, fill_row,
-    palette, section_title, set_label,
+    ActionButton, DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row,
+    collapsing_row, confirm, draw_error, draw_field_row, draw_group, draw_link, draw_section,
+    draw_section_line, fill_row, from_right, palette, section_title, split_row,
 };
 use crate::app::{App, GitMissing, InstallFailure, Installed};
 
@@ -73,13 +73,11 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label(card_title(ui, "Welcome to Qlover"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let dismiss = ui.button("Dismiss");
-                let hint = "Settings > Plugins can install it later";
-                if dismiss.on_hover_text(hint).clicked() {
-                    app.dismiss_welcome();
-                }
-            });
+            let dismiss =
+                ActionButton::new("Dismiss").hint("Settings > Plugins can install it later");
+            if from_right(ui, |ui| dismiss.clicked(ui)) {
+                app.dismiss_welcome();
+            }
         });
         ui.label(format!(
             "It needs a steno system to translate strokes. {DEFAULT_PLUGIN} has English, Lapwing \
@@ -148,11 +146,9 @@ pub(super) fn draw_welcome_end(app: &mut App, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let title = format!("{} is installed", installed.name);
             ui.label(card_title(ui, &title).color(palette(ui).good));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Close").clicked() {
-                    app.installed = None;
-                }
-            });
+            if from_right(ui, |ui| ui.button("Close").clicked()) {
+                app.installed = None;
+            }
         });
         match &installed.problem {
             Some(problem) => draw_error(ui, problem),
@@ -297,53 +293,45 @@ fn draw_plugin_row<'a>(
     let mut action = None;
     let row = ui.horizontal(|ui| {
         ui.set_min_height(ROW);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let is_of_user = is_of_user(plugin, dirs);
-            if is_of_user {
-                let uninstall = ui.add_enabled(!installing, egui::Button::new("×"));
-                set_label(
-                    ui,
-                    &uninstall,
-                    &format!("Uninstall {}", folder_name(plugin)),
-                );
-                let uninstall = uninstall
-                    .on_hover_text("Uninstall…")
-                    .on_disabled_hover_text(BUSY_WITH_PLUGINS);
-                if uninstall.clicked() {
-                    action = Some(PluginsAction::Uninstall(plugin));
+        let buttons = |ui: &mut Ui| {
+            if !is_of_user(plugin, dirs) {
+                return;
+            }
+            let button =
+                |text: &str| ActionButton::new(text).enabled(!installing, BUSY_WITH_PLUGINS);
+            let uninstall = button("×")
+                .label(format!("Uninstall {}", folder_name(plugin)))
+                .hint("Uninstall…");
+            if uninstall.clicked(ui) {
+                action = Some(PluginsAction::Uninstall(plugin));
+            }
+            if !plugin.join(".git").exists() {
+                return;
+            }
+            let reinstall =
+                button("Reinstall…").hint("Replace it with a new copy, if it does not update");
+            if reinstall.clicked(ui) {
+                action = Some(PluginsAction::Reinstall(plugin));
+            }
+            let update = button("Update").hint("As `qlover plugin update` does");
+            if update.clicked(ui) {
+                action = Some(PluginsAction::Update(Some(plugin)));
+            }
+        };
+        split_row(ui, buttons, |ui| {
+            let name = folder_name(plugin);
+            match page {
+                Some(page) => {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                    draw_link(ui, name, page);
+                }
+                None => {
+                    let name = RichText::new(name).strong();
+                    LongText::new(ui, ("plugin", plugin), name).show(ui);
                 }
             }
-            if is_of_user && plugin.join(".git").exists() {
-                let reinstall = ui
-                    .add_enabled(!installing, egui::Button::new("Reinstall…"))
-                    .on_hover_text("Replace it with a new copy, if it does not update")
-                    .on_disabled_hover_text(BUSY_WITH_PLUGINS);
-                if reinstall.clicked() {
-                    action = Some(PluginsAction::Reinstall(plugin));
-                }
-                let update = ui
-                    .add_enabled(!installing, egui::Button::new("Update"))
-                    .on_hover_text("As `qlover plugin update` does")
-                    .on_disabled_hover_text(BUSY_WITH_PLUGINS);
-                if update.clicked() {
-                    action = Some(PluginsAction::Update(Some(plugin)));
-                }
-            }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let name = folder_name(plugin);
-                match page {
-                    Some(page) => {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                        draw_link(ui, name, page);
-                    }
-                    None => {
-                        let name = RichText::new(name).strong();
-                        LongText::new(ui, ("plugin", plugin), name).show(ui);
-                    }
-                }
-                let systems = RichText::new(systems).weak();
-                LongText::new(ui, ("systems", plugin), systems).show(ui);
-            });
+            let systems = RichText::new(systems).weak();
+            LongText::new(ui, ("systems", plugin), systems).show(ui);
         });
     });
     let dir = shorten_home(plugin);
@@ -474,19 +462,21 @@ pub(crate) fn draw_plugins<'a>(
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
         ui.label(section_title(ui, "Installed"));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let reload = ui.button("Reload");
-            if reload.on_hover_text("Read the plugins again").clicked() {
+        from_right(ui, |ui| {
+            let reload = ActionButton::new("Reload").hint("Read the plugins again");
+            if reload.clicked(ui) {
                 action = Some(PluginsAction::Reload);
             }
             let has_user_dir = dirs
                 .iter()
                 .any(|dir| matches!(dir, PluginsDir::User(path) if path.is_dir()));
-            let update = ui
-                .add_enabled(has_user_dir && !installing, egui::Button::new("Update all"))
-                .on_hover_text("Update the plugins in the default folder")
-                .on_disabled_hover_text("No plugins to update, or busy with some");
-            if update.clicked() {
+            let update = ActionButton::new("Update all")
+                .hint("Update the plugins in the default folder")
+                .enabled(
+                    has_user_dir && !installing,
+                    "No plugins to update, or busy with some",
+                );
+            if update.clicked(ui) {
                 action = Some(PluginsAction::Update(None));
             }
         });
@@ -539,20 +529,21 @@ pub(crate) fn draw_plugin_folders<'a>(
         // Opening the one of the user creates it.
         let can_open = exists || matches!(dir, PluginsDir::User(_));
         ui.horizontal(|ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let open = ui
-                    .add_enabled(can_open, egui::Button::new("Open folder"))
-                    .on_hover_text("Show it in the file manager")
-                    .on_disabled_hover_text("It does not exist");
-                if open.clicked() {
-                    action = Some(PluginsAction::Open(dir));
-                }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            let open = ActionButton::new("Open folder")
+                .hint("Show it in the file manager")
+                .enabled(can_open, "It does not exist");
+            let ((), opens) = split_row(
+                ui,
+                |ui| open.clicked(ui),
+                |ui| {
                     ui.label(origin).on_hover_text(hint);
                     let path = RichText::new(shorten_home(dir.path())).weak();
                     LongText::new(ui, ("plugin folder", i), path).show(ui);
-                });
-            });
+                },
+            );
+            if opens {
+                action = Some(PluginsAction::Open(dir));
+            }
         });
     }
     action
@@ -583,10 +574,10 @@ fn draw_plugin_install(
         } else {
             "Enter a URL first"
         };
-        ui.add_enabled(ready, egui::Button::new(text))
-            .on_hover_text("As `qlover plugin install` does, into the default folder")
-            .on_disabled_hover_text(missing)
-            .clicked()
+        ActionButton::new(text)
+            .hint("As `qlover plugin install` does, into the default folder")
+            .enabled(ready, missing)
+            .clicked(ui)
     });
     (asked.button || (ready && asked.enter)).then_some(PluginsAction::Install)
 }

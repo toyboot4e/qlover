@@ -3,8 +3,8 @@
 use eframe::egui::{self, Align, Id, Key, Layout, Modifiers, RichText, Sense, TextEdit, Ui, vec2};
 
 use super::widgets::{
-    CARD_MARGIN, DENSE_GAP, ROW, Radio, confirm, entered, field_margin, focus_field, framed_field,
-    next_row, paint_shown_row, palette, profile_label, set_label,
+    ActionButton, CARD_MARGIN, DENSE_GAP, ROW, Radio, confirm, entered, field_margin, focus_field,
+    framed_field, next_row, paint_shown_row, palette, profile_label, set_label,
 };
 use crate::app::{App, NamedProfile, ProfileToName};
 
@@ -121,34 +121,35 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
             ui.spacing_mut().button_padding.x *= 0.6;
             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
             let text = |text| RichText::new(text).size(13.0);
-            add_new = ui
-                .button(text("+ New…").color(palette(ui).accent))
-                .on_hover_text("Add a profile with the default settings")
-                .on_disabled_hover_text(NAME_FIRST)
-                .clicked();
-            add_copy = ui
-                .button(text("Clone"))
-                .on_hover_text(format!("Add a copy of {shown}"))
-                .on_disabled_hover_text(NAME_FIRST)
-                .clicked();
-            remove = ui
-                .add_enabled(names.len() > 1, egui::Button::new(text("Remove…")))
-                .on_hover_text(format!("Remove {shown}"))
-                .on_disabled_hover_text(if names_new {
-                    NAME_FIRST
-                } else {
-                    "The only profile stays"
-                })
-                .clicked();
-            save = ui
-                .add_enabled(shown != default, egui::Button::new(text("Make default")))
-                .on_hover_text(format!("Start Qlover with {shown}"))
-                .on_disabled_hover_text(if names_new {
+            let why = |other: String| {
+                if names_new {
                     NAME_FIRST.to_owned()
                 } else {
-                    format!("Already the default: {shown}")
-                })
-                .clicked();
+                    other
+                }
+            };
+            add_new = ActionButton::new(text("+ New…").color(palette(ui).accent))
+                .hint("Add a profile with the default settings")
+                .enabled(!names_new, NAME_FIRST)
+                .clicked(ui);
+            add_copy = ActionButton::new(text("Clone"))
+                .hint(format!("Add a copy of {shown}"))
+                .enabled(!names_new, NAME_FIRST)
+                .clicked(ui);
+            remove = ActionButton::new(text("Remove…"))
+                .hint(format!("Remove {shown}"))
+                .enabled(
+                    !names_new && names.len() > 1,
+                    why("The only profile stays".to_owned()),
+                )
+                .clicked(ui);
+            save = ActionButton::new(text("Make default"))
+                .hint(format!("Start Qlover with {shown}"))
+                .enabled(
+                    !names_new && shown != default,
+                    why(format!("Already the default: {shown}")),
+                )
+                .clicked(ui);
         });
     });
     let moved = moved.filter(|(from, to)| from != to && *from < names.len());
@@ -250,9 +251,9 @@ fn draw_rename_button(ui: &mut Ui, row: egui::Rect, names_new: bool) -> bool {
     end.spacing_mut().interact_size.y = RENAME_HEIGHT;
     end.spacing_mut().button_padding = vec2(6.0, 2.0);
     let text = RichText::new("Rename…").size(13.0);
-    end.add_enabled(!names_new, egui::Button::new(text))
-        .on_disabled_hover_text(NAME_FIRST)
-        .clicked()
+    ActionButton::new(text)
+        .enabled(!names_new, NAME_FIRST)
+        .clicked(&mut end)
 }
 
 /// Draws the choice of a profile by its index, which follows the pointer while it is dragged. All

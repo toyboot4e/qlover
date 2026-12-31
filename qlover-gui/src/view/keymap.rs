@@ -15,8 +15,8 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        MAX_KEY, ROW, button_text_width, confirm, draw_items, draw_section_line, drop_down,
-        drop_down_width, palette, section_title, show_frames,
+        ActionButton, MAX_KEY, ROW, button_text_width, confirm, draw_items, draw_section_line,
+        drop_down, drop_down_width, from_right, palette, section_title, show_frames,
     },
 };
 use crate::app::App;
@@ -97,11 +97,10 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui, name_width: f32) {
 /// Draws the button to go back to the keys of the system.
 fn draw_reset_button(app: &mut App, ui: &mut Ui, machine: Machine) {
     let changed = app.shown_keymaps().is_changed(machine);
-    let reset = ui
-        .add_enabled(changed, egui::Button::new(RESET))
-        .on_hover_text("Go back to the keys of the system")
-        .on_disabled_hover_text("You changed no key of this protocol");
-    if reset.clicked() {
+    let reset = ActionButton::new(RESET)
+        .hint("Go back to the keys of the system")
+        .enabled(changed, "You changed no key of this protocol");
+    if reset.clicked(ui) {
         app.resetting_keymap = Some(machine);
     }
 }
@@ -138,9 +137,7 @@ fn draw_keymap_lists(app: &mut App, ui: &mut Ui, machine: Machine, has_reset: bo
             draw_keymap_system(app, ui, if fits { 0.0 } else { name_width });
         });
         if has_reset {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                draw_reset_button(app, ui, machine);
-            });
+            from_right(ui, |ui| draw_reset_button(app, ui, machine));
         }
     });
 }

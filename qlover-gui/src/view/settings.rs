@@ -1,8 +1,6 @@
 //! Pages of the settings.
 
-use eframe::egui::{
-    self, Align, Frame, Layout, Margin, RichText, ScrollArea, Sense, TextEdit, Ui, vec2,
-};
+use eframe::egui::{self, Frame, Margin, RichText, ScrollArea, Sense, TextEdit, Ui, vec2};
 use qlover::{
     config::{
         Args, Profile, Setting, SpacePlacement,
@@ -21,10 +19,11 @@ use super::{
     plugins::draw_plugins_page,
     profiles::draw_profiles,
     widgets::{
-        CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title, card_with_margin,
-        check_row, choice_name, choice_row, counted, draw_card_line, draw_field_row, draw_group,
-        draw_items, draw_link, draw_section, draw_tab_row, drop_down, drop_down_over, focus_field,
-        focus_stroke, is_macos, join_card_tab, light_row, palette, set_label, tab_name,
+        ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title,
+        card_with_margin, check_row, choice_name, choice_row, counted, draw_card_line,
+        draw_field_row, draw_group, draw_items, draw_link, draw_section, draw_tab_row, drop_down,
+        drop_down_over, focus_field, focus_stroke, is_macos, join_card_tab, light_row, palette,
+        set_label, split_row, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -318,21 +317,21 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     draw_section(ui, "Configuration folder");
     let dir = shorten_home(app.session.config().dir());
     ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let open = ui.button("Open folder");
-            if open.on_hover_text("Show it in the file manager").clicked() {
+        let buttons = |ui: &mut Ui| {
+            let open = ActionButton::new("Open folder").hint("Show it in the file manager");
+            if open.clicked(ui) {
                 app.show_config_dir();
             }
-            let reload = ui.button("Reload");
-            set_label(ui, &reload, "Reload the configuration");
-            let hint = "Read the configuration and the dictionaries again";
-            if reload.on_hover_text(hint).clicked() {
+            let reload = ActionButton::new("Reload")
+                .label("Reload the configuration")
+                .hint("Read the configuration and the dictionaries again");
+            if reload.clicked(ui) {
                 app.reload_config();
             }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.label("In use");
-                LongText::new(ui, "configuration folder", RichText::new(dir).weak()).show(ui);
-            });
+        };
+        split_row(ui, buttons, |ui| {
+            ui.label("In use");
+            LongText::new(ui, "configuration folder", RichText::new(dir).weak()).show(ui);
         });
     });
     if portable::has(app.session.config()) {
@@ -344,11 +343,12 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     let mut chooses = false;
     let edit = TextEdit::singleline(&mut app.config_dir).hint_text("Other folder path");
     let asked = draw_field_row(ui, "Path of the configuration folder", edit, |ui| {
-        let choose = ui.button("Choose…");
-        chooses = choose.on_hover_text("Pick another folder to use").clicked();
-        ui.add_enabled(named, egui::Button::new("Load"))
-            .on_disabled_hover_text("Enter a path first")
-            .clicked()
+        chooses = ActionButton::new("Choose…")
+            .hint("Pick another folder to use")
+            .clicked(ui);
+        ActionButton::new("Load")
+            .enabled(named, "Enter a path first")
+            .clicked(ui)
     });
     if chooses {
         app.open_config_dir();
@@ -411,17 +411,19 @@ pub(super) fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
 /// Draws where the log of strokes and translations is.
 fn draw_log_path(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let open = ui.button("Open folder");
-            if open.on_hover_text("Show it in the file manager").clicked() {
-                app.show_log_dir();
-            }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        let open = ActionButton::new("Open folder").hint("Show it in the file manager");
+        let ((), opens) = split_row(
+            ui,
+            |ui| open.clicked(ui),
+            |ui| {
                 ui.label("Log file");
                 let path = shorten_home(&app.session.log_path());
                 LongText::new(ui, "log file", RichText::new(path).weak()).show(ui);
-            });
-        });
+            },
+        );
+        if opens {
+            app.show_log_dir();
+        }
     });
 }
 

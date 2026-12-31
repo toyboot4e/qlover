@@ -13,8 +13,8 @@ use qlover::model::{
 use super::{
     settings::draw_board_list,
     widgets::{
-        LongText, MAX_KEY, SUGGESTION_TEXT, card, draw_heading, draw_section, fixed_area, palette,
-        short_system,
+        LongText, MAX_KEY, SUGGESTION_TEXT, card, draw_heading, draw_section, fixed_area,
+        from_right, palette, short_system,
     },
 };
 use crate::app::App;
@@ -120,7 +120,7 @@ fn draw_system_name(app: &App, ui: &mut Ui) {
     }
     let system = app.session.system_name();
     let name = RichText::new(short_system(system)).weak();
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    from_right(ui, |ui| {
         ui.add(egui::Label::new(name).selectable(false).truncate())
             .on_hover_text(format!("System of the profile: {system}"));
     });
