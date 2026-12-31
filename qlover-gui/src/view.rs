@@ -17,18 +17,16 @@ use eframe::egui::{
 };
 use qlover::{EngineRequest, EntryField, config::app::WindowLayout};
 
-use crate::app::{App, Entry, LogTab, SettingsPage};
+use crate::app::{App, Entry, LogTab};
 use bar::{BAR_HEIGHT, act_as_title_bar, draw_bar, draw_permissions, switch_layout};
 use board::draw_board;
 use dictionaries::{draw_dictionaries, take_undo_keys};
 use icon::mark;
 use keymap::draw_keymap_reset;
 use lookup::{draw_lookup, draw_window};
-use plugins::{
-    draw_plugin_removal, draw_plugin_replacement, draw_plugins_tab, draw_welcome, draw_welcome_end,
-};
+use plugins::{draw_plugin_removal, draw_plugin_replacement, draw_welcome, draw_welcome_end};
 use profiles::draw_profile_removal;
-use settings::{DICTIONARIES, draw_settings};
+use settings::draw_settings;
 use widgets::{
     BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS, ROW, SETTINGS_SHORTCUT,
     card, counted, draw_tab_row, fixed_area, is_macos, palette, set_label, tab_name,
@@ -243,12 +241,8 @@ fn paint_background(ui: &Ui) {
 /// Adds the files dropped on the window to the dictionaries.
 fn add_dropped_files(app: &mut App, ctx: &egui::Context) {
     let dropped = ctx.input(|i| i.raw.dropped_files.clone());
-    let is_listed = app.show_settings
-        && app.settings_page == SettingsPage::Profiles
-        && app.settings_section == Some(DICTIONARIES);
-    if !dropped.is_empty() && !is_listed {
-        app.show_settings = false;
-        app.log_tab = LogTab::Dictionaries;
+    if !dropped.is_empty() {
+        app.show_dictionaries();
     }
     for file in dropped {
         app.add_dictionary(&file.path().display().to_string());
@@ -298,7 +292,6 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
     };
     tab(app, LogTab::Lookup, "Lookup".into());
     tab(app, LogTab::Dictionaries, "Dictionaries".into());
-    tab(app, LogTab::Plugins, "Plugins".into());
     tab(app, LogTab::Strokes, "Strokes".into());
     let errors = app.unread_errors;
     let mut messages = RichText::new("Messages");
@@ -333,12 +326,11 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
     card(ui, |ui| {
         let behind = ui.painter().add(egui::Shape::Noop);
         let narrow = ui.available_width() < NARROW_TABS;
-        draw_tab_row(ui, CARD_MARGIN, 5, |ui| draw_tab_names(app, ui, narrow));
+        draw_tab_row(ui, CARD_MARGIN, 4, |ui| draw_tab_names(app, ui, narrow));
         let mut focus = None;
         match app.log_tab {
             LogTab::Lookup => focus = draw_lookup(app, ui, bottom),
             LogTab::Dictionaries => draw_dictionaries(app, ui, bottom),
-            LogTab::Plugins => draw_plugins_tab(app, ui, bottom),
             LogTab::Strokes => draw_strokes(app, ui, bottom),
             LogTab::Messages => draw_messages(app, ui, bottom),
         }

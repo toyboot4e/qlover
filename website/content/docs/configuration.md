@@ -57,7 +57,7 @@ qlover plugin update # later
 qlover plugin uninstall qlover-defaults # to remove it
 ```
 
-The Plugins tab of the GUI installs, updates, reinstalls and uninstalls plugins too.
+The Plugins page in the settings of the GUI installs, updates, reinstalls and uninstalls plugins too.
 
 It goes into the folder of plugins:
 

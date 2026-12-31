@@ -29,7 +29,7 @@ const REDO_SHORTCUT: KeyboardShortcut =
 const DICTIONARY_ROW: f32 = 32.0;
 
 /// What the order of the dictionaries is for.
-pub(super) const DICTIONARY_ORDER: &str = "The first one with the longest outline wins";
+const DICTIONARY_ORDER: &str = "The first one with the longest outline wins";
 
 /// Why a change of what is being read again is not possible.
 pub(super) const WHILE_READING: &str = "Wait until the files are read";
@@ -76,12 +76,6 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
         area.ctx()
             .request_discard("the controls were laid out for another height");
     }
-}
-
-/// Draws the dictionaries of the profile in use, and the controls to add one.
-pub(super) fn draw_profile_dictionaries(app: &mut App, ui: &mut Ui) {
-    draw_dictionary_list(app, ui);
-    draw_new_dictionary(app, ui);
 }
 
 /// Row that the user drags in a list.

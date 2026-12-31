@@ -15,8 +15,7 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        MAX_KEY, ROW, confirm, draw_items, draw_section_line, drop_down, palette, section_title,
-        show_frames,
+        MAX_KEY, ROW, button_text_width, confirm, draw_items, drop_down, palette, show_frames,
     },
 };
 use crate::app::App;
@@ -24,6 +23,12 @@ use crate::app::App;
 /// Size of a button that picks the steno key of a key, which has a short text but is to be easy to
 /// click.
 const KEY_CHOICE: egui::Vec2 = vec2(44.0, 36.0);
+
+/// Name of the button to go back to the keys of the system.
+const RESET: &str = "Reset keymap…";
+
+/// Space between the lists above the keys, which keeps each with its name.
+const LISTS_GAP: f32 = 20.0;
 
 /// Buttons in a row of the steno keys to pick from.
 const KEY_CHOICES: f32 = 7.0;
@@ -42,8 +47,9 @@ pub(super) fn choice<'a>(
     )
 }
 
-/// Draws the list of the systems whose keymaps show, which tells the one of the profile.
-fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
+/// Draws the list of the systems whose keymaps show, which tells the one of the profile, after its
+/// name in a width at least.
+fn draw_keymap_system(app: &mut App, ui: &mut Ui, name_width: f32) {
     let in_use = app.session.system_name().clone();
     let shown = app.shown_keymaps().system().clone();
     let name = |system: &SystemSource| {
@@ -54,7 +60,8 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
         }
     };
     let mut picked = None;
-    let label = ui.label(section_title(ui, "System keymap"));
+    let label = ui.label("System");
+    ui.add_space((name_width - label.rect.width()).max(0.0));
     drop_down(ui, "keymap system", name(&shown), |ui| {
         draw_items(ui, |ui, items| {
             for system in app.session.systems() {
@@ -71,10 +78,10 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws the list of the devices whose keymap shows, which changes nothing by itself.
+/// Draws the list of the protocols whose keymap shows, which changes nothing by itself.
 fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
-    let label = ui.label(section_title(ui, "Device"));
-    drop_down(ui, "keymap device", shown.label().to_owned(), |ui| {
+    let label = ui.label("Protocol");
+    drop_down(ui, "keymap protocol", shown.label().to_owned(), |ui| {
         draw_items(ui, |ui, items| {
             for machine in Machine::ALL {
                 if items.draw(ui, machine == shown, machine.label()) {
@@ -84,7 +91,19 @@ fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
         });
     })
     .labelled_by(label.id)
-    .on_hover_text("Device whose keys show below");
+    .on_hover_text("Protocol of the devices whose keys show below");
+}
+
+/// Draws the button to go back to the keys of the system.
+fn draw_reset_button(app: &mut App, ui: &mut Ui, machine: Machine) {
+    let changed = app.shown_keymaps().is_changed(machine);
+    let reset = ui
+        .add_enabled(changed, egui::Button::new(RESET))
+        .on_hover_text("Go back to the keys of the system")
+        .on_disabled_hover_text("You changed no key of this protocol");
+    if reset.clicked() {
+        app.resetting_keymap = Some(machine);
+    }
 }
 
 /// Draws the keys of a device with the steno keys that they press, which a click changes.
@@ -93,61 +112,62 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
         .keymap_machine
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
-    let labels = ["System keymap", "Device"].map(|label| {
-        let wrap = Some(egui::TextWrapMode::Extend);
-        let label = egui::WidgetText::from(section_title(ui, label));
-        let label = label.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Body);
-        label.size().x.ceil()
-    });
-    let lists = labels.iter().sum::<f32>() + 2.0 * ui.spacing().combo_width;
-    let fits = lists + 3.0 * ui.spacing().item_spacing.x <= ui.available_width();
-    ui.horizontal(|ui| {
-        ui.set_min_height(ROW);
-        // A long name takes what the other list leaves.
-        let other = if fits {
-            labels[1] + ui.spacing().combo_width + 3.0 * ui.spacing().item_spacing.x
-        } else {
-            0.0
-        };
-        let width = ui.available_width() - other;
-        let row = egui::Layout::left_to_right(egui::Align::Center);
-        ui.allocate_ui_with_layout(vec2(width, ROW), row, |ui| {
-            ui.set_min_height(ROW);
-            draw_keymap_system(app, ui);
+    let has_keymaps = app.other_keymaps.is_some() || app.session.has_system();
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = ROW;
+        let gap = ui.spacing().item_spacing.x;
+        let list = ui.spacing().combo_width + gap;
+        let [system, protocol_name] =
+            ["System", "Protocol"].map(|name| button_text_width(ui, name));
+        let protocol = LISTS_GAP + protocol_name + gap + list;
+        let lists = system + gap + list + protocol;
+        let fits = lists <= ui.available_width();
+        let button = button_text_width(ui, RESET) + 2.0 * ui.spacing().button_padding.x;
+        let has_reset = has_keymaps && lists + LISTS_GAP + button <= ui.available_width();
+        ui.horizontal(|ui| {
+            // A long name takes what the rest leaves.
+            let mut left = ui.available_width();
+            if fits {
+                left -= protocol;
+            }
+            if has_reset {
+                left -= LISTS_GAP + button;
+            }
+            ui.scope(|ui| {
+                ui.set_max_width(left);
+                // The lists are below each other if they do not fit in a row.
+                let name = if fits { 0.0 } else { protocol_name };
+                draw_keymap_system(app, ui, name);
+            });
+            if fits {
+                ui.add_space(LISTS_GAP - gap);
+                draw_keymap_machine(app, ui, machine);
+            }
+            if has_reset {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    draw_reset_button(app, ui, machine);
+                });
+            }
         });
-        if fits {
-            draw_keymap_machine(app, ui, machine);
+        if !fits {
+            ui.horizontal(|ui| draw_keymap_machine(app, ui, machine));
+        }
+        if !has_keymaps {
+            ui.weak("Needs the system of the profile");
+            return;
+        }
+        let system = app.shown_keymaps().system().clone();
+        ui.weak(format!(
+            "Click a key to change what it presses in every profile that uses {system}"
+        ));
+        if !has_reset {
+            draw_reset_button(app, ui, machine);
         }
     });
-    if !fits {
-        ui.horizontal(|ui| {
-            ui.set_min_height(ROW);
-            draw_keymap_machine(app, ui, machine);
-        });
-    }
-    draw_section_line(ui);
-    if app.other_keymaps.is_none() && !app.session.has_system() {
-        ui.weak("Needs the system of the profile");
+    if !has_keymaps {
         return;
     }
     let keymaps = app.shown_keymaps().clone();
-    ui.scope(|ui| {
-        ui.spacing_mut().interact_size.y = ROW;
-        ui.horizontal_wrapped(|ui| {
-            ui.weak(format!(
-                "Click a key to change what it presses in every profile that uses {}",
-                keymaps.system()
-            ));
-            let changed = keymaps.is_changed(machine);
-            let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
-            let reset = reset
-                .on_hover_text("Go back to the keys of the system")
-                .on_disabled_hover_text("You changed no key of this device");
-            if reset.clicked() {
-                app.resetting_keymap = Some(machine);
-            }
-        });
-    });
     let places = key_places(machine);
     let edge = |of: fn(&Place) -> u16| places.iter().map(|(_, p)| of(p)).max().unwrap_or(0);
     let keys = |n: u16| f32::from(n) / f32::from(KEY);

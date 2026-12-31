@@ -83,8 +83,6 @@ pub(crate) enum LogTab {
     Lookup,
     /// Dictionaries of the profile.
     Dictionaries,
-    /// Plugins with their folders.
-    Plugins,
     /// Chords, as strokes or not.
     Strokes,
     /// What changed and what failed.
@@ -98,19 +96,27 @@ pub(crate) enum SettingsPage {
     Profiles,
     /// Keymaps of the systems, which profiles share.
     Keymaps,
+    /// Plugins with their folders.
+    Plugins,
     /// Settings of the application.
     Application,
 }
 
 impl SettingsPage {
     /// All pages in order.
-    pub(crate) const ALL: [Self; 3] = [Self::Profiles, Self::Keymaps, Self::Application];
+    pub(crate) const ALL: [Self; 4] = [
+        Self::Profiles,
+        Self::Keymaps,
+        Self::Plugins,
+        Self::Application,
+    ];
 
     /// Returns the name of the page.
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Profiles => "Profiles",
             Self::Keymaps => "Keymaps",
+            Self::Plugins => "Plugins",
             Self::Application => "Application",
         }
     }
@@ -1063,6 +1069,12 @@ impl App {
         self.log_tab = LogTab::Lookup;
         self.show_settings = false;
         self.focus_lookup = true;
+    }
+
+    /// Shows the tab of the dictionaries, also from the settings.
+    pub(crate) fn show_dictionaries(&mut self) {
+        self.show_settings = false;
+        self.log_tab = LogTab::Dictionaries;
     }
 
     /// Opens the window that lists the entries of a dictionary, by its index.

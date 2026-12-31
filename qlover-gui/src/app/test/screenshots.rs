@@ -73,7 +73,7 @@ const SCREENS: &[Screen] = &[
         name: "plugins",
         differs: None,
         start: Gui::new,
-        open: |gui| gui.click("Plugins"),
+        open: |gui| gui.open_plugins(),
     },
     Screen {
         name: "uninstall",
@@ -81,7 +81,7 @@ const SCREENS: &[Screen] = &[
         start: Gui::new,
         open: |gui| {
             let dir = gui.app().session.plugins()[0].dir().to_owned();
-            gui.click("Plugins");
+            gui.open_plugins();
             gui.harness.state_mut().uninstalled_plugin = Some(dir);
             gui.run();
         },
@@ -124,17 +124,6 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
-        name: "profile-dictionaries",
-        differs: None,
-        start: Gui::new,
-        open: |gui| {
-            gui.click("Settings");
-            gui.click("Dictionaries");
-            gui.click("System dictionaries");
-            gui.click("builtin:numbers");
-        },
-    },
-    Screen {
         name: "application",
         differs: None,
         start: Gui::new,
@@ -150,7 +139,7 @@ const SCREENS: &[Screen] = &[
         open: |gui| {
             gui.click("Settings");
             gui.click("Keymaps");
-            gui.pick("Device", "Keyboard");
+            gui.pick("Protocol", "Keyboard");
             gui.harness
                 .get_by_label("space presses nothing")
                 .scroll_to_me();
@@ -195,7 +184,7 @@ const SCREENS: &[Screen] = &[
         start: Gui::new,
         open: |gui| {
             gui.harness.state_mut().taken_dir = |_| Some("plugins/qlover-defaults".into());
-            gui.click("Plugins");
+            gui.open_plugins();
             gui.click("Fill in qlover-defaults");
             gui.click("Install");
         },
@@ -284,9 +273,9 @@ fn start_empty(dir: &Path) -> Gui {
     Gui::of(OperatingSystem::default(), setup.0)
 }
 
-/// Installs the default plugin from the tab.
+/// Installs the default plugin from the settings.
 fn install_defaults(gui: &mut Gui) {
-    gui.click("Plugins");
+    gui.open_plugins();
     gui.click("Fill in qlover-defaults");
     gui.click("Install");
     gui.wait_for_plugin();

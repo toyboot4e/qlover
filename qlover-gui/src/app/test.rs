@@ -212,6 +212,14 @@ impl Gui {
         self.run();
     }
 
+    /// Opens the page of the plugins in the settings.
+    fn open_plugins(&mut self) {
+        if !self.app().show_settings {
+            self.click("Settings");
+        }
+        self.click_page(SettingsPage::Plugins);
+    }
+
     /// Clicks an item of an open menu, which `behind` is not one of.
     fn click_item(&mut self, label: &str, behind: Option<Rect>) {
         let items = self.harness.get_all_by_label(label);
@@ -316,7 +324,10 @@ fn write_systems(dir: &Path) {
 
 /// Creates a directory with a profile of two dictionaries.
 fn directory() -> tempfile::TempDir {
-    Config::take_plugins_beside();
+    // The recipe of the screenshots has a folder of plugins.
+    if std::env::var_os("QLOVER_SCREENSHOTS").is_none() {
+        Config::take_plugins_beside();
+    }
     let dir = tempfile::tempdir().unwrap();
     let config = "[profiles.default]\ndictionaries = [\"user.json\", \"main.json\"]\n\n[profiles.quiet]\ndictionaries = [\"user.json\"]\n";
     let main = r##"{
@@ -353,7 +364,7 @@ fn strokes_show_with_the_outlines_of_the_last_words() {
 #[proptest(cases = 12)]
 fn a_page_of_the_settings_shows_alone(
     #[strategy(420.0..1400.0f32)] width: f32,
-    #[strategy(prop::collection::vec(0..3usize, 1..5))] pages: Vec<usize>,
+    #[strategy(prop::collection::vec(0..4usize, 1..5))] pages: Vec<usize>,
 ) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
@@ -363,8 +374,9 @@ fn a_page_of_the_settings_shows_alone(
     prop_assert!(gui.shows("+ New…"));
     for page in pages {
         gui.click_page(SettingsPage::ALL[page]);
-        let shown = ["+ New…", "System keymap", "Appearance"].map(|label| gui.shows(label));
-        prop_assert_eq!(shown, [0, 1, 2].map(|i| i == page));
+        let shown = ["+ New…", "Reset keymap…", "Install a plugin", "Appearance"];
+        let shown = shown.map(|label| gui.shows(label));
+        prop_assert_eq!(shown, [0, 1, 2, 3].map(|i| i == page));
     }
 }
 
@@ -387,7 +399,7 @@ fn a_click_on_a_key_changes_what_it_presses() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Keymaps);
-    gui.pick("Device", "Keyboard");
+    gui.pick("Protocol", "Keyboard");
     let bit = Machine::Keyboard.key_bit("space").unwrap();
     let presses = |gui: &Gui| {
         let keys = gui.app().session.device_keys(Machine::Keyboard);
@@ -464,7 +476,7 @@ fn the_keymap_of_another_system_changes_without_using_it() {
     let other = systems.iter().find(|s| s.to_string().contains("other"));
     let other = other.unwrap().clone();
     gui.harness
-        .get_by_role_and_label(Role::ComboBox, "System keymap")
+        .get_by_role_and_label(Role::ComboBox, "System")
         .click();
     gui.run();
     assert!(gui.shows(&format!("{in_use} (in use)")));
@@ -955,8 +967,6 @@ fn the_configuration_folder_in_use_opens() {
     open(&mut gui);
     assert!(dir.path().join("shown").exists());
     assert_eq!(gui.app().unread_errors, 0);
-    // The folders of the plugins are below it.
-    assert!(gui.shows("Plugin folders"));
     gui.harness.state_mut().show_folder = |_| Err(io::Error::other("no file manager"));
     open(&mut gui);
     assert!(gui.app().unread_errors > 0);
@@ -1045,8 +1055,7 @@ fn the_plugin_folders_show_and_open(
     });
     let dirs = dirs.collect::<Vec<_>>();
     let draw = |ui: &mut eframe::egui::Ui, opened: &mut Vec<PathBuf>| {
-        if let Some(PluginsAction::Open(dir)) = view::plugins::draw_plugin_folders(ui, &dirs, false)
-        {
+        if let Some(PluginsAction::Open(dir)) = view::plugins::draw_plugin_folders(ui, &dirs) {
             opened.push(dir.path().to_owned());
         }
     };
@@ -1083,7 +1092,7 @@ fn the_plugin_folders_show_and_open(
 fn the_plugins_reload_with_the_system_in_use() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.click("Plugins");
+    gui.open_plugins();
     let system = dir.path().join("systems/english/system.toml");
     let toml = fs::read_to_string(&system).unwrap();
     fs::write(&system, "not a system").unwrap();
@@ -1113,7 +1122,7 @@ fn a_plugin_installs_from_its_url() {
             _ => Err(io::Error::other(format!("nothing at {url}")).into()),
         }
     };
-    gui.click("Plugins");
+    gui.open_plugins();
     let finish = |gui: &mut Gui| {
         // A click or a key takes a few frames.
         for _ in 0..10 {
@@ -1175,7 +1184,7 @@ fn an_installed_plugin_is_replaced_once_confirmed() {
         Ok(())
     };
     app.plugin_url = "https://example.com/mine".to_owned();
-    gui.click("Plugins");
+    gui.open_plugins();
     for replace in [false, true] {
         gui.click("Install");
         assert!(gui.shows("Replace mine?"));
@@ -1350,7 +1359,7 @@ fn an_optional_source_tells_how_its_download_ends() {
             _ => Err(io::Error::other(format!("no {command}")).into()),
         }
     };
-    gui.click("Plugins");
+    gui.open_plugins();
     let plugin = Path::new("plugins/mine");
     for (fetched, notice) in [
         (true, "Downloaded words"),
@@ -1377,7 +1386,7 @@ fn installed_plugins_update_and_reinstall_by_name() {
         _ => Err(io::Error::other(format!("no {command} of {name}")).into()),
     };
     app.plugin_url = "https://example.com/mine".to_owned();
-    gui.click("Plugins");
+    gui.open_plugins();
     let last = |gui: &Gui| gui.app().messages.back().map(|m| m.1.clone());
     let loaded = Some(Entry::Message("plugins loaded".to_owned()));
     for (name, notice) in [
@@ -1437,8 +1446,9 @@ fn a_plugin_is_uninstalled_once_confirmed(is_in_use: bool, confirms: bool, fails
         PathBuf::from("plugins/mine")
     };
     prop_assert_eq!(app.session.has_system_in(&folder), is_in_use);
-    app.uninstalled_plugin = Some(folder.clone());
-    gui.click("Plugins");
+    gui.open_plugins();
+    gui.harness.state_mut().uninstalled_plugin = Some(folder);
+    gui.run();
     prop_assert_eq!(gui.shows("The system in use"), is_in_use);
     prop_assert!(!gui.app().is_installing());
     if is_in_use {
@@ -1483,7 +1493,7 @@ fn an_installation_without_git_tells_how_to_get_it() {
     for (os, advice) in systems {
         let dir = directory();
         let mut gui = Gui::on(os, dir.path());
-        gui.click("Plugins");
+        gui.open_plugins();
         for has_git in [false, true] {
             gui.harness.state_mut().install_plugin = if has_git {
                 |_, _, _, _| Err(io::Error::other("offline").into())
@@ -1525,7 +1535,7 @@ fn a_dismissed_welcome_stays_away() {
     gui.click("Dismiss");
     assert!(!gui.shows("Welcome to Qlover"));
     assert_eq!(gui.app().unread_errors, 0);
-    gui.click("Plugins");
+    gui.open_plugins();
     assert!(gui.shows("Fill in qlover-defaults"));
 
     let gui = start();
@@ -1695,7 +1705,7 @@ fn a_button_fills_in_the_url_of_the_default_plugin() {
         assert_eq!(url, "https://github.com/toyboot4e/qlover-defaults");
         Ok(())
     };
-    gui.click("Plugins");
+    gui.open_plugins();
     let installed = gui.app().session.has_default_plugin();
     assert_eq!(gui.shows("Fill in qlover-defaults"), !installed);
     if installed {
@@ -1744,7 +1754,7 @@ fn the_tabs_fit_on_one_line(
         1..100 => format!("Messages ({errors})"),
         _ => "Messages (99+)".to_owned(),
     };
-    let tabs = ["Lookup", "Dictionaries", "Plugins", "Strokes", &messages];
+    let tabs = ["Lookup", "Dictionaries", "Strokes", &messages];
     let tabs = tabs.map(|tab| gui.harness.get_by_label(tab).rect());
     for pair in tabs.windows(2) {
         prop_assert!((pair[0].right() - pair[1].left()).abs() < 1.0);
@@ -1752,16 +1762,16 @@ fn the_tabs_fit_on_one_line(
         prop_assert!(pair[0].height() >= 36.0, "{}", pair[0].height());
     }
     // They share what is left up to a point, so that they are easy to click.
-    let last = tabs[4].right();
+    let last = tabs[3].right();
     let left = width - tabs[0].left() - last;
     let is_wide = tabs[0].width() > 80.0;
     prop_assert!(is_wide || left < 30.0, "{left} {tabs:?}");
     // The tabs may reach the edge of the card, whose margin is the same on both sides.
     let margin = if width < 700.0 { tabs[0].left() } else { 23.0 };
     prop_assert!(
-        tabs[4].right() <= width - margin + 0.5,
+        tabs[3].right() <= width - margin + 0.5,
         "{}",
-        tabs[4].right()
+        tabs[3].right()
     );
 }
 
@@ -3198,7 +3208,6 @@ fn each_line_of_the_log_goes_to_its_tab(
         LogStep::Error,
         LogStep::Open(LogTab::Lookup),
         LogStep::Open(LogTab::Dictionaries),
-        LogStep::Open(LogTab::Plugins),
         LogStep::Open(LogTab::Strokes),
         LogStep::Open(LogTab::Messages),
     ]), 0..12))]
@@ -3227,9 +3236,7 @@ fn each_line_of_the_log_goes_to_its_tab(
                 unread += 1;
                 Event::OutputFailed(i.to_string())
             }
-            LogStep::Open(
-                tab @ (LogTab::Lookup | LogTab::Dictionaries | LogTab::Plugins | LogTab::Strokes),
-            ) => {
+            LogStep::Open(tab @ (LogTab::Lookup | LogTab::Dictionaries | LogTab::Strokes)) => {
                 gui.click(&format!("{tab:?}"));
                 continue;
             }
@@ -3851,7 +3858,7 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
             .get_by_role_and_label(Role::ComboBox, name)
             .rect()
     };
-    let (system, device) = (list("System keymap"), list("Device"));
+    let (system, device) = (list("System"), list("Protocol"));
     prop_assert!(!system.intersects(device), "{system} {device}");
     let apart = device.center().y - system.center().y;
     prop_assert!(
@@ -4483,17 +4490,17 @@ fn every_control_has_a_name() {
         }
     };
     gui.type_text("cat");
-    for tab in ["Lookup", "Dictionaries", "Plugins", "Strokes", "Messages"] {
+    for tab in ["Lookup", "Dictionaries", "Strokes", "Messages"] {
         gui.click(tab);
         check(&gui);
     }
     gui.click("Settings");
     for page in [
-        "Dictionaries",
         "System",
         "Output",
         "Log files",
         "Keymaps",
+        "Plugins",
         "Application",
     ] {
         gui.click(page);
@@ -4614,7 +4621,7 @@ fn the_steno_keys_to_pick_are_easy_to_click(#[strategy(420.0..1400.0f32)] width:
     gui.open_page(SettingsPage::Keymaps);
     gui.harness.set_size(vec2(width, 640.0));
     gui.run();
-    gui.pick("Device", "Keyboard");
+    gui.pick("Protocol", "Keyboard");
     gui.click("space presses nothing");
     for key in ["#", "S-", "*", "-Z", "Nothing"] {
         let key = gui.harness.get_by_role_and_label(Role::Button, key).rect();
@@ -4765,7 +4772,7 @@ fn escape_closes_the_settings_after_what_is_over_them() {
 
     gui.open_page(SettingsPage::Keymaps);
     gui.harness
-        .get_by_role_and_label(Role::ComboBox, "System keymap")
+        .get_by_role_and_label(Role::ComboBox, "System")
         .click();
     gui.run();
     gui.press(Key::Escape);
@@ -5140,9 +5147,9 @@ fn the_tabs_are_as_high_whichever_is_open(
     gui.harness.set_size(vec2(width, height));
     gui.click("Dictionaries");
     gui.scroll(5000.0);
-    let top = |gui: &Gui| gui.harness.get_by_label("Plugins").rect().top();
+    let top = |gui: &Gui| gui.harness.get_by_label("Lookup").rect().top();
     let before = top(&gui);
-    for tab in ["Lookup", "Plugins", "Strokes", "Messages", "Dictionaries"] {
+    for tab in ["Lookup", "Strokes", "Messages", "Dictionaries"] {
         gui.click(tab);
         prop_assert_eq!(top(&gui), before, "{}", tab);
     }
@@ -5218,7 +5225,8 @@ fn the_folders_in_the_settings_reload() {
 
     let system = dir.path().join("systems/english/system.toml");
     fs::write(&system, "not a system").unwrap();
-    gui.click("Reload the plugins");
+    gui.open_plugins();
+    gui.click("Reload");
     assert!(gui.app().unread_errors > 0);
 }
 
@@ -5260,33 +5268,29 @@ impl eframe::egui::DroppedFile for Dropped {
     }
 }
 
-/// Checks that the settings of a profile have its dictionaries, which can be changed there as in
-/// the tab, and that they stay open as files are dropped on them.
+/// Checks that the settings of a profile tell how many dictionaries it has and lead to their tab,
+/// as files dropped on the settings do.
 #[test]
-fn the_settings_of_a_profile_have_its_dictionaries() {
+fn the_settings_of_a_profile_lead_to_its_dictionaries() {
     let dir = directory();
     let dropped = dir.path().join("dropped.json");
     fs::write(&dropped, "{}").unwrap();
     let mut gui = Gui::new(dir.path());
+    gui.harness
+        .state_mut()
+        .change_dictionaries(DictionaryAction::Enable(0, false));
+    let shows_tab = |gui: &Gui| !gui.app().show_settings && gui.shows("Dictionaries of default");
     gui.open_settings();
-    gui.click(view::settings::DICTIONARIES);
-    let count = gui.app().session.dictionaries().len();
-    gui.click("System dictionaries");
-    gui.click("builtin:numbers");
-    assert_eq!(gui.app().session.dictionaries().len(), count + 1);
-    gui.click("Undo");
-    assert_eq!(gui.app().session.dictionaries().len(), count);
+    gui.click("System");
+    assert!(gui.shows("2 dictionaries, 1 off"));
+    gui.click("Edit dictionaries");
+    assert!(shows_tab(&gui));
+    gui.click("Lookup");
+    gui.click("Settings");
     gui.harness.input_mut().dropped_files = vec![Arc::new(Dropped(dropped))];
     gui.run();
-    assert!(gui.app().show_settings);
-    assert_eq!(gui.app().session.dictionaries().len(), count + 1);
-
-    let title = "Dictionaries of default";
-    assert!(!gui.shows(title));
-    gui.harness.state_mut().show_settings = false;
-    gui.run();
-    gui.click("Dictionaries");
-    assert!(gui.shows(title));
+    assert!(shows_tab(&gui));
+    assert_eq!(gui.app().session.dictionaries().len(), 3);
 }
 
 /// Checks that the names of the sections of a profile fit on one line in the narrowest window.
@@ -5296,7 +5300,7 @@ fn the_sections_of_a_profile_fit_on_one_line(#[strategy(420.0..1400.0f32)] width
     let mut gui = Gui::new(dir.path());
     gui.harness.set_size(vec2(width, 900.0));
     gui.open_settings();
-    let tops = ["Devices", "Dictionaries", "System", "Output", "Log files"];
+    let tops = ["Devices", "System", "Output", "Log files"];
     let tops = tops.map(|name| gui.harness.get_by_label(name).rect().top());
     prop_assert!(tops.iter().all(|top| *top == tops[0]), "{tops:?}");
 }

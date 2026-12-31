@@ -37,10 +37,11 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - A text field has its buttons at the right, and enter does what the button that takes the text does (`draw_field_row`).
 - A window or dialog has a heading with a cross, and closes by the cross, the button to cancel or escape. (`draw_window_heading`)
 - The card of the settings hangs from their button, which looks like a tab of it while they are open. It fills the window, and fades in as it comes down a little, and what was there is back at once when it closes. (`the_settings_hang_from_their_button`, `the_settings_close_at_once`, `the_settings_fill_the_window`)
-- What the user changes while stroking is outside the settings, and in them too if it belongs to a profile: the devices in the bar, and the dictionaries in a tab that names the profile. (`the_settings_of_a_profile_have_its_dictionaries`)
+- What the user changes while stroking is outside the settings: the devices in the bar, and the dictionaries in a tab that names the profile. What belongs to the whole application, as the plugins, is only in the settings.
+- A list is in one place. Where else it belongs, a line sums it up with a button that leads to it, as the dictionaries in the settings of a profile. (`the_settings_of_a_profile_lead_to_its_dictionaries`)
 - The profiles and their settings scroll by themselves if they are beside each other, below the names of the sections. (`each_column_of_the_settings_scrolls_by_itself`)
 - The settings close by their button and by escape, once nothing is over them. (`escape_closes_the_settings_after_what_is_over_them`)
-- Tabs are not directly below other tabs. What only picks what to look at, as the system and the device of a keymap, is a list that drops down in the heading above it, as that of the keyboard display: radio buttons and checkboxes change settings.
+- Tabs are not directly below other tabs. What only picks what to look at, as the system and the protocol of a keymap, is a list that drops down above it, beside its name: radio buttons and checkboxes change settings.
 - The button that acts is the last one at the right, after the one that cancels or goes back (`draw_answers`). In a confirmation, it is red. (`dialogs_have_the_button_that_acts_last`)
 
 ## Controls

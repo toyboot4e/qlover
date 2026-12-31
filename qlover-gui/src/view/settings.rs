@@ -16,22 +16,18 @@ use qlover::{
 
 use super::{
     bar::{draw_devices, layout_row},
-    dictionaries::{DICTIONARY_ORDER, draw_profile_dictionaries},
     icon::{draw_icon, mark},
     keymap::draw_keymap,
-    plugins::{PluginsAction, draw_plugin_folders},
+    plugins::draw_plugins_page,
     profiles::draw_profiles,
     widgets::{
         CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title, card_with_margin,
-        check_row, choice_name, choice_row, draw_card_line, draw_field_row, draw_group, draw_items,
-        draw_link, draw_section, draw_tab_row, drop_down, drop_down_over, focus_field,
+        check_row, choice_name, choice_row, counted, draw_card_line, draw_field_row, draw_group,
+        draw_items, draw_link, draw_section, draw_tab_row, drop_down, drop_down_over, focus_field,
         focus_stroke, is_macos, join_card_tab, light_row, palette, set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
-
-/// Section of the settings of a profile with its dictionaries, which a tab has as well.
-pub(crate) const DICTIONARIES: &str = "Dictionaries";
 
 /// Note beside the heading of settings that do nothing for Gemini PR, which names the others.
 pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards only";
@@ -82,6 +78,7 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
                 match app.settings_page {
                     SettingsPage::Profiles => draw_profiles_page(app, ui),
                     SettingsPage::Keymaps => draw_keymap(app, ui),
+                    SettingsPage::Plugins => draw_plugins_page(app, ui),
                     SettingsPage::Application => draw_app_settings(app, ui),
                 }
             });
@@ -163,15 +160,10 @@ fn draw_section_names(app: &mut App, ui: &mut Ui) -> &'static str {
     settings.retain(|setting| !is_elsewhere(setting));
     let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
     sections.dedup();
-    sections.insert(1, DICTIONARIES);
     let shown = app.settings_section.unwrap_or(sections[0]);
     draw_tab_row(ui, 0.0, sections.len(), |ui| {
         for section in sections {
-            let mut name = tab_name(ui, section == shown, false, section);
-            if section == DICTIONARIES {
-                name = name.on_hover_text(DICTIONARY_ORDER);
-            }
-            if name.clicked() {
+            if tab_name(ui, section == shown, false, section).clicked() {
                 app.settings_section = Some(section);
             }
         }
@@ -192,12 +184,26 @@ fn group_title(setting: &Setting) -> Option<&'static str> {
     }
 }
 
+/// Draws how many dictionaries the profile in use has, and the button that shows them in their tab.
+fn draw_dictionary_summary(app: &mut App, ui: &mut Ui) {
+    draw_group(ui, "Dictionaries", "");
+    let dictionaries = app.session.dictionaries();
+    let mut summary = counted(dictionaries.len(), "dictionar", "y", "ies");
+    let off = dictionaries.iter().filter(|d| !d.enabled).count();
+    if off > 0 {
+        summary = format!("{summary}, {off} off");
+    }
+    ui.horizontal(|ui| {
+        ui.label(summary);
+        let edit = ui.button("Edit dictionaries");
+        if edit.on_hover_text("Show them in their tab").clicked() {
+            app.show_dictionaries();
+        }
+    });
+}
+
 /// Draws the settings of the profile in use in a section.
 fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
-    if section == DICTIONARIES {
-        draw_profile_dictionaries(app, ui);
-        return;
-    }
     let mut settings = app.session.settings();
     settings.retain(|setting| !is_elsewhere(setting) && setting.section() == section);
     ui.spacing_mut().interact_size.y = ROW;
@@ -206,6 +212,10 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
         draw_log_path(app, ui);
     }
     for setting in settings {
+        // The system brings dictionaries, so they come after it.
+        if matches!(setting, Setting::ChordMode(_)) {
+            draw_dictionary_summary(app, ui);
+        }
         if let Some(title) = group_title(&setting) {
             // The user reads it before trying them, unlike a note below them.
             let note = setting.note().map_or("", |_| NOT_FOR_GEMINI_PR);
@@ -340,12 +350,6 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         app.open_config_dir();
     } else if asked.button || (named && asked.enter) {
         app.switch_config_dir();
-    }
-    let dirs = app.session.config().plugins_dirs();
-    match draw_plugin_folders(ui, &dirs, true) {
-        Some(PluginsAction::Open(dir)) => app.show_plugins_dir(dir),
-        Some(PluginsAction::Reload) => app.reload_plugins(),
-        _ => {}
     }
     let size = vec2(ui.available_width(), CARD_MARGIN);
     let (space, _) = ui.allocate_exact_size(size, Sense::hover());

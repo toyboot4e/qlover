@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use eframe::egui::{self, Align, Layout, RichText, ScrollArea, TextEdit, Ui};
+use eframe::egui::{self, Align, Layout, RichText, TextEdit, Ui};
 use qlover::config::{
     ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, SystemSource,
     plugin::{OptionalSource, Plugin},
@@ -13,15 +13,12 @@ use qlover::config::{
     shorten_home,
 };
 
-use super::{
-    height_left,
-    widgets::{
-        DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row, confirm, draw_error,
-        draw_field_row, draw_group, draw_link, draw_section, draw_section_line, fixed_area,
-        palette, section_title, set_label,
-    },
+use super::widgets::{
+    DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row, confirm, draw_error,
+    draw_field_row, draw_group, draw_link, draw_section, draw_section_line, palette, section_title,
+    set_label,
 };
-use crate::app::{App, GitMissing, InstallFailure, LogTab};
+use crate::app::{App, GitMissing, InstallFailure};
 
 /// Why the buttons of the plugins are disabled while one is installed or updated.
 const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
@@ -71,7 +68,7 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
             ui.label(card_title(ui, "Welcome to Qlover"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let dismiss = ui.button("Dismiss");
-                let hint = "The Plugins tab can install it later";
+                let hint = "Settings > Plugins can install it later";
                 if dismiss.on_hover_text(hint).clicked() {
                     app.dismiss_welcome();
                 }
@@ -197,9 +194,8 @@ pub(crate) struct PluginList<'a> {
     pub(crate) changing: Option<(PathBuf, String)>,
 }
 
-/// Draws the plugins down to a height of the window, to which they scroll.
-pub(super) fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32) {
-    let height = height_left(ui, bottom);
+/// Draws the plugins with the controls to install one, and their folders.
+pub(super) fn draw_plugins_page(app: &mut App, ui: &mut Ui) {
     let dirs = app.session.config().plugins_dirs();
     let installing = app.is_installing();
     let command = app.plugin_command();
@@ -215,32 +211,24 @@ pub(super) fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32) {
         installing,
         changing,
     };
-    let draw = |ui: &mut Ui| {
-        let action = draw_plugins(ui, &list);
-        let install = draw_plugin_install(ui, &mut app.plugin_url, command);
-        // The welcome tells it already.
-        if !app.shows_welcome() {
-            draw_install_error(app, ui);
+    let action = draw_plugins(ui, &list);
+    let install = draw_plugin_install(ui, &mut app.plugin_url, command);
+    // The welcome tells it already.
+    if !app.shows_welcome() {
+        draw_install_error(app, ui);
+    }
+    if let Some(installed) = &app.installed {
+        let what = capitalized(installed.done);
+        ui.colored_label(palette(ui).good, format!("{what} {}", installed.name));
+        if let Some(problem) = &installed.problem {
+            draw_error(ui, problem);
         }
-        if let Some(installed) = &app.installed {
-            let what = capitalized(installed.done);
-            ui.colored_label(palette(ui).good, format!("{what} {}", installed.name));
-            if let Some(problem) = &installed.problem {
-                draw_error(ui, problem);
-            }
-        }
-        if !installing && !app.session.has_default_plugin() {
-            draw_defaults_url(ui, &mut app.plugin_url);
-        }
-        let folder = draw_plugin_folders(ui, &dirs, false);
-        install.or(action).or(folder)
-    };
-    let action = ScrollArea::vertical()
-        .id_salt(LogTab::Plugins)
-        .auto_shrink(false)
-        .show(&mut fixed_area(ui, height), draw)
-        .inner;
-    match action {
+    }
+    if !installing && !app.session.has_default_plugin() {
+        draw_defaults_url(ui, &mut app.plugin_url);
+    }
+    let folder = draw_plugin_folders(ui, &dirs);
+    match install.or(action).or(folder) {
         Some(PluginsAction::Update(dir)) => app.update_plugins(dir.map(folder_name)),
         Some(PluginsAction::Reinstall(dir)) => {
             app.reinstall_plugin(folder_name(dir), dir.to_owned());
@@ -483,13 +471,12 @@ pub(crate) fn draw_plugins<'a>(ui: &mut Ui, list: &PluginList<'a>) -> Option<Plu
 }
 
 /// Draws the folders that plugins are looked for in. Folders of the program show only if they
-/// exist. Each has a button to read the plugins again if it `reloads` them.
+/// exist.
 ///
 /// Returns what the user asks for, if anything.
 pub(crate) fn draw_plugin_folders<'a>(
     ui: &mut Ui,
     dirs: &'a [PluginsDir],
-    reloads: bool,
 ) -> Option<PluginsAction<'a>> {
     let mut action = None;
     draw_section(ui, "Plugin folders");
@@ -511,13 +498,6 @@ pub(crate) fn draw_plugin_folders<'a>(
                     .on_disabled_hover_text("It does not exist");
                 if open.clicked() {
                     action = Some(PluginsAction::Open(dir));
-                }
-                if reloads {
-                    let reload = ui.button("Reload");
-                    set_label(ui, &reload, "Reload the plugins");
-                    if reload.on_hover_text("Read the plugins again").clicked() {
-                        action = Some(PluginsAction::Reload);
-                    }
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.label(origin).on_hover_text(hint);
