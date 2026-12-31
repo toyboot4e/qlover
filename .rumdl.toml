@@ -3,5 +3,4 @@ disable = ["MD013"]
 
 [MD060]
 enabled = true
-# `markdown-mode` in Emacs aligns tables this way.
 style = "aligned-no-space"
