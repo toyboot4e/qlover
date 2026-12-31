@@ -18,8 +18,6 @@ pub(crate) struct Palette {
     pub card_edge: Color32,
     /// Shadow of the cards.
     pub shadow: Color32,
-    /// Light at the top of the window, over its background.
-    pub glow: Color32,
     /// What is active: pressed keys, links and the best outline.
     pub accent: Color32,
     /// Text on [`accent`](Self::accent).
@@ -51,7 +49,6 @@ const DARK: Palette = Palette {
     border: Color32::from_rgb(0x2d, 0x32, 0x3f),
     card_edge: Color32::from_rgb(0x26, 0x2a, 0x35),
     shadow: Color32::from_black_alpha(0x60),
-    glow: Color32::from_rgb(0x16, 0x1d, 0x22),
     control_border: Color32::from_rgb(0x55, 0x5e, 0x74),
     accent: Color32::from_rgb(0x5e, 0xd3, 0xb8),
     on_accent: Color32::from_rgb(0x0c, 0x24, 0x1e),
@@ -72,7 +69,6 @@ const LIGHT: Palette = Palette {
     border: Color32::from_rgb(0xd9, 0xde, 0xe6),
     card_edge: Color32::from_rgb(0xe8, 0xeb, 0xf0),
     shadow: Color32::from_black_alpha(0x18),
-    glow: Color32::from_rgb(0xe9, 0xf1, 0xf1),
     control_border: Color32::from_rgb(0xa9, 0xb3, 0xc3),
     accent: Color32::from_rgb(0x0c, 0x7d, 0x68),
     on_accent: Color32::from_rgb(0xff, 0xff, 0xff),

@@ -37,9 +37,6 @@ use widgets::{
 /// Narrowest window with the board next to the strokes.
 const WIDE: f32 = 752.0;
 
-/// Height of the light at the top of the window.
-const GLOW: f32 = 260.0;
-
 /// Shortest that the log gets before the window scrolls.
 const MIN_LOG: f32 = 120.0;
 
@@ -131,18 +128,9 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
 
 /// Paints what is behind the bar and the cards.
 fn paint_background(ui: &Ui) {
-    let colors = palette(ui);
     let window = ui.ctx().content_rect();
-    ui.painter().rect_filled(window, 0.0, colors.background);
-    let glow = window.with_max_y(window.top() + GLOW);
-    let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(glow.left_top(), colors.glow);
-    mesh.colored_vertex(glow.right_top(), colors.glow);
-    mesh.colored_vertex(glow.left_bottom(), colors.background);
-    mesh.colored_vertex(glow.right_bottom(), colors.background);
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(1, 2, 3);
-    ui.painter().add(mesh);
+    ui.painter()
+        .rect_filled(window, 0.0, palette(ui).background);
     paint_mark(ui);
 }
 
