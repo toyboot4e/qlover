@@ -1,0 +1,12 @@
+name = "Leversteno"
+machine = "plover-hid"
+rows = [
+    { x = 0, y = 0, width = 11, keys = "#1" },
+    { x = 0, y = 1, height = 1.5, keys = "S1- T- P- H-" },
+    { x = 4, y = 1, width = 2, height = 3, keys = "*1" },
+    { x = 6, y = 1, height = 1.5, keys = "-F -P -L -T -D" },
+    { x = 0, y = 2.5, height = 1.5, keys = "S2- K- W- R-" },
+    { x = 6, y = 2.5, height = 1.5, keys = "-R -B -G -S -Z" },
+    { x = 2.5, y = 4, height = 1.5, keys = "A- O-" },
+    { x = 5.5, y = 4, height = 1.5, keys = "-E -U" },
+]

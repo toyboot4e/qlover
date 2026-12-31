@@ -1574,7 +1574,12 @@ fn a_user_interface_names_every_choice() {
             "Steno machine",
             "Uni v4",
             "Polyglot",
-            "Asterisk",
+            "Asterisk / Picosteno",
+            "Leversteno",
+            "Multisteno",
+            "Ecosteno",
+            "Jarne",
+            "Jaffle",
             "Mejiro 31",
             "Keyboard"
         ]

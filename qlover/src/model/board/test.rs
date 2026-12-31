@@ -109,6 +109,62 @@ fn english_keys_lie_as_on_each_keyboard() {
         ]
     );
     assert_eq!(
+        english(BoardShape::Leversteno),
+        [
+            "######################",
+            "######################",
+            "SSTTPPHH****FFPPLLTTDD",
+            "SSTTPPHH****FFPPLLTTDD",
+            "SSTTPPHH****FFPPLLTTDD",
+            "SSKKWWRR****RRBBGGSSZZ",
+            "SSKKWWRR****RRBBGGSSZZ",
+            "SSKKWWRR****RRBBGGSSZZ",
+            "     AAOO  EEUU",
+            "     AAOO  EEUU",
+            "     AAOO  EEUU",
+        ]
+    );
+    assert_eq!(
+        english(BoardShape::Multisteno),
+        [
+            "..##########    ##########..",
+            "..##########    ##########..",
+            "..SSTTPPHH**    **FFPPLLTTDD",
+            "..SSTTPPHH**    **FFPPLLTTDD",
+            "..SSKKWWRR**    **RRBBGGSSZZ",
+            "..SSKKWWRR**    **RRBBGGSSZZ",
+            "",
+            "       AAOO##  ##EEUU",
+            "       AAOO##  ##EEUU",
+        ]
+    );
+    assert_eq!(
+        english(BoardShape::Ecosteno),
+        [
+            "  ########        ########",
+            "  ########        ########",
+            "..SSTTPPHH**    **FFPPLLTTDD",
+            "..SSTTPPHH**    **FFPPLLTTDD",
+            "..SSKKWWRR**    **RRBBGGSSZZ",
+            "..SSKKWWRR**    **RRBBGGSSZZ",
+            "",
+            "        AAOO    EEUU",
+            "        AAOO    EEUU",
+        ]
+    );
+    // Columns that start a quarter of a key lower read as the half below it.
+    let rows = english(BoardShape::Jarne);
+    assert_eq!(rows[1], "..SSTTPPHH**      **FFPPLLTTDD");
+    assert_eq!(rows[3], "..SSKKWWRR**      **RRBBGGSSZZ");
+    assert_eq!(rows[5], "............      ............");
+    assert_eq!(rows[9], "        ..AAOO  EEUU ##");
+    let rows = english(BoardShape::Jaffle);
+    assert_eq!(rows[1], "............          ............");
+    assert_eq!(rows[3], "..SSTTPPHH**          **FFPPLLTTDD");
+    assert_eq!(rows[5], "..SSKKWWRR**          **RRBBGGSSZZ");
+    assert_eq!(rows[7], "............          ............");
+    assert_eq!(rows[11], "        ..AAOO..  ..EEUU ##");
+    assert_eq!(
         english(BoardShape::Mejiro31),
         [
             "##SSTTPPHH**  **FFPPLLTTDD",
@@ -153,6 +209,12 @@ fn devices_have_their_number_of_keys() {
     assert_eq!(count(BoardShape::Mejiro31), 31);
     assert_eq!(count(BoardShape::UniV4), 28);
     assert_eq!(count(BoardShape::Polyglot), 42);
+    assert_eq!(count(BoardShape::Asterisk), 26);
+    assert_eq!(count(BoardShape::Leversteno), 24);
+    assert_eq!(count(BoardShape::Multisteno), 42);
+    assert_eq!(count(BoardShape::Ecosteno), 32);
+    assert_eq!(count(BoardShape::Jarne), 42);
+    assert_eq!(count(BoardShape::Jaffle), 56);
 }
 
 #[test]

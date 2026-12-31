@@ -1,0 +1,13 @@
+name = "Multisteno"
+machine = "gemini-pr"
+# The keys without a name switch modes and layers of the device.
+rows = [
+    { x = 0, y = 0, keys = "res1 #1 #2 #3 #4 #5" },
+    { x = 8, y = 0, keys = "#6 #7 #8 #9 #A Fn" },
+    { x = 0, y = 1, keys = "_ S1- T- P- H- *1" },
+    { x = 8, y = 1, keys = "*3 -F -P -L -T -D" },
+    { x = 0, y = 2, keys = "_ S2- K- W- R- *2" },
+    { x = 8, y = 2, keys = "*4 -R -B -G -S -Z" },
+    { x = 3.5, y = 3.5, keys = "A- O- #B" },
+    { x = 7.5, y = 3.5, keys = "#C -E -U" },
+]

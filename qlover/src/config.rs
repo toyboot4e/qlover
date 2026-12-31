@@ -41,7 +41,8 @@
 //! `plover_hid` reads every Plover HID device, `gemini_pr` every USB serial port and those of
 //! `serial_ports`, such as `/dev/ttyS0`, and `keyboard` every ordinary one, as in [`Inputs`].
 //! `board` is the keyboard that strokes show on, `steno-machine`, `uni-v4`, `polyglot`,
-//! `asterisk`, `mejiro-31` or `keyboard`.
+//! `asterisk`, which is Picosteno too, `leversteno`, `multisteno`, `ecosteno`, `jarne`, `jaffle`,
+//! `mejiro-31` or `keyboard`.
 //!
 //! `system` names a system file as in [`data`](crate::model::systems::data): one of a
 //! [`plugin`], as `<plugin>/<system>` or `<system>` alone, or one of the user, as

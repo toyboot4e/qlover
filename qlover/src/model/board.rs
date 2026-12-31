@@ -72,8 +72,19 @@ pub enum BoardShape {
     UniV4,
     /// Polyglot of <https://stenokeyboards.com>, in its steno mode.
     Polyglot,
-    /// Asterisk of <https://stenokeyboards.com>, v1 or v2.
+    /// Asterisk of <https://stenokeyboards.com>, v1 or v2, or Picosteno of
+    /// <https://nolltronics.com>, whose keys lie the same.
     Asterisk,
+    /// Leversteno of <https://nollelectronics.com>.
+    Leversteno,
+    /// Multisteno of <https://nolltronics.com>, with its layout for Gemini PR.
+    Multisteno,
+    /// Ecosteno of <https://nolltronics.com>, with its layout for Gemini PR.
+    Ecosteno,
+    /// Jarne of <https://lim.au>, in its steno layer.
+    Jarne,
+    /// Jaffle of <https://lim.au>, in its steno layer, with the halves closer together.
+    Jaffle,
     /// Mejiro 31 by JEEBIS27, with its layout for Gemini PR.
     #[serde(rename = "mejiro-31")]
     Mejiro31,
@@ -83,11 +94,16 @@ pub enum BoardShape {
 
 impl BoardShape {
     /// Every [`BoardShape`], in the order that a user interface lists them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 11] = [
         Self::StenoMachine,
         Self::UniV4,
         Self::Polyglot,
         Self::Asterisk,
+        Self::Leversteno,
+        Self::Multisteno,
+        Self::Ecosteno,
+        Self::Jarne,
+        Self::Jaffle,
         Self::Mejiro31,
         Self::Keyboard,
     ];
@@ -99,6 +115,11 @@ impl BoardShape {
             Self::UniV4 => "uni-v4",
             Self::Polyglot => "polyglot",
             Self::Asterisk => "asterisk",
+            Self::Leversteno => "leversteno",
+            Self::Multisteno => "multisteno",
+            Self::Ecosteno => "ecosteno",
+            Self::Jarne => "jarne",
+            Self::Jaffle => "jaffle",
             Self::Mejiro31 => "mejiro-31",
             Self::Keyboard => "keyboard",
         }
@@ -122,6 +143,11 @@ impl BoardShape {
             Self::UniV4 => Some(&UNI_V4),
             Self::Polyglot => Some(&POLYGLOT),
             Self::Asterisk => Some(&ASTERISK),
+            Self::Leversteno => Some(&LEVERSTENO),
+            Self::Multisteno => Some(&MULTISTENO),
+            Self::Ecosteno => Some(&ECOSTENO),
+            Self::Jarne => Some(&JARNE),
+            Self::Jaffle => Some(&JAFFLE),
             Self::Mejiro31 => Some(&MEJIRO_31),
             Self::Keyboard => Some(&KEYBOARD),
         }
@@ -144,6 +170,25 @@ static POLYGLOT: LazyLock<DrawnKeyboard> =
 /// Keyboard of [`BoardShape::Asterisk`].
 static ASTERISK: LazyLock<DrawnKeyboard> =
     LazyLock::new(|| builtin(include_str!("board/asterisk.toml")));
+
+/// Keyboard of [`BoardShape::Leversteno`].
+static LEVERSTENO: LazyLock<DrawnKeyboard> =
+    LazyLock::new(|| builtin(include_str!("board/leversteno.toml")));
+
+/// Keyboard of [`BoardShape::Multisteno`].
+static MULTISTENO: LazyLock<DrawnKeyboard> =
+    LazyLock::new(|| builtin(include_str!("board/multisteno.toml")));
+
+/// Keyboard of [`BoardShape::Ecosteno`].
+static ECOSTENO: LazyLock<DrawnKeyboard> =
+    LazyLock::new(|| builtin(include_str!("board/ecosteno.toml")));
+
+/// Keyboard of [`BoardShape::Jarne`].
+static JARNE: LazyLock<DrawnKeyboard> = LazyLock::new(|| builtin(include_str!("board/jarne.toml")));
+
+/// Keyboard of [`BoardShape::Jaffle`].
+static JAFFLE: LazyLock<DrawnKeyboard> =
+    LazyLock::new(|| builtin(include_str!("board/jaffle.toml")));
 
 /// Keyboard of [`BoardShape::Mejiro31`].
 static MEJIRO_31: LazyLock<DrawnKeyboard> =

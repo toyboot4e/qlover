@@ -1,0 +1,29 @@
+name = "Jarne"
+machine = "plover-hid"
+# The keys without a name type or switch layers instead of stroking.
+rows = [
+    { x = 0, y = 0.25, keys = "_ S1-" },
+    { x = 2, y = 0, keys = "T- P- H-" },
+    { x = 5, y = 0.25, keys = "*1" },
+    { x = 9, y = 0.25, keys = "*3" },
+    { x = 10, y = 0, keys = "-F -P -L" },
+    { x = 13, y = 0.25, keys = "-T -D" },
+    { x = 0, y = 1.25, keys = "_ S2-" },
+    { x = 2, y = 1, keys = "K- W- R-" },
+    { x = 5, y = 1.25, keys = "*2" },
+    { x = 9, y = 1.25, keys = "*4" },
+    { x = 10, y = 1, keys = "-R -B -G" },
+    { x = 13, y = 1.25, keys = "-S -Z" },
+    { x = 0, y = 2.25, keys = "_ _" },
+    { x = 2, y = 2, keys = "_ _ _" },
+    { x = 5, y = 2.25, keys = "_" },
+    { x = 9, y = 2.25, keys = "_" },
+    { x = 10, y = 2, keys = "_ _ _" },
+    { x = 13, y = 2.25, keys = "_ _" },
+    { x = 3.75, y = 3.75, keys = "_" },
+    { x = 5, y = 3.75, keys = "A-" },
+    { x = 6, y = 4, keys = "O-" },
+    { x = 8, y = 4, keys = "-E" },
+    { x = 9, y = 3.75, keys = "-U" },
+    { x = 10.25, y = 3.75, keys = "#2" },
+]

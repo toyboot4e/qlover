@@ -84,6 +84,11 @@ fn screens_match_their_golden_files() {
         ("uni_v4", BoardShape::UniV4),
         ("polyglot", BoardShape::Polyglot),
         ("asterisk", BoardShape::Asterisk),
+        ("leversteno", BoardShape::Leversteno),
+        ("multisteno", BoardShape::Multisteno),
+        ("ecosteno", BoardShape::Ecosteno),
+        ("jarne", BoardShape::Jarne),
+        ("jaffle", BoardShape::Jaffle),
         ("mejiro_31", BoardShape::Mejiro31),
         ("keyboard", BoardShape::Keyboard),
     ] {

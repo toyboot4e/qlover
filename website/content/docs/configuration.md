@@ -31,7 +31,7 @@ system = "english" # or "lapwing", "pinchord"
 plover_hid = true # every Plover HID keyboard
 gemini_pr = false # Gemini PR keyboards at every USB serial port
 keyboard = false # stroke on every ordinary keyboard too
-board = "steno-machine" # or "uni-v4", "mejiro-31", "keyboard"
+board = "steno-machine" # or "uni-v4", "asterisk", "multisteno", "jarne", "keyboard" and more
 chord_mode = "first-up" # or "all-keys-up"
 dictionaries = ["user.json", "system:main.json", "builtin:numbers"] # first wins
 ```

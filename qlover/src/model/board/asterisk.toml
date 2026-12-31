@@ -1,4 +1,4 @@
-name = "Asterisk"
+name = "Asterisk / Picosteno"
 machine = "plover-hid"
 rows = [
     { x = 0, y = 0, width = 4, keys = "#1" },

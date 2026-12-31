@@ -83,7 +83,32 @@
         },
         {
           "const": "asterisk",
-          "description": "Asterisk of <https://stenokeyboards.com>, v1 or v2.",
+          "description": "Asterisk of <https://stenokeyboards.com>, v1 or v2, or Picosteno of\n<https://nolltronics.com>, whose keys lie the same.",
+          "type": "string"
+        },
+        {
+          "const": "leversteno",
+          "description": "Leversteno of <https://nollelectronics.com>.",
+          "type": "string"
+        },
+        {
+          "const": "multisteno",
+          "description": "Multisteno of <https://nolltronics.com>, with its layout for Gemini PR.",
+          "type": "string"
+        },
+        {
+          "const": "ecosteno",
+          "description": "Ecosteno of <https://nolltronics.com>, with its layout for Gemini PR.",
+          "type": "string"
+        },
+        {
+          "const": "jarne",
+          "description": "Jarne of <https://lim.au>, in its steno layer.",
+          "type": "string"
+        },
+        {
+          "const": "jaffle",
+          "description": "Jaffle of <https://lim.au>, in its steno layer, with the halves closer together.",
           "type": "string"
         },
         {
