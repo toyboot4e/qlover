@@ -1614,7 +1614,6 @@ fn devices_turn_on_and_off_in_their_list() {
         gui.run();
     };
     send(&mut gui, None, DeviceState::Off);
-    assert!(gui.shows("Plug in a Plover HID keyboard"));
     assert!(!gui.shows("Arduino Uno (/dev/ttyACM0)"));
     gui.click("Gemini PR");
     assert!(gui.worker.engine.inputs().gemini_pr);
@@ -1629,7 +1628,6 @@ fn devices_turn_on_and_off_in_their_list() {
     gui.click("Gemini PR");
     gui.click("Plover HID");
     assert!(!gui.worker.engine.inputs().plover_hid);
-    assert!(!gui.shows("Plug in a Plover HID keyboard"));
     gui.click("Plover HID");
     send(&mut gui, None, DeviceState::Silent);
     assert!(gui.shows("No strokes yet"));
@@ -1639,7 +1637,6 @@ fn devices_turn_on_and_off_in_their_list() {
         DeviceState::Missing,
     );
     assert!(gui.shows("Not plugged in"));
-    assert!(!gui.shows("Plug in a Plover HID keyboard"));
     assert!(gui.shows("Javelin"), "in the list");
     assert!(gui.shows("Connected"));
 }

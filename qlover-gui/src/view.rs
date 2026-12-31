@@ -1330,10 +1330,6 @@ fn draw_devices(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = DENSE_ROW;
     ui.spacing_mut().item_spacing.y = DENSE_GAP;
     let inputs = app.session.inputs();
-    let mut devices = app.devices.iter().map(|status| status.device.machine);
-    if inputs.plover_hid && devices.all(|machine| machine != Machine::PloverHid) {
-        ui.weak("Plug in a Plover HID keyboard, or tick what you stroke on:");
-    }
     let mut turned_machine = None;
     for row in input::rows(&app.devices, &inputs) {
         ui.horizontal(|ui| {
