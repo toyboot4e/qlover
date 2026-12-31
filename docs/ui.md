@@ -21,7 +21,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 - What can be undone does not ask. This holds for the list of the dictionaries and for their entries.
 - What cannot be undone asks in a dialog that says so (`confirm`): removing a profile, resetting a keymap, and replacing or uninstalling a plugin.
-- A click on a row that does nothing leaves no trace: only the keys, a drag or the menu select a dictionary. (`the_selected_dictionary_follows_the_keys`)
+- A click on a row that does nothing leaves no trace: only the keys, a drag or the menu select a dictionary. Its buttons do not light it up either, and neither does the window of its entries leave it selected. (`the_selected_dictionary_follows_the_keys`, `the_buttons_of_a_dictionary_leave_its_row_alone`)
 - A name changes in its place, by a button, F2, a double click or the menu. (`a_profile_is_renamed_in_its_place`, `a_dictionary_is_renamed_in_its_row`)
 - The changes of the dictionaries and of their entries share one history, and the last change is undone first. (`entries_and_dictionaries_are_undone_in_order`)
 - Whether Qlover starts at login is up to the system, so the entry there is the setting, and not one in the configuration, which other computers may share. (`starting_at_login_is_a_setting`)

@@ -1168,6 +1168,7 @@ impl App {
     fn open_view(&mut self, index: usize) {
         let source = self.session.dictionaries()[index].source.clone();
         let filter = EntryFilter::default();
+        self.selected_dictionary = None;
         self.open(Window::View {
             source: source.clone(),
             filter: filter.clone(),

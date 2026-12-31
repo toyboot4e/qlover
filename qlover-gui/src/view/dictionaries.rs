@@ -395,7 +395,13 @@ fn draw_dictionary_contents(
     let dictionary = &app.session.dictionaries()[index];
     let height = std::mem::replace(&mut ui.spacing_mut().interact_size.y, ROW);
     let has_room = ui.available_width() >= RENAME_ROOM;
+    let row = ui.max_rect();
     let buttons = |ui: &mut Ui| {
+        // A button only takes clicks, so that the row would light up and be dragged below it.
+        let behind = id.with("buttons");
+        let left = ui.data(|d| d.get_temp::<f32>(behind));
+        let area = row.with_min_x(left.unwrap_or(row.right()));
+        ui.interact(area, behind, Sense::CLICK | Sense::DRAG);
         ui.add_space(4.0);
         let remove = ActionButton::new("×")
             .label(format!(
@@ -415,6 +421,7 @@ fn draw_dictionary_contents(
                 ))
                 .hint("Rename its file")
                 .clicked(ui);
+        ui.data_mut(|d| d.insert_temp(behind, ui.min_rect().left()));
         if views {
             Some(DictionaryAction::View(index))
         } else if renames {

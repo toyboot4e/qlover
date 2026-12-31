@@ -5428,6 +5428,60 @@ fn starting_at_login_is_a_setting() {
     assert!(!gui.app().startup.as_ref().unwrap().1);
 }
 
+/// Checks that the row of a dictionary does not light up, move or stay selected by its buttons.
+#[proptest(cases = 24)]
+fn the_buttons_of_a_dictionary_leave_its_row_alone(
+    #[strategy(prop::sample::select(vec!["View", "Rename user.json", "Remove user.json"]))]
+    button: &'static str,
+    #[strategy(-60.0..60.0f32)] moved: f32,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
+    gui.run();
+    let before = gui.dictionaries();
+    let area = row(&gui, "user.json").rect();
+    let is_lit = |gui: &Gui| {
+        let shapes = gui.harness.output().shapes.iter();
+        let mut rects = shapes.filter_map(|s| match &s.shape {
+            eframe::egui::Shape::Rect(rect) => Some(rect.rect),
+            _ => None,
+        });
+        rects.any(|rect| rect == area)
+    };
+    gui.harness.hover_at(area.left_center() + vec2(200.0, 0.0));
+    gui.run();
+    prop_assert!(is_lit(&gui));
+    let at = gui
+        .harness
+        .get_all_by_label(button)
+        .next()
+        .unwrap()
+        .rect()
+        .center();
+    gui.harness.hover_at(at);
+    gui.run();
+    prop_assert!(!is_lit(&gui));
+    gui.harness.drag_at(at);
+    gui.run();
+    gui.harness.hover_at(at + vec2(0.0, moved));
+    gui.run();
+    prop_assert!(!is_lit(&gui));
+    gui.harness.hover_at(at + vec2(0.0, 100.0));
+    gui.run();
+    gui.harness.drop_at(at + vec2(0.0, 100.0));
+    gui.run();
+    prop_assert_eq!(gui.dictionaries(), before);
+    prop_assert_eq!(selected(&gui), None);
+
+    row(&gui, "user.json").click_secondary();
+    gui.run();
+    prop_assert!(selected(&gui).is_some());
+    gui.click("View entries");
+    prop_assert!(gui.app().window.is_some());
+    prop_assert_eq!(selected(&gui), None);
+}
+
 /// Checks that the window is widened for columns, and that the tabs fit beside the board then.
 #[test]
 fn the_window_is_wide_enough_for_columns() {
