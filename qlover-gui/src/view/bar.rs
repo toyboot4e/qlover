@@ -9,8 +9,9 @@ use eframe::egui::{
 use qlover::input::{self, DeviceRow, DeviceStatus, Health};
 
 use super::widgets::{
-    BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, SETTINGS_SHORTCUT, capitalized, draw_items,
-    draw_link, is_macos, palette, profile_label, set_label, show_frames, tab_name, tab_padding,
+    BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, SETTINGS_SHORTCUT, TAB_FADE, capitalized,
+    draw_items, draw_link, focus_stroke, is_macos, palette, profile_label, set_label, show_frames,
+    tab_padding,
 };
 use crate::app::{App, SettingsPage};
 
@@ -21,6 +22,21 @@ const STATUS_WIDTH: f32 = 130.0;
 /// [`ROW`](super::widgets::ROW). With the margins, the bar is as high as macOS centers the buttons of
 /// the window on.
 const BAR_ROW: f32 = 36.0;
+
+/// Opacity of the color behind a control under the pointer.
+const SOFT_HOVER: f32 = 0.08;
+
+/// Opacity of the color behind a control that is open.
+const SOFT_OPEN: f32 = 0.2;
+
+/// Rounding of the color behind a control.
+const SOFT_CORNER: u8 = 8;
+
+/// Size of the gear that shows the settings.
+const GEAR: f32 = 18.0;
+
+/// Size of the switch of the output.
+const SWITCH: egui::Vec2 = vec2(28.0, 16.0);
 
 /// Strength of the color behind what is wrong.
 const PROBLEM_FILL: f32 = 0.15;
@@ -77,9 +93,9 @@ fn window_buttons(ctx: &egui::Context) -> f32 {
 pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = BAR_ROW;
     let id = ui.scope_id().with("widths");
-    // As they were last drawn: the list of the profiles, the switch and the button of the settings.
-    let last = ui.data(|d| d.get_temp::<[f32; 3]>(id)).unwrap_or_default();
-    let [profile, output, settings] = last;
+    // As they were last drawn: the switch and the button of the settings.
+    let last = ui.data(|d| d.get_temp::<[f32; 2]>(id)).unwrap_or_default();
+    let [output, settings] = last;
     let mut widths = last;
     let gap = ui.spacing().item_spacing.x;
     let buttons = window_buttons(ui.ctx());
@@ -95,10 +111,29 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     let widest = (rest - STATUS_WIDTH).max(LIST_WIDTH.min(rest - least));
     let widest = widest.max(MIN_PROFILE);
     let padding = tab_padding(line);
+    // What can be clicked shows by `soft` instead.
+    let widgets = &mut ui.visuals_mut().widgets;
+    for widget in [
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        widget.weak_bg_fill = Color32::TRANSPARENT;
+        widget.bg_fill = Color32::TRANSPARENT;
+        widget.bg_stroke = egui::Stroke::NONE;
+    }
     // In a narrow bar, the names need the space.
     let sides = ui.spacing().button_padding.x.min(padding);
     ui.spacing_mut().button_padding.x = sides;
     let pages = page_tabs_width(ui, padding);
+    // The list is as wide as the name. It is not remembered as the others are, as drawing the
+    // window again when the profile changes would handle a click on it twice.
+    let spacing = ui.spacing();
+    let around = 2.0 * sides + spacing.icon_width + spacing.icon_spacing;
+    let name = profile_label(app, app.shown_profile());
+    let profile = button_text_width(ui, &name) + around;
+    let profile = profile.ceil().max(MIN_PROFILE + 2.0 * sides).min(widest);
     let all_fit = profile + least + gap + pages <= rest;
     ui.horizontal(|ui| {
         if buttons > 0.0 {
@@ -116,17 +151,16 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
         if only_pages {
             draw_pages(app, ui);
         } else {
-            let list = ui.horizontal(|ui| {
+            ui.horizontal(|ui| {
                 ui.set_max_width(widest);
-                ui.spacing_mut().combo_width = LIST_WIDTH.min(widest);
+                ui.spacing_mut().combo_width = MIN_PROFILE;
                 draw_profile_list(app, ui);
             });
-            widths[0] = list.response.rect.width();
             let switch = ui.horizontal(|ui| draw_output_switch(app, ui));
-            widths[1] = switch.response.rect.width();
+            widths[0] = switch.response.rect.width();
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            widths[2] = draw_settings_button(app, ui).rect.width();
+            widths[1] = draw_settings_button(app, ui).rect.width();
             if only_pages {
                 return;
             }
@@ -161,87 +195,122 @@ fn page_tabs_width(ui: &Ui, padding: f32) -> f32 {
 
 /// Lets a control of the bar be clicked from the top of the bar to its bottom.
 fn fill_bar(ui: &Ui, control: &egui::Response) {
-    fill_bar_around(ui, control, control.rect);
-}
-
-/// Lets a control of the bar be clicked in an area around it, and from the top of the bar to its
-/// bottom.
-fn fill_bar_around(ui: &Ui, control: &egui::Response, mut area: egui::Rect) {
+    let mut area = control.rect;
     let bar = egui::Rangef::point(area.center().y).expand(BAR_ROW / 2.0 + BAR_MARGIN);
     (area.min.y, area.max.y) = (bar.min, bar.max);
     // The area that a widget was last given is the one that it is clicked in.
     ui.interact(area, control.id, control.sense);
 }
 
+/// Draws a control of the bar, which has no frame but a soft color behind it while it is open or
+/// under the pointer. It can be clicked from the top of the bar to its bottom.
+fn soft(ui: &mut Ui, open: bool, draw: impl FnOnce(&mut Ui) -> egui::Response) -> egui::Response {
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let control = draw(ui);
+    let colors = palette(ui);
+    let fade = |what, on| {
+        let id = control.id.with(what);
+        ui.ctx().animate_bool_with_time(id, on, TAB_FADE)
+    };
+    let hovered = colors
+        .text
+        .gamma_multiply(SOFT_HOVER * fade("hover", control.hovered()));
+    let fill = hovered.lerp_to_gamma(colors.accent.gamma_multiply(SOFT_OPEN), fade("open", open));
+    let painter = ui.painter();
+    painter.set(
+        behind,
+        egui::Shape::rect_filled(control.rect, SOFT_CORNER, fill),
+    );
+    if control.has_focus() {
+        let inside = egui::StrokeKind::Inside;
+        painter.rect_stroke(control.rect, SOFT_CORNER, focus_stroke(ui), inside);
+    }
+    fill_bar(ui, &control);
+    control
+}
+
 /// Draws the names of the pages of the settings.
 fn draw_page_tabs(app: &mut App, ui: &mut Ui) {
+    let colors = palette(ui);
     for page in SettingsPage::ALL {
-        let tab = tab_name(ui, page == app.settings_page, false, page.label());
-        fill_bar(ui, &tab);
-        if tab.clicked() {
+        let open = page == app.settings_page;
+        let color = if open { colors.text } else { colors.weak };
+        let name = egui::Button::new(RichText::new(page.label()).color(color));
+        if soft(ui, open, |ui| ui.add(name)).clicked() {
             app.settings_page = page;
         }
     }
 }
 
-/// Draws the button that shows the settings, and has a cross to close them while they show.
+/// Paints a gear, which the fonts of egui lack.
+fn paint_gear(ui: &Ui, center: egui::Pos2) {
+    let (painter, color) = (ui.painter(), palette(ui).text);
+    let radius = GEAR / 2.0;
+    painter.circle_stroke(center, radius * 0.55, (radius * 0.28, color));
+    for tooth in 0..8u8 {
+        let out = egui::Vec2::angled(f32::from(tooth) * std::f32::consts::FRAC_PI_4);
+        let ends = [center + out * radius * 0.65, center + out * radius];
+        painter.line_segment(ends, (radius * 0.32, color));
+    }
+}
+
+/// Draws the button that shows the settings, and closes them while they show.
 fn draw_settings_button(app: &mut App, ui: &mut Ui) -> egui::Response {
-    let (name, open_name) = ("Settings", "Settings ×");
-    // It keeps its width, so that nothing moves.
-    let width = button_text_width(ui, open_name) + 2.0 * ui.spacing().button_padding.x;
-    let (text, does) = if app.show_settings {
-        (open_name, "Close")
-    } else {
-        (name, "Show")
-    };
-    let button = egui::Button::selectable(app.show_settings, text)
-        .frame_when_inactive(true)
-        .min_size(vec2(width.ceil(), 0.0));
-    let button = ui.add(button);
-    fill_bar(ui, &button);
-    set_label(ui, &button, name);
+    let open = app.show_settings;
+    let button = soft(ui, open, |ui| {
+        let (area, button) = ui.allocate_exact_size(vec2(BAR_ROW, BAR_ROW), Sense::click());
+        let is_enabled = ui.is_enabled();
+        button.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Button, is_enabled, "Settings")
+        });
+        paint_gear(ui, area.center());
+        button
+    });
+    let does = if open { "Close" } else { "Show" };
     let shortcut = ui.ctx().format_shortcut(&SETTINGS_SHORTCUT);
     let button = button.on_hover_text(format!("{does} the settings ({shortcut})"));
     if button.clicked() {
-        app.show_settings = !app.show_settings;
+        app.show_settings = !open;
     }
     button
 }
 
 /// Draws the switch of the output.
 fn draw_output_switch(app: &mut App, ui: &mut Ui) {
-    let mut output = app.output_enabled;
-    let label = RichText::new("Steno");
-    let label = if output {
-        label
-    } else {
-        label.color(palette(ui).waiting)
-    };
-    // A checkbox has no frame, which would tell how large the area to click is.
-    let behind = ui.painter().add(egui::Shape::Noop);
+    let name = "Steno";
+    let on = app.output_enabled;
+    let colors = palette(ui);
     let padding = ui.spacing().button_padding.x;
-    let switch = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        ui.add_space(padding);
-        let switch = ui.checkbox(&mut output, label);
-        ui.add_space(padding);
+    let width = 2.0 * padding + SWITCH.x + DOT_GAP + button_text_width(ui, name);
+    let switch = soft(ui, false, |ui| {
+        let size = vec2(width.ceil(), BAR_ROW);
+        let (area, switch) = ui.allocate_exact_size(size, Sense::click());
+        let is_enabled = ui.is_enabled();
+        switch.widget_info(|| {
+            egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, is_enabled, on, name)
+        });
+        let shown = ui
+            .ctx()
+            .animate_bool_with_time(switch.id.with("on"), on, TAB_FADE);
+        let track =
+            Align2::LEFT_CENTER.anchor_size(area.left_center() + vec2(padding, 0.0), SWITCH);
+        let radius = SWITCH.y / 2.0;
+        let painter = ui.painter();
+        let fill = colors.control_border.lerp_to_gamma(colors.accent, shown);
+        painter.rect_filled(track, radius, fill);
+        let from = track.left_center() + vec2(radius, 0.0);
+        let knob = from + vec2((SWITCH.x - SWITCH.y) * shown, 0.0);
+        painter.circle_filled(knob, radius - 2.0, colors.card);
+        let color = if on { colors.text } else { colors.waiting };
+        let at = track.right_center() + vec2(DOT_GAP, 0.0);
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        painter.text(at, Align2::LEFT_CENTER, name, font, color);
         switch
     });
-    let (area, switch) = (switch.response.rect, switch.inner);
-    let visuals = ui.style().interact(&switch);
-    let frame = egui::epaint::RectShape::new(
-        area,
-        visuals.corner_radius,
-        visuals.weak_bg_fill,
-        visuals.bg_stroke,
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().set(behind, frame);
-    fill_bar_around(ui, &switch, area);
     let switch =
         switch.on_hover_text("On: your strokes type text. Off: they only show in this window.");
-    if switch.changed() {
-        app.set_output(output);
+    if switch.clicked() {
+        app.set_output(!on);
     }
 }
 
@@ -314,10 +383,13 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
     ui.push_id("devices", |ui| {
         let stays = egui::PopupCloseBehavior::CloseOnClickOutside;
         let menu = MenuButton::from_button(button).config(MenuConfig::new().close_behavior(stays));
-        let (response, _) = menu.ui(ui, |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-            show_frames(ui);
-            draw_devices(app, ui);
+        let response = soft(ui, false, |ui| {
+            let (response, _) = menu.ui(ui, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                show_frames(ui);
+                draw_devices(app, ui);
+            });
+            response
         });
         if !is_told {
             let mut center = response.rect.center();
@@ -328,7 +400,6 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             }
             ui.painter().circle_filled(center, size / 2.0, color);
         }
-        fill_bar(ui, &response);
         set_label(ui, &response, &text);
         response.on_hover_text(format!("{text}\nShow the devices"));
     });
@@ -388,10 +459,13 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
     let current = app.shown_profile();
     let mut picked = current.to_owned();
     let mut new = false;
-    let list = egui::ComboBox::from_id_salt("profile")
-        .selected_text(profile_label(app, current))
-        .truncate()
-        .show_ui(ui, |ui| {
+    let label = profile_label(app, current);
+    let draw_list = |ui: &mut Ui| {
+        let list = egui::ComboBox::from_id_salt("profile")
+            .selected_text(label)
+            .truncate();
+        let list = list.show_ui(ui, |ui| {
+            ui.set_min_width(LIST_WIDTH);
             draw_items(ui, |ui, items| {
                 for name in app.session.config().profile_names() {
                     if items.draw(ui, name == current, profile_label(app, name)) {
@@ -401,9 +475,10 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
                 ui.separator();
                 new = items.draw(ui, false, "New profile…");
             });
-        })
-        .response;
-    fill_bar(ui, &list);
+        });
+        list.response
+    };
+    let list = soft(ui, false, draw_list);
     set_label(ui, &list, "Profile");
     list.on_hover_text("Profile in use");
     if picked != current {

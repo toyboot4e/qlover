@@ -53,7 +53,7 @@ const TAB_FILL: f32 = 0.12;
 const TAB_HOVER: f32 = 0.6;
 
 /// Seconds that the name of a tab takes to light up or go dark.
-const TAB_FADE: f32 = 0.12;
+pub(super) const TAB_FADE: f32 = 0.12;
 
 /// Shortcut of the settings, as applications for macOS have it.
 pub(super) const SETTINGS_SHORTCUT: KeyboardShortcut =

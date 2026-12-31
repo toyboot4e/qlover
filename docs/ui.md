@@ -30,7 +30,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - What applies to several settings is the heading above them, such as the devices that they are for, not a note below. (`settings_tell_which_devices_they_are_for`)
 - What is in a card starts at its margin. Only a device is indented, below its kind.
 - Buttons, text fields and lists that drop down are 28 points high (`ROW`).
-- What has a short name is larger than its text, to be easy to click. All that is in the bar is 36 points high (`BAR_ROW`), has a frame unless it is a tab, and can be clicked from the top of the bar to its bottom (`fill_bar`), and the steno keys to pick from are 44 by 36 points. (`the_tabs_of_the_settings_fill_the_bar`, `the_controls_of_the_bar_fill_it`, `the_steno_keys_to_pick_are_easy_to_click`)
+- What has a short name is larger than its text, to be easy to click. All that is in the bar is 36 points high (`BAR_ROW`) and can be clicked from the top of the bar to its bottom (`fill_bar`), and the steno keys to pick from are 44 by 36 points. (`the_tabs_of_the_settings_fill_the_bar`, `the_controls_of_the_bar_fill_it`, `the_steno_keys_to_pick_are_easy_to_click`)
 - The buttons of a row are at its right, in the same order in each row.
 - A text field has its buttons at the right, and enter does what the button that takes the text does (`draw_field_row`).
 - A window or dialog has a heading with a cross, and closes by the cross, the button to cancel or escape. (`draw_window_heading`)
@@ -38,12 +38,12 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 ## Controls
 
-- What can be clicked looks so: a button has a frame, also in a popup, where egui leaves it out (`show_frames`). Tabs, links and the items of a list that drops down have none.
+- What can be clicked looks so: a button has a frame, also in a popup, where egui leaves it out (`show_frames`). Tabs, links and the items of a list that drops down have none. Neither does what is in the bar, which has a soft color behind it while it is open or under the pointer (`soft`).
 - A link has the color of links and is underlined before the pointer is on it (`draw_link`). (`links_look_like_links`)
 - One of a few choices is picked by radio buttons (`Radio`), and one of many from a list that drops down. A list opens on its current item, and typing finds others. (`a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
 - A disabled button tells why under the pointer (`on_disabled_hover_text`), unless its label does, as "Installing…".
 - What cannot be changed says so where it is listed, before the user tries: a read-only dictionary has a lock next to its name. (`read_only_dictionaries_are_marked`)
-- A symbol replaces a label only where space is short. It then tells what it does under the pointer, and has a name for screen readers (`set_label`).
+- A symbol replaces a label only where space is short, or if it is as well known as the gear of the settings. It then tells what it does under the pointer, and has a name for screen readers (`set_label`).
 - A text field without a label beside it shows its name under the pointer, as its hint goes away once the user types.
 
 ## Colors
