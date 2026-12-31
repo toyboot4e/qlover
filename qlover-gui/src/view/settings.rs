@@ -1,0 +1,374 @@
+//! Pages of the settings.
+
+use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, vec2};
+use qlover::{
+    config::{
+        Args, Setting, SpacePlacement,
+        app::{AppSetting, Appearance},
+    },
+    input::chord::ChordMode,
+    model::board::BoardShape,
+};
+
+use super::{
+    bar::draw_devices,
+    keymap::draw_keymap,
+    profiles::draw_profiles,
+    widgets::{
+        CARD_MARGIN, DENSE_GAP, DENSE_ROW, LongText, ROW, Radio, capitalized, card, card_title,
+        draw_card_line, draw_field_row, draw_heading, draw_items, draw_section, draw_tab_row,
+        focus_stroke, palette, section_title, tab_name,
+    },
+};
+use crate::app::{App, SettingsPage};
+
+/// Heading of the settings that do nothing for Gemini PR, which names the others.
+pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards";
+
+/// Widest that the settings get.
+const MAX_SETTINGS: f32 = 1000.0;
+
+/// Width of the list of the profiles beside their settings.
+const PROFILE_LIST: f32 = 320.0;
+
+/// Narrowest inside of a card with the list of the profiles beside their settings.
+const WIDE_PROFILES: f32 = 690.0;
+
+/// Returns whether a setting shows without opening the settings, or with another one there.
+fn is_elsewhere(setting: &Setting) -> bool {
+    matches!(
+        setting,
+        Setting::GeminiPr(_) | Setting::Keyboard(_) | Setting::Board(_)
+    )
+}
+
+/// Draws the page of the settings that is open in the bar.
+pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
+    let area = ui.available_rect_before_wrap();
+    let side = (area.width() - MAX_SETTINGS).max(0.0) / 2.0;
+    let centered = egui::UiBuilder::new().max_rect(area.shrink2(vec2(side, 0.0)));
+    ui.scope_builder(centered, |ui| {
+        ScrollArea::vertical()
+            .id_salt(app.settings_page)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                card(ui, |ui| match app.settings_page {
+                    SettingsPage::Profiles => draw_profiles_page(app, ui),
+                    SettingsPage::Keymaps => draw_keymap(app, ui),
+                    SettingsPage::Application => draw_app_settings(app, ui),
+                });
+            });
+    });
+}
+
+/// Draws the profiles with the settings of the one in use, which are on the right of the list if
+/// there is room, and below it otherwise.
+fn draw_profiles_page(app: &mut App, ui: &mut Ui) {
+    let inside = ui.available_rect_before_wrap();
+    if inside.width() < WIDE_PROFILES {
+        ui.scope(|ui| draw_profiles(app, ui));
+        ui.add_space(CARD_MARGIN - ui.spacing().item_spacing.y);
+        draw_card_line(ui, inside.with_max_y(ui.cursor().top()));
+        draw_profile_settings(app, ui, 0.0);
+        return;
+    }
+    let line = inside.left() + PROFILE_LIST + CARD_MARGIN;
+    let column = |area| egui::UiBuilder::new().max_rect(area);
+    let mut list = ui.new_child(column(inside.with_max_x(line - CARD_MARGIN)));
+    draw_profiles(app, &mut list);
+    let mut settings = ui.new_child(column(inside.with_min_x(line + CARD_MARGIN)));
+    draw_profile_settings(app, &mut settings, CARD_MARGIN);
+    let bottom = list.min_rect().bottom().max(settings.min_rect().bottom());
+    ui.allocate_rect(inside.with_max_y(bottom), Sense::hover());
+    let height = inside.with_max_y(bottom).y_range().expand(CARD_MARGIN);
+    ui.painter().vline(line, height, (1.0, palette(ui).border));
+}
+
+/// Draws the settings of the profile in use, a section at a time, with their tabs `raise` above
+/// where the next row would be.
+fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
+    let mut settings = app.session.settings();
+    settings.retain(|setting| !is_elsewhere(setting));
+    let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
+    sections.dedup();
+    let shown = app.settings_section.unwrap_or(sections[0]);
+    draw_tab_row(ui, raise, |ui| {
+        for section in sections {
+            if tab_name(ui, section == shown, false, 0.0, section).clicked() {
+                app.settings_section = Some(section);
+            }
+        }
+    });
+    ui.spacing_mut().interact_size.y = DENSE_ROW;
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
+    settings.retain(|setting| setting.section() == shown);
+    if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
+        draw_log_path(app, ui);
+    }
+    let mut headed = false;
+    for setting in settings {
+        // A heading tells it before the user tries them, which a note below them would not.
+        if setting.note().is_some() && !headed {
+            headed = true;
+            ui.spacing_mut().item_spacing.y = gap;
+            draw_section(ui, NOT_FOR_GEMINI_PR);
+            ui.spacing_mut().item_spacing.y = DENSE_GAP;
+        }
+        ui.horizontal(|ui| {
+            let is_number = matches!(
+                setting,
+                Setting::RepeatDelayMs(_)
+                    | Setting::RepeatIntervalMs(_)
+                    | Setting::KeyDelayMs(_)
+                    | Setting::UndoLevels(_)
+            );
+            if is_number || matches!(setting, Setting::KeyboardLayout(_)) {
+                // The label would center on a lower row than its field.
+                ui.set_min_height(ROW);
+            }
+            draw_setting(app, ui, setting);
+        });
+    }
+}
+
+/// Draws the settings of the application.
+fn draw_app_settings(app: &mut App, ui: &mut Ui) {
+    draw_heading(ui, |ui| {
+        ui.label(section_title(ui, "Window"));
+    });
+    let settings = app.session.config().app();
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
+    ui.spacing_mut().interact_size.y = DENSE_ROW;
+    ui.horizontal(|ui| {
+        ui.label(AppSetting::Appearance(settings.appearance).label());
+        for appearance in Appearance::ALL {
+            let selected = settings.appearance == appearance;
+            if ui
+                .add(Radio::new(selected, capitalized(appearance.name())))
+                .clicked()
+                && !selected
+            {
+                app.set_app(AppSetting::Appearance(appearance));
+            }
+        }
+    });
+    let keep_running = (
+        AppSetting::KeepRunning as fn(bool) -> _,
+        settings.keep_running,
+    );
+    for (setting, mut on) in [
+        (
+            AppSetting::AlwaysOnTop as fn(bool) -> _,
+            settings.always_on_top,
+        ),
+        (AppSetting::StartMinimized, settings.start_minimized),
+    ]
+    .into_iter()
+    .chain(app.has_tray.then_some(keep_running))
+    {
+        let label = setting(on).label();
+        if ui.checkbox(&mut on, label).changed() {
+            app.set_app(setting(on));
+        }
+    }
+    ui.spacing_mut().item_spacing.y = gap;
+    draw_section(ui, "Configuration folder");
+    let dir = app.session.config().dir().display().to_string();
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let open = ui.button("Open folder");
+            if open.on_hover_text("Show it in the file manager").clicked() {
+                app.show_config_dir();
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.label("In use");
+                LongText::new(ui, "configuration folder", RichText::new(dir).weak()).show(ui);
+            });
+        });
+    });
+    let named = !app.config_dir.trim().is_empty();
+    let mut chooses = false;
+    let edit = TextEdit::singleline(&mut app.config_dir)
+        .hint_text("Path of another folder to use instead");
+    let asked = draw_field_row(ui, "Path of the configuration folder", edit, |ui| {
+        let choose = ui.button("Choose…");
+        chooses = choose.on_hover_text("Pick another folder to use").clicked();
+        ui.add_enabled(named, egui::Button::new("Load"))
+            .on_disabled_hover_text("Enter a path first")
+            .clicked()
+    });
+    if chooses {
+        app.open_config_dir();
+    } else if asked.button || (named && asked.enter) {
+        app.switch_config_dir();
+    }
+    ui.add_space(6.0);
+    ui.weak(Args::TITLE);
+}
+
+/// Draws a setting with the control to change it.
+pub(super) fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
+    let setting = app.shown_setting(setting);
+    match setting {
+        Setting::System(_) => {
+            let systems = app.session.systems().into_iter();
+            let choices = systems.map(Setting::System).collect::<Vec<_>>();
+            draw_choices(app, ui, setting, &choices);
+        }
+        Setting::PloverHid(_) | Setting::GeminiPr(_) | Setting::Keyboard(_) => {
+            ui.vertical(|ui| draw_devices(app, ui));
+        }
+        Setting::KeyboardLayout(ref layout) => {
+            draw_list(app, ui, &setting, setting.label().into(), || {
+                let layouts = Setting::keyboard_layouts(layout.as_deref());
+                layouts.into_iter().map(Setting::KeyboardLayout).collect()
+            })
+        }
+        // It heads the card of the board.
+        Setting::Board(_) => {
+            let title = card_title(ui, setting.label());
+            draw_list(app, ui, &setting, title, || {
+                BoardShape::ALL.map(Setting::Board).to_vec()
+            });
+        }
+        Setting::ChordMode(_) => {
+            draw_choices(app, ui, setting, &ChordMode::ALL.map(Setting::ChordMode));
+        }
+        Setting::SpacePlacement(_) => {
+            let choices = SpacePlacement::ALL.map(Setting::SpacePlacement);
+            draw_choices(app, ui, setting, &choices);
+        }
+        Setting::StartCapitalized(on) => {
+            draw_switch(app, ui, setting, on, Setting::StartCapitalized)
+        }
+        Setting::StartAttached(on) => draw_switch(app, ui, setting, on, Setting::StartAttached),
+        Setting::DoubleTapRepeat(on) => draw_switch(app, ui, setting, on, Setting::DoubleTapRepeat),
+        Setting::RepeatDelayMs(n) => draw_number(app, ui, setting, n, Setting::RepeatDelayMs),
+        Setting::RepeatIntervalMs(n) => draw_number(app, ui, setting, n, Setting::RepeatIntervalMs),
+        Setting::KeyDelayMs(n) => draw_number(app, ui, setting, n, Setting::KeyDelayMs),
+        Setting::UndoLevels(n) => draw_number(app, ui, setting, n, Setting::UndoLevels),
+        Setting::LogStrokes(on) => draw_switch(app, ui, setting, on, Setting::LogStrokes),
+        Setting::LogTranslations(on) => draw_switch(app, ui, setting, on, Setting::LogTranslations),
+    }
+}
+
+/// Draws where the log of strokes and translations is.
+fn draw_log_path(app: &mut App, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let open = ui.button("Open folder");
+            if open.on_hover_text("Show it in the file manager").clicked() {
+                app.show_log_dir();
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.label("Both go to");
+                let path = app.session.log_path().display().to_string();
+                LongText::new(ui, "log file", RichText::new(path).weak()).show(ui);
+            });
+        });
+    });
+}
+
+/// Returns the value of a setting as it shows, which starts with a capital letter unless it is a
+/// name.
+pub(crate) fn value_label(value: &Setting) -> String {
+    match value {
+        Setting::System(_) | Setting::KeyboardLayout(Some(_)) => value.to_string(),
+        Setting::ChordMode(ChordMode::Arpeggiate) => "Arpeggiate (ordinary keyboards)".to_owned(),
+        _ => capitalized(&value.to_string()),
+    }
+}
+
+/// Draws the values that a setting can take, on more lines if one is too short.
+fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting]) {
+    ui.label(setting.label());
+    ui.horizontal_wrapped(|ui| {
+        for value in choices {
+            let selected = *value == setting;
+            let mut choice = ui.add(Radio::new(selected, value_label(value)));
+            if matches!(value, Setting::ChordMode(ChordMode::Arpeggiate)) {
+                choice = choice.on_hover_text("Press keys one by one, and space to end the stroke");
+            }
+            if choice.clicked() && !selected {
+                app.set(value.clone());
+            }
+        }
+    });
+}
+
+/// Draws a list that drops down with the values that a setting can take, for those with many.
+///
+/// The values are read only while it is open.
+fn draw_list(
+    app: &mut App,
+    ui: &mut Ui,
+    setting: &Setting,
+    label: RichText,
+    choices: impl FnOnce() -> Vec<Setting>,
+) {
+    let label = ui.label(label);
+    let mut picked = setting.clone();
+    egui::ComboBox::from_id_salt(setting.key())
+        .selected_text(value_label(setting))
+        .truncate()
+        .show_ui(ui, |ui| {
+            draw_items(ui, |ui, items| {
+                for choice in choices() {
+                    if items.draw(ui, choice == *setting, value_label(&choice)) {
+                        picked = choice;
+                    }
+                }
+            });
+        })
+        .response
+        .labelled_by(label.id)
+        .on_hover_text(value_label(setting));
+    if picked != *setting {
+        app.set(picked);
+    }
+}
+
+/// Draws the checkbox of a setting.
+fn draw_switch(
+    app: &mut App,
+    ui: &mut Ui,
+    setting: Setting,
+    mut on: bool,
+    make: impl Fn(bool) -> Setting,
+) {
+    if ui.checkbox(&mut on, setting.label()).changed() {
+        app.set(make(on));
+    }
+}
+
+/// Draws the number of a setting, which is saved once the user is done dragging or typing it.
+fn draw_number<N: egui::emath::Numeric>(
+    app: &mut App,
+    ui: &mut Ui,
+    setting: Setting,
+    saved: N,
+    make: impl Fn(N) -> Setting,
+) {
+    let id = ui.scope_id().with(setting.key());
+    let mut n = ui
+        .data(|d| d.get_temp::<f64>(id))
+        .map_or(saved, N::from_f64);
+    let label = ui.label(setting.label());
+    let field = ui
+        .add(egui::DragValue::new(&mut n).range(N::MIN..=N::from_f64(100_000.0)))
+        .labelled_by(label.id);
+    if field.has_focus() {
+        let radius = ui.visuals().widgets.active.corner_radius;
+        let inside = egui::StrokeKind::Inside;
+        ui.painter()
+            .rect_stroke(field.rect, radius, focus_stroke(ui), inside);
+    }
+    if field.dragged() || field.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, n.to_f64()));
+        return;
+    }
+    ui.data_mut(|d| d.remove_temp::<f64>(id));
+    if n != saved {
+        app.set(make(n));
+    }
+}

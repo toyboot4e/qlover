@@ -1,0 +1,799 @@
+//! Widgets and shapes that all of the window shares.
+
+use eframe::egui::{
+    self, Align, Color32, Frame, Id, Key, KeyboardShortcut, Layout, Margin, Modifiers, RichText,
+    ScrollArea, Sense, TextEdit, Ui, pos2,
+    scroll_area::{ScrollBarVisibility, ScrollSource},
+    text::CCursorRange,
+    vec2,
+};
+use qlover::config::DEFAULT_PROFILE;
+
+use crate::{app::App, theme::Palette, type_ahead::TypeAhead};
+
+/// Height of a row, on which labels center. The buttons next to them exceed the default one.
+pub(super) const ROW: f32 = 28.0;
+
+/// Widest a key of the board gets.
+pub(super) const MAX_KEY: f32 = 46.0;
+
+/// Space above and below the row of the bar.
+pub(super) const BAR_MARGIN: f32 = 10.0;
+
+/// Height of a row of settings without buttons, which are close to each other as they are one list.
+pub(super) const DENSE_ROW: f32 = 22.0;
+
+/// Space between those rows.
+pub(super) const DENSE_GAP: f32 = 2.0;
+
+/// Width of a list that drops down, whatever is selected.
+pub(crate) const LIST_WIDTH: f32 = 128.0;
+
+/// Widest that the text of a suggestion gets in its row, which leaves the rest to the outlines.
+pub(super) const SUGGESTION_TEXT: f32 = 0.6;
+
+/// Space between the rows of the dictionaries.
+pub(super) const ROW_GAP: f32 = 2.0;
+
+/// Width of a card below which the names of the tabs get smaller, to stay on one line.
+pub(super) const NARROW_TABS: f32 = 410.0;
+
+/// Height of the line under the name of the open tab.
+const TAB_LINE: f32 = 2.0;
+
+/// Height of a tab, all of which can be clicked, and of the heading of a card, which can be next to
+/// tabs.
+const TAB_HEIGHT: f32 = 39.0;
+
+/// Opacity of the color behind the name of a tab that is open or under the pointer. It is weaker
+/// than in a button, as it fills more.
+const TAB_FILL: f32 = 0.12;
+
+/// Strength of the color of a tab under the pointer, next to that of the open one.
+const TAB_HOVER: f32 = 0.6;
+
+/// Seconds that the name of a tab takes to light up or go dark.
+const TAB_FADE: f32 = 0.12;
+
+/// Shortcut of the settings, as applications for macOS have it.
+pub(super) const SETTINGS_SHORTCUT: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
+
+/// Width of a dialog that asks for a confirmation.
+const CONFIRM_WIDTH: f32 = 360.0;
+
+/// Returns the colors of the theme in use.
+pub(super) fn palette(ui: &Ui) -> Palette {
+    Palette::of(ui.visuals())
+}
+
+/// Space between the edge of a card and its contents.
+pub(super) const CARD_MARGIN: f32 = 14.0;
+
+/// Radius of the corners of a card.
+const CARD_CORNER: u8 = 12;
+
+/// Returns the title of a card as it shows.
+pub(super) fn card_title(ui: &Ui, title: &str) -> RichText {
+    RichText::new(title).size(17.0).color(palette(ui).accent)
+}
+
+/// Draws a card.
+pub(super) fn card<R>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    let colors = palette(ui);
+    Frame::new()
+        .fill(colors.card)
+        .stroke((1.0, colors.border))
+        .corner_radius(CARD_CORNER)
+        .inner_margin(Margin::same(CARD_MARGIN as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            contents(ui)
+        })
+        .inner
+}
+
+/// Draws the heading of a card, with the same line below as a row of tabs.
+pub(super) fn draw_heading(ui: &mut Ui, contents: impl FnOnce(&mut Ui)) {
+    let mut inside = ui.available_rect_before_wrap();
+    let top = inside.top() - CARD_MARGIN;
+    inside.set_bottom(top + TAB_HEIGHT);
+    let layout = Layout::left_to_right(Align::Center);
+    let area = egui::UiBuilder::new().max_rect(inside.with_min_y(top));
+    contents(&mut ui.new_child(area.layout(layout)));
+    // The area itself would widen the card.
+    ui.allocate_rect(inside, Sense::hover());
+    draw_card_line(ui, inside);
+}
+
+/// Draws a line from edge to edge of a card, below an area between its margins.
+pub(super) fn draw_card_line(ui: &Ui, area: egui::Rect) {
+    let line = area.x_range().expand(CARD_MARGIN);
+    // What scrolls in a card is clipped at its margins.
+    let clip = ui.clip_rect().expand2(vec2(CARD_MARGIN, 0.0));
+    ui.painter()
+        .with_clip_rect(clip)
+        .hline(line, area.bottom(), (1.0, palette(ui).border));
+}
+
+/// Returns an area of a height as wide as a card, which its contents do not widen.
+///
+/// A long text would otherwise, if only by a rounding error.
+pub(super) fn fixed_area(ui: &mut Ui, height: f32) -> Ui {
+    let size = vec2(ui.available_width(), height);
+    let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+    ui.new_child(egui::UiBuilder::new().max_rect(area))
+}
+
+/// Returns an area that scrolls sideways by the wheel or a trackpad, without a scroll bar.
+fn sideways(id: Id) -> ScrollArea {
+    ScrollArea::horizontal()
+        .id_salt(id)
+        .auto_shrink(false)
+        .min_scrolled_width(0.0)
+        .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden)
+        .scroll_source(ScrollSource::MOUSE_WHEEL)
+}
+
+/// Place of texts that scroll sideways together.
+#[derive(Debug, Clone, Copy, Default)]
+struct SharedScroll {
+    /// How far they are scrolled from the side that shows first. Shorter ones stop at their end.
+    offset: f32,
+    /// How far the longest one goes.
+    longest: f32,
+    /// How far the longest one so far goes in this pass.
+    longest_so_far: f32,
+    /// Pass that drew them last.
+    pass: u64,
+}
+
+impl SharedScroll {
+    /// Follows the wheel over the place of a text, given how far that one goes, and returns how far
+    /// the texts are scrolled.
+    fn follow(ui: &Ui, id: Id, place: egui::Rect, length: f32, from_end: bool) -> f32 {
+        let pass = ui.ctx().cumulative_pass_nr();
+        let wheel = if ui.rect_contains_pointer(place) {
+            ui.input(|i| i.smooth_scroll_delta().x)
+        } else {
+            0.0
+        };
+        let mut shared = ui.data(|d| d.get_temp::<Self>(id)).unwrap_or_default();
+        if shared.pass != pass {
+            shared.longest = shared.longest_so_far;
+            shared.longest_so_far = 0.0;
+            shared.pass = pass;
+        }
+        shared.longest_so_far = shared.longest_so_far.max(length);
+        let by = if from_end { wheel } else { -wheel };
+        let longest = shared.longest.max(length);
+        let offset = (shared.offset + by).clamp(0.0, longest);
+        if wheel != 0.0 && offset != shared.offset {
+            shared.offset = offset;
+            // Those drawn before this one follow.
+            ui.ctx().request_repaint();
+        }
+        ui.data_mut(|d| d.insert_temp(id, shared));
+        shared.offset
+    }
+}
+
+/// Text on one line that scrolls sideways if it is too long.
+pub(super) struct LongText {
+    /// Identity among the texts that scroll, by which each keeps its place.
+    pub(super) id: Id,
+    /// Text.
+    pub(super) text: egui::WidgetText,
+    /// Widest that it gets.
+    pub(super) width: f32,
+    /// Whether its end shows first instead of its start.
+    pub(super) from_end: bool,
+    /// Whether the user can select it, which takes clicks and drags from what is below.
+    pub(super) selectable: bool,
+    /// Name of the texts that it scrolls together with, if any.
+    pub(super) group: Option<&'static str>,
+    /// What shows under the pointer instead of the text in full, if any.
+    pub(super) hint: Option<String>,
+}
+
+impl LongText {
+    /// Creates a text as wide as what is left of a [`Ui`].
+    pub(super) fn new(
+        ui: &Ui,
+        id: impl std::hash::Hash + std::fmt::Debug,
+        text: impl Into<egui::WidgetText>,
+    ) -> Self {
+        Self {
+            id: Id::unique(("long text", id)),
+            text: text.into(),
+            width: ui.available_width(),
+            from_end: false,
+            selectable: true,
+            group: None,
+            hint: None,
+        }
+    }
+
+    /// Draws the text, which shows in full under the pointer if it is too long and has no hint.
+    pub(super) fn show(self, ui: &mut Ui) -> egui::Response {
+        let full = self.text.text().to_owned();
+        let wrap = Some(egui::TextWrapMode::Extend);
+        let galley = self
+            .text
+            .into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Body);
+        let size = galley.size();
+        let label = egui::Label::new(galley).selectable(self.selectable);
+        let width = self.width.max(0.0);
+        let length = (size.x - width).max(0.0);
+        let follow = |ui: &Ui, place: egui::Rect| {
+            let id = Id::unique(("long texts", self.group?));
+            Some(SharedScroll::follow(ui, id, place, length, self.from_end))
+        };
+        if length == 0.0 {
+            let shown = ui.add(label);
+            let rect = shown.rect;
+            let left = if self.from_end {
+                rect.right() - width
+            } else {
+                rect.left()
+            };
+            let place = egui::Rect::from_min_size(pos2(left, rect.top()), vec2(width, size.y));
+            follow(ui, place);
+            return match self.hint {
+                Some(hint) => shown.on_hover_text(hint),
+                None => shown,
+            };
+        }
+        let size = vec2(width, size.y);
+        let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+        let layout = Layout::top_down(Align::Min);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(layout));
+        let scroll = match follow(ui, area) {
+            Some(offset) => {
+                let offset = offset.min(length);
+                let offset = if self.from_end {
+                    length - offset
+                } else {
+                    offset
+                };
+                sideways(self.id)
+                    .scroll_source(ScrollSource::NONE)
+                    .horizontal_scroll_offset(offset)
+            }
+            None => sideways(self.id).stick_to_right(self.from_end),
+        };
+        scroll
+            .show(&mut child, |ui| ui.add(label.extend()))
+            .inner
+            .on_hover_text(self.hint.unwrap_or(full))
+    }
+}
+
+/// Draws a text field of a width without a frame, which scrolls sideways if its text is too long.
+fn long_field(
+    ui: &mut Ui,
+    id: &str,
+    edit: TextEdit<'_>,
+    margin: Margin,
+    width: f32,
+) -> egui::Response {
+    ui.scope(|ui| {
+        ui.set_max_width(width);
+        let area = sideways(Id::unique(("long field", id)))
+            .auto_shrink([false, true])
+            .animated(false);
+        let shown = area.show(ui, |ui| {
+            let edit = edit.frame(Frame::new().inner_margin(margin));
+            ui.add(edit.clip_text(false).desired_width(width))
+        });
+        let rect = shown.inner_rect.with_max_y(shown.inner.rect.bottom());
+        shown.inner.with_new_rect(rect)
+    })
+    .inner
+}
+
+/// Draws a [`long_field`] with the frame of a text field.
+pub(super) fn framed_field(
+    ui: &mut Ui,
+    id: &str,
+    edit: TextEdit<'_>,
+    margin: Margin,
+    width: f32,
+) -> egui::Response {
+    let background = ui.painter().add(egui::Shape::Noop);
+    let response = long_field(ui, id, edit, margin, width);
+    let visuals = ui.visuals();
+    let style = visuals.widgets.style(&response);
+    let stroke = if response.has_focus() {
+        focus_stroke(ui)
+    } else {
+        style.bg_stroke
+    };
+    let (rect, radius) = (response.rect, style.corner_radius);
+    let fill = visuals.text_edit_bg_color();
+    ui.painter()
+        .set(background, egui::Shape::rect_filled(rect, radius, fill));
+    ui.painter()
+        .rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
+    response
+}
+
+/// Returns the outline of what has the keyboard focus.
+pub(super) fn focus_stroke(ui: &Ui) -> egui::Stroke {
+    egui::Stroke::new(1.0, palette(ui).accent)
+}
+
+/// Returns the margin of a text field as high as a button.
+pub(super) fn field_margin(ui: &Ui) -> Margin {
+    ui.spacing().button_padding.into()
+}
+
+/// Returns the name of a profile, with a note if qlover starts with it.
+pub(super) fn profile_label(app: &App, name: &str) -> String {
+    let is_default = app.session.config().profile_name(None) == name;
+    // The note would only repeat this name.
+    if is_default && name != DEFAULT_PROFILE {
+        format!("{name} (default)")
+    } else {
+        name.to_owned()
+    }
+}
+
+/// Choice of one among others, with a mark that is filled if it is selected.
+///
+/// It is for choices that stay in sight. A list that drops down marks the selected item instead.
+pub(super) struct Radio {
+    /// Whether it is the one.
+    pub(super) selected: bool,
+    /// What it stands for, cut if it is too long.
+    pub(super) text: String,
+    /// What it reacts to.
+    pub(super) sense: Sense,
+    /// Identity, if it is not to depend on the place.
+    pub(super) id: Option<Id>,
+}
+
+impl Radio {
+    /// Creates a choice that can be clicked.
+    pub(super) fn new(selected: bool, text: impl Into<String>) -> Self {
+        Self {
+            selected,
+            text: text.into(),
+            sense: Sense::click(),
+            id: None,
+        }
+    }
+}
+
+impl egui::Widget for Radio {
+    fn ui(self, ui: &mut Ui) -> egui::Response {
+        let colors = palette(ui);
+        let (mark, gap) = (ui.spacing().icon_width, ui.spacing().icon_spacing);
+        // Among others in rows that wrap, it may go to the next one.
+        let room = if ui.layout().main_wrap() {
+            ui.max_rect().width()
+        } else {
+            ui.available_width()
+        };
+        let text = egui::WidgetText::from(self.text.as_str()).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Truncate),
+            (room - mark - gap).max(0.0),
+            egui::TextStyle::Button,
+        );
+        let height = text.size().y.max(ui.spacing().interact_size.y);
+        let (auto_id, area) = ui.allocate_space(vec2(mark + gap + text.size().x, height));
+        let choice = ui.interact(area, self.id.unwrap_or(auto_id), self.sense);
+        choice.widget_info(|| {
+            let role = egui::accesskit::Role::RadioButton;
+            egui::WidgetInfo::selected(role, ui.is_enabled(), self.selected, &self.text)
+        });
+        let hover = ui.ctx().animate_bool_with_time(
+            choice.id.with("hover"),
+            choice.hovered() || choice.has_focus(),
+            TAB_FADE,
+        );
+        let center = pos2(area.left() + mark / 2.0, area.center().y);
+        paint_mark(ui, center, self.selected, hover);
+        let painter = ui.painter();
+        let at = pos2(
+            area.left() + mark + gap,
+            area.center().y - text.size().y / 2.0,
+        );
+        let is_cut = text.elided;
+        painter.galley(at, text, colors.text);
+        if choice.has_focus() {
+            let outside = egui::StrokeKind::Outside;
+            painter.rect_stroke(
+                area.expand2(vec2(3.0, 0.0)),
+                4.0,
+                (1.0, colors.accent),
+                outside,
+            );
+        }
+        if is_cut {
+            choice.on_hover_text(self.text)
+        } else {
+            choice
+        }
+    }
+}
+
+/// Paints the mark of a [`Radio`], given how far it is lit by the pointer.
+fn paint_mark(ui: &Ui, center: egui::Pos2, selected: bool, hover: f32) {
+    let colors = palette(ui);
+    let size = ui.spacing().icon_width;
+    let ring = if selected {
+        colors.accent
+    } else {
+        colors.control_border.lerp_to_gamma(colors.hover, hover)
+    };
+    let painter = ui.painter();
+    painter.circle_stroke(center, size / 2.0 - 1.0, (1.5, ring));
+    if selected {
+        painter.circle_filled(center, size / 4.0, colors.accent);
+    }
+}
+
+/// Gives what can be clicked in a popup the frames that it has elsewhere, which egui leaves out as
+/// in a menu.
+pub(super) fn show_frames(ui: &mut Ui) {
+    let widgets = ui.ctx().global_style().visuals.widgets.clone();
+    ui.visuals_mut().widgets = widgets;
+}
+
+/// Returns the padding at each side of the name of a tab, given the width that the tabs have.
+pub(super) fn tab_padding(width: f32) -> f32 {
+    if width < NARROW_TABS {
+        8.0
+    } else {
+        CARD_MARGIN
+    }
+}
+
+/// Draws the names of tabs with a line below, `raise` above where the next row of a card would be.
+///
+/// The names have a padding to click on, and start at the edge of the card.
+pub(super) fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui)) {
+    let mut inside = ui.available_rect_before_wrap();
+    let padding = tab_padding(inside.width());
+    let mut area = inside.expand2(vec2(CARD_MARGIN, 0.0));
+    area.set_top(inside.top() - raise);
+    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
+    row.spacing_mut().button_padding = vec2(padding, 0.0);
+    row.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    row.spacing_mut().interact_size.y = TAB_HEIGHT;
+    row.horizontal_wrapped(names);
+    inside.set_bottom(row.min_rect().bottom());
+    // The area itself would widen the card.
+    ui.allocate_rect(inside, Sense::hover());
+    draw_card_line(ui, inside);
+}
+
+/// Draws the name of a tab as high as the row of its [`Ui`], which is filled and underlined if the
+/// tab is open and lights up under the pointer. The `first` one is in the corner of the card.
+/// The tab goes on `below` the row, where it can be clicked too.
+pub(super) fn tab_name<'a>(
+    ui: &mut Ui,
+    open: bool,
+    first: bool,
+    below: f32,
+    text: impl egui::IntoAtoms<'a>,
+) -> egui::Response {
+    let colors = palette(ui);
+    let id = ui.next_auto_id();
+    let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
+    let fade = |what, on| ui.ctx().animate_bool_with_time(id.with(what), on, TAB_FADE);
+    let (hover, shown) = (fade("hover", hovered), fade("open", open));
+    let color = colors.weak.lerp_to_gamma(colors.text, hover.max(shown));
+    let visuals = ui.visuals_mut();
+    visuals.widgets.inactive.fg_stroke.color = color;
+    visuals.widgets.hovered.fg_stroke.color = color;
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let name = egui::Button::selectable(open, text)
+        .min_size(vec2(0.0, ui.spacing().interact_size.y))
+        .fill(Color32::TRANSPARENT)
+        .stroke(egui::Stroke::NONE);
+    let name = ui.add(name);
+    let mut area = name.rect;
+    if below > 0.0 {
+        area.max.y += below;
+        ui.interact(area, name.id, name.sense);
+    }
+    let painter = ui.painter();
+    // Between two pixels, the line would look thinner under some names than under others.
+    let pixel = 1.0 / ui.pixels_per_point();
+    area.set_bottom(painter.round_to_pixel_center(area.bottom()) - 0.5 * pixel);
+    let rounding = egui::CornerRadius {
+        nw: if first { CARD_CORNER - 1 } else { 0 },
+        ..egui::CornerRadius::ZERO
+    };
+    let selected = colors.accent.gamma_multiply(TAB_FILL);
+    let hovered_line = colors.hover.gamma_multiply(TAB_HOVER * hover);
+    let hovered = hovered_line.gamma_multiply(TAB_FILL);
+    let fill = hovered.lerp_to_gamma(selected, shown);
+    painter.set(behind, egui::Shape::rect_filled(area, rounding, fill));
+    let line = area.with_min_y(area.bottom() - TAB_LINE);
+    painter.rect_filled(line, 0.0, hovered_line.lerp_to_gamma(colors.accent, shown));
+    if name.has_focus() {
+        let inside = egui::StrokeKind::Inside;
+        painter.rect_stroke(area, rounding, (1.0, colors.accent), inside);
+    }
+    name
+}
+
+/// Returns whether the list that a [`Ui`] is for was just opened. It is to be asked once a pass.
+fn just_opened(ui: &Ui) -> bool {
+    // This pass only measures the list, and shows nothing.
+    if ui.is_sizing_pass() {
+        return false;
+    }
+    let id = ui.scope_id().with("shown");
+    let now = ui.ctx().cumulative_pass_nr();
+    let last = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, 0), now));
+    last + 1 < now
+}
+
+/// Returns whether the keyboard focus came to an item from another one of its list.
+///
+/// [`egui::Response::gained_focus`] misses a focus that moved after the item was drawn.
+pub(super) fn focus_came(ui: &Ui, list: egui::Id, item: &egui::Response) -> bool {
+    let id = list.with("focus");
+    item.has_focus()
+        && ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, egui::Id::NULL), item.id))
+            != item.id
+}
+
+/// Items of a list that drops down, which the user finds by typing.
+pub(super) struct Items {
+    /// Whether the list was just opened.
+    pub(super) opened: bool,
+    /// Names of the items drawn so far.
+    pub(super) names: Vec<String>,
+    /// Widgets of the items drawn so far.
+    pub(super) ids: Vec<egui::Id>,
+}
+
+impl Items {
+    /// Draws an item, which gets the keyboard focus if it is the current one of a list just
+    /// opened. Returns whether it was picked.
+    pub(super) fn draw(&mut self, ui: &mut Ui, current: bool, name: impl Into<String>) -> bool {
+        let name = name.into();
+        let item = ui.selectable_label(current, &name);
+        self.names.push(name);
+        self.ids.push(item.id);
+        if self.opened && current {
+            item.request_focus();
+            item.scroll_to_me(None);
+        }
+        if focus_came(ui, ui.scope_id(), &item) {
+            item.scroll_to_me(None);
+        }
+        if item.clicked() {
+            // Only a click of the mouse closes the list by itself.
+            ui.close();
+        }
+        item.clicked()
+    }
+}
+
+/// Draws the items of a list that drops down, and moves the keyboard focus to what the user types.
+pub(super) fn draw_items(ui: &mut Ui, draw: impl FnOnce(&mut Ui, &mut Items)) {
+    let mut items = Items {
+        opened: just_opened(ui),
+        names: Vec::new(),
+        ids: Vec::new(),
+    };
+    if ui.is_sizing_pass() {
+        draw(ui, &mut items);
+        return;
+    }
+    let id = ui.scope_id().with("type-ahead");
+    let mut search = if items.opened {
+        TypeAhead::default()
+    } else {
+        ui.data(|d| d.get_temp::<TypeAhead>(id)).unwrap_or_default()
+    };
+    let now = ui.input(|i| i.time);
+    if search.is_active(now) {
+        // It is a part of the name, and would pick the item with the focus.
+        ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space));
+    }
+    draw(ui, &mut items);
+    let texts = ui.input(|i| {
+        let texts = i.events.iter().filter_map(|e| match e {
+            egui::Event::Text(text) => Some(text.clone()),
+            _ => None,
+        });
+        texts.collect::<Vec<_>>()
+    });
+    let focus = ui.memory(|m| m.focused());
+    let mut current = items.ids.iter().position(|&id| Some(id) == focus);
+    for text in texts {
+        if let Some(found) = search.find(&items.names, current, &text, now) {
+            ui.memory_mut(|m| m.request_focus(items.ids[found]));
+            current = Some(found);
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(id, search));
+}
+
+/// Returns whether the window looks as on macOS.
+///
+/// It asks egui instead of the compiler, so that tests and debug builds show it as on another
+/// system.
+pub(super) fn is_macos(ctx: &egui::Context) -> bool {
+    ctx.os() == egui::os::OperatingSystem::Mac
+}
+
+/// Draws an error on as many lines as it needs, without the lines that quote a file.
+pub(super) fn draw_error(ui: &mut Ui, error: &str) {
+    let is_quote = |line: &&str| {
+        let line = line
+            .trim_start()
+            .trim_start_matches(|c: char| c.is_ascii_digit());
+        line.trim_start().starts_with('|')
+    };
+    let lines = error.lines().filter(|line| !is_quote(line));
+    let text = lines.collect::<Vec<_>>().join("\n");
+    // A column would justify it.
+    ui.horizontal_wrapped(|ui| ui.colored_label(palette(ui).bad, text));
+}
+
+/// Names a widget for screen readers, which its text alone does not do.
+pub(super) fn set_label(ui: &Ui, widget: &egui::Response, label: &str) {
+    ui.ctx()
+        .accesskit_node_builder(widget.id, |node| node.set_label(label));
+}
+
+/// Returns a number with what it counts, which adds an ending to a word for any number but one.
+pub(super) fn counted(count: usize, word: &str, one: &str, many: &str) -> String {
+    let end = if count == 1 { one } else { many };
+    format!("{count} {word}{end}")
+}
+
+/// Returns a text with its first letter in upper case, for those that the TUI shows in lower case.
+pub(crate) fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    let first = chars.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(chars.clone()).collect()
+}
+
+/// Draws the heading of a section of a card, which stands out from the settings under it.
+pub(super) fn draw_section(ui: &mut Ui, title: &str) {
+    ui.add_space(14.0);
+    ui.label(section_title(ui, title));
+    draw_section_line(ui);
+}
+
+/// Draws the line under the heading of a section, closer to it than other rows are.
+pub(super) fn draw_section_line(ui: &mut Ui) {
+    ui.add_space(-6.0);
+    let (space, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
+    draw_card_line(ui, space.with_max_y(space.center().y));
+}
+
+/// Returns the heading of a section of a card as it shows.
+pub(super) fn section_title(ui: &Ui, title: &str) -> RichText {
+    RichText::new(title).size(15.0).color(palette(ui).accent)
+}
+
+/// Draws the buttons that end a dialog or a form, at its right with the one that acts last. Returns
+/// whether that one was clicked, and whether the other one was.
+pub(super) fn draw_answers(
+    ui: &mut Ui,
+    cancel: &str,
+    act: impl FnOnce(&mut Ui) -> bool,
+) -> (bool, bool) {
+    let row = ui.horizontal(|ui| {
+        let row = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let acts = act(ui);
+            (acts, ui.button(cancel).clicked())
+        });
+        row.inner
+    });
+    row.inner
+}
+
+/// Asks in a dialog over the rest of the window whether to do what cannot be undone. Returns the
+/// answer once there is one.
+pub(super) fn confirm(
+    ctx: &egui::Context,
+    id: &str,
+    title: &str,
+    act: &str,
+    contents: impl FnOnce(&mut Ui),
+) -> Option<bool> {
+    let frame = Frame::window(&ctx.global_style());
+    let modal = egui::Modal::new(Id::unique(id)).frame(frame);
+    let modal = modal.show(ctx, |ui| {
+        ui.set_width(CONFIRM_WIDTH);
+        let closes = draw_window_heading(ui, title);
+        contents(ui);
+        let (acts, cancels) = draw_answers(ui, "Cancel", |ui| {
+            let act = RichText::new(act).color(palette(ui).bad);
+            ui.button(act).clicked()
+        });
+        (acts, closes || cancels)
+    });
+    let (acts, cancels) = modal.inner;
+    if acts {
+        Some(true)
+    } else {
+        (cancels || modal.should_close()).then_some(false)
+    }
+}
+
+/// Returns whether enter was pressed in a text field.
+pub(super) fn entered(ui: &Ui, field: &egui::Response) -> bool {
+    field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+}
+
+/// Draws a link to a web page, which shows its address under the pointer.
+///
+/// It is underlined at all times, where egui does so only under the pointer.
+pub(super) fn draw_link(ui: &mut Ui, text: impl Into<String>, page: &str) {
+    let color = ui.visuals().hyperlink_color;
+    let text = RichText::new(text).color(color).underline();
+    ui.hyperlink_to(text, page).on_hover_text(page);
+}
+
+/// How the user answers a text field with a button.
+pub(super) struct FieldAnswer {
+    /// Whether the button was clicked.
+    pub(super) button: bool,
+    /// Whether enter was pressed in the field.
+    pub(super) enter: bool,
+}
+
+/// Draws a text field, whose name shows under the pointer, with its buttons at the right. They are
+/// drawn from the right, and tell whether the one that takes the text was clicked.
+pub(super) fn draw_field_row(
+    ui: &mut Ui,
+    name: &str,
+    edit: TextEdit<'_>,
+    buttons: impl FnOnce(&mut Ui) -> bool,
+) -> FieldAnswer {
+    let row = ui.horizontal(|ui| {
+        let row = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let button = buttons(ui);
+            let row = ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let (margin, width) = (field_margin(ui), ui.available_width());
+                let field = framed_field(ui, name, edit, margin, width);
+                set_label(ui, &field, name);
+                let enter = entered(ui, &field);
+                field.on_hover_text(name);
+                FieldAnswer { button, enter }
+            });
+            row.inner
+        });
+        row.inner
+    });
+    row.inner
+}
+
+/// Gives a text field the keyboard focus with its text selected, so that typing replaces it.
+pub(super) fn focus_field(ui: &Ui, field: &egui::Response, text: &str) {
+    field.request_focus();
+    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
+    state
+        .cursor
+        .set_char_range(Some(CCursorRange::select_all_str(text)));
+    state.store(ui.ctx(), field.id);
+}
+
+/// Draws the heading of a window as that of a card, and returns whether the user closes the window.
+pub(super) fn draw_window_heading(ui: &mut Ui, title: &str) -> bool {
+    let mut closes = false;
+    draw_heading(ui, |ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let close = ui.button("×");
+            set_label(ui, &close, "Close window");
+            closes = close.on_hover_text("Close (Esc)").clicked();
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(egui::Label::new(card_title(ui, title)).truncate());
+            });
+        });
+    });
+    closes
+}

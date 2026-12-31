@@ -52,7 +52,7 @@ use super::{
 };
 use crate::{
     theme,
-    view::{self, PluginsAction},
+    view::{self, plugins::PluginsAction},
     worker::{Control, Event, Worker},
 };
 
@@ -938,7 +938,7 @@ fn the_name_of_a_cloned_plugin_links_to_its_page() {
         let plugin = Plugin::read("mine".to_owned(), dir.path().to_owned()).unwrap();
         let plugins = [Arc::new(plugin)];
         let harness = Harness::new_ui(|ui| {
-            view::draw_plugins(ui, &plugins, &[], &[], false);
+            view::plugins::draw_plugins(ui, &plugins, &[], &[], false);
         });
         harness.query_all_by_role(Role::Link).count()
     };
@@ -955,7 +955,7 @@ fn the_plugins_show_with_their_systems() {
     let plugin = Arc::new(Plugin::read("test".to_owned(), dir).unwrap());
     for plugins in [vec![], vec![plugin]] {
         let harness = Harness::new_ui(|ui| {
-            view::draw_plugins(ui, &plugins, &[], &[], false);
+            view::plugins::draw_plugins(ui, &plugins, &[], &[], false);
         });
         let shows = |label: &str| harness.query_by_label(label).is_some();
         assert_eq!(shows("No plugins"), plugins.is_empty());
@@ -989,7 +989,7 @@ fn the_plugin_folders_show_and_open(
     });
     let dirs = dirs.collect::<Vec<_>>();
     let draw = |ui: &mut eframe::egui::Ui, opened: &mut Vec<PathBuf>| {
-        if let Some(PluginsAction::Open(dir)) = view::draw_plugin_folders(ui, &dirs) {
+        if let Some(PluginsAction::Open(dir)) = view::plugins::draw_plugin_folders(ui, &dirs) {
             opened.push(dir.path().to_owned());
         }
     };
@@ -1167,21 +1167,22 @@ fn the_plugins_of_the_user_update_and_uninstall(
     } else {
         PluginsDir::Variable(plugins_dir)
     }];
-    let draw = |ui: &mut eframe::egui::Ui, asked: &mut Vec<String>| match view::draw_plugins(
-        ui, &plugins, &errors, &dirs, installing,
-    ) {
-        Some(PluginsAction::Update(Some(dir))) => {
-            asked.push(format!("update {}", dir.file_name().unwrap().display()));
-        }
-        Some(PluginsAction::Update(None)) => asked.push("update".to_owned()),
-        Some(PluginsAction::Reinstall(dir)) => {
-            asked.push(format!("reinstall {}", dir.file_name().unwrap().display()));
-        }
-        Some(PluginsAction::Uninstall(dir)) => {
-            asked.push(format!("uninstall {}", dir.file_name().unwrap().display()));
-        }
-        _ => {}
-    };
+    let draw =
+        |ui: &mut eframe::egui::Ui, asked: &mut Vec<String>| match view::plugins::draw_plugins(
+            ui, &plugins, &errors, &dirs, installing,
+        ) {
+            Some(PluginsAction::Update(Some(dir))) => {
+                asked.push(format!("update {}", dir.file_name().unwrap().display()));
+            }
+            Some(PluginsAction::Update(None)) => asked.push("update".to_owned()),
+            Some(PluginsAction::Reinstall(dir)) => {
+                asked.push(format!("reinstall {}", dir.file_name().unwrap().display()));
+            }
+            Some(PluginsAction::Uninstall(dir)) => {
+                asked.push(format!("uninstall {}", dir.file_name().unwrap().display()));
+            }
+            _ => {}
+        };
     let mut harness = Harness::new_ui_state(draw, Vec::new());
     harness.set_size(vec2(800.0, 800.0));
     harness.run();
@@ -1709,7 +1710,9 @@ fn settings_tell_which_devices_they_are_for() {
     let settings = gui.app().session.settings();
     for section in ["Strokes", "Output", "Log files"] {
         gui.click(section);
-        let heading = gui.harness.query_by_label(view::NOT_FOR_GEMINI_PR);
+        let heading = gui
+            .harness
+            .query_by_label(view::settings::NOT_FOR_GEMINI_PR);
         let heading = heading.map(|h| h.rect());
         let shown = settings.iter().filter(|s| s.section() == section);
         for setting in shown {
@@ -2028,7 +2031,7 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     gui.click("Strokes");
     let picked = |gui: &Gui| {
         ChordMode::ALL.map(|mode| {
-            let label = view::value_label(&Setting::ChordMode(mode));
+            let label = view::settings::value_label(&Setting::ChordMode(mode));
             let button = gui.harness.get_by_role_and_label(Role::RadioButton, &label);
             button.accesskit_node().toggled() == Some(Toggled::True)
         })
@@ -4121,7 +4124,7 @@ fn the_controls_of_the_bar_fill_it(
     prop_assert!(gui.shows("New profile…"));
     click(&mut gui, "Profile");
     prop_assert!(!gui.shows("New profile…"));
-    let status = view::capitalized(&gui.app().connection().0);
+    let status = view::widgets::capitalized(&gui.app().connection().0);
     click(&mut gui, &status);
     prop_assert!(gui.shows("Looking for devices"));
 }
@@ -4207,7 +4210,7 @@ fn links_look_like_links() {
         Arc::new(Plugin::read(name.to_owned(), dir).unwrap())
     });
     let harness = Harness::new_ui(|ui| {
-        view::draw_plugins(ui, &plugins, &[], &[], false);
+        view::plugins::draw_plugins(ui, &plugins, &[], &[], false);
     });
     let color = harness.ctx.global_style().visuals.hyperlink_color;
     assert_eq!(underlined(&harness), [("linked".to_owned(), color)]);

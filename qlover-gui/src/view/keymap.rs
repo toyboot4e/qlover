@@ -1,0 +1,248 @@
+//! Keymaps in the settings.
+
+use eframe::egui::{self, Align2, FontId, Sense, Ui, pos2, vec2};
+use qlover::{
+    config::SystemSource,
+    input::Machine,
+    model::{
+        board::{KEY, Place, key_places},
+        keymap::DeviceKeys,
+        keys::LetterWithSide,
+    },
+    session::SystemKeymaps,
+};
+
+use super::{
+    board::paint_key,
+    widgets::{
+        MAX_KEY, ROW, card_title, confirm, draw_heading, draw_items, draw_tab_row, palette,
+        show_frames, tab_name,
+    },
+};
+use crate::app::App;
+
+/// Size of a button that picks the steno key of a key, which has a short text but is to be easy to
+/// click.
+const KEY_CHOICE: egui::Vec2 = vec2(44.0, 36.0);
+
+/// Buttons in a row of the steno keys to pick from.
+const KEY_CHOICES: f32 = 7.0;
+
+/// Draws one of the steno keys to choose among, which looks like a button even if it is not
+/// selected.
+pub(super) fn choice<'a>(
+    ui: &mut Ui,
+    selected: bool,
+    text: impl egui::IntoAtoms<'a>,
+) -> egui::Response {
+    ui.add(
+        egui::Button::selectable(selected, text)
+            .frame_when_inactive(true)
+            .min_size(KEY_CHOICE),
+    )
+}
+
+/// Draws the heading of the keymap with a list of the systems, which tells the one of the profile.
+fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
+    let in_use = app.session.system_name().clone();
+    let shown = app.shown_keymaps().system().clone();
+    let name = |system: &SystemSource| {
+        if *system == in_use {
+            format!("{system} (in use)")
+        } else {
+            system.to_string()
+        }
+    };
+    let mut picked = None;
+    draw_heading(ui, |ui| {
+        let label = ui.label(card_title(ui, "System keymap"));
+        egui::ComboBox::from_id_salt("keymap system")
+            .selected_text(name(&shown))
+            .truncate()
+            .show_ui(ui, |ui| {
+                draw_items(ui, |ui, items| {
+                    for system in app.session.systems() {
+                        if items.draw(ui, system == shown, name(&system)) {
+                            picked = Some(system);
+                        }
+                    }
+                });
+            })
+            .response
+            .labelled_by(label.id)
+            .on_hover_text(name(&shown));
+    });
+    if let Some(system) = picked.filter(|system| *system != shown) {
+        app.show_keymaps_of(&system);
+    }
+}
+
+/// Draws the keys of a device with the steno keys that they press, which a click changes.
+pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
+    let machine = app
+        .keymap_machine
+        .or(app.last_keys.map(|(machine, _)| machine))
+        .unwrap_or_default();
+    draw_keymap_system(app, ui);
+    // The tabs touch the line of the heading.
+    let raise = ui.spacing().item_spacing.y;
+    draw_tab_row(ui, raise, |ui| {
+        for other in Machine::ALL {
+            if tab_name(ui, other == machine, false, 0.0, other.label()).clicked() {
+                app.keymap_machine = Some(other);
+            }
+        }
+    });
+    if app.other_keymaps.is_none() && !app.session.has_system() {
+        ui.weak("Needs the system of the profile");
+        return;
+    }
+    let keymaps = app.shown_keymaps().clone();
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = ROW;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Profiles with this system share the keymap.");
+            let changed = keymaps.is_changed(machine);
+            let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
+            let reset = reset
+                .on_hover_text("Go back to the keys of the system")
+                .on_disabled_hover_text("You changed no key of this device");
+            if reset.clicked() {
+                app.resetting_keymap = Some(machine);
+            }
+        });
+    });
+    ui.weak(
+        "Click a key to pick the steno key that it presses. The last stroke is lit, and a dot marks \
+         the keys that you changed.",
+    );
+    let places = key_places(machine);
+    let edge = |of: fn(&Place) -> u16| places.iter().map(|(_, p)| of(p)).max().unwrap_or(0);
+    let keys = |n: u16| f32::from(n) / f32::from(KEY);
+    let columns = keys(edge(|p| p.x + p.width)).max(1.0);
+    let rows = keys(edge(|p| p.y + p.height));
+    let unit = (ui.available_width() / columns).min(MAX_KEY);
+    let size = vec2(ui.available_width(), unit * rows);
+    let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+    let left = area.center().x - unit * columns / 2.0;
+    let held = app.last_keys.filter(|(of, _)| *of == machine);
+    let device_keys = keymaps.device_keys(machine);
+    let mut picked = None;
+    for (bit, place) in places {
+        let min = pos2(
+            left + unit * keys(place.x),
+            area.top() + unit * keys(place.y),
+        );
+        let size = unit * vec2(keys(place.width), keys(place.height));
+        let key_area = egui::Rect::from_min_size(min, size).shrink(unit * 0.06);
+        let is_held = held.is_some_and(|(_, bits)| bits & (1 << bit) != 0);
+        if let Some(key) = draw_mapped_key(&keymaps, ui, &device_keys, bit, key_area, unit, is_held)
+        {
+            picked = Some((bit, key));
+        }
+    }
+    if let Some((bit, key)) = picked {
+        app.set_key(keymaps.system().clone(), machine, bit, key);
+    }
+}
+
+/// Draws a key of a device with its name and the steno key that it presses, with a dot if that is
+/// not the one of the system, and returns another steno key, or none, if the user picks that from
+/// its menu.
+fn draw_mapped_key(
+    keymaps: &SystemKeymaps,
+    ui: &mut Ui,
+    device_keys: &DeviceKeys,
+    bit: usize,
+    area: egui::Rect,
+    unit: f32,
+    lit: bool,
+) -> Option<Option<LetterWithSide>> {
+    let colors = palette(ui);
+    let machine = device_keys.machine();
+    let name = machine.key_name(bit)?;
+    let current = device_keys.get(bit);
+    let pressed = current.map(|key| key.to_string());
+    let of_system = keymaps.system_keys(machine).get(bit);
+    let instead = (of_system != current).then(|| {
+        let key = of_system.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
+        format!(" instead of {key}")
+    });
+    let is_changed = instead.is_some();
+    let instead = instead.unwrap_or_default();
+    let label = format!(
+        "{name} presses {}{instead}",
+        pressed.as_deref().unwrap_or("nothing")
+    );
+    let key = ui.interact(area, ui.scope_id().with((machine, bit)), Sense::click());
+    key.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let face = paint_key(ui, area, unit, f32::from(u8::from(lit)));
+    let is_open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&key));
+    if key.hovered() || key.has_focus() || is_open {
+        let outline = (1.5, colors.accent);
+        let inside = egui::StrokeKind::Inside;
+        ui.painter().rect_stroke(face, unit * 0.16, outline, inside);
+    }
+    let (weak, strong) = if lit {
+        (colors.on_accent, colors.on_accent)
+    } else {
+        (colors.weak, ui.visuals().strong_text_color())
+    };
+    if is_changed {
+        let dot = if lit { colors.on_accent } else { colors.accent };
+        let center = face.right_top() + vec2(-unit * 0.17, unit * 0.17);
+        ui.painter().circle_filled(center, unit * 0.08, dot);
+    }
+    ui.painter().text(
+        face.min + vec2(unit * 0.1, unit * 0.04),
+        Align2::LEFT_TOP,
+        &name,
+        FontId::proportional(unit * 0.24),
+        weak,
+    );
+    ui.painter().text(
+        face.center() + vec2(0.0, unit * 0.12),
+        Align2::CENTER_CENTER,
+        pressed.unwrap_or_default(),
+        FontId::proportional(unit * 0.38),
+        strong,
+    );
+    let mut picked = None;
+    egui::Popup::menu(&key).show(|ui| {
+        let gap = 4.0;
+        ui.set_max_width(KEY_CHOICES * (KEY_CHOICE.x + gap) - gap);
+        show_frames(ui);
+        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
+        ui.weak(format!("{name} presses{instead}"));
+        ui.horizontal_wrapped(|ui| {
+            let steno_keys = keymaps.layout().keys.iter().copied().map(Some);
+            for key in steno_keys.chain([None]) {
+                let text = key.map_or_else(|| "Nothing".to_owned(), |key| key.to_string());
+                if choice(ui, key == current, text).clicked() {
+                    picked = Some(key).filter(|key| *key != current);
+                    ui.close();
+                }
+            }
+        });
+    });
+    picked
+}
+
+/// Asks whether to give up the changes of a keymap, over the rest of the window.
+pub(super) fn draw_keymap_reset(app: &mut App, ctx: &egui::Context) {
+    let Some(machine) = app.resetting_keymap else {
+        return;
+    };
+    let title = format!("Reset the {} keymap?", machine.label());
+    let system = app.shown_keymaps().system();
+    let lost = format!("Your changes are lost, in every profile with the system {system}.");
+    let answer = confirm(ctx, "reset keymap", &title, "Reset", |ui| {
+        ui.label(lost);
+    });
+    match answer {
+        Some(true) => app.reset_keymap(machine),
+        Some(false) => app.resetting_keymap = None,
+        None => {}
+    }
+}

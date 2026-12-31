@@ -1,0 +1,441 @@
+//! Plugins, and the welcome that installs the first one.
+
+use std::{path::Path, sync::Arc};
+
+use eframe::egui::{self, Align, Layout, RichText, ScrollArea, TextEdit, Ui};
+use qlover::config::{ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, plugin::Plugin};
+
+use super::{
+    height_left,
+    widgets::{
+        LongText, ROW, capitalized, card, card_title, confirm, draw_error, draw_field_row,
+        draw_link, draw_section, draw_section_line, fixed_area, palette, section_title, set_label,
+    },
+};
+use crate::app::{App, GitMissing, InstallFailure, LogTab};
+
+/// Why the buttons of the plugins are disabled while one is installed or updated.
+const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
+
+/// Draws why the last installation or update of plugins failed, if it did.
+fn draw_install_error(app: &App, ui: &mut Ui) {
+    match &app.install_error {
+        Some(failure) if failure.error.is::<GitMissing>() => draw_git_advice(ui),
+        Some(failure) => {
+            let InstallFailure { done, error } = failure;
+            draw_error(ui, &format!("Not {done}: {error:#}"));
+        }
+        None => {}
+    }
+}
+
+/// Draws how to get `git`, which installing and updating plugins needs.
+fn draw_git_advice(ui: &mut Ui) {
+    ui.colored_label(palette(ui).bad, "This needs git, which is missing.");
+    ui.horizontal_wrapped(|ui| match ui.ctx().os() {
+        egui::os::OperatingSystem::Mac => {
+            let command = "xcode-select --install";
+            ui.label("Run this in a terminal, then try again:");
+            ui.monospace(command);
+            if ui.button("Copy command").clicked() {
+                ui.ctx().copy_text(command.to_owned());
+            }
+        }
+        egui::os::OperatingSystem::Windows => {
+            ui.label("Get it here, then start Qlover again:");
+            let page = "https://git-scm.com/downloads/win";
+            draw_link(ui, page, page);
+        }
+        _ => {
+            ui.label("Install the package git of your system, then try again.");
+        }
+    });
+}
+
+/// Draws what a new user has to do first, which is to install a system.
+pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(card_title(ui, "Welcome to Qlover"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let dismiss = ui.button("Dismiss");
+                let hint = "The Plugins tab can install it later";
+                if dismiss.on_hover_text(hint).clicked() {
+                    app.dismiss_welcome();
+                }
+            });
+        });
+        ui.label(format!(
+            "It needs a steno system to translate strokes. {DEFAULT_PLUGIN} has English, Lapwing \
+             and Pinchord."
+        ));
+        ui.horizontal_wrapped(|ui| {
+            let installing = app.is_installing();
+            let text = if installing {
+                "Installing…".to_owned()
+            } else {
+                format!("Install {DEFAULT_PLUGIN}")
+            };
+            if ui
+                .add_enabled(!installing, egui::Button::new(text))
+                .clicked()
+            {
+                app.plugin_url = DEFAULT_PLUGIN_URL.to_owned();
+                app.install_plugin();
+            }
+            ui.weak(format!("from {DEFAULT_PLUGIN_URL}"));
+        });
+        draw_install_error(app, ui);
+    });
+}
+
+/// Draws that the plugin of the welcome is installed, in the place of the welcome.
+pub(super) fn draw_welcome_end(app: &mut App, ui: &mut Ui) {
+    let Some(installed) = app.installed.clone() else {
+        return;
+    };
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            let title = format!("{} is installed", installed.name);
+            ui.label(card_title(ui, &title).color(palette(ui).good));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.button("Close").clicked() {
+                    app.installed = None;
+                }
+            });
+        });
+        match &installed.problem {
+            Some(problem) => draw_error(ui, problem),
+            None => {
+                ui.label("Qlover is ready for your strokes. The settings have the other systems.");
+            }
+        }
+    });
+}
+
+/// What the user asks for in the tab of the plugins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PluginsAction<'a> {
+    /// Updates the plugin of a folder, or all.
+    Update(Option<&'a Path>),
+    /// Installs the plugin of a folder again.
+    Reinstall(&'a Path),
+    /// Uninstalls the plugin of a folder.
+    Uninstall(&'a Path),
+    /// Shows a folder in the file manager.
+    Open(&'a PluginsDir),
+    /// Reads the plugins again.
+    Reload,
+    /// Installs the plugin of the URL in the text field.
+    Install,
+}
+
+/// Draws the plugins down to a height of the window. They scroll by themselves unless the window
+/// does.
+pub(super) fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
+    let height = height_left(ui, bottom);
+    let dirs = app.session.config().plugins_dirs();
+    let installing = app.is_installing();
+    let updating = app.is_updating();
+    let plugins = app.session.plugins().to_vec();
+    let errors = app.session.plugin_errors().to_vec();
+    let mut draw = |ui: &mut Ui| {
+        let action = draw_plugins(ui, &plugins, &errors, &dirs, installing);
+        let install = draw_plugin_install(ui, &mut app.plugin_url, installing, updating);
+        // The welcome tells it already.
+        if !app.shows_welcome() {
+            draw_install_error(app, ui);
+        }
+        if let Some(installed) = &app.installed {
+            let what = capitalized(installed.done);
+            ui.colored_label(palette(ui).good, format!("{what} {}", installed.name));
+            if let Some(problem) = &installed.problem {
+                draw_error(ui, problem);
+            }
+        }
+        if !installing && !app.session.has_default_plugin() {
+            draw_defaults_url(ui, &mut app.plugin_url);
+        }
+        let folder = draw_plugin_folders(ui, &dirs);
+        install.or(action).or(folder)
+    };
+    let action = if scrolls {
+        ScrollArea::vertical()
+            .id_salt(LogTab::Plugins)
+            .auto_shrink(false)
+            .show(&mut fixed_area(ui, height), draw)
+            .inner
+    } else {
+        ui.set_min_height(height);
+        draw(ui)
+    };
+    match action {
+        Some(PluginsAction::Update(dir)) => app.update_plugins(dir.map(folder_name)),
+        Some(PluginsAction::Reinstall(dir)) => {
+            app.reinstall_plugin(folder_name(dir), dir.to_owned());
+        }
+        Some(PluginsAction::Uninstall(dir)) => app.uninstalled_plugin = Some(dir.to_owned()),
+        Some(PluginsAction::Open(dir)) => app.show_plugins_dir(dir),
+        Some(PluginsAction::Reload) => app.reload_plugins(),
+        Some(PluginsAction::Install) => app.install_plugin(),
+        None => {}
+    }
+}
+
+/// Returns the name of a folder, which is that of the plugin in it.
+fn folder_name(dir: &Path) -> String {
+    let name = dir.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
+/// Returns whether the plugin of a folder is in that of the user, which qlover can uninstall. It
+/// can update it too if it is a git checkout.
+fn is_of_user(plugin: &Path, dirs: &[PluginsDir]) -> bool {
+    dirs.iter()
+        .any(|dir| matches!(dir, PluginsDir::User(path) if plugin.parent() == Some(path.as_path())))
+}
+
+/// Draws the name of the plugin of a folder with its systems, and on the right the buttons to
+/// update and uninstall it, if qlover can.
+///
+/// Returns what the user asks for, if anything.
+fn draw_plugin_row<'a>(
+    ui: &mut Ui,
+    plugin: &'a Path,
+    page: Option<&str>,
+    systems: &str,
+    dirs: &[PluginsDir],
+    installing: bool,
+) -> Option<PluginsAction<'a>> {
+    let mut action = None;
+    let row = ui.horizontal(|ui| {
+        ui.set_min_height(ROW);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let is_of_user = is_of_user(plugin, dirs);
+            if is_of_user {
+                let uninstall = ui.add_enabled(!installing, egui::Button::new("×"));
+                set_label(
+                    ui,
+                    &uninstall,
+                    &format!("Uninstall {}", folder_name(plugin)),
+                );
+                let uninstall = uninstall
+                    .on_hover_text("Uninstall…")
+                    .on_disabled_hover_text(BUSY_WITH_PLUGINS);
+                if uninstall.clicked() {
+                    action = Some(PluginsAction::Uninstall(plugin));
+                }
+            }
+            if is_of_user && plugin.join(".git").exists() {
+                let reinstall = ui
+                    .add_enabled(!installing, egui::Button::new("Reinstall…"))
+                    .on_hover_text("Replace it with a new copy, if it does not update")
+                    .on_disabled_hover_text(BUSY_WITH_PLUGINS);
+                if reinstall.clicked() {
+                    action = Some(PluginsAction::Reinstall(plugin));
+                }
+                let update = ui
+                    .add_enabled(!installing, egui::Button::new("Update"))
+                    .on_hover_text("As `qlover plugin update` does")
+                    .on_disabled_hover_text(BUSY_WITH_PLUGINS);
+                if update.clicked() {
+                    action = Some(PluginsAction::Update(Some(plugin)));
+                }
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let name = folder_name(plugin);
+                match page {
+                    Some(page) => {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                        draw_link(ui, name, page);
+                    }
+                    None => {
+                        let name = RichText::new(name).strong();
+                        LongText::new(ui, ("plugin", plugin), name).show(ui);
+                    }
+                }
+                let systems = RichText::new(systems).weak();
+                LongText::new(ui, ("systems", plugin), systems).show(ui);
+            });
+        });
+    });
+    let dir = plugin.display();
+    row.response.on_hover_text(format!("Loaded from {dir}"));
+    action
+}
+
+/// Draws the plugins with their systems, and those that are not valid with their errors. Plugins
+/// that qlover can update have buttons for it, which are disabled while it installs or updates
+/// some.
+///
+/// Returns what the user asks for, if anything.
+pub(crate) fn draw_plugins<'a>(
+    ui: &mut Ui,
+    plugins: &'a [Arc<Plugin>],
+    errors: &'a [Arc<ConfigError>],
+    dirs: &'a [PluginsDir],
+    installing: bool,
+) -> Option<PluginsAction<'a>> {
+    let mut action = None;
+    ui.horizontal(|ui| {
+        ui.set_min_height(ROW);
+        ui.label(section_title(ui, "Installed"));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let reload = ui.button("Reload");
+            if reload.on_hover_text("Read the plugins again").clicked() {
+                action = Some(PluginsAction::Reload);
+            }
+            let has_user_dir = dirs
+                .iter()
+                .any(|dir| matches!(dir, PluginsDir::User(path) if path.is_dir()));
+            let update = ui
+                .add_enabled(has_user_dir && !installing, egui::Button::new("Update all"))
+                .on_hover_text("Update the plugins in the default folder")
+                .on_disabled_hover_text("No plugins to update, or busy with some");
+            if update.clicked() {
+                action = Some(PluginsAction::Update(None));
+            }
+        });
+    });
+    draw_section_line(ui);
+    if plugins.is_empty() && errors.is_empty() {
+        ui.weak("No plugins");
+    }
+    for error in errors {
+        if let Some(dir) = error.plugin_dir() {
+            action = draw_plugin_row(ui, dir, None, "", dirs, installing).or(action);
+        }
+        let error = anyhow::Chain::new(&**error);
+        let error = error.map(ToString::to_string).collect::<Vec<_>>();
+        draw_error(ui, &error.join(": "));
+    }
+    for plugin in plugins {
+        let systems = plugin.system_names().collect::<Vec<_>>().join(", ");
+        action =
+            draw_plugin_row(ui, plugin.dir(), plugin.page(), &systems, dirs, installing).or(action);
+    }
+    action
+}
+
+/// Draws the folders that plugins are looked for in. Folders of the program show only if they
+/// exist.
+///
+/// Returns what the user asks for, if anything.
+pub(crate) fn draw_plugin_folders<'a>(
+    ui: &mut Ui,
+    dirs: &'a [PluginsDir],
+) -> Option<PluginsAction<'a>> {
+    let mut action = None;
+    draw_section(ui, "Plugin folders");
+    for (i, dir) in dirs.iter().enumerate() {
+        let exists = dir.path().is_dir();
+        let (origin, hint) = match dir {
+            PluginsDir::Variable(_) => ("QLOVER_PLUGINS", "Set by the environment variable"),
+            PluginsDir::User(_) => ("Default", "`qlover plugin install` puts plugins here"),
+            PluginsDir::Program(_) if !exists => continue,
+            PluginsDir::Program(_) => ("Built in", "Comes with Qlover"),
+        };
+        // Opening the one of the user creates it.
+        let can_open = exists || matches!(dir, PluginsDir::User(_));
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let open = ui
+                    .add_enabled(can_open, egui::Button::new("Open folder"))
+                    .on_hover_text("Show it in the file manager")
+                    .on_disabled_hover_text("It does not exist");
+                if open.clicked() {
+                    action = Some(PluginsAction::Open(dir));
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(origin).on_hover_text(hint);
+                    let path = RichText::new(dir.path().display().to_string()).weak();
+                    LongText::new(ui, ("plugin folder", i), path).show(ui);
+                });
+            });
+        });
+    }
+    action
+}
+
+/// Draws the text field and the button to install a plugin.
+///
+/// Returns what the user asks for, if anything.
+fn draw_plugin_install(
+    ui: &mut Ui,
+    url: &mut String,
+    installing: bool,
+    updating: bool,
+) -> Option<PluginsAction<'static>> {
+    draw_section(ui, "Install a plugin");
+    let ready = !installing && !url.trim().is_empty();
+    let edit = TextEdit::singleline(url)
+        .hint_text("URL of its git repository")
+        .interactive(!installing);
+    let asked = draw_field_row(ui, "Plugin URL", edit, |ui| {
+        let text = if updating {
+            "Updating…"
+        } else if installing {
+            "Installing…"
+        } else {
+            "Install"
+        };
+        let missing = if installing {
+            BUSY_WITH_PLUGINS
+        } else {
+            "Enter a URL first"
+        };
+        ui.add_enabled(ready, egui::Button::new(text))
+            .on_hover_text("As `qlover plugin install` does, into the default folder")
+            .on_disabled_hover_text(missing)
+            .clicked()
+    });
+    (asked.button || (ready && asked.enter)).then_some(PluginsAction::Install)
+}
+
+/// Draws the button that fills in the URL of the plugin with the systems that most users want.
+fn draw_defaults_url(ui: &mut Ui, url: &mut String) {
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(format!("Fill in {DEFAULT_PLUGIN}")).clicked() {
+            *url = DEFAULT_PLUGIN_URL.to_owned();
+        }
+        ui.weak("English, Lapwing and Pinchord");
+    });
+}
+
+/// Asks whether to replace a plugin that is there already with a new copy.
+pub(super) fn draw_plugin_replacement(app: &mut App, ctx: &egui::Context) {
+    let Some(dir) = app.replaced_plugin.as_ref().map(|plugin| &plugin.dir) else {
+        return;
+    };
+    let title = format!("Replace {}?", folder_name(dir));
+    let answer = confirm(ctx, "replace plugin", &title, "Replace", |ui| {
+        ui.label("A new copy replaces the one there, and changes in its folder are lost:");
+        ui.weak(dir.display().to_string());
+    });
+    match answer {
+        Some(true) => app.replace_plugin(),
+        Some(false) => app.replaced_plugin = None,
+        None => {}
+    }
+}
+
+/// Asks whether to uninstall a plugin.
+pub(super) fn draw_plugin_removal(app: &mut App, ctx: &egui::Context) {
+    let Some(dir) = &app.uninstalled_plugin else {
+        return;
+    };
+    let title = format!("Uninstall {}?", folder_name(dir));
+    let answer = confirm(ctx, "uninstall plugin", &title, "Uninstall", |ui| {
+        if app.session.has_system_in(dir) {
+            let system = app.session.system_name();
+            ui.label(format!("The system in use, {system}, comes from it."));
+        }
+        ui.label("Its folder is deleted, and changes in it are lost:");
+        ui.weak(dir.display().to_string());
+    });
+    match answer {
+        Some(true) => app.uninstall_plugin(),
+        Some(false) => app.uninstalled_plugin = None,
+        None => {}
+    }
+}
