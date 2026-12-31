@@ -196,6 +196,17 @@ pub(crate) struct NamedProfile {
     pub is_added: bool,
 }
 
+/// How the user ends naming a profile in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NamingEnd {
+    /// By enter.
+    Enter,
+    /// By going elsewhere, which takes the name as enter does.
+    Leave,
+    /// By escape, or as the list went out of sight.
+    Cancel,
+}
+
 /// Dictionary that holds the place of one to pick later.
 pub(crate) const EMPTY: DictionarySource = DictionarySource::Builtin(Builtin::Empty);
 
@@ -1533,6 +1544,39 @@ impl App {
             takes_focus: true,
             is_added: false,
         });
+    }
+
+    /// Shows the text field that renames a profile in its place.
+    pub(crate) fn ask_rename_profile(&mut self, name: String) {
+        self.named_profile = Some(NamedProfile {
+            typed: name.clone(),
+            profile: ProfileToName::Old(name),
+            takes_focus: true,
+            is_added: false,
+        });
+    }
+
+    /// Takes the name that the user typed for a profile, unless they cancel. The text field stays
+    /// after enter if the name is taken, and until a new profile is added.
+    pub(crate) fn end_naming(&mut self, end: NamingEnd) {
+        let Some(mut named) = self.named_profile.take() else {
+            return;
+        };
+        named.takes_focus = true;
+        let typed = named.typed.trim().to_owned();
+        let retries = end == NamingEnd::Enter;
+        let stays = match &named.profile {
+            _ if end == NamingEnd::Cancel => false,
+            ProfileToName::Old(name) if typed == *name => false,
+            ProfileToName::Old(name) => !self.rename_profile(name, &typed) && retries,
+            ProfileToName::New if typed.is_empty() => false,
+            ProfileToName::New => {
+                named.is_added = true;
+                self.named_profile = Some(named);
+                return self.add_profile(&typed, false, retries);
+            }
+        };
+        self.named_profile = stays.then_some(named);
     }
 
     /// Adds a copy of the profile in use, under a name that is not taken, and switches to it.

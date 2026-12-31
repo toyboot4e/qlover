@@ -6,7 +6,7 @@ use super::widgets::{
     ActionButton, CARD_MARGIN, DENSE_GAP, ROW, Radio, confirm, entered, field_margin, focus_field,
     framed_field, next_row, paint_shown_row, palette, profile_label, set_label,
 };
-use crate::app::{App, NamedProfile, ProfileToName};
+use crate::app::{App, NamedProfile, NamingEnd, ProfileToName};
 
 /// Why the buttons of the profiles are disabled while the user names a new one.
 const NAME_FIRST: &str = "Name the new profile first";
@@ -42,170 +42,204 @@ const ROW_HOVER: f32 = 0.08;
 /// Position of the profile that the user drags to another place.
 struct DraggedProfile(usize);
 
+/// What the user asks for in the list of the profiles or by the buttons below it.
+enum ProfilesAction {
+    /// Switch to a profile.
+    Switch(String),
+    /// Rename a profile.
+    Rename(String),
+    /// Move a profile to an index.
+    Move(String, usize),
+    /// Add a profile.
+    New,
+    /// Add a copy of the profile in use.
+    Clone,
+    /// Remove the profile in use.
+    Remove,
+    /// Make the profile in use the default one.
+    MakeDefault,
+}
+
+/// Returns the identity of the choice of a profile, given its index. The focus stays at its place
+/// in the list, whichever is selected.
+fn choice_id(index: usize) -> Id {
+    Id::unique(("profile", index))
+}
+
 /// Draws the choice of the profile, and the controls to add one, rename it in its place, make it
 /// the default, clone and remove it.
 ///
 /// The row of the profile in use is filled, up to its settings if these are `beside` the list.
 pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
     ui.spacing_mut().interact_size.y = ROW;
-    let mut named = app.named_profile.take();
-    let mut finished = None;
-    let config = app.session.config();
-    let shown = app.shown_profile();
-    let mut switch = None;
-    let mut moved = None;
-    let (mut add_new, mut add_copy) = (false, false);
-    let names = config.profile_names();
-    let is_new = |p: &NamedProfile| matches!(p.profile, ProfileToName::New);
-    let names_new = named.as_ref().is_some_and(is_new);
-    let mut buttons = Vec::new();
-    let default = config.profile_name(None);
-    let (mut save, mut remove) = (false, false);
     ui.spacing_mut().item_spacing.y = DENSE_GAP;
-    for (i, name) in names.iter().enumerate() {
-        let is_shown = *name == shown;
-        if is_shown {
-            paint_shown_row(ui, beside);
-        }
-        let is_named = |p: &&mut NamedProfile| match &p.profile {
-            ProfileToName::Old(old) => old == name,
-            ProfileToName::New => false,
-        };
-        if let Some(profile) = named.as_mut().filter(is_named) {
-            let (field, end) = draw_named_profile(ui, profile);
-            finished = finished.or(end);
-            buttons.push(field);
-            continue;
-        }
-        let row = next_row(ui);
-        let end = if is_shown { RENAME_WIDTH } else { 0.0 };
-        let size = vec2(ui.available_width() - end, ROW);
-        let layout = Layout::left_to_right(Align::Center);
-        let button = ui.allocate_ui_with_layout(size, layout, |ui| {
-            draw_profile_button(ui, i, profile_label(app, name), is_shown, row)
-        });
-        let button = button.inner;
-        let renames = is_shown && draw_rename_button(ui, row, names_new);
-        if button.clicked() && *name != shown {
-            switch = Some((*name).to_owned());
-        }
-        let by_key =
-            button.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F2));
-        if renames || by_key || button.double_clicked() || button.secondary_clicked() {
-            named = Some(NamedProfile {
-                profile: ProfileToName::Old((*name).to_owned()),
-                typed: (*name).to_owned(),
-                takes_focus: true,
-                is_added: false,
-            });
-        }
-        if button.has_focus() {
-            let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::ALT, key));
-            if pressed(Key::ArrowUp) {
-                moved = i.checked_sub(1).map(|to| (i, to));
-            } else if pressed(Key::ArrowDown) && i + 1 < names.len() {
-                moved = Some((i, i + 1));
-            }
-        }
-        buttons.push(button);
-    }
-    moved = moved.or(profile_dropped(ui, &buttons));
-    let new = named.as_mut().filter(|p| is_new(p));
-    if let Some(profile) = new {
-        finished = finished.or(draw_named_profile(ui, profile).1);
-    }
+    let mut named = app.named_profile.take();
+    let names_new = named.as_ref().is_some_and(is_new);
+    let (end, in_list) = draw_profile_rows(app, ui, &mut named, beside);
     ui.add_space(6.0);
-    // The new profile takes its name before anything else happens to the profiles.
-    ui.add_enabled_ui(!names_new, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().button_padding.x *= 0.6;
-            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-            let text = |text| RichText::new(text).size(13.0);
-            let why = |other: String| {
-                if names_new {
-                    NAME_FIRST.to_owned()
-                } else {
-                    other
-                }
-            };
-            add_new = ActionButton::new(text("+ New…").color(palette(ui).accent))
-                .hint("Add a profile with the default settings")
-                .enabled(!names_new, NAME_FIRST)
-                .clicked(ui);
-            add_copy = ActionButton::new(text("Clone"))
-                .hint(format!("Add a copy of {shown}"))
-                .enabled(!names_new, NAME_FIRST)
-                .clicked(ui);
-            remove = ActionButton::new(text("Remove…"))
-                .hint(format!("Remove {shown}"))
-                .enabled(
-                    !names_new && names.len() > 1,
-                    why("The only profile stays".to_owned()),
-                )
-                .clicked(ui);
-            save = ActionButton::new(text("Make default"))
-                .hint(format!("Start Qlover with {shown}"))
-                .enabled(
-                    !names_new && shown != default,
-                    why(format!("Already the default: {shown}")),
-                )
-                .clicked(ui);
-        });
-    });
-    let moved = moved.filter(|(from, to)| from != to && *from < names.len());
-    let moved = moved.map(|(from, to)| (names[from].to_owned(), to));
-    if let Some((name, to)) = moved {
-        app.move_profile(&name, to);
-        ui.memory_mut(|m| m.request_focus(buttons[to].id));
-    }
-    if save {
-        app.save_default_profile();
-    }
-    if remove {
-        app.ask_remove_profile();
-    }
-    // It comes before a switch, whose result would replace the session without the change.
-    if let (Some(profile), Some(end)) = (&mut named, finished) {
-        let typed = profile.typed.trim();
-        let retries = end == NamingEnd::Enter;
-        let done = match &profile.profile {
-            _ if end == NamingEnd::Cancel => true,
-            ProfileToName::Old(name) if typed == name => true,
-            ProfileToName::Old(name) => app.rename_profile(name, typed) || !retries,
-            ProfileToName::New if typed.is_empty() => true,
-            ProfileToName::New => {
-                app.add_profile(typed, false, retries);
-                profile.is_added = true;
-                false
-            }
-        };
-        // A name that is taken can be corrected.
-        profile.takes_focus = true;
-        if done {
-            named = None;
-        }
-    }
+    let below = draw_profile_buttons(app, ui, names_new);
     app.named_profile = named;
-    if let Some(name) = switch {
-        app.switch_profile(&name);
+    // It comes before a switch, whose result would replace the session without the change.
+    if let Some(end) = end {
+        app.end_naming(end);
     }
-    if add_new {
-        app.ask_new_profile();
-    }
-    if add_copy {
-        app.clone_profile();
+    match below.or(in_list) {
+        Some(ProfilesAction::Switch(name)) => app.switch_profile(&name),
+        Some(ProfilesAction::Rename(name)) => app.ask_rename_profile(name),
+        Some(ProfilesAction::Move(name, to)) => {
+            app.move_profile(&name, to);
+            ui.memory_mut(|m| m.request_focus(choice_id(to)));
+        }
+        Some(ProfilesAction::New) => app.ask_new_profile(),
+        Some(ProfilesAction::Clone) => app.clone_profile(),
+        Some(ProfilesAction::Remove) => app.ask_remove_profile(),
+        Some(ProfilesAction::MakeDefault) => app.save_default_profile(),
+        None => {}
     }
 }
 
-/// How the user ends naming a profile in the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NamingEnd {
-    /// By enter.
-    Enter,
-    /// By going elsewhere, which takes the name as enter does.
-    Leave,
-    /// By escape, or as the list went out of sight.
-    Cancel,
+/// Returns whether the profile that the user names is only added after that.
+fn is_new(named: &NamedProfile) -> bool {
+    named.profile == ProfileToName::New
+}
+
+/// Draws the profiles, with a text field in the place of the one that the user names. Returns how
+/// the user ends the naming, if so, and what else they ask for.
+fn draw_profile_rows(
+    app: &App,
+    ui: &mut Ui,
+    named: &mut Option<NamedProfile>,
+    beside: bool,
+) -> (Option<NamingEnd>, Option<ProfilesAction>) {
+    let names = app.session.config().profile_names();
+    let shown = app.shown_profile();
+    let names_new = named.as_ref().is_some_and(is_new);
+    let (mut end, mut action) = (None, None);
+    let mut rows = Vec::new();
+    for (i, name) in names.iter().enumerate() {
+        if *name == shown {
+            paint_shown_row(ui, beside);
+        }
+        let is_named =
+            |p: &&mut NamedProfile| matches!(&p.profile, ProfileToName::Old(old) if old == name);
+        if let Some(profile) = named.as_mut().filter(is_named) {
+            let (field, ended) = draw_named_profile(ui, profile);
+            end = ended;
+            rows.push(field);
+        } else {
+            let (row, asked) = draw_profile_row(app, ui, (i, &names), names_new);
+            action = asked.or(action);
+            rows.push(row);
+        }
+    }
+    if let Some((from, to)) = profile_dropped(ui, &rows)
+        && from != to
+        && let Some(name) = names.get(from)
+    {
+        action = Some(ProfilesAction::Move((*name).to_owned(), to));
+    }
+    if let Some(profile) = named.as_mut().filter(|p| is_new(p)) {
+        end = draw_named_profile(ui, profile).1;
+    }
+    (end, action)
+}
+
+/// Draws the row of a profile, given its index among all. Returns its choice and what the user asks
+/// for.
+fn draw_profile_row(
+    app: &App,
+    ui: &mut Ui,
+    (index, names): (usize, &[&str]),
+    names_new: bool,
+) -> (egui::Response, Option<ProfilesAction>) {
+    let name = names[index];
+    let is_shown = name == app.shown_profile();
+    let row = next_row(ui);
+    let end = if is_shown { RENAME_WIDTH } else { 0.0 };
+    let size = vec2(ui.available_width() - end, ROW);
+    let layout = Layout::left_to_right(Align::Center);
+    let button = ui.allocate_ui_with_layout(size, layout, |ui| {
+        draw_profile_button(ui, index, profile_label(app, name), is_shown, row)
+    });
+    let button = button.inner;
+    let mut renames = is_shown && draw_rename_button(ui, row, names_new);
+    renames |= button.double_clicked() || button.secondary_clicked();
+    let mut to = None;
+    if button.has_focus() {
+        let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
+        renames |= pressed(Modifiers::NONE, Key::F2);
+        if pressed(Modifiers::ALT, Key::ArrowUp) {
+            to = index.checked_sub(1);
+        } else if pressed(Modifiers::ALT, Key::ArrowDown) {
+            to = Some(index + 1).filter(|to| *to < names.len());
+        }
+    }
+    let name = || name.to_owned();
+    let action = if renames {
+        Some(ProfilesAction::Rename(name()))
+    } else if let Some(to) = to {
+        Some(ProfilesAction::Move(name(), to))
+    } else {
+        (button.clicked() && !is_shown).then(|| ProfilesAction::Switch(name()))
+    };
+    (button, action)
+}
+
+/// Draws the buttons below the profiles, and returns what the user asks for. A new profile takes
+/// its name before anything else happens to the profiles.
+fn draw_profile_buttons(app: &App, ui: &mut Ui, names_new: bool) -> Option<ProfilesAction> {
+    let config = app.session.config();
+    let shown = app.shown_profile();
+    let is_only = config.profile_names().len() < 2;
+    let is_default = shown == config.profile_name(None);
+    let accent = palette(ui).accent;
+    let text = |text| RichText::new(text).size(13.0);
+    let buttons = [
+        (
+            ProfilesAction::New,
+            text("+ New…").color(accent),
+            "Add a profile with the default settings".to_owned(),
+            None,
+        ),
+        (
+            ProfilesAction::Clone,
+            text("Clone"),
+            format!("Add a copy of {shown}"),
+            None,
+        ),
+        (
+            ProfilesAction::Remove,
+            text("Remove…"),
+            format!("Remove {shown}"),
+            is_only.then(|| "The only profile stays".to_owned()),
+        ),
+        (
+            ProfilesAction::MakeDefault,
+            text("Make default"),
+            format!("Start Qlover with {shown}"),
+            is_default.then(|| format!("Already the default: {shown}")),
+        ),
+    ];
+    let mut action = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().button_padding.x *= 0.6;
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        for (asked, text, hint, problem) in buttons {
+            let problem = if names_new {
+                Some(NAME_FIRST.to_owned())
+            } else {
+                problem
+            };
+            let possible = problem.is_none();
+            let button = ActionButton::new(text)
+                .hint(hint)
+                .enabled(possible, problem.unwrap_or_default());
+            if button.clicked(ui) {
+                action = Some(asked);
+            }
+        }
+    });
+    action
 }
 
 /// Draws the text field in the place of a profile that the user names, which waits while the
@@ -267,8 +301,7 @@ fn draw_profile_button(
 ) -> egui::Response {
     let new = |label: String| Radio {
         sense: Sense::click_and_drag(),
-        // The focus stays at its place in the list, whichever is selected.
-        id: Some(Id::unique(("profile", index))),
+        id: Some(choice_id(index)),
         ..Radio::new(selected, label)
     };
     let button = ui.add(new(label.clone()));
