@@ -36,7 +36,6 @@ of Qlover.
 A system is a system file, here called `system.toml`, and its assets. A sketch:
 
 ```toml
-format = 1
 name = "My Steno"
 version = "1.0.0"
 
@@ -64,8 +63,7 @@ word_list = "american_english_words.txt"  # optional
 default = ["commands.json", "main.json", "builtin:numbers"]
 ```
 
-- `format` is the version of the file format, 1 or, for a system with a [program](#programs), 2. Qlover refuses a format
-  it does not know, naming the formats it supports. `version` is the version of the system itself, for users and package tools.
+- `version` is the version of the system itself, for users and package tools.
 - Paths are relative to the folder of the system file. A profile names a dictionary there as `system:main.json`. It
   takes no new entries, so that a new version of the system replaces it safely.
 - Orthography rules use the syntax of the `regex` crate, which has no lookbehind, and `${1}` for groups. They match
@@ -119,7 +117,7 @@ A program is a WebAssembly module that a system file names, for logic such as th
 ## Where systems live
 
 - Systems live in their own repositories, or in one shared repository of systems, and are released apart from
-  Qlover. The `format` field, not the crate version, decides whether Qlover can load them.
+  Qlover.
 - [qlover-defaults](https://github.com/toyboot4e/qlover-defaults) is data that Qlover reads at run time, under
   licenses of its own. Of Qlover, only the packages of the flake that end with `with-defaults` contain it.
 

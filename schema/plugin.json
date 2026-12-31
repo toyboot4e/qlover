@@ -1,5 +1,5 @@
 {
-  "$id": "https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/plugin-1.json",
+  "$id": "https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/plugin.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "definitions": {
@@ -43,12 +43,6 @@
       "description": "Dictionary files by the names of the dictionaries, or `<source>:<path>`.",
       "type": "object"
     },
-    "format": {
-      "const": 1,
-      "description": "Version of the file format.",
-      "minimum": 0,
-      "type": "integer"
-    },
     "sources": {
       "additionalProperties": {
         "$ref": "#/definitions/Source"
@@ -65,9 +59,6 @@
       "type": "object"
     }
   },
-  "required": [
-    "format"
-  ],
   "title": "Qlover plugin",
   "type": "object"
 }

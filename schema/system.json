@@ -1,5 +1,5 @@
 {
-  "$id": "https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/system-2.json",
+  "$id": "https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/system.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "definitions": {
@@ -139,12 +139,6 @@
       ],
       "description": "Dictionaries of the system."
     },
-    "format": {
-      "const": 2,
-      "description": "Version of the file format.",
-      "minimum": 0,
-      "type": "integer"
-    },
     "implicit_hyphen_keys": {
       "default": "",
       "description": "Keys whose side needs no hyphen in notation, separated by spaces.",
@@ -202,7 +196,6 @@
     }
   },
   "required": [
-    "format",
     "name",
     "version",
     "keys",

@@ -1,5 +1,4 @@
-#:schema ../../../../schema/board-1.json
-format = 1
+#:schema ../../../../schema/board.json
 name = "Mejiro 31"
 machine = "gemini-pr"
 # The key without a name switches the layers of the device.

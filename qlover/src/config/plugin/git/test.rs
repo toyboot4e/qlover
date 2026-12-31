@@ -61,7 +61,7 @@ impl Repositories {
     /// Commits a plugin with its source at a commit.
     fn pin(&self, rev: &str) {
         let source = self.source();
-        let toml = format!("format = 1\n[sources.words]\ngit = {source:?}\nrev = {rev:?}\n");
+        let toml = format!("[sources.words]\ngit = {source:?}\nrev = {rev:?}\n");
         commit(&self.plugin(), "plugin.toml", &toml);
     }
 
@@ -121,7 +121,7 @@ fn a_source_at_its_commit_is_not_fetched_again() {
 #[test]
 fn a_failed_installation_leaves_nothing() {
     let repositories = Repositories::new("old");
-    commit(&repositories.plugin(), "plugin.toml", "format = 2\n");
+    commit(&repositories.plugin(), "plugin.toml", "broken = 1\n");
     assert!(matches!(
         repositories.install(),
         Err(InstallError::Plugin(e)) if matches!(*e, ConfigError::Plugin { .. })
@@ -138,7 +138,7 @@ fn a_source_that_cannot_be_fetched_leaves_the_others() {
     let source = repositories.source();
     let gone = repositories.dir.path().join("gone");
     let toml = format!(
-        "format = 1\n[sources.a]\ngit = {gone:?}\nrev = {rev:?}\n\
+        "[sources.a]\ngit = {gone:?}\nrev = {rev:?}\n\
          [sources.words]\ngit = {source:?}\nrev = {rev:?}\n"
     );
     commit(&repositories.plugin(), "plugin.toml", &toml);
@@ -170,7 +170,7 @@ fn an_optional_source_is_fetched_once_asked_for() {
         let rev = commit(&repositories.source(), "words.json", text);
         let source = repositories.source();
         let toml = format!(
-            "format = 1\n[sources.needed]\ngit = {source:?}\nrev = {rev:?}\n\
+            "[sources.needed]\ngit = {source:?}\nrev = {rev:?}\n\
              [sources.words]\ngit = {source:?}\nrev = {rev:?}\noptional = true\n"
         );
         commit(&repositories.plugin(), "plugin.toml", &toml);
@@ -300,7 +300,7 @@ fn an_uninstallation_removes_the_plugin_alone(is_valid: bool, is_left_over: bool
     ] {
         let folder = dir.path().join(folder);
         fs::create_dir_all(folder.join("sources")).unwrap();
-        let toml = if is_valid { "format = 1\n" } else { "broken" };
+        let toml = if is_valid { "" } else { "broken" };
         fs::write(folder.join("plugin.toml"), toml).unwrap();
     }
     fs::create_dir(plugins.join("folder")).unwrap();
@@ -336,7 +336,7 @@ fn an_uninstallation_leaves_the_target_of_a_link() {
     let (plugins, checkout) = (dir.path().join("plugins"), dir.path().join("checkout"));
     fs::create_dir_all(&plugins).unwrap();
     fs::create_dir_all(&checkout).unwrap();
-    fs::write(checkout.join("plugin.toml"), "format = 1\n").unwrap();
+    fs::write(checkout.join("plugin.toml"), "").unwrap();
     std::os::unix::fs::symlink(&checkout, plugins.join("mine")).unwrap();
     uninstall("mine", &plugins).unwrap();
     assert_eq!(fs::read_dir(&plugins).unwrap().count(), 0);
@@ -349,7 +349,7 @@ fn a_plugin_that_fails_to_update_does_not_stop_the_others() {
     repositories.install().unwrap();
     let broken = repositories.plugins().join("a");
     fs::create_dir(&broken).unwrap();
-    fs::write(broken.join("plugin.toml"), "format = 2\n").unwrap();
+    fs::write(broken.join("plugin.toml"), "broken = 1\n").unwrap();
     repositories.release("new");
     assert!(matches!(
         update(None, &repositories.plugins()),

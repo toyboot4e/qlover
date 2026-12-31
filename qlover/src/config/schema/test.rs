@@ -11,7 +11,7 @@ use super::{CONFIG_LINE, split_line};
 use crate::{
     config::{Config, ConfigFile, DictionaryConfig, DictionarySource, plugin::PluginFile},
     model::{
-        board::file::{self, BoardFile, BoardFileError, DrawnKeyboard},
+        board::file::{BoardFile, BoardFileError, DrawnKeyboard},
         systems::{data::SystemFile, test::ENGLISH_TOML},
     },
 };
@@ -66,27 +66,20 @@ impl JsonSchema for DictionaryConfig {
 enum Kind {
     Config,
     Plugin,
-    /// System in the format of this version.
-    System(u32),
+    System,
     Board,
 }
 
 impl Kind {
-    const ALL: [Self; 5] = [
-        Self::Config,
-        Self::Plugin,
-        Self::System(1),
-        Self::System(2),
-        Self::Board,
-    ];
+    const ALL: [Self; 4] = [Self::Config, Self::Plugin, Self::System, Self::Board];
 
     /// Returns the name of the schema file.
-    fn file(self) -> String {
+    fn file(self) -> &'static str {
         match self {
-            Self::Config => "config.json".to_owned(),
-            Self::Plugin => format!("plugin-{}.json", crate::config::plugin::FORMAT),
-            Self::System(format) => format!("system-{format}.json"),
-            Self::Board => format!("board-{}.json", file::FORMAT),
+            Self::Config => "config.json",
+            Self::Plugin => "plugin.json",
+            Self::System => "system.json",
+            Self::Board => "board.json",
         }
     }
 
@@ -103,7 +96,7 @@ impl Kind {
                 "Qlover plugin",
                 generator.into_root_schema_for::<PluginFile>(),
             ),
-            Self::System(_) => (
+            Self::System => (
                 "Qlover steno system",
                 generator.into_root_schema_for::<SystemFile>(),
             ),
@@ -114,13 +107,6 @@ impl Kind {
         };
         let mut schema = schema.to_value();
         clean(&mut schema);
-        if let Self::System(format) = self {
-            let fields = schema["properties"].as_object_mut().unwrap();
-            fields["format"]["const"] = json!(format);
-            if format == 1 {
-                fields.retain(|name, _| !name.starts_with("program"));
-            }
-        }
         schema["$id"] = json!(format!("{URL}/{}", self.file()));
         schema["title"] = json!(title);
         schema
@@ -135,12 +121,7 @@ impl Kind {
                 DrawnKeyboard::from_toml(text),
                 Ok(_) | Err(BoardFileError::Key(_))
             ),
-            Self::System(format) => {
-                let has_program =
-                    |table: toml::Table| table.keys().any(|k| k.starts_with("program"));
-                toml::from_str::<SystemFile>(text).is_ok()
-                    && (format > 1 || toml::from_str(text).is_ok_and(|table| !has_program(table)))
-            }
+            Self::System => toml::from_str::<SystemFile>(text).is_ok(),
         }
     }
 
@@ -152,16 +133,12 @@ impl Kind {
                 .into_iter()
                 .find(|text| text.contains("[sources."))
                 .unwrap(),
-            Self::Board => "format = 1\nname = \"A\"\nmachine = \"plover-hid\"\nrows = [{ x = 0, y = 0.5, width = 1.25, height = 2, optional = true, keys = \"S1- _\" }]".to_owned(),
-            Self::System(format) => {
-                let program = match format {
-                    1 => "",
-                    _ => "program = \"a.wasm\"\nprogram_options = { mode = \"a\" }\n",
-                };
+            Self::Board => "name = \"A\"\nmachine = \"plover-hid\"\nrows = [{ x = 0, y = 0.5, width = 1.25, height = 2, optional = true, keys = \"S1- _\" }]".to_owned(),
+            Self::System => {
+                let program = "program = \"a.wasm\"\nprogram_options = { mode = \"a\" }\n";
                 let affixes =
                     "[affix_keys]\nprefixes = { \"\" = \"\" }\nsuffixes = { \"-S\" = \"{^}s\" }\n";
-                let system = ENGLISH_TOML.replacen("format = 1", &format!("format = {format}"), 1);
-                format!("{program}{system}\n{affixes}")
+                format!("{program}{ENGLISH_TOML}\n{affixes}")
             }
         };
         toml::from_str(&text).unwrap()
@@ -336,7 +313,7 @@ fn schemas_agree_with_the_readers(
     #[strategy(prop::option::weighted(0.8, values()))] new: Option<toml::Value>,
 ) {
     thread_local! {
-        static VALIDATORS: [Validator; 5] =
+        static VALIDATORS: [Validator; 4] =
             Kind::ALL.map(|kind| jsonschema::validator_for(&kind.schema()).unwrap());
     }
     let mut file = kind.example();
@@ -347,15 +324,7 @@ fn schemas_agree_with_the_readers(
         let index = Kind::ALL.iter().position(|k| *k == kind).unwrap();
         validators[index].is_valid(&json)
     });
-    let format = match kind {
-        Kind::Config => None,
-        Kind::Plugin => Some(crate::config::plugin::FORMAT),
-        Kind::System(format) => Some(format),
-        Kind::Board => Some(file::FORMAT),
-    };
-    let reads = kind.reads(&text)
-        && format.is_none_or(|format| file["format"].as_integer() == Some(i64::from(format)));
-    prop_assert_eq!(accepts, reads, "{}", text);
+    prop_assert_eq!(accepts, kind.reads(&text), "{}", text);
 }
 
 #[test]

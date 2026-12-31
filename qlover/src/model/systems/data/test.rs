@@ -85,14 +85,6 @@ fn rejects_invalid_systems() {
         DataSystem::from_toml(&ENGLISH_TOML.replacen(from, to, 1))
     };
     assert!(matches!(
-        with("format = 1", "format = 3"),
-        Err(SystemError::Format { found: 3 })
-    ));
-    assert!(matches!(
-        with("format = 1", "format = 3\nfuture_field = true"),
-        Err(SystemError::Format { found: 3 })
-    ));
-    assert!(matches!(
         with("name =", "nickname ="),
         Err(SystemError::Parse(_))
     ));
@@ -122,25 +114,19 @@ fn rejects_invalid_systems() {
     ));
 }
 
-/// Checks that a system needs format 2 to have a program or options for one.
 #[proptest]
-fn only_format_2_has_programs(is_first: bool, program: bool, options: bool) {
-    let mut fields = format!("format = {}\n", if is_first { 1 } else { 2 });
+fn a_system_names_its_program(program: bool, options: bool) {
+    let mut fields = String::new();
     if program {
         fields += "program = \"a.wasm\"\n";
     }
     if options {
         fields += "program_options = { a = 1 }\n";
     }
-    let read = DataSystem::from_toml(&ENGLISH_TOML.replacen("format = 1\n", &fields, 1));
-    if is_first && (program || options) {
-        prop_assert!(matches!(read, Err(SystemError::ProgramFormat)));
-    } else {
-        let system = read.unwrap();
-        prop_assert_eq!(system.program_file(), program.then_some("a.wasm"));
-        // Reading the module is up to the configuration.
-        prop_assert!(system.program().is_none());
-    }
+    let system = DataSystem::from_toml(&format!("{fields}{ENGLISH_TOML}")).unwrap();
+    prop_assert_eq!(system.program_file(), program.then_some("a.wasm"));
+    // Reading the module is up to the configuration.
+    prop_assert!(system.program().is_none());
 }
 
 #[proptest]

@@ -159,7 +159,7 @@ fn invalid_or_missing_system_is_an_error() {
         "[profiles.a]\nsystem = \"bad\"\n[profiles.b]\nsystem = \"bad\"\n[profiles.c]\nsystem = \"none\"\n",
     );
     fs::create_dir(dir.path().join("bad")).unwrap();
-    fs::write(dir.path().join("bad/system.toml"), "format = 2\n").unwrap();
+    fs::write(dir.path().join("bad/system.toml"), "broken = 1\n").unwrap();
     let config = Config::load(Some(&path)).unwrap();
     let problems = config.check(Some("a"));
     assert!(
@@ -185,7 +185,7 @@ fn write_system(path: &Path, name: &str) {
 fn write_plugin(dir: &Path) -> PathBuf {
     let path = dir.join("steno/mine.toml");
     write_system(&path, "Mine");
-    let toml = "format = 1\n[systems]\nmine = \"steno/mine.toml\"\n";
+    let toml = "[systems]\nmine = \"steno/mine.toml\"\n";
     fs::write(dir.join("plugin.toml"), toml).unwrap();
     path
 }
@@ -310,7 +310,7 @@ fn an_invalid_plugin_is_reported_once_and_leaves_the_others() {
     fs::create_dir_all(dir.path().join("plugins/broken")).unwrap();
     fs::write(
         dir.path().join("plugins/broken/plugin.toml"),
-        "format = 2\n",
+        "broken = 1\n",
     )
     .unwrap();
     let config = Config::load(Some(&path)).unwrap();
@@ -327,7 +327,7 @@ fn only_an_invalid_plugin_names_its_folder() {
     let (dir, path) = write_config("");
     let broken = dir.path().join("plugins/broken");
     fs::create_dir_all(&broken).unwrap();
-    fs::write(broken.join("plugin.toml"), "format = 2\n").unwrap();
+    fs::write(broken.join("plugin.toml"), "broken = 1\n").unwrap();
     let problems = Config::load(Some(&path)).unwrap().check(None);
     let dirs = problems.iter().filter_map(ConfigError::plugin_dir);
     assert_eq!(dirs.collect::<Vec<_>>(), [broken]);
@@ -355,7 +355,7 @@ fn a_system_of_a_plugin_names_only_files_in_it(
     let to = if out { "../../shared" } else { "../shared" };
     let toml = fs::read_to_string(&system).unwrap();
     let toml = if from == "a.wasm" {
-        toml.replacen("format = 1", "format = 2\nprogram = \"a.wasm\"", 1)
+        format!("program = \"a.wasm\"\n{toml}")
     } else {
         toml
     };
@@ -372,7 +372,7 @@ fn a_system_comes_with_its_program() {
     let (dir, path) = write_config("[profiles.default]\nsystem = \"mine\"\n");
     let system = write_plugin(&dir.path().join("plugins/p"));
     let toml = fs::read_to_string(&system).unwrap();
-    let toml = toml.replacen("format = 1", "format = 2\nprogram = \"a.wasm\"", 1);
+    let toml = format!("program = \"a.wasm\"\n{toml}");
     fs::write(&system, toml).unwrap();
     let config = Config::load(Some(&path)).unwrap();
     let load = || config.load_system(&config.profile(DEFAULT_PROFILE).unwrap());
@@ -436,9 +436,8 @@ fn a_system_reads_the_files_of_a_source(in_folder: bool, fetched: bool, out: boo
     fs::write(plugin.join(file), toml.replace("words.json", name)).unwrap();
     fs::write(plugin.join(file).with_file_name("commands.json"), "{}").unwrap();
     let rev = "a".repeat(40);
-    let toml = format!(
-        "format = 1\n[systems]\nmine = {file:?}\n[sources.words]\ngit = \"url\"\nrev = {rev:?}\n"
-    );
+    let toml =
+        format!("[systems]\nmine = {file:?}\n[sources.words]\ngit = \"url\"\nrev = {rev:?}\n");
     fs::write(plugin.join("plugin.toml"), toml).unwrap();
     if fetched {
         fs::create_dir_all(plugin.join("sources/words/json")).unwrap();
@@ -489,7 +488,7 @@ fn a_profile_names_a_dictionary_of_a_plugin(
     for i in 0..plugins {
         let plugin = dir.path().join(format!("plugins/p{i}"));
         let toml = format!(
-            "format = 1\n[dictionaries]\ncat = \"{of_source}{out_of}cat.json\"\n\
+            "[dictionaries]\ncat = \"{of_source}{out_of}cat.json\"\n\
              [sources.words]\ngit = \"url\"\nrev = {rev:?}\n"
         );
         fs::create_dir_all(&plugin).unwrap();
@@ -557,7 +556,7 @@ fn what_needs_an_optional_source_is_listed_once_it_is_fetched(optional: bool, fe
     fs::write(plugin.join("mine.toml"), system.to_string()).unwrap();
     let rev = "0".repeat(40);
     let toml = format!(
-        "format = 1\n[systems]\nmine = \"mine.toml\"\n[dictionaries]\ncat = \"words:cat.json\"\n\
+        "[systems]\nmine = \"mine.toml\"\n[dictionaries]\ncat = \"words:cat.json\"\n\
          [sources.words]\ngit = \"url\"\nrev = {rev:?}\noptional = {optional}\n"
     );
     fs::write(plugin.join("plugin.toml"), toml).unwrap();
@@ -1437,7 +1436,7 @@ fn the_default_profile_is_checked_without_a_file() {
     assert!(config.check(None).is_empty());
     let plugin = dir.path().join("plugins/another");
     fs::create_dir_all(&plugin).unwrap();
-    let toml = "format = 1\n\n[systems]\nenglish = \"english.toml\"\n";
+    let toml = "[systems]\nenglish = \"english.toml\"\n";
     fs::write(plugin.join("plugin.toml"), toml).unwrap();
     let problems = config.check(None);
     assert!(

@@ -1,5 +1,4 @@
-#:schema ../../../../schema/board-1.json
-format = 1
+#:schema ../../../../schema/board.json
 name = "Keyboard"
 machine = "keyboard"
 rows = [

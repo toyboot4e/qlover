@@ -1,8 +1,6 @@
 //! Plugins: folders with a `plugin.toml` that add systems and dictionaries to qlover.
 //!
 //! ```toml
-//! format = 1
-//!
 //! [systems]
 //! english = "english.toml"
 //! pinchord = "pinchord/system.toml"
@@ -54,21 +52,12 @@ pub const PLUGIN_FILE: &str = "plugin.toml";
 /// Name of the folder in that of a plugin with a folder for each source.
 const SOURCES_DIR: &str = "sources";
 
-/// Version of the `plugin.toml` format that qlover reads.
-pub const FORMAT: u32 = 1;
-
 /// Error of reading a `plugin.toml` file.
 #[derive(Debug, Error)]
 pub enum PluginError {
     /// The file is not valid TOML, or does not have the fields of a plugin.
     #[error("invalid plugin file")]
     Parse(#[from] toml::de::Error),
-    /// The file is in a format that qlover does not read.
-    #[error("plugin format {found} is not supported; Qlover reads format {FORMAT}")]
-    Format {
-        /// Format that the file declares.
-        found: u32,
-    },
     /// A path leads out of the folder of the plugin.
     #[error("{0:?} is outside of the plugin")]
     Outside(PathBuf),
@@ -80,23 +69,11 @@ pub enum PluginError {
     Rev(String),
 }
 
-/// Part of `plugin.toml` read before the rest, so that a file in a newer format reports its
-/// format instead of a parse error.
-#[derive(Deserialize)]
-struct Header {
-    /// Version of the file format.
-    format: u32,
-}
-
 /// Contents of `plugin.toml`.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub(super) struct PluginFile {
-    /// Version of the file format, checked by [`Header`].
-    #[expect(dead_code, reason = "checked before the file is read")]
-    #[cfg_attr(test, schemars(description = "Version of the file format.", extend("const" = FORMAT)))]
-    format: u32,
     /// System files by the names of the systems.
     #[serde(default)]
     systems: BTreeMap<String, PathBuf>,
@@ -306,15 +283,9 @@ impl PluginFile {
     ///
     /// # Errors
     ///
-    /// Returns a [`PluginError`] if the text is in another format, does not parse, or has an
-    /// invalid path or source.
+    /// Returns a [`PluginError`] if the text does not parse, or has an invalid path or
+    /// source.
     pub(super) fn from_toml(text: &str) -> Result<Self, PluginError> {
-        let header: Header = toml::from_str(text)?;
-        if header.format != FORMAT {
-            return Err(PluginError::Format {
-                found: header.format,
-            });
-        }
         let file: Self = toml::from_str(text)?;
         if let Some(path) = file.systems.values().find(|path| leaves(path)) {
             return Err(PluginError::Outside(path.clone()));

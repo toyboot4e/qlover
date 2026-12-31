@@ -1,5 +1,4 @@
-#:schema ../../../../schema/board-1.json
-format = 1
+#:schema ../../../../schema/board.json
 name = "Jarne"
 machine = "plover-hid"
 # The keys without a name type or switch layers instead of stroking.

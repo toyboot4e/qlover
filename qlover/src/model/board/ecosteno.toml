@@ -1,5 +1,4 @@
-#:schema ../../../../schema/board-1.json
-format = 1
+#:schema ../../../../schema/board.json
 name = "Ecosteno"
 machine = "gemini-pr"
 # The keys without a name switch modes and layers of the device.

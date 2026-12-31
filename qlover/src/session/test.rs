@@ -589,7 +589,7 @@ fn a_dictionary_of_a_plugin_is_added_once_and_survives_another_system() {
     let dir = directory("[profiles.default]\ndictionaries = [\"plugin:cat\"]\n", 0);
     let plugin = dir.path().join("plugins/p");
     fs::create_dir_all(&plugin).unwrap();
-    let toml = "format = 1\n[dictionaries]\ncat = \"cat.json\"\ndog = \"dog.json\"\n";
+    let toml = "[dictionaries]\ncat = \"cat.json\"\ndog = \"dog.json\"\n";
     fs::write(plugin.join("plugin.toml"), toml).unwrap();
     for name in ["cat", "dog"] {
         fs::write(plugin.join(format!("{name}.json")), "{}").unwrap();
@@ -1035,7 +1035,7 @@ fn reloading_the_plugins_reads_new_and_changed_ones() {
     let install = |name: &str, system: &str| {
         let plugin = dir.path().join("plugins").join(name);
         fs::create_dir_all(&plugin).unwrap();
-        let toml = "format = 1\n\n[systems]\nsteno = \"steno.toml\"\n";
+        let toml = "[systems]\nsteno = \"steno.toml\"\n";
         fs::write(plugin.join("plugin.toml"), toml).unwrap();
         fs::write(plugin.join("steno.toml"), system).unwrap();
     };
@@ -1082,7 +1082,7 @@ fn the_default_plugin_is_needed_without_a_system(has_system: bool, has_plugin: b
     if has_plugin {
         let plugin = dir.path().join("plugins/qlover-defaults");
         fs::create_dir_all(&plugin).unwrap();
-        let toml = "format = 1\n\n[systems]\nsteno = \"steno.toml\"\n";
+        let toml = "[systems]\nsteno = \"steno.toml\"\n";
         fs::write(plugin.join("plugin.toml"), toml).unwrap();
         fs::write(plugin.join("steno.toml"), ENGLISH_TOML).unwrap();
     }

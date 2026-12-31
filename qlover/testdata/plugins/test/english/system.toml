@@ -1,5 +1,4 @@
 # System of the tests, under the name of the default one: the keys of a steno machine and a few spelling rules.
-format = 1
 name = "Test Steno"
 version = "1.0.0"
 

@@ -1,5 +1,4 @@
 # Second system of the tests, whose upper left key presses the number key.
-format = 1
 name = "Other Steno"
 version = "1.0.0"
 

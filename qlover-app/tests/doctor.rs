@@ -114,7 +114,7 @@ fn a_portable_folder_comes_before_those_of_the_user() {
     assert!(missing.contains("no system english"), "{missing}");
     let plugin = portable.join("plugins/mine");
     fs::create_dir_all(&plugin).unwrap();
-    let file = "format = 1\n[systems]\nenglish = \"missing.toml\"\n";
+    let file = "[systems]\nenglish = \"missing.toml\"\n";
     fs::write(plugin.join("plugin.toml"), file).unwrap();
     let found = run(&["doctor".as_ref()]);
     assert!(!found.contains("no system english"), "{found}");
@@ -129,7 +129,7 @@ fn a_plugin_installs_into_the_portable_folder() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("mine");
     fs::create_dir(&source).unwrap();
-    fs::write(source.join("plugin.toml"), "format = 1\n").unwrap();
+    fs::write(source.join("plugin.toml"), "").unwrap();
     for args in [
         &["init", "--quiet"][..],
         &["add", "plugin.toml"],

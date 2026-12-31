@@ -31,9 +31,7 @@ A plugin is a folder with a `plugin.toml`. The name of the folder is the name of
 `plugin.toml` names the systems that the plugin provides, each with its system file:
 
 ```toml
-#:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/plugin-1.json
-format = 1
-
+#:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/plugin.json
 [systems]
 english = "english.toml"
 lapwing = "lapwing.toml"
@@ -45,12 +43,9 @@ pinchord = "pinchord/system.toml"
 - Paths in `plugin.toml` are relative to it. Paths in a system file, and `system:<file>` in a profile, are relative to
   the folder of the system file, so systems in one folder share files. No path in these files may leave the plugin.
 - Qlover reads only what is listed, so sources, scripts and tests can lie next to it.
-- `format` is the version of the file format, apart from that of system files. Qlover refuses a format it does not
-  know, naming the format it supports.
 
 The first line is optional, and has editors complete and check the fields. The one of a system file is
-`#:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/system-1.json`.
-The number in the name of a schema is the `format`, 2 for a system with a [program](#programs).
+`#:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/system.json`.
 
 A system of one's own needs no plugin: it is `my-steno.toml` or `my-steno/system.toml` in `systems` next to the
 configuration file. Having both is an error.
@@ -107,8 +102,6 @@ and save full names, so installing another plugin does not change a profile set 
 A plugin can have dictionaries that belong to no system of its own, such as one of numbers or emoji:
 
 ```toml
-format = 1
-
 [dictionaries]
 numbers = "numbers/two-digits.json"
 emoji = "emoji-data:dictionaries/emoji.json"
@@ -126,8 +119,6 @@ Most files of a system often come from another project, such as the dictionaries
 project instead of copying the files:
 
 ```toml
-format = 1
-
 [systems]
 lapwing = "lapwing.toml"
 
@@ -209,13 +200,11 @@ mejiro/
 ```
 
 ```toml
-format = 2
 program = "mejiro.wasm"
 program_options = { output = "romaji" }
 ```
 
-A system with a program needs format 2 of system files, so that an older Qlover refuses it with a clear error. Qlover
-builds nothing: a plugin ships its compiled module. `program_options` has any values, which the program gets with each
+Qlover builds nothing: a plugin ships its compiled module. `program_options` has any values, which the program gets with each
 request.
 
 ### Interface

@@ -1015,7 +1015,7 @@ fn the_configuration_folder_in_use_opens() {
 #[test]
 fn the_name_of_a_cloned_plugin_links_to_its_page() {
     let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("plugin.toml"), "format = 1\n").unwrap();
+    fs::write(dir.path().join("plugin.toml"), "").unwrap();
     let links = || {
         let plugin = Plugin::read("mine".to_owned(), dir.path().to_owned()).unwrap();
         let plugins = [Arc::new(plugin)];
@@ -1257,11 +1257,7 @@ fn the_plugins_of_the_user_update_and_uninstall(
     let root = directory();
     let folder = root.path().join("plugins/mine");
     fs::create_dir_all(&folder).unwrap();
-    let toml = if is_valid {
-        "format = 1\n"
-    } else {
-        "format = 0\n"
-    };
+    let toml = if is_valid { "" } else { "format = 0\n" };
     fs::write(folder.join("plugin.toml"), toml).unwrap();
     if is_checkout {
         fs::create_dir(folder.join(".git")).unwrap();
@@ -1339,7 +1335,7 @@ fn optional_sources_are_fetched_and_removed(
 ) {
     let root = directory();
     let folder = root.path().join("plugins/mine");
-    let mut toml = "format = 1\n".to_owned();
+    let mut toml = "".to_owned();
     for (i, fetched) in fetched.iter().enumerate() {
         let rev = "0".repeat(40);
         toml += &format!(
@@ -1450,8 +1446,7 @@ fn the_checkbox_of_an_optional_source_does_not_flicker(fetched: bool, fails: boo
     let files = folder.join("sources").join(name);
     fs::create_dir_all(if fetched { &files } else { &folder }).unwrap();
     let rev = "0".repeat(40);
-    let toml =
-        format!("format = 1\n[sources.{name}]\ngit = \"url\"\nrev = {rev:?}\noptional = true\n");
+    let toml = format!("[sources.{name}]\ngit = \"url\"\nrev = {rev:?}\noptional = true\n");
     fs::write(folder.join("plugin.toml"), toml).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.harness.state_mut().install_plugin = |command, plugin, source, _| {
@@ -1505,7 +1500,7 @@ fn the_end_of_a_download_shows_below_its_plugin(
     let plugins_dir = root.path().join("plugins");
     let plugins = ["one", "two"].map(|name| {
         let folder = plugins_dir.join(name);
-        let mut toml = "format = 1\n".to_owned();
+        let mut toml = "".to_owned();
         for i in 0..sources {
             let rev = "0".repeat(40);
             toml += &format!("[sources.s{i}]\ngit = \"url\"\nrev = {rev:?}\noptional = true\n");
@@ -5047,7 +5042,7 @@ fn links_look_like_links() {
     let plugins = ["linked", "plain"].map(|name| {
         let dir = dir.path().join(name);
         fs::create_dir_all(dir.join(".git")).unwrap();
-        fs::write(dir.join("plugin.toml"), "format = 1\n").unwrap();
+        fs::write(dir.join("plugin.toml"), "").unwrap();
         if name == "linked" {
             let config = "[remote \"origin\"]\n\turl = git@example.com:me/mine.git\n";
             fs::write(dir.join(".git/config"), config).unwrap();

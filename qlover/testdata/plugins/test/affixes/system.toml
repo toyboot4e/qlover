@@ -1,5 +1,4 @@
 # System of the tests with keys of its own, keys that add affixes, and a dictionary that spells by banks of keys.
-format = 1
 name = "Affix Steno"
 version = "3.1"
 

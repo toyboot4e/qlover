@@ -1,7 +1,6 @@
 //! Steno systems defined by a `system.toml` file instead of code.
 //!
 //! ```toml
-//! format = 1
 //! name = "My Steno"
 //! version = "1.0.0"
 //!
@@ -19,9 +18,8 @@
 //! default = ["words.json", "builtin:numbers"]
 //! ```
 //!
-//! `format` is the version of the file format, which qlover checks before reading the rest. A
-//! system with a [`Program`] needs format 2, as `program = "logic.wasm"`, and `program_options` has
-//! any values for the program.
+//! `program = "logic.wasm"` gives a system a [`Program`], and `program_options` has any values for
+//! it.
 //! `[affix_keys]` has the texts that wrap the translation of a stroke without these keys, as
 //! `prefixes = { "" = "", "+" = "{^}" }` and `suffixes = { "-s" = "{^}s" }`.
 //! Keymaps map each steno key to the device keys that press it; device keys left out press
@@ -58,24 +56,12 @@ use crate::{
     },
 };
 
-/// Last version of the `system.toml` format, which qlover reads as well as the ones before.
-pub const FORMAT: u32 = 2;
-
-/// First version of the `system.toml` format with a program.
-const PROGRAM_FORMAT: u32 = 2;
-
 /// Error of reading a `system.toml` file.
 #[derive(Debug, Error)]
 pub enum SystemError {
     /// The file is not valid TOML, or does not have the fields of a system.
     #[error("invalid system file")]
     Parse(#[from] toml::de::Error),
-    /// The file is in a format that qlover does not read.
-    #[error("system format {found} is not supported; Qlover reads formats 1 to {FORMAT}")]
-    Format {
-        /// Format that the file declares.
-        found: u32,
-    },
     /// A key, or a stroke made of keys, does not parse.
     #[error("invalid key or stroke {0:?}")]
     Key(String),
@@ -100,20 +86,9 @@ pub enum SystemError {
     /// A default dictionary names a builtin dictionary that qlover does not have.
     #[error("unknown builtin dictionary {0:?}")]
     Dictionary(String),
-    /// A system with a program is in a format without programs.
-    #[error("a program needs `format = {PROGRAM_FORMAT}`")]
-    ProgramFormat,
     /// A file that the system names is out of the folder of its plugin.
     #[error("{0:?} is outside of the plugin")]
     Outside(String),
-}
-
-/// Part of `system.toml` read before the rest, so that a file in a newer format reports its
-/// format instead of a parse error.
-#[derive(Deserialize)]
-struct Header {
-    /// Version of the file format.
-    format: u32,
 }
 
 /// Contents of `system.toml`.
@@ -121,10 +96,6 @@ struct Header {
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SystemFile {
-    /// Version of the file format, checked by [`Header`].
-    #[expect(dead_code, reason = "checked before the file is read")]
-    #[cfg_attr(test, schemars(description = "Version of the file format."))]
-    format: u32,
     /// Name of the system.
     name: String,
     /// Version of the system.
@@ -316,7 +287,6 @@ pub struct DataSystem {
 
 /// System with the keys of a steno machine, which no device presses, and no dictionaries.
 const PLACEHOLDER: &str = r##"
-format = 1
 name = "No system"
 version = "0"
 keys = "# S- T- K- P- W- H- R- A- O- * -E -U -F -R -P -B -L -G -T -S -D -Z"
@@ -334,21 +304,9 @@ impl DataSystem {
     ///
     /// # Errors
     ///
-    /// Returns a [`SystemError`] if the file is in another format, does not parse, or describes an
-    /// invalid system.
+    /// Returns a [`SystemError`] if the file does not parse, or describes an invalid system.
     pub fn from_toml(text: &str) -> Result<Self, SystemError> {
-        let header: Header = toml::from_str(text)?;
-        if !(1..=FORMAT).contains(&header.format) {
-            return Err(SystemError::Format {
-                found: header.format,
-            });
-        }
         let file: SystemFile = toml::from_str(text)?;
-        let has_program = file.program.is_some() || !file.program_options.is_empty();
-        if has_program && header.format < PROGRAM_FORMAT {
-            return Err(SystemError::ProgramFormat);
-        }
-
         let parse_keys = |s: &str| keys::parse_keys(s).ok_or_else(|| SystemError::Key(s.into()));
         let keys = parse_keys(&file.keys)?;
         let implicit = parse_keys(&file.implicit_hyphen_keys)?;
