@@ -302,9 +302,9 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
                 ui.horizontal(|ui| {
                     draw_icon(ui);
                     ui.label(if is_macos(ui.ctx()) {
-                        "Look for this bird in the menu bar, at the top right of the screen"
+                        "Look for this icon in the menu bar, at the top right of the screen"
                     } else {
-                        "Look for this bird in the system tray, beside the clock"
+                        "Look for this icon in the system tray, beside the clock"
                     });
                 });
             });
