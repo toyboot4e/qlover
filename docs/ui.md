@@ -1,6 +1,6 @@
 # UI
 
-Rules that the window of the GUI follows. A new control follows them too, or this page says why not. The colors and shapes are in [`theme.rs`](../qlover-gui/src/theme.rs), and the drawing is in [`view/`](../qlover-gui/src/view/), a file for each part of the window, with what they share in [`widgets.rs`](../qlover-gui/src/view/widgets.rs).
+Rules that the window of the GUI follows. A new control follows them too, or this page says why not. The colors and shapes are in [`theme.rs`](../qlover-gui/src/theme.rs), and the drawing is in [`view/`](../qlover-gui/src/view/), a file for each part of the window, with what they share in [`widgets/`](../qlover-gui/src/view/widgets/).
 
 Names in parentheses are the helpers that apply a rule, or the tests in [`test.rs`](../qlover-gui/src/app/test.rs) that check it. A rule without a test needs a look at `just screenshots`.
 
