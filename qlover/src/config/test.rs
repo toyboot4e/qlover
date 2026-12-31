@@ -16,7 +16,7 @@ use super::{
     expand_home,
     plugin::PluginCommand,
     schema::split_line,
-    shorten_home, xdg_dir,
+    xdg_dir,
 };
 use crate::input::{
     DeviceInfo, Machine,
@@ -1112,7 +1112,7 @@ fn a_shortened_path_is_the_same_path(
     let home = dirs::home_dir().unwrap();
     let base = if is_in_home { home } else { "/".into() };
     let path = base.join(rest.trim_start_matches('/'));
-    let short = shorten_home(&path);
+    let short = super::shorten_home(&path);
     prop_assert_eq!(expand_home(&short), path);
     prop_assert_eq!(short.starts_with('~'), is_in_home);
 }
