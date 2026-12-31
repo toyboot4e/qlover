@@ -905,7 +905,8 @@ fn draw_git_advice(ui: &mut Ui) {
         }
         egui::os::OperatingSystem::Windows => {
             ui.label("Get it here, then start Qlover again:");
-            ui.hyperlink("https://git-scm.com/downloads/win");
+            let page = "https://git-scm.com/downloads/win";
+            draw_link(ui, page, page);
         }
         _ => {
             ui.label("Install the package git of your system, then try again.");
@@ -1321,8 +1322,7 @@ fn draw_permission_list(app: &mut App, ui: &mut Ui) {
                     if ui.button("Hide").clicked() {
                         app.toggle_permissions();
                     }
-                    let guide = ui.hyperlink_to("Documentation", permission.guide());
-                    guide.on_hover_text(permission.guide());
+                    draw_link(ui, "Documentation", &permission.guide());
                 });
             });
     }
@@ -2244,13 +2244,14 @@ fn draw_plugin_row<'a>(
                 }
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let name = RichText::new(folder_name(plugin)).strong();
+                let name = folder_name(plugin);
                 match page {
                     Some(page) => {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                        ui.hyperlink_to(name, page).on_hover_text(page);
+                        draw_link(ui, name, page);
                     }
                     None => {
+                        let name = RichText::new(name).strong();
                         LongText::new(ui, ("plugin", plugin), name).show(ui);
                     }
                 }
@@ -3273,6 +3274,15 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
     ui.separator();
     command(ui, true, "Remove", DictionaryAction::Remove(index));
     action
+}
+
+/// Draws a link to a web page, which shows its address under the pointer.
+///
+/// It is underlined at all times, where egui does so only under the pointer.
+fn draw_link(ui: &mut Ui, text: impl Into<String>, page: &str) {
+    let color = ui.visuals().hyperlink_color;
+    let text = RichText::new(text).color(color).underline();
+    ui.hyperlink_to(text, page).on_hover_text(page);
 }
 
 /// Returns what the button to undo is about, for where nothing else tells it.

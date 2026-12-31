@@ -4084,3 +4084,41 @@ fn read_only_dictionaries_are_marked(
         prop_assert_eq!(is_marked, source.writable().is_none(), "{}", name);
     }
 }
+
+/// Returns the texts that are underlined, with their colors.
+fn underlined(harness: &Harness<'_>) -> Vec<(String, eframe::egui::Color32)> {
+    let shapes = harness.output().shapes.iter();
+    let texts = shapes.filter_map(|s| match &s.shape {
+        eframe::egui::Shape::Text(text) => Some(text),
+        _ => None,
+    });
+    texts
+        .filter_map(|text| {
+            let format = &text.galley.job.sections.first()?.format;
+            let line = format.underline;
+            (line.width > 0.0 && line.color == format.color)
+                .then(|| (text.galley.text().to_owned(), format.color))
+        })
+        .collect()
+}
+
+/// Checks that the name of a plugin with a page is told from the others without the pointer.
+#[test]
+fn links_look_like_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = ["linked", "plain"].map(|name| {
+        let dir = dir.path().join(name);
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        fs::write(dir.join("plugin.toml"), "format = 1\n").unwrap();
+        if name == "linked" {
+            let config = "[remote \"origin\"]\n\turl = git@example.com:me/mine.git\n";
+            fs::write(dir.join(".git/config"), config).unwrap();
+        }
+        Arc::new(Plugin::read(name.to_owned(), dir).unwrap())
+    });
+    let harness = Harness::new_ui(|ui| {
+        view::draw_plugins(ui, &plugins, &[], &[], false);
+    });
+    let color = harness.ctx.global_style().visuals.hyperlink_color;
+    assert_eq!(underlined(&harness), [("linked".to_owned(), color)]);
+}

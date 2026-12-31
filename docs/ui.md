@@ -39,6 +39,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 ## Controls
 
 - What can be clicked looks so: a button has a frame, also in a popup, where egui leaves it out (`show_frames`). Tabs, links and the items of a list that drops down have none, nor has the button of the connection.
+- A link has the color of links and is underlined before the pointer is on it (`draw_link`). (`links_look_like_links`)
 - One of a few choices is picked by radio buttons (`Radio`), and one of many from a list that drops down. A list opens on its current item, and typing finds others. (`a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
 - A disabled button tells why under the pointer (`on_disabled_hover_text`), unless its label does, as "Installing…".
 - What cannot be changed says so where it is listed, before the user tries: a read-only dictionary has a mark in its row. (`read_only_dictionaries_are_marked`)
