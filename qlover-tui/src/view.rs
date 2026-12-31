@@ -6,14 +6,14 @@ mod test;
 use jiff::civil::Time;
 use qlover::{
     EntryField,
-    config::{DEFAULT_PROFILE, DictionaryConfig, Setting},
+    config::{DEFAULT_PROFILE, DictionaryConfig, Setting, SystemSource},
     input::{self, DeviceRow, DeviceState, Health},
     model::{
         board::{BoardKey, KEY},
         entries::FoundEntry,
         suggestions::Suggestion,
     },
-    session::EntryError,
+    session::{DictionaryProblem, EntryError},
 };
 use ratatui::{
     Frame,
@@ -24,7 +24,7 @@ use ratatui::{
     widgets::{Block, BorderType, Clear, Padding, Paragraph},
 };
 
-use crate::app::{App, Entry, EntryList, Input, LogTab, Target, Window};
+use crate::app::{App, ENTRIES_SHOWN, Entry, EntryList, Input, LogTab, Target, Window};
 
 /// Longest line of a note on a setting.
 const NOTE_WIDTH: usize = 60;
@@ -81,7 +81,7 @@ const KEYS: &[(char, &str, &str)] = &[
     (
         'd',
         "Dictionaries",
-        "enable, add, remove and move dictionaries",
+        "enable, add, rename, move and remove dictionaries",
     ),
     (
         'p',
@@ -326,12 +326,33 @@ fn header_items(app: &App) -> Vec<Item> {
             Some(Target::Steno),
         ),
     ];
+    if app.session.system_problem().is_some() {
+        let system = app.session.system_name();
+        let line = Line::from(system_status(app, system)).red();
+        items.push((line, Some(Target::Command('e'))));
+    }
     if !app.missing_permissions().is_empty() && app.shown_permissions().is_empty() {
         let missing = Line::from("Permission missing (g)").red();
         items.push((missing, Some(Target::Command('g'))));
     }
     items.push((connection.into(), Some(Target::Status)));
     items
+}
+
+/// Returns the name of a system, with whether it could not be read if it is the one in use.
+fn system_status(app: &App, system: &SystemSource) -> String {
+    match app.session.system_problem() {
+        Some((status, _)) if system == app.session.system_name() => format!("{system} ({status})"),
+        _ => system.to_string(),
+    }
+}
+
+/// Returns the value of a setting, with whether it could not be read.
+fn setting_value(app: &App, setting: &Setting) -> String {
+    match setting {
+        Setting::System(system) => system_status(app, system),
+        _ => setting.to_string(),
+    }
 }
 
 /// Returns the keys with their names.
@@ -471,8 +492,18 @@ fn draw_dictionary(
 /// Columns of the mark before a dictionary.
 const MARK: u16 = 2;
 
-/// Returns a line for each dictionary, with whether it is enabled and its number of entries.
+/// Returns what is wrong with each dictionary, if anything.
+fn dictionary_problems(app: &App) -> Vec<Option<DictionaryProblem>> {
+    let dictionaries = app.session.dictionaries().iter();
+    dictionaries
+        .map(|d| app.session.dictionary_problem(&d.source))
+        .collect()
+}
+
+/// Returns a line for each dictionary, with whether it is enabled, its number of entries and in
+/// short what is wrong with it.
 fn dictionary_lines(app: &App) -> Vec<Line<'static>> {
+    let problems = dictionary_problems(app);
     let line = |(i, d): (usize, &DictionaryConfig)| {
         let stack = &app.engine.dictionaries().stack;
         let entries = stack.get(i).map_or(0, |d| d.len());
@@ -482,7 +513,20 @@ fn dictionary_lines(app: &App) -> Vec<Line<'static>> {
         } else {
             ("○ ".dim(), name.dim())
         };
-        Line::from(vec![mark, name, format!("  {entries} entries").dim()])
+        let mut line = Line::from(vec![mark, name]);
+        let problem = problems[i].as_ref();
+        if problem.is_none_or(|p| !p.is_whole) {
+            line.push_span(format!("  {entries} entries").dim());
+        }
+        if let Some(problem) = problem {
+            let text = format!("  {}", problem.short);
+            line.push_span(if problem.is_whole {
+                text.red()
+            } else {
+                text.yellow()
+            });
+        }
+        line
     };
     app.session
         .dictionaries()
@@ -680,8 +724,17 @@ fn entry_lines(app: &App, list: &EntryList) -> Vec<Item> {
         field_line(EntryField::Outline, &list.outline, list.field),
         text_line(""),
     ];
-    lines.extend(list.found.iter().enumerate().map(line));
-    if list.filter().is_blank() {
+    let first = list.selected / ENTRIES_SHOWN * ENTRIES_SHOWN;
+    let page = list.found.iter().enumerate().skip(first);
+    lines.extend(page.take(ENTRIES_SHOWN).map(line));
+    if list.dictionary.is_some() && list.count > ENTRIES_SHOWN {
+        let last = (first + ENTRIES_SHOWN).min(list.count);
+        lines.push(text_line(&format!(
+            "{}–{last} of {}",
+            first + 1,
+            list.count
+        )));
+    } else if list.dictionary.is_none() && list.filter().is_blank() {
         lines.push(text_line("type how a text or an outline starts"));
     } else if list.count == 0 {
         lines.push(text_line("no entries"));
@@ -724,7 +777,7 @@ type Hint = (&'static str, &'static str, Target);
 /// Content of a window.
 struct Content {
     /// Title.
-    title: &'static str,
+    title: String,
     /// Lines, with what a click on each does.
     lines: Vec<Item>,
     /// Keys that it takes.
@@ -736,6 +789,12 @@ const CLOSE: Hint = ("esc", "close", Target::Key(KeyCode::Esc));
 
 /// Hint of the key that goes back to the window before.
 const BACK: Hint = ("esc", "back", Target::Key(KeyCode::Esc));
+
+/// Hint of the key that undoes the last change of the dictionaries.
+const UNDO: Hint = ("^z", "undo", Target::Control('z'));
+
+/// Hint of the key that does the last undone change of the dictionaries again.
+const REDO: Hint = ("^y", "redo", Target::Control('y'));
 
 /// Hint of the key that goes to the other field.
 const FIELD: Hint = ("tab", "field", Target::Key(KeyCode::Tab));
@@ -752,7 +811,8 @@ fn letter(key: &'static str, c: char, what: &'static str) -> Hint {
 
 /// Returns the content of a window.
 fn window_content(app: &App, window: &Window) -> Content {
-    let (title, lines, hints): (_, _, Vec<Hint>) = match window {
+    let named;
+    let (title, lines, hints): (&str, _, Vec<Hint>) = match window {
         Window::Help => {
             let line = |&(key, _, what): &(char, &str, &'static str)| {
                 let key_name = format!("{key:<4}").fg(ACCENT).bold();
@@ -812,16 +872,23 @@ fn window_content(app: &App, window: &Window) -> Content {
             ("Add translation", lines, hints)
         }
         Window::Entries(list) => {
-            let mut lines = entry_lines(app, list);
-            lines.extend(list.error.clone().map(|e| (Line::from(e).red(), None)));
-            let hints = vec![
+            let mut hints = vec![
                 FIELD,
                 enter("edit"),
                 ("^x", "remove", Target::Control('x')),
-                ("^z", "undo", Target::Control('z')),
-                CLOSE,
+                UNDO,
+                REDO,
             ];
-            ("Edit entries", lines, hints)
+            let title = if let Some(dictionary) = &list.dictionary {
+                hints.push(("pgdn", "next page", Target::Key(KeyCode::PageDown)));
+                hints.push(BACK);
+                named = format!("Entries of {}", app.session.short_name(dictionary));
+                &named
+            } else {
+                hints.push(CLOSE);
+                "Edit entries"
+            };
+            (title, entry_lines(app, list), hints)
         }
         Window::EditEntry {
             list,
@@ -833,7 +900,6 @@ fn window_content(app: &App, window: &Window) -> Content {
             let mut lines = entry_fields(app, outline, text, *field);
             let line = vec![format!("{:<9}", "In").dim(), dictionary.into()];
             lines.push((Line::from(line), None));
-            lines.extend(list.error.clone().map(|e| (Line::from(e).red(), None)));
             ("Edit entry", lines, vec![FIELD, enter("save"), BACK])
         }
         Window::Dictionaries { selected } => {
@@ -843,12 +909,30 @@ fn window_content(app: &App, window: &Window) -> Content {
             if lines.is_empty() {
                 lines.push(text_line("no dictionaries"));
             }
+            let problems = dictionary_problems(app).into_iter();
+            let reasons = problems
+                .map(|p| p.map_or_else(Vec::new, |p| words(&p.why, NOTE_WIDTH)))
+                .collect::<Vec<_>>();
+            // They keep their place, so that the window does not move.
+            let height = reasons.iter().map(Vec::len).max().unwrap_or(0);
+            if height > 0 {
+                let mut reason = reasons.get(*selected).cloned().unwrap_or_default();
+                reason.resize(height, String::new());
+                lines.push(text_line(""));
+                lines.extend(reason.iter().map(|line| text_line(line)));
+            }
             let hints = vec![
                 letter("space", ' ', "on/off"),
                 letter("K", 'K', "move up"),
                 letter("J", 'J', "move down"),
+                letter("v", 'v', "view"),
                 letter("a", 'a', "add"),
+                letter("i", 'i', "insert above"),
+                letter("n", 'n', "new"),
+                letter("r", 'r', "rename"),
                 letter("x", 'x', "remove"),
+                UNDO,
+                REDO,
                 CLOSE,
             ];
             ("Dictionaries, the first wins", lines, hints)
@@ -857,17 +941,21 @@ fn window_content(app: &App, window: &Window) -> Content {
             let line = |(i, setting): (usize, Setting)| {
                 let line = Line::from(vec![
                     format!("{:<34}", setting.label()).into(),
-                    setting.to_string().fg(ACCENT),
+                    setting_value(app, &setting).fg(ACCENT),
                 ]);
                 (highlight(line, i == *selected), Some(Target::Row(i)))
             };
             let profile = app.session.profile_name().to_owned();
             let profile = Line::from(vec![format!("{:<34}", "Profile").dim(), profile.bold()]);
             let settings = app.session.settings();
-            let note = settings.get(*selected).and_then(Setting::note);
+            let why = app.session.system_problem().map(|(_, why)| why);
+            let note = match settings.get(*selected) {
+                Some(Setting::System(_)) if why.is_some() => why.as_deref(),
+                setting => setting.and_then(Setting::note),
+            };
             // It keeps its place without a note, so that the window does not move.
             let mut notes = words(note.unwrap_or_default(), NOTE_WIDTH);
-            notes.resize(2, String::new());
+            notes.resize(notes.len().max(2), String::new());
             let lines = [(profile, Some(Target::Profile)), text_line("")]
                 .into_iter()
                 .chain(settings.into_iter().enumerate().map(line))
@@ -891,7 +979,7 @@ fn window_content(app: &App, window: &Window) -> Content {
             let line = |(i, choice): (usize, &Setting)| {
                 let current = settings.contains(choice);
                 let mark = if current { "● ".green() } else { "  ".into() };
-                let line = Line::from(vec![mark, choice.to_string().into()]);
+                let line = Line::from(vec![mark, setting_value(app, choice).into()]);
                 (highlight(line, i == *selected), Some(Target::Row(i)))
             };
             let lines = choices.iter().enumerate().map(line).collect();
@@ -991,7 +1079,18 @@ fn window_content(app: &App, window: &Window) -> Content {
                 vec![letter("space", ' ', "on/off"), CLOSE],
             )
         }
-        Window::AddDictionary(input) => {
+        Window::RenameDictionary { dictionary, name } => {
+            let (_, extension) = dictionary.name_parts().unwrap_or_default();
+            let mut line = input_line("Name", name, true);
+            line.push_span(extension.dim());
+            let old_name = app.session.short_name(dictionary);
+            let lines = vec![
+                (line, None),
+                text_line(&format!("another name for {old_name}, in every profile")),
+            ];
+            ("Rename dictionary", lines, vec![enter("rename"), BACK])
+        }
+        Window::AddDictionary { source: input, at } => {
             let mut lines = vec![
                 (input_line("File", input, true), None),
                 text_line("Plover JSON, relative to the configuration, or one of these:"),
@@ -1004,7 +1103,15 @@ fn window_content(app: &App, window: &Window) -> Content {
             }));
             let next = Target::Key(KeyCode::Down);
             let hints = vec![("↑↓", "pick", next), enter("add"), BACK];
-            ("Add dictionary", lines, hints)
+            let below = app.session.dictionaries().get(*at).filter(|_| *at > 0);
+            let title = if let Some(below) = below {
+                let below = app.session.short_name(&below.source);
+                named = format!("Add dictionary above {below}");
+                &named
+            } else {
+                "Add dictionary"
+            };
+            (title, lines, hints)
         }
         Window::ConfigDir(input) => {
             let lines = vec![
@@ -1015,8 +1122,12 @@ fn window_content(app: &App, window: &Window) -> Content {
             ("Configuration folder", lines, hints)
         }
     };
+    let mut lines = lines;
+    let problem = app.problem.as_deref().unwrap_or_default();
+    let problem = words(problem, NOTE_WIDTH).into_iter();
+    lines.extend(problem.map(|line| (Line::from(line).red(), None)));
     Content {
-        title,
+        title: title.to_owned(),
         lines,
         hints,
     }
@@ -1044,7 +1155,7 @@ fn draw_window(app: &App, window: &Window, screen: &mut Screen, area: Rect) {
         hints = vec![hints.concat()];
     }
     let above = hints.len().saturating_sub(1) as u16;
-    let block = panel(title)
+    let block = panel(&title)
         .border_style(Style::new().fg(ACCENT))
         .padding(Padding::new(2, 2, margin, margin + above));
     let inner = block.inner(area);

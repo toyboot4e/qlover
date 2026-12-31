@@ -14,7 +14,10 @@ use jiff::{ZonedDateTime, civil::Time};
 use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
     cli::Args,
-    config::{ConfigError, Setting, Setup, SpacePlacement, SystemSource},
+    config::{
+        ConfigError, DictionaryConfig, DictionarySource, Setting, Setup, SpacePlacement,
+        SystemSource,
+    },
     hidapi::HidApi,
     input::{self, ConnectError, DeviceInfo, DeviceRow, DeviceStatus, Health, chord::ChordMode},
     model::{
@@ -25,7 +28,10 @@ use qlover::{
     output::{self, Output},
     permission::{Permission, PermissionWatch},
     remote::Remote,
-    session::{Change, EntryError, Session, Update},
+    session::{
+        Change, EntryError, Session, Update,
+        history::{History, Step},
+    },
     state::AppState,
 };
 use ratatui::{
@@ -42,8 +48,8 @@ const RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
 /// Number of lines kept in each tab of the log.
 const LOG_CAPACITY: usize = 1000;
 
-/// Most entries that the list of them shows.
-const ENTRIES_SHOWN: usize = 10;
+/// Most entries that the list of them shows at once.
+pub(crate) const ENTRIES_SHOWN: usize = 10;
 
 /// Line of the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,20 +185,21 @@ fn other(field: EntryField) -> EntryField {
 /// Entries of the dictionaries that start with what the user typed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct EntryList {
+    /// Dictionary whose entries to list, or `None` for those of all.
+    pub dictionary: Option<DictionarySource>,
     /// Start of the outlines.
     pub outline: Input,
     /// Start of the texts.
     pub text: Input,
     /// Field that strokes and keys type into.
     pub field: EntryField,
-    /// First entries found, up to [`ENTRIES_SHOWN`].
+    /// Entries found, all of those of one dictionary, or the first ones of all dictionaries up to
+    /// [`ENTRIES_SHOWN`].
     pub found: Vec<FoundEntry>,
     /// Number of entries found.
     pub count: usize,
     /// Position of the selected entry.
     pub selected: usize,
-    /// Why the last change failed, until the next key.
-    pub error: Option<String>,
 }
 
 impl EntryList {
@@ -289,7 +296,19 @@ pub(crate) enum Window {
         selected: usize,
     },
     /// Asks for a dictionary to add.
-    AddDictionary(Input),
+    AddDictionary {
+        /// Path or name typed so far.
+        source: Input,
+        /// Index that it goes to.
+        at: usize,
+    },
+    /// Asks for another name of the file of a dictionary.
+    RenameDictionary {
+        /// The dictionary.
+        dictionary: DictionarySource,
+        /// Name typed so far, without the extension.
+        name: Input,
+    },
     /// Asks for a configuration directory.
     ConfigDir(Input),
 }
@@ -411,6 +430,10 @@ pub(crate) struct App {
     pub show_suggestions: bool,
     /// Open window, if any.
     pub window: Option<Window>,
+    /// Why what the user did last in the open window failed, if it did.
+    pub problem: Option<String>,
+    /// Changes of the dictionaries to undo and to do again.
+    history: History,
     /// What is on the screen to act on, with its place. What covers another comes later.
     pub targets: Vec<(Rect, Target)>,
     /// What the keys selected while no window is open, if anything.
@@ -445,6 +468,8 @@ impl App {
             paper_tape: false,
             show_suggestions: true,
             window: None,
+            problem: None,
+            history: History::default(),
             targets: Vec::new(),
             focus: None,
             quit: false,
@@ -503,12 +528,14 @@ impl App {
 
     /// Changes the state by a key of the terminal.
     pub(crate) fn key(&mut self, key: KeyEvent) {
+        self.problem = None;
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             match key.code {
                 KeyCode::Char('c') => self.quit = true,
                 KeyCode::Char('o') => self.toggle_steno(),
                 KeyCode::Char('x') => self.remove_entry(),
-                KeyCode::Char('z') => self.undo_entry(),
+                KeyCode::Char('z') => self.edit_again(false),
+                KeyCode::Char('y') => self.edit_again(true),
                 _ => {}
             }
             return;
@@ -545,9 +572,9 @@ impl App {
             | Window::Choices { selected, .. }
             | Window::Profiles { selected }
             | Window::Devices { selected } => Some(*selected),
-            Window::AddDictionary(input) => {
+            Window::AddDictionary { source, .. } => {
                 let unused = self.session.unused_dictionaries();
-                unused.iter().position(|name| *name == input.text)
+                unused.iter().position(|name| *name == source.text)
             }
             _ => None,
         }
@@ -555,16 +582,13 @@ impl App {
 
     /// Returns whether the open window has rows to select.
     fn has_rows(&self) -> bool {
-        self.selected().is_some() || matches!(self.window, Some(Window::AddDictionary(_)))
+        self.selected().is_some() || matches!(self.window, Some(Window::AddDictionary { .. }))
     }
 
     /// Selects a row of the open window.
     fn select(&mut self, row: usize) {
         match &mut self.window {
-            Some(Window::Entries(list)) => {
-                list.error = None;
-                list.selected = row;
-            }
+            Some(Window::Entries(list)) => list.selected = row,
             Some(
                 Window::Dictionaries { selected }
                 | Window::Settings { selected }
@@ -572,9 +596,9 @@ impl App {
                 | Window::Profiles { selected }
                 | Window::Devices { selected },
             ) => *selected = row,
-            Some(Window::AddDictionary(input)) => {
+            Some(Window::AddDictionary { source, .. }) => {
                 if let Some(name) = self.session.unused_dictionaries().into_iter().nth(row) {
-                    *input = Input::selected(name);
+                    *source = Input::selected(name);
                 }
             }
             _ => {}
@@ -583,6 +607,7 @@ impl App {
 
     /// Does what something on the screen is for.
     pub(crate) fn activate(&mut self, target: Target) {
+        self.problem = None;
         let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
         match target {
             Target::Key(code) => self.key(press(code)),
@@ -843,7 +868,19 @@ impl App {
                     from_settings: true,
                     ..
                 }) => self.open_settings_at(&choices[0]),
-                Some(Window::AddDictionary(_)) => self.open(Window::Dictionaries { selected: 0 }),
+                Some(Window::Entries(EntryList {
+                    dictionary: Some(dictionary),
+                    ..
+                }))
+                | Some(Window::RenameDictionary { dictionary, .. }) => {
+                    self.open_dictionaries_at(&dictionary);
+                }
+                Some(Window::AddDictionary { at, .. }) => {
+                    let last = self.session.dictionaries().len().saturating_sub(1);
+                    self.open(Window::Dictionaries {
+                        selected: at.min(last),
+                    });
+                }
                 Some(
                     Window::NewProfile { .. }
                     | Window::RenameProfile { .. }
@@ -990,31 +1027,32 @@ impl App {
                 (_, EntryField::Outline) => outline.key(code),
                 (_, EntryField::Text) => text.key(code),
             },
-            Window::AddDictionary(input) if matches!(code, KeyCode::Up | KeyCode::Down) => {
+            Window::AddDictionary { source, .. } if matches!(code, KeyCode::Up | KeyCode::Down) => {
                 let unused = self.session.unused_dictionaries();
                 if !unused.is_empty() {
-                    let text = cycle(&unused, &input.text, code == KeyCode::Down);
-                    *input = Input::selected(text);
+                    let text = cycle(&unused, &source.text, code == KeyCode::Down);
+                    *source = Input::selected(text);
                 }
             }
-            Window::AddDictionary(input) if code == KeyCode::Enter => {
-                let path = std::mem::take(&mut input.text);
-                self.open(Window::Dictionaries { selected: 0 });
-                if path.trim().is_empty() {
-                    return;
+            Window::AddDictionary { source, at } if code == KeyCode::Enter => {
+                let (path, at) = (source.text.trim().to_owned(), *at);
+                if path.is_empty() {
+                    self.window_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+                } else if self.insert_dictionary(at, &path) {
+                    self.open(Window::Dictionaries { selected: at });
                 }
-                let added = self.session.add_dictionary(&path);
-                match added {
-                    Ok(change) => self.apply(change, &format!("added {}", path.trim())),
-                    Err(e) => self.fail(&format!("not added {}", path.trim()), e),
-                }
+            }
+            Window::RenameDictionary { dictionary, name } if code == KeyCode::Enter => {
+                let (dictionary, name) = (dictionary.clone(), name.text.clone());
+                self.rename_dictionary(&dictionary, &name);
             }
             Window::ConfigDir(input) if code == KeyCode::Enter => {
                 let dir = std::mem::take(&mut input.text);
                 self.close();
                 self.switch_config_dir(&dir);
             }
-            Window::AddDictionary(input)
+            Window::AddDictionary { source: input, .. }
+            | Window::RenameDictionary { name: input, .. }
             | Window::ConfigDir(input)
             | Window::NewProfile { name: input, .. }
             | Window::RenameProfile { name: input, .. } => {
@@ -1052,12 +1090,12 @@ impl App {
         let Some(Window::Entries(list)) = &mut self.window else {
             return;
         };
-        list.error = None;
+        let last = list.found.len().saturating_sub(1);
         match code {
             KeyCode::Up => list.selected = list.selected.saturating_sub(1),
-            KeyCode::Down => {
-                list.selected = (list.selected + 1).min(list.found.len().saturating_sub(1));
-            }
+            KeyCode::Down => list.selected = (list.selected + 1).min(last),
+            KeyCode::PageUp => list.selected = list.selected.saturating_sub(ENTRIES_SHOWN),
+            KeyCode::PageDown => list.selected = (list.selected + ENTRIES_SHOWN).min(last),
             KeyCode::Tab | KeyCode::BackTab => {
                 list.field = other(list.field);
                 let field = list.field;
@@ -1097,7 +1135,6 @@ impl App {
         else {
             return;
         };
-        list.error = None;
         match code {
             KeyCode::Tab | KeyCode::BackTab => {
                 *field = other(*field);
@@ -1129,11 +1166,50 @@ impl App {
         }
     }
 
-    /// Takes back the last change of an entry, if the list of them is open.
-    fn undo_entry(&mut self) {
-        if matches!(self.window, Some(Window::Entries(_))) {
-            let result = self.session.undo_entry();
-            self.entry_changed(result, "not undone");
+    /// Undoes the last change of the dictionaries or their entries, or does the last undone one
+    /// again, unless a window without them is open.
+    fn edit_again(&mut self, redo: bool) {
+        if !matches!(
+            self.window,
+            None | Some(Window::Entries(_) | Window::Dictionaries { .. })
+        ) {
+            return;
+        }
+        match self.history.step(&mut self.session, redo) {
+            Some((message, Ok(Step::List(change)))) => self.apply(change, &message),
+            Some((message, Ok(Step::Name { from, to }))) => {
+                if let Some(Window::Entries(list)) = &mut self.window
+                    && list.dictionary.as_ref() == Some(&from)
+                {
+                    list.dictionary = Some(to);
+                }
+                self.push(Entry::Message(message));
+            }
+            Some((message, Ok(Step::Entry(update)))) => {
+                update.apply(&mut self.engine);
+                self.push(Entry::Message(message));
+            }
+            Some((message, Err(e))) => self.fail(&message, e),
+            None => {
+                let what = if redo {
+                    "not redone: nothing to redo"
+                } else {
+                    "not undone: nothing to undo"
+                };
+                self.problem = Some(what.to_owned());
+                self.error(what.to_owned());
+            }
+        }
+        // An index may name another dictionary now.
+        match self.window.take() {
+            Some(Window::Entries(list)) => self.list_entries(list),
+            Some(Window::Dictionaries { selected }) => {
+                let last = self.session.dictionaries().len().saturating_sub(1);
+                self.window = Some(Window::Dictionaries {
+                    selected: selected.min(last),
+                });
+            }
+            window => self.window = window,
         }
     }
 
@@ -1142,22 +1218,15 @@ impl App {
         match result {
             Ok((message, update)) => {
                 update.apply(&mut self.engine);
-                self.push(Entry::Message(message));
+                self.push(Entry::Message(message.clone()));
+                self.history.entry_changed(message);
                 if let Some(Window::Entries(list) | Window::EditEntry { list, .. }) =
                     self.window.take()
                 {
                     self.list_entries(list);
                 }
             }
-            Err(e) => {
-                let message = format!("{failure}: {:#}", anyhow::Error::from(e));
-                if let Some(Window::Entries(list) | Window::EditEntry { list, .. }) =
-                    &mut self.window
-                {
-                    list.error = Some(message.clone());
-                }
-                self.error(message);
-            }
+            Err(e) => self.fail(failure, e),
         }
     }
 
@@ -1165,15 +1234,120 @@ impl App {
     fn list_entries(&mut self, mut list: EntryList) {
         let dictionaries = self.engine.dictionaries();
         let filter = list.filter();
-        (list.found, list.count) = filter.find(dictionaries, self.session.layout(), ENTRIES_SHOWN);
+        let layout = self.session.layout();
+        if let Some(dictionary) = &list.dictionary {
+            let Some(index) = self.position_of(dictionary) else {
+                self.open(Window::Dictionaries { selected: 0 });
+                return;
+            };
+            list.found = filter.find_in(dictionaries, index, layout);
+            list.count = list.found.len();
+        } else {
+            (list.found, list.count) = filter.find(dictionaries, layout, ENTRIES_SHOWN);
+        }
         list.selected = list.selected.min(list.found.len().saturating_sub(1));
         self.open(Window::Entries(list));
     }
 
-    /// Returns the name of a dictionary as the configuration file has it, by its index.
+    /// Returns how a dictionary shows, by its index.
     pub(crate) fn dictionary_name(&self, index: usize) -> String {
         let source = &self.session.dictionaries()[index].source;
-        self.session.config().source_name(source)
+        self.session.short_name(source)
+    }
+
+    /// Returns the index of a dictionary of the profile.
+    fn position_of(&self, source: &DictionarySource) -> Option<usize> {
+        let mut dictionaries = self.session.dictionaries().iter();
+        dictionaries.position(|d| d.source == *source)
+    }
+
+    /// Lists the dictionaries, with one selected.
+    fn open_dictionaries_at(&mut self, source: &DictionarySource) {
+        let selected = self.position_of(source).unwrap_or(0);
+        self.open(Window::Dictionaries { selected });
+    }
+
+    /// Applies a change of the dictionaries, which were others before, and remembers it to undo.
+    fn apply_edit(&mut self, change: Change, message: String, before: Vec<DictionaryConfig>) {
+        self.apply(change, &message);
+        self.history.list_changed(&self.session, message, before);
+    }
+
+    /// Adds a dictionary by its path or name at an index, and returns whether it could be read.
+    fn insert_dictionary(&mut self, at: usize, path: &str) -> bool {
+        let before = self.session.dictionaries().to_vec();
+        // They may have been read again meanwhile.
+        let at = at.min(before.len());
+        match self.session.insert_dictionary(at, path) {
+            Ok(change) => {
+                let name = self.dictionary_name(at);
+                self.apply_edit(change, format!("added {name}"), before);
+                true
+            }
+            Err(e) => {
+                self.fail(&format!("not added {path}"), e);
+                false
+            }
+        }
+    }
+
+    /// Creates an empty dictionary in the folder of those of the user, and adds it before the
+    /// others, so that it takes the new entries.
+    fn create_dictionary(&mut self) {
+        match self.session.config().create_dictionary() {
+            Ok(path) => {
+                if self.insert_dictionary(0, &path.display().to_string()) {
+                    self.window = Some(Window::Dictionaries { selected: 0 });
+                }
+            }
+            Err(e) => self.fail("dictionary not created", e),
+        }
+    }
+
+    /// Asks for another name of a dictionary, by its index, if its file can have one.
+    fn ask_rename_dictionary(&mut self, index: usize) {
+        let dictionary = self.session.dictionaries()[index].source.clone();
+        match dictionary.name_parts() {
+            Some((name, _)) if self.session.config().can_rename(&dictionary) => {
+                self.open(Window::RenameDictionary {
+                    dictionary,
+                    name: Input::unselected(name),
+                });
+            }
+            _ => {
+                let message = format!("not renamed {}", self.dictionary_name(index));
+                self.fail(&message, ConfigError::ForeignDictionary(dictionary));
+            }
+        }
+    }
+
+    /// Renames the file of a dictionary by what the user typed, and goes back to the list, or shows
+    /// why it cannot.
+    fn rename_dictionary(&mut self, before: &DictionarySource, typed: &str) {
+        let old_name = self.session.short_name(before);
+        let name = before.name_as_typed(typed);
+        match self.session.rename_dictionary(before, &name) {
+            Ok(after) => {
+                if after != *before {
+                    let new_name = self.session.short_name(&after);
+                    let message = format!("renamed {old_name} to {new_name}");
+                    self.push(Entry::Message(message.clone()));
+                    self.history.renamed(message, before.clone(), after.clone());
+                }
+                self.open_dictionaries_at(&after);
+            }
+            Err(e) => self.fail(&format!("not renamed {old_name}"), e),
+        }
+    }
+
+    /// Lists the entries of a dictionary, by its index.
+    fn view_dictionary(&mut self, index: usize) {
+        let dictionary = self.session.dictionaries()[index].source.clone();
+        self.list_entries(EntryList {
+            dictionary: Some(dictionary),
+            field: EntryField::Text,
+            ..EntryList::default()
+        });
     }
 
     /// Enables or disables a dictionary, by its index.
@@ -1183,9 +1357,10 @@ impl App {
         };
         let enabled = !dictionary.enabled;
         let name = self.dictionary_name(index);
+        let before = self.session.dictionaries().to_vec();
         let change = self.session.enable_dictionary(index, enabled);
         let state = if enabled { "enabled" } else { "disabled" };
-        self.apply(change, &format!("{state} {name}"));
+        self.apply_edit(change, format!("{state} {name}"), before);
     }
 
     /// Changes the dictionaries by a key, given the index of the selected one.
@@ -1199,21 +1374,29 @@ impl App {
             };
             if move_it && next != selected {
                 let name = self.dictionary_name(selected);
+                let before = self.session.dictionaries().to_vec();
                 let change = self.session.move_dictionary(selected, next);
                 let direction = if down { "down" } else { "up" };
-                self.apply(change, &format!("moved {name} {direction}"));
+                self.apply_edit(change, format!("moved {name} {direction}"), before);
             }
             self.window = Some(Window::Dictionaries { selected: next });
             return;
         }
         match key.code {
             KeyCode::Char('d' | 'q') => self.close(),
-            KeyCode::Char('a') => self.open(Window::AddDictionary(Input::default())),
+            KeyCode::Char(c @ ('a' | 'i')) => self.open(Window::AddDictionary {
+                source: Input::default(),
+                at: if c == 'i' { selected } else { 0 },
+            }),
+            KeyCode::Char('n') => self.create_dictionary(),
+            KeyCode::Char('r') if selected < len => self.ask_rename_dictionary(selected),
+            KeyCode::Char('v') if selected < len => self.view_dictionary(selected),
             KeyCode::Char(' ') | KeyCode::Enter => self.toggle_dictionary(selected),
             KeyCode::Char('x') | KeyCode::Delete if selected < len => {
                 let name = self.dictionary_name(selected);
+                let before = self.session.dictionaries().to_vec();
                 let change = self.session.remove_dictionary(selected);
-                self.apply(change, &format!("removed {name} (its file stays)"));
+                self.apply_edit(change, format!("removed {name} (its file stays)"), before);
                 self.window = Some(Window::Dictionaries {
                     selected: selected.min(len.saturating_sub(2)),
                 });
@@ -1233,7 +1416,8 @@ impl App {
         match self.session.add_entry(index, outline, text) {
             Ok((message, update)) => {
                 update.apply(&mut self.engine);
-                self.push(Entry::Message(message));
+                self.push(Entry::Message(message.clone()));
+                self.history.entry_changed(message);
             }
             Err(e) => self.fail("not added", e),
         }
@@ -1282,6 +1466,7 @@ impl App {
             self.paper.clear();
             self.suggestions.clear();
         }
+        self.history.follow(&self.session, update);
         self.board = self.session.board();
     }
 
@@ -1568,9 +1753,11 @@ impl App {
         }
     }
 
-    /// Logs an error with its sources.
+    /// Logs an error with its sources, and shows it in the open window.
     fn fail(&mut self, message: &str, e: impl Into<anyhow::Error>) {
-        self.error(format!("{message}: {:#}", e.into()));
+        let message = format!("{message}: {:#}", e.into());
+        self.problem = Some(message.clone());
+        self.error(message);
     }
 
     /// Logs that something failed.

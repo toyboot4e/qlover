@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs,
     path::Path,
     time::{Duration, Instant},
@@ -153,7 +154,7 @@ fn dictionaries_change_by_keys_and_stay_changed() {
 /// Checks that no key breaks the dictionary list, and that the engine and the file follow it.
 #[proptest]
 fn any_keys_keep_the_dictionaries_in_step(
-    #[strategy(prop::collection::vec(prop::sample::select("jkJKx ad".chars().collect::<Vec<_>>()), 0..20))]
+    #[strategy(prop::collection::vec(prop::sample::select("jkJKx adnv".chars().collect::<Vec<_>>()), 0..20))]
     keys: Vec<char>,
 ) {
     let dir = directory();
@@ -259,10 +260,8 @@ fn an_entry_is_found_changed_removed_and_restored() {
     assert_eq!(entries(&self::app(dir.path())), before);
 
     control(&mut app, 'z');
-    let Some(Window::Entries(list)) = &app.window else {
-        panic!("{:?}", app.window);
-    };
-    assert_eq!(list.error.as_deref(), Some("not undone: nothing to undo"));
+    assert!(matches!(app.window, Some(Window::Entries(_))));
+    assert_eq!(app.problem.as_deref(), Some("not undone: nothing to undo"));
 }
 
 #[test]
@@ -276,7 +275,7 @@ fn an_entry_that_cannot_be_saved_stays_open() {
     press(&mut app, KeyCode::Tab);
     type_text(&mut app, "?");
     press(&mut app, KeyCode::Enter);
-    assert!(matches!(&app.window, Some(Window::EditEntry { list, .. }) if list.error.is_some()));
+    assert!(matches!(app.window, Some(Window::EditEntry { .. })) && app.problem.is_some());
     press(&mut app, KeyCode::Backspace);
     press(&mut app, KeyCode::Tab);
     assert_eq!(app.window, edited);
@@ -293,6 +292,132 @@ fn reloading_closes_the_list_of_entries() {
     press(&mut app, KeyCode::Enter);
     app.request(qlover::EngineRequest::ReloadConfig);
     assert_eq!(app.window, None);
+}
+
+/// Checks that undoing gives back the dictionaries, their names and their entries, and that redoing
+/// gives the changed ones again.
+///
+/// Only the first change creates a file: it stays when that is undone, and could have the name that
+/// another one is to get back.
+#[proptest]
+fn undoing_and_redoing_any_changes_restores_them(
+    #[strategy(prop::collection::vec((0..7usize, 0..3usize), 1..8))] changes: Vec<(usize, usize)>,
+) {
+    let dir = directory();
+    let mut app = app(dir.path());
+    let state = |app: &App| {
+        let files = names(app).into_iter().map(|(name, _)| {
+            let paths = [
+                dir.path().join(&name),
+                dir.path().join("dictionaries").join(&name),
+            ];
+            let text = paths.iter().find_map(|path| fs::read_to_string(path).ok());
+            text.map(|text| serde_json::from_str::<BTreeMap<String, String>>(&text).unwrap())
+        });
+        (names(app), files.collect::<Vec<_>>())
+    };
+    let before = state(&app);
+    for (i, (change, down)) in changes.into_iter().enumerate() {
+        press(&mut app, KeyCode::Char('d'));
+        (0..down).for_each(|_| press(&mut app, KeyCode::Down));
+        match change {
+            0 => press(&mut app, KeyCode::Char(' ')),
+            1 => press(&mut app, KeyCode::Char('x')),
+            2 => press(&mut app, KeyCode::Char('J')),
+            3 if i == 0 => press(&mut app, KeyCode::Char('n')),
+            3 | 4 => {
+                press(&mut app, KeyCode::Char('r'));
+                type_text(&mut app, &i.to_string());
+                press(&mut app, KeyCode::Enter);
+            }
+            _ => {
+                press(&mut app, KeyCode::Char('v'));
+                if change == 5 {
+                    control(&mut app, 'x');
+                } else {
+                    press(&mut app, KeyCode::Enter);
+                    type_text(&mut app, "s");
+                    press(&mut app, KeyCode::Enter);
+                }
+            }
+        }
+        while app.window.is_some() {
+            press(&mut app, KeyCode::Esc);
+        }
+    }
+    let after = state(&app);
+    let step = |app: &mut App, c| {
+        let count = app.messages.len();
+        control(app, c);
+        app.messages.len() > count && matches!(last(app), Some(Entry::Message(_)))
+    };
+    while step(&mut app, 'z') {}
+    prop_assert_eq!(state(&app), before);
+    while step(&mut app, 'y') {}
+    prop_assert_eq!(state(&app), after);
+}
+
+#[test]
+fn a_dictionary_goes_where_the_user_inserts_it() {
+    let dir = directory();
+    fs::write(dir.path().join("other.json"), "{}").unwrap();
+    let mut app = app(dir.path());
+    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Char('i'));
+    type_text(&mut app, "other.jso");
+    press(&mut app, KeyCode::Enter);
+    assert!(app.problem.is_some());
+    type_text(&mut app, "n");
+    assert_eq!(app.problem, None);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.window, Some(Window::Dictionaries { selected: 1 }));
+    assert_eq!(names(&app)[1], ("other.json".to_owned(), true));
+}
+
+#[test]
+fn a_dictionary_is_renamed_unless_the_name_is_taken() {
+    let dir = directory();
+    let mut app = app(dir.path());
+    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('r'));
+    (0..4).for_each(|_| press(&mut app, KeyCode::Backspace));
+    type_text(&mut app, "main");
+    press(&mut app, KeyCode::Enter);
+    assert!(matches!(app.window, Some(Window::RenameDictionary { .. })));
+    assert!(app.problem.is_some());
+    type_text(&mut app, "2");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.window, Some(Window::Dictionaries { selected: 0 }));
+    assert_eq!(names(&app)[0].0, "main2.json");
+    assert_eq!(names(&self::app(dir.path())), names(&app));
+}
+
+#[test]
+fn the_entries_of_a_dictionary_show_a_page_at_a_time() {
+    let dir = directory();
+    let entries = (0..25).map(|i| format!("\"KAT/{}\": \"a{i}\"", vec!["TKOG"; i + 1].join("/")));
+    let text = format!("{{{}}}", entries.collect::<Vec<_>>().join(", "));
+    fs::write(dir.path().join("user.json"), text).unwrap();
+    let mut app = app(dir.path());
+    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('v'));
+    let shown = |app: &mut App| {
+        draw(app, 100, 40);
+        let targets = app.targets.iter();
+        targets.filter(|t| matches!(t.1, Target::Row(_))).count()
+    };
+    assert_eq!(listed(&app).len(), 25);
+    assert_eq!(shown(&mut app), 10);
+    press(&mut app, KeyCode::PageDown);
+    press(&mut app, KeyCode::PageDown);
+    assert_eq!((app.selected(), shown(&mut app)), (Some(20), 5));
+    press(&mut app, KeyCode::PageDown);
+    assert_eq!(app.selected(), Some(24));
+    type_text(&mut app, "a1");
+    assert_eq!(listed(&app).len(), 11);
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.window, Some(Window::Dictionaries { selected: 0 }));
 }
 
 /// Checks that no keys select an entry that is not there, nor leave the file behind the engine.
@@ -771,7 +896,13 @@ fn arrows_fill_in_the_builtin_dictionaries() {
     for name in builtins.iter().chain(&builtins[..1]) {
         press(&mut app, KeyCode::Down);
         let input = Input::selected(name.clone());
-        assert_eq!(app.window, Some(Window::AddDictionary(input)));
+        assert_eq!(
+            app.window,
+            Some(Window::AddDictionary {
+                source: input,
+                at: 0
+            })
+        );
     }
     press(&mut app, KeyCode::Enter);
     assert_eq!(names(&app)[0], (builtins[0].clone(), true));

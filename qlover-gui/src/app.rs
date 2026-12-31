@@ -6,7 +6,6 @@ mod test;
 use std::{
     cell::Cell,
     collections::VecDeque,
-    ffi::OsStr,
     fmt, fs, io,
     path::{Path, PathBuf},
     process::Command,
@@ -1695,15 +1694,12 @@ impl App {
     /// Shows the text field that renames the file of a dictionary in its row.
     fn ask_rename_dictionary(&mut self, index: usize) {
         let source = self.session.dictionaries()[index].source.clone();
-        let DictionarySource::File(path) = &source else {
+        let Some((typed, extension)) = source.name_parts() else {
             return;
         };
-        let text = |part: Option<&OsStr>| part.unwrap_or_default().to_string_lossy().into_owned();
         self.named_dictionary = Some(NamedDictionary {
-            typed: text(path.file_stem()),
-            extension: path
-                .extension()
-                .map_or_else(String::new, |e| format!(".{}", text(Some(e)))),
+            typed,
+            extension,
             source,
             takes_focus: true,
         });
@@ -1719,14 +1715,8 @@ impl App {
         if end == NamingEnd::Cancel || self.loading.is_some() {
             return;
         }
-        let typed = named.typed.trim();
-        let stem = typed.strip_suffix(&named.extension).unwrap_or(typed);
-        let name = if stem.is_empty() {
-            String::new()
-        } else {
-            format!("{stem}{}", named.extension)
-        };
         let before = named.source.clone();
+        let name = before.name_as_typed(&named.typed);
         let old_name = self.session.short_name(&before);
         match self.session.rename_dictionary(&before, &name) {
             Ok(after) if after == before => {}

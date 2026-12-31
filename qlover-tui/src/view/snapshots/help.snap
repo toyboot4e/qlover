@@ -6,7 +6,7 @@ source: qlover-tui/src/view/test.rs
 "│           │  l   look up the outlines of a text, or the text of an outline           │           │"
 "│ ▀▀▀▀▀▀▀▀▀▀│  f   find, change and remove dictionary entries                          │           │"
 "│      T   P│  a   add a translation, from the last stroke or word                     │           │"
-"│  S  ▀▀▀ ▀▀│  d   enable, add, remove and move dictionaries                           │           │"
+"│  S  ▀▀▀ ▀▀│  d   enable, add, rename, move and remove dictionaries                   │           │"
 "│      K   W│  p   switch, add, rename, move and remove profiles                       │           │"
 "│ ▀▀▀ ▀▀▀ ▀▀│  i   list the devices, and turn them on and off                          │           │"
 "│          A│  e   change the settings of the profile                                  │           │"

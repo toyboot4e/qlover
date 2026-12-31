@@ -73,7 +73,7 @@ mod schema;
 pub(crate) mod test;
 
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fmt, fs,
     io::{self, Write},
     num::NonZeroUsize,
@@ -1195,6 +1195,31 @@ impl DictionarySource {
         match self {
             Self::File(path) if DictionaryFormat::of(path) == DictionaryFormat::Json => Some(path),
             _ => None,
+        }
+    }
+
+    /// Returns the name of the file without its extension, which the user can change, and the
+    /// extension with its dot, or `None` for a dictionary that is not a file of the user.
+    pub fn name_parts(&self) -> Option<(String, String)> {
+        let Self::File(path) = self else {
+            return None;
+        };
+        let text = |part: Option<&OsStr>| part.unwrap_or_default().to_string_lossy().into_owned();
+        let extension = path.extension();
+        let extension = extension.map_or_else(String::new, |e| format!(".{}", text(Some(e))));
+        Some((text(path.file_stem()), extension))
+    }
+
+    /// Returns the name that a file gets by what the user typed: it keeps its extension, typed or
+    /// not. It is empty if the user typed no name.
+    pub fn name_as_typed(&self, typed: &str) -> String {
+        let extension = self.name_parts().map_or_else(String::new, |parts| parts.1);
+        let typed = typed.trim();
+        let stem = typed.strip_suffix(&extension).unwrap_or(typed);
+        if stem.is_empty() {
+            String::new()
+        } else {
+            format!("{stem}{extension}")
         }
     }
 

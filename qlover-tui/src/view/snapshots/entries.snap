@@ -16,7 +16,7 @@ source: qlover-tui/src/view/test.rs
 "╭ Dictionari│  cat                         KAT                   main.json             │           │"
 "│ ● user.jso│  cat dog                     KAT/TKOG              main.json             │           │"
 "│ ● main.jso│                                                                          │           │"
-"╰───────────╰─────────────── tab: field  enter: edit  ^x: remove  ^z: undo  esc: close ╯           │"
+"╰───────────╰───── tab: field  enter: edit  ^x: remove  ^z: undo  ^y: redo  esc: close ╯           │"
 "╭ Suggestions ────────────────────────────╮│                                                       │"
 "│ cat dog  KAT/TKOG                       ││                                                       │"
 "│ dog  TKOG                               ││                                                       │"

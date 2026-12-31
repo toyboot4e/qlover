@@ -11,7 +11,14 @@ use std::{
 
 /// Methods that the GUI calls and the TUI does not, each with the reason.
 const ONLY_GUI: &[(&str, &str)] = &[
-    ("available_dictionaries", "not in the TUI yet"),
+    (
+        "add_dictionary",
+        "the TUI inserts at the first place, which is the same",
+    ),
+    (
+        "available_dictionaries",
+        "the GUI also lists those in use, with a check, where the TUI has them in its list",
+    ),
     (
         "board_as",
         "the keymap page of the GUI draws a keyboard, where the TUI has a list",
@@ -20,34 +27,29 @@ const ONLY_GUI: &[(&str, &str)] = &[
         "clone",
         "the GUI reads files in another thread, and the TUI waits for them",
     ),
-    ("dictionary_problem", "not in the TUI yet"),
-    ("entry_changed", "not in the TUI yet"),
-    ("follow", "not in the TUI yet"),
     ("has_default_plugin", "not in the TUI yet"),
     ("has_system", "not in the TUI yet"),
     ("has_system_in", "not in the TUI yet"),
-    ("insert_dictionary", "not in the TUI yet"),
     ("keymaps", "not in the TUI yet"),
     ("keymaps_of", "not in the TUI yet"),
-    ("list_changed", "not in the TUI yet"),
     (
         "log_path",
         "the GUI shows the folder of the stroke log in the file manager",
     ),
     ("needs_default_plugin", "not in the TUI yet"),
-    ("next", "not in the TUI yet"),
+    (
+        "next",
+        "the GUI disables the buttons that have nothing to undo, where the TUI tells so",
+    ),
     ("plugin_errors", "not in the TUI yet"),
     ("plugins", "not in the TUI yet"),
     ("reload_plugins", "not in the TUI yet"),
-    ("rename_dictionary", "not in the TUI yet"),
-    ("renamed", "not in the TUI yet"),
     ("reset_keymap", "not in the TUI yet"),
     (
         "set_app",
         "the settings of the application are about the window",
     ),
     ("set_key", "not in the TUI yet"),
-    ("short_name", "not in the TUI yet"),
     (
         "show_app",
         "the settings of the application are about the window",
@@ -56,23 +58,14 @@ const ONLY_GUI: &[(&str, &str)] = &[
         "start_in",
         "the welcome of the GUI can make Qlover portable, which `qlover-data` beside the program does too",
     ),
-    ("step", "not in the TUI yet"),
-    ("system_name", "not in the TUI yet"),
     ("system_path", "the GUI shows files in the file manager"),
-    ("system_problem", "not in the TUI yet"),
 ];
 
 /// Methods that the TUI calls and the GUI does not, each with the reason.
-const ONLY_TUI: &[(&str, &str)] = &[
-    (
-        "chord_mode",
-        "a key of the TUI goes through the modes, which the GUI picks from its settings",
-    ),
-    (
-        "undo_entry",
-        "the history of the GUI undoes entries with the other changes",
-    ),
-];
+const ONLY_TUI: &[(&str, &str)] = &[(
+    "chord_mode",
+    "a key of the TUI goes through the modes, which the GUI picks from its settings",
+)];
 
 /// Returns the source files under a directory, without those of tests.
 fn sources(dir: &Path) -> Vec<PathBuf> {

@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use qlover::{
     EntryField,
-    config::Setting,
+    config::{Config, Setting, Setup},
     input::{ConnectError, DeviceState, Machine},
     model::{
         board::{Board, BoardShape, DeviceKeymap},
@@ -170,11 +170,45 @@ fn screens_match_their_golden_files() {
     press(&mut app, KeyCode::Char('a'));
     assert_screen!("add_dictionary", &app, 100, 24);
     press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('r'));
+    type_text(&mut app, "?");
+    press(&mut app, KeyCode::Enter);
+    assert_screen!("rename_dictionary", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Char('v'));
+    assert_screen!("view_dictionary", &app, 100, 24);
+    press(&mut app, KeyCode::Esc);
     press(&mut app, KeyCode::Esc);
 
     press(&mut app, KeyCode::Char('a'));
     type_text(&mut app, "KAT");
     assert_screen!("add_translation", &app, 100, 24);
+}
+
+#[test]
+fn problems_of_dictionaries_and_the_system_show() {
+    let dir = directory();
+    std::fs::write(dir.path().join("user.json"), r#"{"KAT": "cat", "?": "no"}"#).unwrap();
+    std::fs::remove_file(dir.path().join("main.json")).unwrap();
+    let start = || {
+        let config = Config::load_dir(dir.path()).unwrap();
+        App::new(Setup::start(config, None).unwrap().0)
+    };
+    let mut app = start();
+    press(&mut app, KeyCode::Char('d'));
+    assert_screen!("dictionary_problems", &app, 110, 26);
+
+    let path = dir.path().join("config.toml");
+    let config = std::fs::read_to_string(&path).unwrap();
+    let config = config.replace(
+        "[profiles.default]\n",
+        "[profiles.default]\nsystem = \"none\"\n",
+    );
+    std::fs::write(path, config).unwrap();
+    let mut app = start();
+    press(&mut app, KeyCode::Char('e'));
+    assert_screen!("system_problem", &app, 110, 26);
 }
 
 /// Checks the colors, which the golden files leave out.
