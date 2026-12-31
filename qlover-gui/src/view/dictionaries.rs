@@ -610,9 +610,6 @@ fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
             }
         });
     });
-    button.on_hover_text(
-        "Dictionaries in your folder, of the system and of plugins, and digits for the number key",
-    );
 }
 
 /// Undoes or redoes changes of the dictionaries by the keys, unless they are for a text field or
