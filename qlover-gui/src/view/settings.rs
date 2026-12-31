@@ -6,7 +6,7 @@ use eframe::egui::{
 use qlover::{
     config::{
         Args, Setting, SpacePlacement,
-        app::{AppSetting, Appearance},
+        app::{AppSetting, Appearance, WindowLayout},
     },
     input::chord::ChordMode,
     model::board::BoardShape,
@@ -170,24 +170,38 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
     }
 }
 
+/// Draws a setting of the application with its few choices by their names.
+fn draw_app_choice(
+    app: &mut App,
+    ui: &mut Ui,
+    current: AppSetting,
+    choices: [(&str, AppSetting); 3],
+) {
+    ui.horizontal(|ui| {
+        ui.label(current.label());
+        for (name, choice) in choices {
+            let radio = ui.add(Radio::new(choice == current, capitalized(name)));
+            if radio.clicked() && choice != current {
+                app.set_app(choice);
+            }
+        }
+    });
+}
+
 /// Draws the settings of the application.
 fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     let settings = app.session.config().app();
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
     ui.spacing_mut().interact_size.y = DENSE_ROW;
-    ui.horizontal(|ui| {
-        ui.label(AppSetting::Appearance(settings.appearance).label());
-        for appearance in Appearance::ALL {
-            let selected = settings.appearance == appearance;
-            if ui
-                .add(Radio::new(selected, capitalized(appearance.name())))
-                .clicked()
-                && !selected
-            {
-                app.set_app(AppSetting::Appearance(appearance));
-            }
-        }
-    });
+    let appearances = Appearance::ALL.map(|a| (a.name(), AppSetting::Appearance(a)));
+    draw_app_choice(
+        app,
+        ui,
+        AppSetting::Appearance(settings.appearance),
+        appearances,
+    );
+    let layouts = WindowLayout::ALL.map(|l| (l.name(), AppSetting::Layout(l)));
+    draw_app_choice(app, ui, AppSetting::Layout(settings.layout), layouts);
     let keep_running = (
         AppSetting::KeepRunning as fn(bool) -> _,
         settings.keep_running,

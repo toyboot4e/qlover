@@ -32,6 +32,7 @@
 //!
 //! [app]
 //! appearance = "system"
+//! layout = "auto"
 //! always_on_top = false
 //! start_minimized = false
 //! keep_running = true

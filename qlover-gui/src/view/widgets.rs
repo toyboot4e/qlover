@@ -73,6 +73,9 @@ pub(super) fn palette(ui: &Ui) -> Palette {
 /// Space between the edge of a card and its contents.
 pub(super) const CARD_MARGIN: f32 = 14.0;
 
+/// Width of the outline of a card, which is outside of its margin.
+pub(super) const CARD_OUTLINE: f32 = 1.0;
+
 /// Radius of the corners of a card.
 const CARD_CORNER: u8 = 12;
 
@@ -107,7 +110,7 @@ pub(super) fn card_with_margin<R>(
     let below = painter.add(egui::Shape::Noop);
     let card = Frame::new()
         .fill(colors.card)
-        .stroke((1.0, colors.card_edge))
+        .stroke((CARD_OUTLINE, colors.card_edge))
         .corner_radius(CARD_CORNER)
         .inner_margin(Margin::same(margin as i8))
         .show(ui, |ui| {

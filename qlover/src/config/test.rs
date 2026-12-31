@@ -12,7 +12,7 @@ use super::{
     Args, CONFIG_FILE, Command, Config, ConfigError, ConfigLocation, DEFAULT_PROFILE,
     DictionaryConfig, DictionarySource, Profile, Report, Setting, Setup, SpacePlacement,
     SystemSource,
-    app::{AppSetting, AppSettings, Appearance},
+    app::{AppSetting, AppSettings, Appearance, WindowLayout},
     expand_home,
     plugin::PluginCommand,
     schema::split_line,
@@ -1835,6 +1835,7 @@ fn args_take_a_command_to_send(#[strategy("[a-z_]{1,9}(:[a-z':0-9]{0,9})?")] com
 pub(crate) fn app_setting() -> impl Strategy<Value = AppSetting> {
     prop_oneof![
         prop::sample::select(&Appearance::ALL).prop_map(AppSetting::Appearance),
+        prop::sample::select(&WindowLayout::ALL).prop_map(AppSetting::Layout),
         any::<bool>().prop_map(AppSetting::AlwaysOnTop),
         any::<bool>().prop_map(AppSetting::StartMinimized),
         any::<bool>().prop_map(AppSetting::KeepRunning),
@@ -1894,6 +1895,7 @@ fn an_app_setting_that_cannot_be_saved_still_holds(
 fn a_user_interface_names_each_app_setting_and_its_value() {
     let names = [
         AppSetting::Appearance(Appearance::Dark),
+        AppSetting::Layout(WindowLayout::Rows),
         AppSetting::AlwaysOnTop(true),
         AppSetting::StartMinimized(false),
         AppSetting::KeepRunning(true),
@@ -1903,6 +1905,7 @@ fn a_user_interface_names_each_app_setting_and_its_value() {
         names,
         [
             "Appearance: dark",
+            "Layout: rows",
             "Keep above other windows: on",
             "Start minimized: off",
             "Keep running when the window closes: on"

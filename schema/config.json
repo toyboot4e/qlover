@@ -26,6 +26,15 @@
           "description": "Whether closing the window leaves Qlover running in the menu bar or the system tray.",
           "type": "boolean"
         },
+        "layout": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/WindowLayout"
+            }
+          ],
+          "default": "auto",
+          "description": "Places of the keyboard and the tabs in the window."
+        },
         "start_minimized": {
           "default": false,
           "description": "Whether the window starts minimized.",
@@ -327,6 +336,26 @@
     "SystemSource": {
       "description": "Steno system: `<plugin>/<system>`, the name of a system, or the path of its file.",
       "type": "string"
+    },
+    "WindowLayout": {
+      "description": "Places of the keyboard and the tabs in the window of the GUI.",
+      "oneOf": [
+        {
+          "const": "auto",
+          "description": "Side by side in a window that is wider than high, and one below the other otherwise.",
+          "type": "string"
+        },
+        {
+          "const": "columns",
+          "description": "Side by side, if the window is wide enough.",
+          "type": "string"
+        },
+        {
+          "const": "rows",
+          "description": "One below the other.",
+          "type": "string"
+        }
+      ]
     }
   },
   "description": "Contents of the configuration file.",

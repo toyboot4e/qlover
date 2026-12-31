@@ -15,7 +15,7 @@ use eframe::egui::{
     self, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Margin, Modifiers, RichText,
     ScrollArea, Sense, Ui,
 };
-use qlover::{EngineRequest, EntryField};
+use qlover::{EngineRequest, EntryField, config::app::WindowLayout};
 
 use crate::app::{App, Entry, LogTab};
 use bar::{act_as_title_bar, draw_bar, draw_permissions};
@@ -30,11 +30,11 @@ use plugins::{
 use profiles::draw_profile_removal;
 use settings::draw_settings;
 use widgets::{
-    BAR_MARGIN, CARD_MARGIN, NARROW_TABS, ROW, SETTINGS_SHORTCUT, card, counted, draw_tab_row,
-    fixed_area, is_macos, palette, tab_name,
+    BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, NARROW_TABS, ROW, SETTINGS_SHORTCUT, card, counted,
+    draw_tab_row, fixed_area, is_macos, palette, tab_name,
 };
 
-/// Narrowest window with the board next to the strokes.
+/// Narrowest window with the board next to the tabs.
 const WIDE: f32 = 752.0;
 
 /// Name of whether something had the keyboard focus in the last frame.
@@ -108,7 +108,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             draw_welcome_end(app, ui);
         }
         let height = ui.available_height();
-        if ui.available_width() < WIDE {
+        if !has_columns(app.session.config().app().layout, ui.available_size()) {
             ScrollArea::vertical().show(ui, |ui| {
                 let bottom = ui.cursor().top() + height;
                 draw_board(app, ui);
@@ -132,6 +132,16 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     app.set_focus(focus.filter(|_| ui.input(|i| i.focused)));
     let has_focus = ui.memory(|m| m.focused().is_some());
     ui.data_mut(|d| d.insert_temp(Id::unique(HAD_FOCUS), has_focus));
+}
+
+/// Returns whether the board is beside the tabs in an area, and not above them.
+fn has_columns(layout: WindowLayout, area: egui::Vec2) -> bool {
+    let is_wide = area.x >= WIDE;
+    match layout {
+        WindowLayout::Auto => is_wide && area.x >= area.y,
+        WindowLayout::Columns => is_wide,
+        WindowLayout::Rows => false,
+    }
 }
 
 /// Closes the settings by Escape, unless it is for a field, a list that dropped down or a dialog.
@@ -234,7 +244,7 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
 
 /// Returns the height that is left in a card, down to a height of the window.
 fn height_left(ui: &Ui, bottom: f32) -> f32 {
-    (bottom - ui.cursor().top() - CARD_MARGIN).max(MIN_LOG)
+    (bottom - ui.cursor().top() - CARD_MARGIN - CARD_OUTLINE).max(MIN_LOG)
 }
 
 /// Draws the strokes, the newest one last, with the controls to show and save them.

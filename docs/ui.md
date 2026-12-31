@@ -10,6 +10,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 - **Nothing moves by itself.** Strokes, devices and errors do not move what the user aims at. What changes its width at any time, such as the connection, fills the space that the rest leaves. (`controls_stay_where_they_are`)
 - **Nothing leaves the window.** A list that drops down has a fixed width and cuts what is selected. (`a_long_dictionary_stays_in_the_window_of_a_translation`)
+- **The layout follows the shape of the window.** The keyboard is beside the tabs in a window wider than high, and above them otherwise, unless the user picks columns or rows. A narrow window always has rows. (`the_layout_follows_the_shape_of_the_window_or_the_setting`)
 - **The bar and the tabs stay on one line.** Without room, the name of the connection becomes a dot. The bar is the same while the settings are open, whose pages are tabs in their card. (`the_bar_stays_on_one_line`, `the_tabs_fit_on_one_line`)
 - **Text that is cut can be read.** A path, an outline or an entry stays on one line and scrolls sideways (`LongText`). Anything else that is cut shows in full under the pointer. (`long_texts_scroll_sideways`)
 - **Nothing is lost by one click.** What removes data can be undone, or asks first. See [Undo and confirmation](#undo-and-confirmation).

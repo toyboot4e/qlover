@@ -32,6 +32,34 @@ impl Appearance {
     }
 }
 
+/// Places of the keyboard and the tabs in the window of the GUI.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema, serde::Serialize))]
+#[serde(rename_all = "lowercase")]
+pub enum WindowLayout {
+    /// Side by side in a window that is wider than high, and one below the other otherwise.
+    #[default]
+    Auto,
+    /// Side by side, if the window is wide enough.
+    Columns,
+    /// One below the other.
+    Rows,
+}
+
+impl WindowLayout {
+    /// Every [`WindowLayout`], in the order that a user interface lists them.
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Columns, Self::Rows];
+
+    /// Returns the name of the layout in the configuration file, such as `auto`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Columns => "columns",
+            Self::Rows => "rows",
+        }
+    }
+}
+
 /// Settings of the application, in the table `app` of the configuration file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
@@ -39,6 +67,8 @@ impl Appearance {
 pub struct AppSettings {
     /// Colors.
     pub appearance: Appearance,
+    /// Places of the keyboard and the tabs in the window.
+    pub layout: WindowLayout,
     /// Whether the window stays above others.
     pub always_on_top: bool,
     /// Whether the window starts minimized.
@@ -51,6 +81,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             appearance: Appearance::default(),
+            layout: WindowLayout::default(),
             always_on_top: false,
             start_minimized: false,
             keep_running: true,
@@ -63,6 +94,8 @@ impl Default for AppSettings {
 pub enum AppSetting {
     /// Colors.
     Appearance(Appearance),
+    /// Places of the keyboard and the tabs in the window.
+    Layout(WindowLayout),
     /// Whether the window stays above others.
     AlwaysOnTop(bool),
     /// Whether the window starts minimized.
@@ -76,6 +109,7 @@ impl AppSetting {
     pub fn key(self) -> &'static str {
         match self {
             Self::Appearance(_) => "appearance",
+            Self::Layout(_) => "layout",
             Self::AlwaysOnTop(_) => "always_on_top",
             Self::StartMinimized(_) => "start_minimized",
             Self::KeepRunning(_) => "keep_running",
@@ -86,6 +120,7 @@ impl AppSetting {
     pub fn label(self) -> &'static str {
         match self {
             Self::Appearance(_) => "Appearance",
+            Self::Layout(_) => "Layout",
             Self::AlwaysOnTop(_) => "Keep above other windows",
             Self::StartMinimized(_) => "Start minimized",
             Self::KeepRunning(_) => "Keep running when the window closes",
@@ -96,6 +131,7 @@ impl AppSetting {
     pub fn apply(self, app: &mut AppSettings) {
         match self {
             Self::Appearance(appearance) => app.appearance = appearance,
+            Self::Layout(layout) => app.layout = layout,
             Self::AlwaysOnTop(on) => app.always_on_top = on,
             Self::StartMinimized(on) => app.start_minimized = on,
             Self::KeepRunning(on) => app.keep_running = on,
@@ -106,6 +142,7 @@ impl AppSetting {
     pub(super) fn to_toml(self) -> toml_edit::Value {
         match self {
             Self::Appearance(appearance) => appearance.name().into(),
+            Self::Layout(layout) => layout.name().into(),
             Self::AlwaysOnTop(on) | Self::StartMinimized(on) | Self::KeepRunning(on) => on.into(),
         }
     }
@@ -115,6 +152,7 @@ impl fmt::Display for AppSetting {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Appearance(appearance) => f.write_str(appearance.name()),
+            Self::Layout(layout) => f.write_str(layout.name()),
             Self::AlwaysOnTop(on) | Self::StartMinimized(on) | Self::KeepRunning(on) => {
                 f.write_str(if *on { "on" } else { "off" })
             }

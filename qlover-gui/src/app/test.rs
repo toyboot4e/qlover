@@ -24,7 +24,7 @@ use qlover::{
     Engine, EngineCommand, EngineRequest,
     config::{
         Config, PluginsDir, Setting, Setup, SystemSource,
-        app::{AppSetting, AppSettings, Appearance},
+        app::{AppSetting, AppSettings, Appearance, WindowLayout},
         plugin::Plugin,
     },
     input::{
@@ -3006,11 +3006,17 @@ fn the_settings_of_the_application_change_by_their_controls() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Application);
-    for label in ["Dark", "Keep above other windows", "Start minimized"] {
+    for label in [
+        "Dark",
+        "Rows",
+        "Keep above other windows",
+        "Start minimized",
+    ] {
         gui.click(label);
     }
     let expected = AppSettings {
         appearance: Appearance::Dark,
+        layout: WindowLayout::Rows,
         always_on_top: true,
         start_minimized: true,
         ..AppSettings::default()
@@ -3198,6 +3204,8 @@ fn controls_stay_where_they_are(
 fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width: f32) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
+    let columns = AppSetting::Layout(WindowLayout::Columns);
+    gui.harness.state_mut().set_app(columns);
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
     let rect = |label| {
@@ -3537,10 +3545,11 @@ fn an_empty_dictionary_is_moved_then_changed(
     gui.run();
     let button = gui.harness.get_by_label("Open…").rect();
     let left = row(&gui, "a.json").rect().left();
+    let tabs = gui.harness.get_by_label("Dictionaries").rect();
     let mut buttons = gui
         .harness
         .get_all_by_role(Role::ComboBox)
-        .filter(|b| b.rect().left() > left)
+        .filter(|b| b.rect().left() > left && b.rect().top() > tabs.bottom())
         .map(|b| (b.rect().top(), b))
         .collect::<Vec<_>>();
     buttons.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -4265,4 +4274,34 @@ fn escape_closes_the_settings_after_what_is_over_them() {
     assert!(!gui.shows("Cancel"));
     gui.press(Key::Escape);
     assert!(!gui.app().show_settings);
+}
+
+/// Checks that the board is beside the tabs in a window wider than high, or as the user picks, but
+/// never in a narrow one.
+#[proptest(cases = 24)]
+fn the_layout_follows_the_shape_of_the_window_or_the_setting(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(320.0..1400.0f32)] height: f32,
+    #[strategy(prop::sample::select(&WindowLayout::ALL))] layout: WindowLayout,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().set_app(AppSetting::Layout(layout));
+    gui.harness.set_size(vec2(width, height));
+    gui.run();
+    let board = gui
+        .harness
+        .get_by_role_and_label(Role::ComboBox, "Keyboard display")
+        .rect();
+    let tab = gui.harness.get_by_label("Lookup").rect();
+    let is_beside = tab.left() > board.right();
+    prop_assert_eq!(is_beside, tab.top() < board.bottom());
+    match layout {
+        WindowLayout::Rows => prop_assert!(!is_beside),
+        _ if width < 750.0 => prop_assert!(!is_beside),
+        WindowLayout::Columns if width > 850.0 => prop_assert!(is_beside),
+        WindowLayout::Auto if height > width + 100.0 => prop_assert!(!is_beside),
+        WindowLayout::Auto if width > 850.0 && width > height => prop_assert!(is_beside),
+        _ => {}
+    }
 }
