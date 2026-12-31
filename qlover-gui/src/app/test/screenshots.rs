@@ -115,7 +115,7 @@ const SCREENS: &[Screen] = &[
                 .get_by_label("space presses nothing")
                 .scroll_to_me();
             gui.harness.run_steps(32);
-            for (key, steno) in [("space presses nothing", "-Z"), ("w presses T-", "nothing")] {
+            for (key, steno) in [("space presses nothing", "-Z"), ("w presses T-", "Nothing")] {
                 gui.click(key);
                 gui.click(steno);
             }

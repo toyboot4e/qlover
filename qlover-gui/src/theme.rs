@@ -137,7 +137,8 @@ pub(crate) fn apply(ctx: &Context) {
         style.spacing.item_spacing = vec2(8.0, 8.0);
         style.spacing.combo_width = crate::view::LIST_WIDTH;
         style.spacing.window_margin = Margin::same(14);
-        style.spacing.button_padding = vec2(10.0, 5.0);
+        // Buttons and text fields are as high as a row, `view::ROW`.
+        style.spacing.button_padding = vec2(10.0, 6.0);
         style.text_styles.extend([
             (TextStyle::Body, FontId::proportional(14.0)),
             (TextStyle::Button, FontId::proportional(14.0)),

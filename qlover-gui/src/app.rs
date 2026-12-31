@@ -212,15 +212,27 @@ pub(crate) enum DictionaryAction {
     ReplaceWithFile(usize),
 }
 
-/// Change of the dictionaries that can be undone and done again.
+/// Change that can be undone and done again.
 #[derive(Debug, Clone)]
-struct DictionaryEdit {
+struct Edit {
     /// What the log called it.
     message: String,
-    /// Dictionaries before it.
-    before: Vec<DictionaryConfig>,
-    /// Dictionaries after it.
-    after: Vec<DictionaryConfig>,
+    /// What it changed.
+    of: Edited,
+}
+
+/// What an [`Edit`] changed.
+#[derive(Debug, Clone)]
+enum Edited {
+    /// List of the dictionaries.
+    Dictionaries {
+        /// Dictionaries before it.
+        before: Vec<DictionaryConfig>,
+        /// Dictionaries after it.
+        after: Vec<DictionaryConfig>,
+    },
+    /// Entry in a dictionary file, whose change the [`Session`] keeps in the same order.
+    Entry,
 }
 
 /// What the user picks in the menu of the tray icon.
@@ -272,10 +284,10 @@ pub(crate) struct App {
     pub new_dictionary: String,
     /// Dictionary selected in the list, which stays selected as it moves.
     pub selected_dictionary: Option<DictionarySource>,
-    /// Changes of the dictionaries to undo, the last one last.
-    undone_next: Vec<DictionaryEdit>,
-    /// Undone changes of the dictionaries to do again, the last undone one last.
-    redone_next: Vec<DictionaryEdit>,
+    /// Changes of the dictionaries and their entries to undo, the last one last.
+    undone_next: Vec<Edit>,
+    /// Undone changes to do again, the last undone one last.
+    redone_next: Vec<Edit>,
     /// Asks the user for dictionary files, starting from a directory. Tests replace the dialog.
     pub pick_files: fn(&Path) -> Vec<PathBuf>,
     /// Asks the user for one dictionary file, as `pick_files` does for any number.
@@ -369,6 +381,8 @@ pub(crate) struct App {
     pub viewed: Option<Vec<FoundEntry>>,
     /// Why the last change of an entry failed.
     pub entry_error: Option<String>,
+    /// What the last change of an entry did, until the lookup finds others.
+    pub entry_notice: Option<String>,
     /// What the outline and the text of a new or changed entry map to.
     pub entry_info: (String, String),
 }
@@ -598,6 +612,7 @@ impl App {
             found_entries: (Vec::new(), 0),
             viewed: None,
             entry_error: None,
+            entry_notice: None,
             entry_info: (String::new(), String::new()),
             session,
         }
@@ -1069,7 +1084,7 @@ impl App {
                 self.entry_error = None;
                 self.send(Control::Update(update));
                 self.find_entries();
-                self.push(Entry::Message(message));
+                self.entry_edited(message);
                 true
             }
             Err(e) => {
@@ -1081,11 +1096,23 @@ impl App {
         }
     }
 
+    /// Logs a change of an entry, and remembers it to undo.
+    fn entry_edited(&mut self, message: String) {
+        self.entry_notice = Some(message.clone());
+        self.push(Entry::Message(message.clone()));
+        self.redone_next.clear();
+        self.undone_next.push(Edit {
+            message,
+            of: Edited::Entry,
+        });
+    }
+
     /// Makes the lookup and the open window follow the dictionaries, as an index may name another
     /// one now.
     fn follow_dictionaries(&mut self) {
         self.edited = None;
         self.entry_error = None;
+        self.entry_notice = None;
         self.found_entries = (Vec::new(), 0);
         self.find_entries();
         match &mut self.window {
@@ -1147,7 +1174,7 @@ impl App {
             Ok((message, update)) => {
                 self.send(Control::Update(update));
                 self.find_entries();
-                self.push(Entry::Message(message));
+                self.entry_edited(message);
             }
             Err(e) => self.fail("not added", e),
         }
@@ -1321,6 +1348,12 @@ impl App {
             self.suggestions.clear();
             self.undone_next.clear();
             self.redone_next.clear();
+        }
+        // A session that was read again no longer has them.
+        if !self.session.can_undo_entry() && !self.session.can_redo_entry() {
+            let is_kept = |edit: &Edit| !matches!(edit.of, Edited::Entry);
+            self.undone_next.retain(is_kept);
+            self.redone_next.retain(is_kept);
         }
         self.board = self.session.board();
     }
@@ -1535,29 +1568,40 @@ impl App {
         let after = self.session.dictionaries().to_vec();
         if before != after {
             self.redone_next.clear();
-            self.undone_next.push(DictionaryEdit {
+            self.undone_next.push(Edit {
                 message,
-                before,
-                after,
+                of: Edited::Dictionaries { before, after },
             });
         }
     }
 
-    /// Returns whether a change of the dictionaries can be undone, or done again.
+    /// Returns what the log called the change that is undone next, or done again next, if any can
+    /// be.
     ///
-    /// It cannot once something else changed them, such as another profile.
-    pub(crate) fn can_edit_again(&self, redo: bool) -> bool {
-        let now = self.session.dictionaries();
-        if redo {
-            self.redone_next.last().is_some_and(|e| e.before == now)
+    /// A change of the list of the dictionaries cannot once something else changed them, such as
+    /// another profile.
+    pub(crate) fn next_edit(&self, redo: bool) -> Option<&str> {
+        let edits = if redo {
+            &self.redone_next
         } else {
-            self.undone_next.last().is_some_and(|e| e.after == now)
-        }
+            &self.undone_next
+        };
+        let edit = edits.last()?;
+        let can = match &edit.of {
+            Edited::Dictionaries { before, after } => {
+                let expected = if redo { before } else { after };
+                expected == self.session.dictionaries()
+            }
+            Edited::Entry if redo => self.session.can_redo_entry(),
+            Edited::Entry => self.session.can_undo_entry(),
+        };
+        can.then_some(&edit.message)
     }
 
-    /// Undoes the last change of the dictionaries, or does the last undone one again.
+    /// Undoes the last change of the dictionaries or their entries, or does the last undone one
+    /// again.
     pub(crate) fn edit_again(&mut self, redo: bool) {
-        if !self.can_edit_again(redo) {
+        if self.next_edit(redo).is_none() {
             return;
         }
         let (from, what) = if redo {
@@ -1568,28 +1612,43 @@ impl App {
         let Some(edit) = from.pop() else {
             return;
         };
-        let target = if redo { &edit.after } else { &edit.before };
-        match self.session.set_dictionaries(target.clone()) {
-            Ok(change) => {
-                self.apply(change, &format!("{what}: {}", edit.message));
-                self.follow_dictionaries();
-                let to = if redo {
-                    &mut self.undone_next
-                } else {
-                    &mut self.redone_next
-                };
-                to.push(edit);
+        let message = format!("{what}: {}", edit.message);
+        let result = match &edit.of {
+            Edited::Dictionaries { before, after } => {
+                let target = if redo { after } else { before };
+                let change = self.session.set_dictionaries(target.clone());
+                change.map_err(anyhow::Error::from).map(|change| {
+                    self.apply(change, &message);
+                    self.follow_dictionaries();
+                })
             }
-            Err(e) => {
-                self.fail(&format!("not {what}: {}", edit.message), e);
-                let from = if redo {
-                    &mut self.redone_next
+            Edited::Entry => {
+                let change = if redo {
+                    self.session.redo_entry()
                 } else {
-                    &mut self.undone_next
+                    self.session.undo_entry()
                 };
-                from.push(edit);
+                change.map_err(anyhow::Error::from).map(|(_, update)| {
+                    self.send(Control::Update(update));
+                    self.edited = None;
+                    self.entry_error = None;
+                    self.find_entries();
+                    self.push(Entry::Message(message.clone()));
+                    self.entry_notice = Some(message);
+                })
             }
+        };
+        let is_done = result.is_ok();
+        if let Err(e) = result {
+            self.fail(&format!("not {what}: {}", edit.message), e);
         }
+        // One that failed stays where it was.
+        let to = if redo == is_done {
+            &mut self.undone_next
+        } else {
+            &mut self.redone_next
+        };
+        to.push(edit);
     }
 
     /// Adds the dictionary files that the user picks.

@@ -332,10 +332,10 @@ fn a_page_of_the_settings_shows_alone(
     gui.open_settings();
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    prop_assert!(gui.shows("+ New"));
+    prop_assert!(gui.shows("+ New…"));
     for page in pages {
         gui.click(SettingsPage::ALL[page].label());
-        let shown = ["+ New", "System keymap", "Appearance"].map(|label| gui.shows(label));
+        let shown = ["+ New…", "System keymap", "Appearance"].map(|label| gui.shows(label));
         prop_assert_eq!(shown, [0, 1, 2].map(|i| i == page));
     }
 }
@@ -372,7 +372,7 @@ fn a_click_on_a_key_changes_what_it_presses() {
     let saved = fs::read_to_string(dir.path().join("config.toml")).unwrap();
     assert!(saved.contains("[keymap.english.keyboard]"), "{saved}");
     gui.click("space presses -Z instead of nothing");
-    gui.click("nothing");
+    gui.click("Nothing");
     assert_eq!(presses(&gui), None);
     gui.click("q presses S-");
     // Picking the same one changes nothing.
@@ -506,8 +506,7 @@ fn dictionaries_change_by_their_buttons() {
         gui.dictionaries(),
         named(&[("main.json", true), ("user.json", false)])
     );
-    gui.harness.get_all_by_label("×").nth(1).unwrap().click();
-    gui.run();
+    gui.click("Remove user.json");
     assert_eq!(gui.dictionaries(), named(&[("main.json", true)]));
 
     gui.harness.state_mut().new_dictionary = "builtin:numbers".to_owned();
@@ -556,7 +555,7 @@ fn going_back_a_field_keeps_the_focus_of_the_engine() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Dictionaries");
-    gui.click("Add translation");
+    gui.click("Add translation…");
     gui.press(Key::Tab);
     gui.harness.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
     gui.run();
@@ -684,9 +683,9 @@ fn the_appearance_follows_the_system_until_one_is_picked() {
         assert_eq!(gui.harness.ctx.theme(), system);
     }
     gui.open_page(SettingsPage::Application);
-    gui.click("dark");
+    gui.click("Dark");
     assert_eq!(gui.harness.ctx.theme(), Theme::Dark);
-    gui.click("system");
+    gui.click("System");
     assert_eq!(gui.harness.ctx.theme(), Theme::Light);
 }
 
@@ -696,7 +695,7 @@ fn settings_change_by_their_controls_and_stay_changed() {
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
     gui.click("Output");
-    gui.click("after words");
+    gui.click("After words");
     gui.click("Capitalize the first word");
     assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"Cat \"");
 
@@ -850,11 +849,11 @@ fn a_folder_is_chosen_at_the_end_of_its_field(#[strategy(420.0..1400.0f32)] widt
     let mut fields = fields.map(|f| f.rect());
     let field = fields.find(|r| r.y_range().contains(choose.center().y));
     let field = field.unwrap();
-    prop_assert!(load.right() < field.left());
+    prop_assert!(load.left() >= field.right());
     prop_assert!(field.width() > 100.0, "{field}");
-    let gap = choose.left() - field.right();
+    let gap = load.left() - field.right();
     prop_assert!((0.0..=12.0).contains(&gap), "{gap}");
-    prop_assert!(choose.right() <= width);
+    prop_assert!(load.right() <= choose.left() && choose.right() <= width);
 }
 
 /// Returns the right edge of what a card of the settings holds in a window of a width.
@@ -915,11 +914,11 @@ fn the_configuration_folder_in_use_opens() {
     gui.open_page(SettingsPage::Application);
     // It leaves a file in the folder that it is asked to show.
     gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
-    gui.click("Open");
+    gui.click("Open folder");
     assert!(dir.path().join("shown").exists());
     assert_eq!(gui.app().unread_errors, 0);
     gui.harness.state_mut().show_folder = |_| Err(io::Error::other("no file manager"));
-    gui.click("Open");
+    gui.click("Open folder");
     assert!(gui.app().unread_errors > 0);
 }
 
@@ -992,7 +991,7 @@ fn the_plugin_folders_show_and_open(
     let paths = dirs.iter().map(|dir| dir.path().to_str().unwrap());
     let paths = paths.filter(|path| harness.query_by_label(path).is_some());
     prop_assert!(paths.eq(shown.iter().map(|(path, _)| path.to_str().unwrap())));
-    let buttons = harness.query_all_by_label("Open").map(|b| b.rect());
+    let buttons = harness.query_all_by_label("Open folder").map(|b| b.rect());
     let buttons = buttons.collect::<Vec<_>>();
     prop_assert_eq!(buttons.len(), shown.len());
     for (button, (path, _)) in buttons.iter().zip(&shown) {
@@ -1004,7 +1003,11 @@ fn the_plugin_folders_show_and_open(
         prop_assert!(pair[1].top() - pair[0].bottom() <= 8.5);
     }
     for i in 0..shown.len() {
-        harness.get_all_by_label("Open").nth(i).unwrap().click();
+        harness
+            .get_all_by_label("Open folder")
+            .nth(i)
+            .unwrap()
+            .click();
         harness.run();
     }
     let openable = shown.iter().filter(|(_, opens)| *opens);
@@ -1621,16 +1624,16 @@ fn devices_turn_on_and_off_in_their_list() {
     assert!(!gui.shows("Plug in a Plover HID keyboard"));
     gui.click("Plover HID");
     send(&mut gui, None, DeviceState::Silent);
-    assert!(gui.shows("no strokes yet"));
+    assert!(gui.shows("No strokes yet"));
     send(
         &mut gui,
         Some(hid("Javelin".to_owned())),
         DeviceState::Missing,
     );
-    assert!(gui.shows("not plugged in"));
+    assert!(gui.shows("Not plugged in"));
     assert!(!gui.shows("Plug in a Plover HID keyboard"));
     assert!(gui.shows("Javelin"), "in the list");
-    assert!(gui.shows("connected"));
+    assert!(gui.shows("Connected"));
 }
 
 #[test]
@@ -1975,7 +1978,7 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     gui.click("Strokes");
     let picked = |gui: &Gui| {
         ChordMode::ALL.map(|mode| {
-            let label = Setting::ChordMode(mode).to_string();
+            let label = view::value_label(&Setting::ChordMode(mode));
             let button = gui.harness.get_by_role_and_label(Role::RadioButton, &label);
             button.accesskit_node().toggled() == Some(Toggled::True)
         })
@@ -2293,7 +2296,7 @@ fn a_new_profile_needs_a_name(
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
-    gui.click(if copy { "Clone…" } else { "+ New" });
+    gui.click(if copy { "Clone…" } else { "+ New…" });
     gui.type_text(typed);
     gui.press(end);
     let taken = typed == "quiet" && end != Key::Escape;
@@ -2323,7 +2326,7 @@ fn a_click_on_another_profile_keeps_the_name(is_new: bool) {
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
     if is_new {
-        gui.click("+ New");
+        gui.click("+ New…");
     } else {
         let button = gui
             .harness
@@ -2431,14 +2434,8 @@ fn an_entry_is_found_changed_and_removed() {
     assert_eq!(engine, file);
     assert!(engine.contains(&doggy), "{engine:?}");
 
-    let row = gui.harness.get_by_label("Edit").rect().center().y;
-    for remove in gui.harness.get_all_by_label("×") {
-        if (remove.rect().center().y - row).abs() < 2.0 {
-            remove.click();
-        }
-    }
-    gui.run();
-    assert!(gui.shows("0 entries"));
+    gui.click("Remove TKOG → doggy");
+    assert!(gui.shows("Removed TKOG → doggy"));
     let [engine, file] = main_entries(&gui);
     assert_eq!(engine, file);
     assert_eq!(engine.len(), before.len() - 1);
@@ -2951,7 +2948,7 @@ fn the_settings_of_the_application_change_by_their_controls() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Application);
-    for label in ["dark", "Keep above other windows", "Start minimized"] {
+    for label in ["Dark", "Keep above other windows", "Start minimized"] {
         gui.click(label);
     }
     let expected = AppSettings {
@@ -3224,9 +3221,9 @@ fn a_profile_without_dictionary_files_tells_that_they_are_read_only() {
     app.change_dictionaries(DictionaryAction::Remove(0));
     app.add_dictionary("system:words.json");
     app.add_dictionary("builtin:numbers");
-    gui.click("Add translation");
+    gui.click("Add translation…");
     assert_eq!(gui.dictionaries().len(), 2);
-    assert!(gui.shows("builtin dictionaries and those of the system are read-only"));
+    assert!(gui.shows("Builtin dictionaries and those of the system are read-only"));
 }
 
 #[test]
@@ -3282,7 +3279,7 @@ fn the_buttons_of_the_profiles_stay_apart(
     let mut choices = choices.map(|c| (c.accesskit_node().label(), c.rect()));
     let choice = choices.find(|(label, _)| label.as_ref().is_some_and(|l| l.starts_with(&name)));
     let choice = choice.unwrap().1;
-    let buttons = ["+ New", "Clone…", "Remove…", "Make default"];
+    let buttons = ["+ New…", "Clone…", "Remove…", "Make default"];
     let rects = buttons.map(|b| gui.harness.get_by_label(b).rect());
     for pair in rects.windows(2) {
         prop_assert!(pair[0].right() <= pair[1].left(), "{:?}", pair);
@@ -3451,7 +3448,7 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
     }
     let last = rows.last().unwrap().bottom();
     assert!(last <= gui.harness.get_by_label("Add builtin").rect().top());
-    let add = gui.harness.get_by_label("Add translation").rect();
+    let add = gui.harness.get_by_label("Add translation…").rect();
     assert!(add.height() >= 24.0);
 }
 
@@ -3656,7 +3653,7 @@ fn undoing_leaves_text_fields_and_other_profiles_alone() {
     let action = DictionaryAction::Remove(0);
     gui.harness.state_mut().change_dictionaries(action);
     gui.run();
-    assert!(gui.app().can_edit_again(false));
+    assert!(gui.app().next_edit(false).is_some());
     gui.harness.state_mut().ask_new_profile(false);
     gui.run();
     gui.type_text("a");
@@ -3665,7 +3662,7 @@ fn undoing_leaves_text_fields_and_other_profiles_alone() {
     assert_eq!(gui.dictionaries().len(), 1);
     gui.harness.state_mut().switch_profile("quiet");
     gui.run();
-    assert!(!gui.app().can_edit_again(false));
+    assert!(!gui.app().next_edit(false).is_some());
 }
 
 #[test]
@@ -3839,4 +3836,155 @@ fn a_field_ignored_by_a_reload_shows() {
     app.reloaded(update, "configuration");
     let is_told = |e: &Entry| matches!(e, Entry::Error(e) if e.contains("line 1 of "));
     assert_eq!(app.messages.iter().filter(|m| is_told(&m.1)).count(), 1);
+}
+
+/// Checks that the button next to the lookup takes back each change of an entry and of the list of
+/// the dictionaries, the last one first, and does them again.
+#[proptest(cases = 24)]
+fn entries_and_dictionaries_are_undone_in_order(
+    #[strategy(prop::collection::vec(0..3usize, 1..6))] changes: Vec<usize>,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Lookup");
+    let state = |gui: &Gui| (main_entries(gui), gui.dictionaries());
+    let mut states = vec![state(&gui)];
+    for (i, change) in changes.iter().enumerate() {
+        let index = |gui: &Gui, name: &str| {
+            let names = gui.dictionaries();
+            names.iter().position(|(n, _)| n == name).unwrap()
+        };
+        let main = index(&gui, "main.json");
+        let app = gui.harness.state_mut();
+        match change {
+            0 => app.save_entry(Some(main), "TKOG", &format!("dog {i}")),
+            1 => app.save_entry(Some(main), "PWAT", &format!("bat {i}")),
+            _ => app.change_dictionaries(DictionaryAction::Move(0, 1)),
+        }
+        gui.run();
+        states.push(state(&gui));
+    }
+    for expected in states.iter().rev().skip(1) {
+        gui.click("Undo");
+        prop_assert_eq!(&state(&gui), expected);
+    }
+    prop_assert!(gui.app().next_edit(false).is_none());
+    for expected in &states[1..] {
+        gui.click("Redo");
+        prop_assert_eq!(&state(&gui), expected);
+    }
+    prop_assert!(gui.app().next_edit(true).is_none());
+}
+
+/// Checks that the changes of entries cannot be undone once the session was read again.
+#[test]
+fn reading_the_configuration_again_forgets_the_changes_of_entries() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness
+        .state_mut()
+        .change_dictionaries(DictionaryAction::Move(0, 1));
+    let message = gui.app().next_edit(false).map(str::to_owned);
+    gui.harness.state_mut().save_entry(Some(0), "PWAT", "bat");
+    gui.run();
+    assert_ne!(gui.app().next_edit(false), message.as_deref());
+    gui.harness.state_mut().reload_plugins();
+    gui.run();
+    assert!(!gui.app().session.can_undo_entry());
+    let kept = gui.app().next_edit(false).map(str::to_owned);
+    assert!(kept.is_none() || kept == message, "{kept:?}");
+}
+
+/// Checks that whatever can be clicked or typed into has a name in words, in each tab and page.
+#[test]
+fn every_control_has_a_name() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let check = |gui: &Gui| {
+        let roles = [
+            Role::Button,
+            Role::CheckBox,
+            Role::ComboBox,
+            Role::RadioButton,
+            Role::SpinButton,
+            Role::TextInput,
+        ];
+        for role in roles {
+            for control in gui.harness.query_all_by_role(role) {
+                let name = control.accesskit_node().label().unwrap_or_default();
+                assert!(name.chars().any(char::is_alphanumeric), "{role:?} {name:?}");
+            }
+        }
+    };
+    gui.type_text("cat");
+    for tab in ["Lookup", "Dictionaries", "Plugins", "Strokes", "Messages"] {
+        gui.click(tab);
+        check(&gui);
+    }
+    gui.click("Settings");
+    for page in ["Strokes", "Output", "Log files", "Keymaps", "Application"] {
+        gui.click(page);
+        check(&gui);
+    }
+}
+
+/// Checks that the window of a new translation stays in a narrow window, however long the name of
+/// its dictionary is.
+#[proptest(cases = 16)]
+fn a_long_dictionary_stays_in_the_window_of_a_translation(
+    #[strategy(420.0..1000.0f32)] width: f32,
+    #[strategy("[a-z]{1,120}")] name: String,
+) {
+    let dir = directory();
+    let name = format!("z{name}.json");
+    fs::write(dir.path().join(&name), "{}").unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, 1000.0));
+    let app = gui.harness.state_mut();
+    prop_assert!(app.add_dictionary(&name));
+    app.ask_add_translation();
+    let index = app.session.writable().iter().map(|w| w.0).min();
+    if let Some(Window::AddTranslation { target, .. }) = &mut app.window {
+        *target = index;
+    }
+    gui.run();
+    let list = gui
+        .harness
+        .get_by_role_and_label(Role::ComboBox, "Add to")
+        .rect();
+    prop_assert!(list.left() >= 0.0 && list.right() <= width, "{list}");
+}
+
+/// Checks that the dialogs that ask for a confirmation have the button that acts last, at their
+/// right, and close by the cross.
+#[test]
+fn dialogs_have_the_button_that_acts_last() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let check = |gui: &Gui, acts: &str| {
+        let [cancel, act, close] =
+            ["Cancel", acts, "Close window"].map(|label| gui.harness.get_by_label(label).rect());
+        assert!(cancel.right() < act.left(), "{acts}");
+        assert!((act.right() - close.right()).abs() < 1.0, "{acts}");
+    };
+    gui.harness.state_mut().removing_profile = true;
+    gui.run();
+    check(&gui, "Remove");
+    gui.click("Close window");
+    assert!(!gui.app().removing_profile);
+    gui.harness.state_mut().resetting_keymap = Some(Machine::Keyboard);
+    gui.run();
+    check(&gui, "Reset");
+    gui.click("Close window");
+    assert!(gui.app().resetting_keymap.is_none());
+    gui.click("Dictionaries");
+    gui.click("Add translation…");
+    let add = gui.harness.get_all_by_label("Add").map(|b| b.rect());
+    let cancel = gui.harness.get_by_label("Cancel").rect();
+    let add = add.min_by(|a, b| {
+        (a.top() - cancel.top())
+            .abs()
+            .total_cmp(&(b.top() - cancel.top()).abs())
+    });
+    assert!(cancel.right() < add.unwrap().left());
 }

@@ -19,7 +19,7 @@ use qlover::{
         app::{AppSetting, Appearance},
         plugin::Plugin,
     },
-    input::{self, DeviceRow, DeviceState, Health, Machine, chord::ChordMode},
+    input::{self, DeviceRow, DeviceStatus, Health, Machine, chord::ChordMode},
     model::{
         board::{BoardShape, KEY, Place, key_places},
         entries::{EntryFilter, FoundEntry},
@@ -78,7 +78,7 @@ const DENSE_ROW: f32 = 22.0;
 /// Space between those rows.
 const DENSE_GAP: f32 = 2.0;
 
-/// Space before the settings of a section, which tells its heading from them.
+/// Space before a device, which tells it from its kind above.
 const INDENT: f32 = 14.0;
 
 /// Seconds that a key takes to light up or go dark.
@@ -161,6 +161,15 @@ const QUIT_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND
 
 /// Shortcut that closes the window on macOS, as its button does.
 const CLOSE_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::W);
+
+/// Why the buttons of the plugins are disabled while one is installed or updated.
+const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
+
+/// Width of a dialog that asks for a confirmation.
+const CONFIRM_WIDTH: f32 = 360.0;
+
+/// Why the buttons of the profiles are disabled while the user names a new one.
+const NAME_FIRST: &str = "Name the new profile first";
 
 /// Returns the colors of the theme in use.
 fn palette(ui: &Ui) -> Palette {
@@ -414,7 +423,7 @@ fn framed_field(
     let visuals = ui.visuals();
     let style = visuals.widgets.style(&response);
     let stroke = if response.has_focus() {
-        visuals.selection.stroke
+        focus_stroke(ui)
     } else {
         style.bg_stroke
     };
@@ -425,6 +434,11 @@ fn framed_field(
     ui.painter()
         .rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
     response
+}
+
+/// Returns the outline of what has the keyboard focus.
+fn focus_stroke(ui: &Ui) -> egui::Stroke {
+    egui::Stroke::new(1.0, palette(ui).accent)
 }
 
 /// Returns the margin of a text field as high as a button.
@@ -504,6 +518,7 @@ impl egui::Widget for Radio {
             area.left() + mark + gap,
             area.center().y - text.size().y / 2.0,
         );
+        let is_cut = text.elided;
         painter.galley(at, text, colors.text);
         if choice.has_focus() {
             let outside = egui::StrokeKind::Outside;
@@ -514,7 +529,11 @@ impl egui::Widget for Radio {
                 outside,
             );
         }
-        choice
+        if is_cut {
+            choice.on_hover_text(self.text)
+        } else {
+            choice
+        }
     }
 }
 
@@ -532,6 +551,13 @@ fn paint_mark(ui: &Ui, center: egui::Pos2, selected: bool, hover: f32) {
     if selected {
         painter.circle_filled(center, size / 4.0, colors.accent);
     }
+}
+
+/// Gives what can be clicked in a popup the frames that it has elsewhere, which egui leaves out as
+/// in a menu.
+fn show_frames(ui: &mut Ui) {
+    let widgets = ui.ctx().global_style().visuals.widgets.clone();
+    ui.visuals_mut().widgets = widgets;
 }
 
 /// Draws one of the buttons to choose among, which looks like a button even if it is not selected.
@@ -1114,6 +1140,17 @@ fn status_width(ui: &Ui, text: &str) -> f32 {
     (DOT + DOT_GAP + text.size().x + 2.0 * ui.spacing().button_padding.x).ceil()
 }
 
+/// Returns the color of how well devices work, or of one that is not read.
+fn health_color(ui: &Ui, health: Option<Health>) -> Color32 {
+    let colors = palette(ui);
+    match health {
+        Some(Health::Connected) => colors.good,
+        Some(Health::Waiting) => colors.waiting,
+        Some(Health::Failed) => colors.bad,
+        None => colors.weak,
+    }
+}
+
 /// Draws what is missing or connected, which opens the list of the devices. A dot stands for what
 /// has no room, unless it is a missing permission.
 ///
@@ -1143,6 +1180,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
         Some(failure) => (failure.clone(), Health::Failed),
         None => app.connection(),
     };
+    let text = capitalized(&text);
     let fits = status_width(ui, &text) <= ui.available_width();
     let is_told = app.failure.is_some() && ui.available_width() > 2.0 * DOT_BUTTON;
     let button = if is_told {
@@ -1157,17 +1195,14 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             .frame_when_inactive(false)
             .min_size(vec2(if fits { 0.0 } else { DOT_BUTTON }, 0.0))
     };
-    let color = match health {
-        Health::Connected => colors.good,
-        Health::Waiting => colors.waiting,
-        Health::Failed => colors.bad,
-    };
+    let color = health_color(ui, Some(health));
     // The list stays open whatever shows before it.
     ui.push_id("devices", |ui| {
         let stays = egui::PopupCloseBehavior::CloseOnClickOutside;
         let menu = MenuButton::from_button(button).config(MenuConfig::new().close_behavior(stays));
         let (response, _) = menu.ui(ui, |ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            show_frames(ui);
             draw_devices(app, ui);
         });
         if !is_told {
@@ -1200,6 +1235,12 @@ fn draw_permissions(app: &mut App, ctx: &egui::Context) {
                 .corner_radius(10)
                 .show(ui, |ui| draw_permission_list(app, ui));
         });
+}
+
+/// Returns a number with what it counts, which adds an ending to a word for any number but one.
+fn counted(count: usize, word: &str, one: &str, many: &str) -> String {
+    let end = if count == 1 { one } else { many };
+    format!("{count} {word}{end}")
 }
 
 /// Returns a text with its first letter in upper case, for those that the TUI shows in lower case.
@@ -1305,11 +1346,7 @@ fn draw_devices(app: &mut App, ui: &mut Ui) {
                 }
                 DeviceRow::Device(status) => {
                     ui.add_space(INDENT);
-                    let color = match status.state {
-                        DeviceState::Failed(_) => palette(ui).bad,
-                        DeviceState::Connected => palette(ui).good,
-                        _ => ui.visuals().weak_text_color(),
-                    };
+                    let color = health_color(ui, DeviceStatus::health(status));
                     // As wide as the box of the others.
                     let size = egui::Vec2::splat(ui.spacing().icon_width);
                     let (area, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -1318,7 +1355,7 @@ fn draw_devices(app: &mut App, ui: &mut Ui) {
                 }
             }
             if let Some(note) = row.note() {
-                ui.weak(note);
+                ui.weak(capitalized(note));
             }
         });
     }
@@ -1439,7 +1476,7 @@ fn draw_suggestion(ui: &mut Ui, index: usize, suggestion: &Suggestion, height: f
         }
         .show(ui);
         if suggestion.outlines.is_empty() {
-            ui.add(egui::Label::new(RichText::new("no outlines").weak()).truncate());
+            ui.add(egui::Label::new(RichText::new("No outlines").weak()).truncate());
         } else {
             LongText::new(ui, ("outlines", id), outlines).show(ui);
         }
@@ -1499,11 +1536,12 @@ fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option
     let (changed, focus) = draw_filter(ui, &mut filter, takes_focus);
     app.lookup = filter;
     if changed {
+        app.entry_notice = None;
         app.find_entries();
     }
     draw_entry_error(app, ui);
     let rows = if scrolls { 0.0 } else { LOOKUP_ROWS };
-    let below = ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
+    let below = ROW + ui.spacing().item_spacing.y;
     let height = (height_left(ui, bottom) - below).max(rows * (ROW + ROW_GAP) - ROW_GAP);
     let mut child = fixed_area(ui, height);
     child.spacing_mut().interact_size.y = ROW;
@@ -1515,14 +1553,23 @@ fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option
         .auto_shrink(false)
         .show(&mut child, |ui| draw_found_entries(app, ui));
     let (found, count) = &app.found_entries;
-    ui.weak(if app.lookup.is_blank() {
+    let status = if let Some(notice) = &app.entry_notice {
+        capitalized(notice)
+    } else if app.lookup.is_blank() {
         "Type how a text or an outline starts".to_owned()
     } else if found.len() < *count {
         format!("First {} of {count} entries", found.len())
-    } else if *count == 1 {
-        "1 entry".to_owned()
     } else {
-        format!("{count} entries")
+        counted(*count, "entr", "y", "ies")
+    };
+    ui.horizontal(|ui| {
+        ui.set_min_height(ROW);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            draw_undo_buttons(app, ui, true);
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(status).weak()).truncate());
+            });
+        });
     });
     focus
 }
@@ -1530,7 +1577,7 @@ fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option
 /// Draws why the last change of an entry failed, if it did.
 fn draw_entry_error(app: &App, ui: &mut Ui) {
     if let Some(error) = &app.entry_error {
-        ui.colored_label(palette(ui).bad, error);
+        ui.colored_label(palette(ui).bad, capitalized(error));
     }
 }
 
@@ -1595,10 +1642,13 @@ fn draw_strokes(app: &mut App, ui: &mut Ui, bottom: f32) {
         ui.spacing_mut().interact_size.y = ROW;
         ui.checkbox(&mut app.paper_tape, "Paper tape");
         let save = ui.add_enabled(app.strokes > 0, egui::Button::new("Save"));
-        if save.on_hover_text("Save the strokes to a file").clicked() {
+        let save = save
+            .on_hover_text("Save the strokes to a file")
+            .on_disabled_hover_text("No strokes yet");
+        if save.clicked() {
             app.save_paper_tape();
         }
-        let count = RichText::new(format!("{} strokes", app.strokes));
+        let count = RichText::new(counted(app.strokes, "stroke", "", "s"));
         ui.add(egui::Label::new(count.color(colors.weak)).truncate());
     });
     if app.paper_tape {
@@ -1751,16 +1801,10 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
     }
     let notes = settings.iter().map(Setting::note).collect::<Vec<_>>();
     for (i, setting) in settings.into_iter().enumerate() {
-        ui.horizontal(|ui| {
-            ui.add_space(INDENT);
-            draw_setting(app, ui, setting);
-        });
+        ui.horizontal(|ui| draw_setting(app, ui, setting));
         // Settings in a row share a note, below the last of them.
         if let Some(note) = notes[i].filter(|_| notes.get(i + 1) != Some(&notes[i])) {
-            ui.horizontal(|ui| {
-                ui.add_space(INDENT);
-                ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
-            });
+            ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
         }
     }
 }
@@ -1777,7 +1821,11 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         ui.label(AppSetting::Appearance(settings.appearance).label());
         for appearance in Appearance::ALL {
             let selected = settings.appearance == appearance;
-            if ui.add(Radio::new(selected, appearance.name())).clicked() && !selected {
+            if ui
+                .add(Radio::new(selected, capitalized(appearance.name())))
+                .clicked()
+                && !selected
+            {
                 app.set_app(AppSetting::Appearance(appearance));
             }
         }
@@ -1804,35 +1852,34 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().item_spacing.y = gap;
     draw_section(ui, "Configuration folder");
     let dir = app.session.config().dir().display().to_string();
-    ui.horizontal_wrapped(|ui| {
-        ui.label("In use:");
-        ui.label(RichText::new(dir).strong());
-        let open = ui
-            .button("Open")
-            .on_hover_text("Show it in the file manager");
-        if open.clicked() {
-            app.show_config_dir();
-        }
-    });
     ui.horizontal(|ui| {
-        let named = !app.config_dir.trim().is_empty();
-        let load = ui.add_enabled(named, egui::Button::new("Load"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let choose = ui.button("Choose…");
-            if choose.on_hover_text("Pick another folder to use").clicked() {
-                app.open_config_dir();
+            let open = ui.button("Open folder");
+            if open.on_hover_text("Show it in the file manager").clicked() {
+                app.show_config_dir();
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let edit = TextEdit::singleline(&mut app.config_dir)
-                    .hint_text("Path of another folder to use instead");
-                let (margin, width) = (field_margin(ui), ui.available_width());
-                let field = framed_field(ui, "configuration folder", edit, margin, width);
-                if load.clicked() || (named && entered(ui, &field)) {
-                    app.switch_config_dir();
-                }
+                ui.label("In use");
+                LongText::new(ui, "configuration folder", RichText::new(dir).weak()).show(ui);
             });
         });
     });
+    let named = !app.config_dir.trim().is_empty();
+    let mut chooses = false;
+    let edit = TextEdit::singleline(&mut app.config_dir)
+        .hint_text("Path of another folder to use instead");
+    let asked = draw_field_row(ui, "Path of the configuration folder", edit, |ui| {
+        let choose = ui.button("Choose…");
+        chooses = choose.on_hover_text("Pick another folder to use").clicked();
+        ui.add_enabled(named, egui::Button::new("Load"))
+            .on_disabled_hover_text("Enter a path first")
+            .clicked()
+    });
+    if chooses {
+        app.open_config_dir();
+    } else if asked.button || (named && asked.enter) {
+        app.switch_config_dir();
+    }
     ui.add_space(6.0);
     ui.weak(Args::TITLE);
 }
@@ -1899,7 +1946,9 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
             ui.label("Profiles with this system share the keymap.");
             let changed = keymaps.is_changed(machine);
             let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
-            let reset = reset.on_hover_text("Go back to the keys of the system");
+            let reset = reset
+                .on_hover_text("Go back to the keys of the system")
+                .on_disabled_hover_text("You changed no key of this device");
             if reset.clicked() {
                 app.resetting_keymap = Some(machine);
             }
@@ -2003,11 +2052,14 @@ fn draw_mapped_key(
     let mut picked = None;
     egui::Popup::menu(&key).show(|ui| {
         ui.set_max_width(LIST_WIDTH * 2.0);
+        show_frames(ui);
+        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         ui.weak(format!("{name} presses{instead}"));
         ui.horizontal_wrapped(|ui| {
             let steno_keys = keymaps.layout().keys.iter().copied().map(Some);
             for key in steno_keys.chain([None]) {
-                let text = key.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
+                let text = key.map_or_else(|| "Nothing".to_owned(), |key| key.to_string());
                 if choice(ui, key == current, text).clicked() {
                     picked = Some(key).filter(|key| *key != current);
                     ui.close();
@@ -2121,13 +2173,15 @@ fn draw_plugin_row<'a>(
             if can_update(plugin, dirs) {
                 let reinstall = ui
                     .add_enabled(!installing, egui::Button::new("Reinstall…"))
-                    .on_hover_text("Replace it with a new copy, if it does not update");
+                    .on_hover_text("Replace it with a new copy, if it does not update")
+                    .on_disabled_hover_text(BUSY_WITH_PLUGINS);
                 if reinstall.clicked() {
                     action = Some(PluginsAction::Reinstall(plugin));
                 }
                 let update = ui
                     .add_enabled(!installing, egui::Button::new("Update"))
-                    .on_hover_text("As `qlover plugin update` does");
+                    .on_hover_text("As `qlover plugin update` does")
+                    .on_disabled_hover_text(BUSY_WITH_PLUGINS);
                 if update.clicked() {
                     action = Some(PluginsAction::Update(Some(plugin)));
                 }
@@ -2229,7 +2283,7 @@ pub(crate) fn draw_plugin_folders<'a>(
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let open = ui
-                    .add_enabled(can_open, egui::Button::new("Open"))
+                    .add_enabled(can_open, egui::Button::new("Open folder"))
                     .on_hover_text("Show it in the file manager")
                     .on_disabled_hover_text("It does not exist");
                 if open.clicked() {
@@ -2257,32 +2311,28 @@ fn draw_plugin_install(
 ) -> Option<PluginsAction<'static>> {
     draw_section(ui, "Install a plugin");
     let ready = !installing && !url.trim().is_empty();
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let text = if updating {
-                "Updating…"
-            } else if installing {
-                "Installing…"
-            } else {
-                "Install"
-            };
-            let install = ui
-                .add_enabled(ready, egui::Button::new(text))
-                .on_hover_text("As `qlover plugin install` does, into the default folder");
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let edit = TextEdit::singleline(url)
-                    .hint_text("URL of its git repository")
-                    .interactive(!installing);
-                let (margin, width) = (field_margin(ui), ui.available_width());
-                let field = framed_field(ui, "plugin URL", edit, margin, width);
-                let asked = install.clicked() || (ready && entered(ui, &field));
-                asked.then_some(PluginsAction::Install)
-            })
-            .inner
-        })
-        .inner
-    })
-    .inner
+    let edit = TextEdit::singleline(url)
+        .hint_text("URL of its git repository")
+        .interactive(!installing);
+    let asked = draw_field_row(ui, "Plugin URL", edit, |ui| {
+        let text = if updating {
+            "Updating…"
+        } else if installing {
+            "Installing…"
+        } else {
+            "Install"
+        };
+        let missing = if installing {
+            BUSY_WITH_PLUGINS
+        } else {
+            "Enter a URL first"
+        };
+        ui.add_enabled(ready, egui::Button::new(text))
+            .on_hover_text("As `qlover plugin install` does, into the default folder")
+            .on_disabled_hover_text(missing)
+            .clicked()
+    });
+    (asked.button || (ready && asked.enter)).then_some(PluginsAction::Install)
 }
 
 /// Draws the button that fills in the URL of the plugin with the systems that most users want.
@@ -2300,23 +2350,56 @@ fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
     if !app.removing_profile {
         return;
     }
-    let modal = egui::Modal::new(egui::Id::unique("remove profile")).show(ctx, |ui| {
-        ui.set_width(300.0);
-        ui.heading(format!("Remove {}?", app.session.profile_name()));
+    let title = format!("Remove {}?", app.session.profile_name());
+    let answer = confirm(ctx, "remove profile", &title, "Remove", |ui| {
         ui.label("Its settings are lost. Its dictionary files stay.");
-        ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            let remove = RichText::new("Remove").color(palette(ui).bad);
-            let remove = ui.button(remove).clicked();
-            (remove, ui.button("Cancel").clicked())
-        })
-        .inner
     });
-    let (remove, cancel) = modal.inner;
-    if remove {
-        app.remove_profile();
-    } else if cancel || modal.should_close() {
-        app.removing_profile = false;
+    match answer {
+        Some(true) => app.remove_profile(),
+        Some(false) => app.removing_profile = false,
+        None => {}
+    }
+}
+
+/// Draws the buttons that end a dialog or a form, at its right with the one that acts last. Returns
+/// whether that one was clicked, and whether the other one was.
+fn draw_answers(ui: &mut Ui, cancel: &str, act: impl FnOnce(&mut Ui) -> bool) -> (bool, bool) {
+    let row = ui.horizontal(|ui| {
+        let row = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let acts = act(ui);
+            (acts, ui.button(cancel).clicked())
+        });
+        row.inner
+    });
+    row.inner
+}
+
+/// Asks in a dialog over the rest of the window whether to do what cannot be undone. Returns the
+/// answer once there is one.
+fn confirm(
+    ctx: &egui::Context,
+    id: &str,
+    title: &str,
+    act: &str,
+    contents: impl FnOnce(&mut Ui),
+) -> Option<bool> {
+    let frame = Frame::window(&ctx.global_style());
+    let modal = egui::Modal::new(Id::unique(id)).frame(frame);
+    let modal = modal.show(ctx, |ui| {
+        ui.set_width(CONFIRM_WIDTH);
+        let closes = draw_window_heading(ui, title);
+        contents(ui);
+        let (acts, cancels) = draw_answers(ui, "Cancel", |ui| {
+            let act = RichText::new(act).color(palette(ui).bad);
+            ui.button(act).clicked()
+        });
+        (acts, closes || cancels)
+    });
+    let (acts, cancels) = modal.inner;
+    if acts {
+        Some(true)
+    } else {
+        (cancels || modal.should_close()).then_some(false)
     }
 }
 
@@ -2325,26 +2408,16 @@ fn draw_keymap_reset(app: &mut App, ctx: &egui::Context) {
     let Some(machine) = app.resetting_keymap else {
         return;
     };
-    let modal = egui::Modal::new(egui::Id::unique("reset keymap")).show(ctx, |ui| {
-        ui.set_width(300.0);
-        ui.heading(format!("Reset the {} keymap?", machine.label()));
-        let system = app.shown_keymaps().system();
-        ui.label(format!(
-            "Your changes are lost, in every profile with the system {system}."
-        ));
-        ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            let reset = RichText::new("Reset").color(palette(ui).bad);
-            let reset = ui.button(reset).clicked();
-            (reset, ui.button("Cancel").clicked())
-        })
-        .inner
+    let title = format!("Reset the {} keymap?", machine.label());
+    let system = app.shown_keymaps().system();
+    let lost = format!("Your changes are lost, in every profile with the system {system}.");
+    let answer = confirm(ctx, "reset keymap", &title, "Reset", |ui| {
+        ui.label(lost);
     });
-    let (reset, cancel) = modal.inner;
-    if reset {
-        app.reset_keymap(machine);
-    } else if cancel || modal.should_close() {
-        app.resetting_keymap = None;
+    match answer {
+        Some(true) => app.reset_keymap(machine),
+        Some(false) => app.resetting_keymap = None,
+        None => {}
     }
 }
 
@@ -2353,25 +2426,15 @@ fn draw_plugin_replacement(app: &mut App, ctx: &egui::Context) {
     let Some(dir) = app.replaced_plugin.as_ref().map(|plugin| &plugin.dir) else {
         return;
     };
-    let modal = egui::Modal::new(egui::Id::unique("replace plugin")).show(ctx, |ui| {
-        ui.set_width(360.0);
-        let name = dir.file_name().unwrap_or_default().to_string_lossy();
-        ui.heading(format!("Replace {name}?"));
+    let title = format!("Replace {}?", folder_name(dir));
+    let answer = confirm(ctx, "replace plugin", &title, "Replace", |ui| {
         ui.label("A new copy replaces the one there, and changes in its folder are lost:");
         ui.weak(dir.display().to_string());
-        ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            let replace = RichText::new("Replace").color(palette(ui).bad);
-            let replace = ui.button(replace).clicked();
-            (replace, ui.button("Cancel").clicked())
-        })
-        .inner
     });
-    let (replace, cancel) = modal.inner;
-    if replace {
-        app.replace_plugin();
-    } else if cancel || modal.should_close() {
-        app.replaced_plugin = None;
+    match answer {
+        Some(true) => app.replace_plugin(),
+        Some(false) => app.replaced_plugin = None,
+        None => {}
     }
 }
 
@@ -2459,21 +2522,32 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
             let text = |text| RichText::new(text).size(13.0);
             add_new = ui
-                .button(text("+ New").color(palette(ui).accent))
+                .button(text("+ New…").color(palette(ui).accent))
                 .on_hover_text("Add a profile with the default settings")
+                .on_disabled_hover_text(NAME_FIRST)
                 .clicked();
             add_copy = ui
                 .button(text("Clone…"))
                 .on_hover_text(format!("Add a clone of {shown}"))
+                .on_disabled_hover_text(NAME_FIRST)
                 .clicked();
             remove = ui
                 .add_enabled(names.len() > 1, egui::Button::new(text("Remove…")))
                 .on_hover_text(format!("Remove {shown}"))
+                .on_disabled_hover_text(if names_new {
+                    NAME_FIRST
+                } else {
+                    "The only profile stays"
+                })
                 .clicked();
             save = ui
                 .add_enabled(shown != default, egui::Button::new(text("Make default")))
                 .on_hover_text(format!("Start Qlover with {shown}"))
-                .on_disabled_hover_text(format!("Already the default: {shown}"))
+                .on_disabled_hover_text(if names_new {
+                    NAME_FIRST.to_owned()
+                } else {
+                    format!("Already the default: {shown}")
+                })
                 .clicked();
         });
     });
@@ -2539,6 +2613,8 @@ fn draw_named_profile(
     let edit = TextEdit::singleline(&mut profile.typed).hint_text("Profile name");
     let (margin, width) = (field_margin(ui), ui.available_width());
     let field = framed_field(ui, "named profile", edit, margin, width);
+    set_label(ui, &field, "Profile name");
+    let field = field.on_hover_text("Profile name");
     if loads {
         // It cannot have the focus yet.
         profile.takes_focus = true;
@@ -2649,19 +2725,27 @@ fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
 /// Draws where the log of strokes and translations is.
 fn draw_log_path(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
-        ui.add_space(INDENT);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let open = ui.button("Open folder");
             if open.on_hover_text("Show it in the file manager").clicked() {
                 app.show_log_dir();
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.weak("Both go to");
+                ui.label("Both go to");
                 let path = app.session.log_path().display().to_string();
-                LongText::new(ui, "log file", path).show(ui);
+                LongText::new(ui, "log file", RichText::new(path).weak()).show(ui);
             });
         });
     });
+}
+
+/// Returns the value of a setting as it shows, which starts with a capital letter unless it is a
+/// name.
+pub(crate) fn value_label(value: &Setting) -> String {
+    match value {
+        Setting::System(_) | Setting::KeyboardLayout(Some(_)) => value.to_string(),
+        _ => capitalized(&value.to_string()),
+    }
 }
 
 /// Draws the values that a setting can take, on more lines if one is too short.
@@ -2670,7 +2754,7 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
     ui.horizontal_wrapped(|ui| {
         for value in choices {
             let selected = *value == setting;
-            if ui.add(Radio::new(selected, value.to_string())).clicked() && !selected {
+            if ui.add(Radio::new(selected, value_label(value))).clicked() && !selected {
                 app.set(value.clone());
             }
         }
@@ -2690,19 +2774,20 @@ fn draw_list(
     let label = ui.label(label);
     let mut picked = setting.clone();
     egui::ComboBox::from_id_salt(setting.key())
-        .selected_text(setting.to_string())
+        .selected_text(value_label(setting))
         .truncate()
         .show_ui(ui, |ui| {
             draw_items(ui, |ui, items| {
                 for choice in choices() {
-                    if items.draw(ui, choice == *setting, choice.to_string()) {
+                    if items.draw(ui, choice == *setting, value_label(&choice)) {
                         picked = choice;
                     }
                 }
             });
         })
         .response
-        .labelled_by(label.id);
+        .labelled_by(label.id)
+        .on_hover_text(value_label(setting));
     if picked != *setting {
         app.set(picked);
     }
@@ -2737,6 +2822,12 @@ fn draw_number<N: egui::emath::Numeric>(
     let field = ui
         .add(egui::DragValue::new(&mut n).range(N::MIN..=N::from_f64(100_000.0)))
         .labelled_by(label.id);
+    if field.has_focus() {
+        let radius = ui.visuals().widgets.active.corner_radius;
+        let inside = egui::StrokeKind::Inside;
+        ui.painter()
+            .rect_stroke(field.rect, radius, focus_stroke(ui), inside);
+    }
     if field.dragged() || field.has_focus() {
         ui.data_mut(|d| d.insert_temp(id, n.to_f64()));
         return;
@@ -2979,8 +3070,10 @@ fn draw_dictionary(
     });
 
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let height = std::mem::replace(&mut ui.spacing_mut().interact_size.y, ROW);
         ui.add_space(4.0);
         let remove = ui.button("×");
+        set_label(ui, &remove, &format!("Remove {name}"));
         if remove.on_hover_text("Remove, keeping the file").clicked() {
             action = Some(DictionaryAction::Remove(index));
         }
@@ -2990,13 +3083,15 @@ fn draw_dictionary(
             action = Some(DictionaryAction::View(index));
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            // A checkbox without a label is as wide as it is high.
+            ui.spacing_mut().interact_size.y = height;
             ui.add_space(4.0);
             let check = ui.checkbox(&mut enabled, "");
             if check.changed() {
                 action = Some(DictionaryAction::Enable(index, enabled));
             }
             let text = if source == EMPTY {
-                RichText::new("empty").color(colors.weak)
+                RichText::new("Empty").color(colors.weak)
             } else {
                 RichText::new(&name)
             };
@@ -3088,7 +3183,12 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
     }
     ui.separator();
     let mut command = |ui: &mut Ui, possible, label, asked| {
-        if ui.add_enabled(possible, egui::Button::new(label)).clicked() {
+        let button = ui.add_enabled(possible, egui::Button::new(label));
+        // Only the moves are ever disabled.
+        if button
+            .on_disabled_hover_text("It is at the end already")
+            .clicked()
+        {
             action = Some(asked);
         }
     };
@@ -3104,10 +3204,34 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
     action
 }
 
+/// Draws the buttons that undo the last change of the dictionaries or their entries and do it
+/// again, in a row from the right or from the left.
+fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
+    let mut buttons = [
+        ("Undo", UNDO_SHORTCUT, false),
+        ("Redo", REDO_SHORTCUT, true),
+    ];
+    if from_right {
+        buttons.reverse();
+    }
+    for (label, shortcut, redo) in buttons {
+        let edit = app.next_edit(redo);
+        let shortcut = ui.ctx().format_shortcut(&shortcut);
+        let hint = format!("{label} ({shortcut}): {}", edit.unwrap_or_default());
+        let button = ui
+            .add_enabled(edit.is_some(), egui::Button::new(label))
+            .on_hover_text(hint)
+            .on_disabled_hover_text(format!("Nothing to {}", label.to_lowercase()));
+        if button.clicked() {
+            app.edit_again(redo);
+        }
+    }
+}
+
 /// Draws the buttons that add a dictionary or undo a change of them, and the field to add one.
 fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Add translation").clicked() {
+        if ui.button("Add translation…").clicked() {
             app.ask_add_translation();
         }
         ui.menu_button("Add builtin", |ui| {
@@ -3127,31 +3251,55 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
         if open.on_hover_text("Pick dictionary files").clicked() {
             app.open_dictionaries();
         }
-        for (label, shortcut, redo) in [
-            ("Undo", UNDO_SHORTCUT, false),
-            ("Redo", REDO_SHORTCUT, true),
-        ] {
-            let button = ui.add_enabled(app.can_edit_again(redo), egui::Button::new(label));
-            let shortcut = ui.ctx().format_shortcut(&shortcut);
-            if button.on_hover_text(shortcut).clicked() {
-                app.edit_again(redo);
-            }
-        }
+        draw_undo_buttons(app, ui, false);
     });
-    ui.horizontal(|ui| {
-        let named = !app.new_dictionary.trim().is_empty();
-        let add = ui.add_enabled(named, egui::Button::new("Add"));
-        let edit =
-            TextEdit::singleline(&mut app.new_dictionary).hint_text("Path, or drop files here");
-        let (margin, width) = (field_margin(ui), ui.available_width());
-        let field = framed_field(ui, "new dictionary", edit, margin, width);
-        if add.clicked() || (named && entered(ui, &field)) {
-            let path = app.new_dictionary.clone();
-            if app.add_dictionary(&path) {
-                app.new_dictionary.clear();
-            }
-        }
+    let named = !app.new_dictionary.trim().is_empty();
+    let edit = TextEdit::singleline(&mut app.new_dictionary).hint_text("Path, or drop files here");
+    let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
+        ui.add_enabled(named, egui::Button::new("Add"))
+            .on_disabled_hover_text("Enter a path first")
+            .clicked()
     });
+    if asked.button || (named && asked.enter) {
+        let path = app.new_dictionary.clone();
+        if app.add_dictionary(&path) {
+            app.new_dictionary.clear();
+        }
+    }
+}
+
+/// How the user answers a text field with a button.
+struct FieldAnswer {
+    /// Whether the button was clicked.
+    button: bool,
+    /// Whether enter was pressed in the field.
+    enter: bool,
+}
+
+/// Draws a text field, whose name shows under the pointer, with its buttons at the right. They are
+/// drawn from the right, and tell whether the one that takes the text was clicked.
+fn draw_field_row(
+    ui: &mut Ui,
+    name: &str,
+    edit: TextEdit<'_>,
+    buttons: impl FnOnce(&mut Ui) -> bool,
+) -> FieldAnswer {
+    let row = ui.horizontal(|ui| {
+        let row = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let button = buttons(ui);
+            let row = ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let (margin, width) = (field_margin(ui), ui.available_width());
+                let field = framed_field(ui, name, edit, margin, width);
+                set_label(ui, &field, name);
+                let enter = entered(ui, &field);
+                field.on_hover_text(name);
+                FieldAnswer { button, enter }
+            });
+            row.inner
+        });
+        row.inner
+    });
+    row.inner
 }
 
 /// Undoes or redoes changes of the dictionaries by the keys, unless they are for a text field or
@@ -3241,13 +3389,10 @@ fn draw_edited_entry(app: &mut App, ui: &mut Ui, mut edited: EditedEntry) -> Opt
     let (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
     let source = &app.session.dictionaries()[entry.dictionary].source;
     ui.weak(format!("In {}", app.session.short_name(source)));
-    let done = ui.horizontal(|ui| {
-        let save = ui.button("Save").clicked() || enter;
-        let back = ui.button("Back").clicked();
-        (save && app.replace_entry(&edited)) || back
-    });
+    let (saves, back) = draw_answers(ui, "Back", |ui| ui.button("Save").clicked());
+    let done = ((saves || enter) && app.replace_entry(&edited)) || back;
     draw_entry_error(app, ui);
-    if done.inner {
+    if done {
         app.stop_editing();
     } else {
         app.edited = Some(edited);
@@ -3326,8 +3471,7 @@ fn draw_view(
     ui.weak(match entries.len() {
         _ if app.viewed.is_none() => "Reading…".to_owned(),
         0 if filter.is_blank() => "No entries to list".to_owned(),
-        1 => "1 entry".to_owned(),
-        count => format!("{count} entries"),
+        count => counted(count, "entr", "y", "ies"),
     });
     focus
 }
@@ -3344,17 +3488,24 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let width = ui.available_width() * ENTRY_SOURCE;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let name = app.session.short_name(&dictionary.source);
+                let read_only = format!("{name} is read-only");
                 let removes = ui.add_enabled(writable, egui::Button::new("×"));
-                if removes.on_hover_text("Remove from the file").clicked() {
+                set_label(
+                    ui,
+                    &removes,
+                    &format!("Remove {} → {}", entry.outline, entry.text),
+                );
+                let removes = removes
+                    .on_hover_text("Remove from the file")
+                    .on_disabled_hover_text(&read_only);
+                if removes.clicked() {
                     remove = Some(entry.clone());
                 }
-                if ui
-                    .add_enabled(writable, egui::Button::new("Edit"))
-                    .clicked()
-                {
+                let edits = ui.add_enabled(writable, egui::Button::new("Edit"));
+                if edits.on_disabled_hover_text(read_only).clicked() {
                     edit = Some(entry.clone());
                 }
-                let name = app.session.short_name(&dictionary.source);
                 LongText {
                     width,
                     from_end: true,
@@ -3364,7 +3515,7 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                 }
                 .show(ui);
                 if !dictionary.enabled {
-                    ui.weak("off:");
+                    ui.weak("Off:");
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     draw_entry_texts(ui, entry);
@@ -3413,14 +3564,15 @@ fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
                     let takes_focus = std::mem::take(&mut app.focus_window);
                     (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
                     draw_target(app, ui, target);
-                    ui.horizontal(|ui| {
-                        let add = ui.add_enabled(target.is_some(), egui::Button::new("Add"));
-                        if add.clicked() || enter {
-                            app.save_entry(*target, outline, text);
-                            close = true;
-                        }
-                        close |= ui.button("Cancel").clicked();
+                    let (adds, cancels) = draw_answers(ui, "Cancel", |ui| {
+                        ui.add_enabled(target.is_some(), egui::Button::new("Add"))
+                            .on_disabled_hover_text("No dictionary takes entries")
+                            .clicked()
                     });
+                    if adds || enter {
+                        app.save_entry(*target, outline, text);
+                    }
+                    close |= adds || enter || cancels;
                 }
                 Window::View { source, filter } => focus = draw_view(app, ui, source, filter),
             }
@@ -3465,13 +3617,18 @@ fn draw_target(app: &App, ui: &mut Ui, target: &mut Option<usize>) {
         app.session.short_name(source)
     };
     let Some(selected) = target else {
-        ui.colored_label(palette(ui).bad, EntryError::NoDictionary.to_string());
+        ui.colored_label(
+            palette(ui).bad,
+            capitalized(&EntryError::NoDictionary.to_string()),
+        );
         return;
     };
     ui.horizontal(|ui| {
-        let label = ui.weak("Add to");
+        ui.set_min_height(ROW);
+        let label = ui.label("Add to");
         egui::ComboBox::from_id_salt("target")
             .selected_text(name(*selected))
+            .truncate()
             .show_ui(ui, |ui| {
                 draw_items(ui, |ui, items| {
                     for (index, _) in app.session.writable() {
@@ -3482,6 +3639,7 @@ fn draw_target(app: &App, ui: &mut Ui, target: &mut Option<usize>) {
                 });
             })
             .response
-            .labelled_by(label.id);
+            .labelled_by(label.id)
+            .on_hover_text(name(*selected));
     });
 }
