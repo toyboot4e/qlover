@@ -15,7 +15,7 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        ActionButton, DENSE_GAP, MAX_KEY, ROW, button_text_width, confirm, draw_items,
+        ActionButton, DENSE_GAP, MAX_KEY, ROW, button_text_width, choice_name, confirm, draw_items,
         draw_section_line, drop_down_row, from_right, palette, section_title, show_frames,
     },
 };
@@ -251,11 +251,12 @@ fn draw_mapped_key(
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
         ui.spacing_mut().interact_size.y = ROW;
         ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
-        ui.weak(format!("{} key {name} presses{instead}", machine.label()));
+        ui.weak(format!("{} key {name} presses", machine.label()));
         ui.horizontal_wrapped(|ui| {
             let steno_keys = keymaps.layout().keys.iter().copied().map(Some);
             for key in steno_keys.chain([None]) {
                 let text = key.map_or_else(|| "Nothing".to_owned(), |key| key.to_string());
+                let text = choice_name(text, key == of_system);
                 if choice(ui, key == current, text).clicked() {
                     picked = Some(key).filter(|key| *key != current);
                     ui.close();

@@ -428,11 +428,11 @@ fn a_click_on_a_key_changes_what_it_presses() {
     let saved = fs::read_to_string(dir.path().join("config.toml")).unwrap();
     assert!(saved.contains("[keymap.english.keyboard]"), "{saved}");
     gui.click("space presses -Z instead of nothing");
-    gui.click("Nothing");
+    gui.click("Nothing (default)");
     assert_eq!(presses(&gui), None);
     gui.click("q presses S-");
     // Picking the same one changes nothing.
-    gui.click("S-");
+    gui.click("S- (default)");
     assert!(!gui.app().session.keymaps().is_changed(Machine::Keyboard));
     gui.click("q presses S-");
     gui.click("#");
@@ -5066,7 +5066,7 @@ fn the_steno_keys_to_pick_are_as_high_as_other_buttons(#[strategy(420.0..1400.0f
     gui.pick("Protocol", "Keyboard");
     let reset = gui.harness.get_by_label("Reset keymap…").rect().height();
     gui.click("space presses nothing");
-    for key in ["#", "S-", "*", "-Z", "Nothing"] {
+    for key in ["#", "S-", "*", "-Z", "Nothing (default)"] {
         let key = gui.harness.get_by_role_and_label(Role::Button, key).rect();
         prop_assert!((key.height() - reset).abs() < 0.5, "{key}");
         prop_assert!(key.left() >= 0.0 && key.right() <= width, "{key}");
