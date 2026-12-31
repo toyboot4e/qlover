@@ -38,7 +38,7 @@ pub(super) const WHILE_READING: &str = "Wait until the files are read";
 const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
 
 /// Narrowest inside of a card with the path of a new dictionary beside all buttons.
-const WIDE_PATH: f32 = 550.0;
+const WIDE_PATH: f32 = 490.0;
 
 /// Space around the list of the dictionaries of the system.
 const MENU_MARGIN: i8 = 8;
@@ -56,8 +56,16 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     } else {
         format!("Dictionaries of {profile}")
     };
-    area.add(egui::Label::new(title).truncate())
-        .on_hover_text(DICTIONARY_ORDER);
+    area.horizontal(|ui| {
+        split_row(
+            ui,
+            |ui| draw_create_button(app, ui),
+            |ui| {
+                ui.add(egui::Label::new(title).truncate())
+                    .on_hover_text(DICTIONARY_ORDER);
+            },
+        );
+    });
     // As high as they were last drawn, which depends on the width.
     let id = area.scope_id().with("controls");
     let controls = area.data(|d| d.get_temp::<f32>(id)).unwrap_or_default();
@@ -546,7 +554,6 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
     let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
         if !narrow {
             draw_system_dictionaries(app, ui);
-            draw_create_button(app, ui);
         }
         let open = ActionButton::new("Open…").hint("Pick dictionary files");
         if open.clicked(ui) {
@@ -555,10 +562,7 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
         add.clicked(ui)
     });
     if narrow {
-        ui.horizontal(|ui| {
-            draw_create_button(app, ui);
-            draw_system_dictionaries(app, ui);
-        });
+        draw_system_dictionaries(app, ui);
     }
     let adds = asked.button || (named && asked.enter);
     if !adds || !app.add_dictionary(&path) {
@@ -573,9 +577,9 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
 }
 
 /// Draws the button that creates a dictionary.
-fn draw_create_button(app: &mut App, ui: &mut Ui) {
-    let create =
-        ActionButton::new("New…").hint("Create an empty dictionary for your own translations");
+pub(super) fn draw_create_button(app: &mut App, ui: &mut Ui) {
+    let create = ActionButton::new("New user dictionary…")
+        .hint("Create an empty dictionary for your own translations");
     if create.clicked(ui) {
         app.create_dictionary();
     }

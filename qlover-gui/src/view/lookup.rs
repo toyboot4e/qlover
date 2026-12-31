@@ -9,7 +9,10 @@ use qlover::{
 };
 
 use super::{
-    dictionaries::{LOCK_WIDTH, WHILE_READING, draw_lock, draw_undo_buttons, file_hint, last_edit},
+    dictionaries::{
+        LOCK_WIDTH, WHILE_READING, draw_create_button, draw_lock, draw_undo_buttons, file_hint,
+        last_edit,
+    },
     height_left,
     widgets::{
         ActionButton, LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, card_title, counted,
@@ -423,8 +426,9 @@ pub(super) fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryFie
     focus
 }
 
-/// Draws the choice of the dictionary that takes a new entry.
-fn draw_target(app: &App, ui: &mut Ui, target: &mut Option<usize>) {
+/// Draws the choice of the dictionary that takes a new entry, or the button that creates one if
+/// there is none.
+fn draw_target(app: &mut App, ui: &mut Ui, target: &mut Option<usize>) {
     let name = |index: usize| {
         let source = &app.session.dictionaries()[index].source;
         app.session.short_name(source)
@@ -434,6 +438,8 @@ fn draw_target(app: &App, ui: &mut Ui, target: &mut Option<usize>) {
             palette(ui).bad,
             capitalized(&EntryError::NoDictionary.to_string()),
         );
+        draw_create_button(app, ui);
+        *target = app.session.writable().first().map(|w| w.0);
         return;
     };
     ui.horizontal(|ui| {
