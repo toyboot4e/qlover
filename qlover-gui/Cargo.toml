@@ -50,9 +50,12 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSApplication",
     "NSResponder",
     "NSRunningApplication",
+    "NSToolbar",
+    "NSWindow",
 ] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std",
+    "NSArray",
     "NSObject",
     "NSProcessInfo",
     "NSString",

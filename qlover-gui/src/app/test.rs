@@ -4056,11 +4056,7 @@ fn the_tabs_of_the_settings_fill_the_bar(
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
     gui.click("Settings");
-    let bar = if os == OperatingSystem::Mac {
-        42.0
-    } else {
-        48.0
-    };
+    let bar = 52.0;
     for page in [SettingsPage::Application, SettingsPage::Keymaps] {
         let tab = gui.harness.get_by_label(page.label()).rect();
         // The harness has a margin around the window.
@@ -4092,11 +4088,7 @@ fn the_controls_of_the_bar_fill_it(
     let mut gui = Gui::on(os, dir.path());
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
-    let bar = if os == OperatingSystem::Mac {
-        42.0
-    } else {
-        48.0
-    };
+    let bar = 52.0;
     let click = |gui: &mut Gui, label: &str| {
         let control = gui.harness.get_by_label(label).rect();
         // The harness has a margin around the window.
@@ -4231,8 +4223,9 @@ fn the_controls_of_the_bar_are_equally_high() {
     });
     // The window and the bar are wider than any control.
     let controls = heights.filter(|r| r.width() < 400.0).collect::<Vec<_>>();
-    assert!(controls.len() >= 5, "{controls:?}");
+    // The list, the switch, the connection, the three tabs and the button.
+    assert!(controls.len() >= 7, "{controls:?}");
     for control in &controls {
-        assert!((control.height() - 32.0).abs() <= 1.5, "{controls:?}");
+        assert!((control.height() - 36.0).abs() <= 1.5, "{controls:?}");
     }
 }

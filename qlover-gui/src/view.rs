@@ -17,7 +17,7 @@ use eframe::egui::{
 use qlover::{EngineRequest, EntryField};
 
 use crate::app::{App, Entry, LogTab};
-use bar::{act_as_title_bar, bar_top, draw_bar, draw_permissions};
+use bar::{act_as_title_bar, draw_bar, draw_permissions};
 use board::draw_board;
 use dictionaries::{draw_dictionaries, take_undo_keys};
 use keymap::draw_keymap_reset;
@@ -74,12 +74,8 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         .show(ui, |ui| {
             let sense = egui::UiBuilder::new().sense(Sense::click_and_drag());
             let bar = ui.scope_builder(sense, |ui| {
-                let margin = Margin {
-                    top: bar_top(ui.ctx()) as i8,
-                    ..Margin::symmetric(14, BAR_MARGIN as i8)
-                };
                 Frame::new()
-                    .inner_margin(margin)
+                    .inner_margin(Margin::symmetric(14, BAR_MARGIN as i8))
                     .show(ui, |ui| draw_bar(app, ui));
             });
             if is_macos(ui.ctx()) {

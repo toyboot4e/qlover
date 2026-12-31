@@ -17,8 +17,10 @@ use crate::app::{App, SettingsPage};
 /// Space that the connection has at least in a wide bar, which cuts longer ones.
 const STATUS_WIDTH: f32 = 130.0;
 
-/// Height of all that is in the bar, which is easier to click than a usual [`ROW`](super::widgets::ROW).
-const BAR_ROW: f32 = 32.0;
+/// Height of all that is in the bar, which is easier to click than a usual
+/// [`ROW`](super::widgets::ROW). With the margins, the bar is as high as macOS centers the buttons of
+/// the window on.
+const BAR_ROW: f32 = 36.0;
 
 /// Strength of the color behind what is wrong.
 const PROBLEM_FILL: f32 = 0.15;
@@ -44,10 +46,6 @@ const MIN_PROFILE: f32 = 60.0;
 /// Width of the buttons that macOS draws over the bar to close, minimize and zoom the window.
 const WINDOW_BUTTONS: f32 = 68.0;
 
-/// Space above that row on macOS, where it centers on the buttons of the window, which are near its
-/// top.
-const MACOS_BAR_TOP: f32 = 2.0;
-
 /// Space before a device, which tells it from its kind above.
 const INDENT: f32 = 14.0;
 
@@ -59,15 +57,6 @@ pub(super) fn act_as_title_bar(ctx: &egui::Context, bar: &egui::Response) {
     if bar.double_clicked() {
         let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
-    }
-}
-
-/// Returns the space above the row of the bar.
-pub(super) fn bar_top(ctx: &egui::Context) -> f32 {
-    if is_macos(ctx) {
-        MACOS_BAR_TOP
-    } else {
-        BAR_MARGIN
     }
 }
 
@@ -106,6 +95,9 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     let widest = (rest - STATUS_WIDTH).max(LIST_WIDTH.min(rest - least));
     let widest = widest.max(MIN_PROFILE);
     let padding = tab_padding(line);
+    // In a narrow bar, the names need the space.
+    let sides = ui.spacing().button_padding.x.min(padding);
+    ui.spacing_mut().button_padding.x = sides;
     let pages = page_tabs_width(ui, padding);
     let all_fit = profile + least + gap + pages <= rest;
     ui.horizontal(|ui| {
@@ -169,10 +161,14 @@ fn page_tabs_width(ui: &Ui, padding: f32) -> f32 {
 
 /// Lets a control of the bar be clicked from the top of the bar to its bottom.
 fn fill_bar(ui: &Ui, control: &egui::Response) {
-    let mut area = control.rect;
-    let row = egui::Rangef::point(area.center().y).expand(BAR_ROW / 2.0);
-    area.min.y = row.min - bar_top(ui.ctx());
-    area.max.y = row.max + BAR_MARGIN;
+    fill_bar_around(ui, control, control.rect);
+}
+
+/// Lets a control of the bar be clicked in an area around it, and from the top of the bar to its
+/// bottom.
+fn fill_bar_around(ui: &Ui, control: &egui::Response, mut area: egui::Rect) {
+    let bar = egui::Rangef::point(area.center().y).expand(BAR_ROW / 2.0 + BAR_MARGIN);
+    (area.min.y, area.max.y) = (bar.min, bar.max);
     // The area that a widget was last given is the one that it is clicked in.
     ui.interact(area, control.id, control.sense);
 }
@@ -221,8 +217,27 @@ fn draw_output_switch(app: &mut App, ui: &mut Ui) {
     } else {
         label.color(palette(ui).waiting)
     };
-    let switch = ui.checkbox(&mut output, label);
-    fill_bar(ui, &switch);
+    // A checkbox has no frame, which would tell how large the area to click is.
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let padding = ui.spacing().button_padding.x;
+    let switch = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(padding);
+        let switch = ui.checkbox(&mut output, label);
+        ui.add_space(padding);
+        switch
+    });
+    let (area, switch) = (switch.response.rect, switch.inner);
+    let visuals = ui.style().interact(&switch);
+    let frame = egui::epaint::RectShape::new(
+        area,
+        visuals.corner_radius,
+        visuals.weak_bg_fill,
+        visuals.bg_stroke,
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().set(behind, frame);
+    fill_bar_around(ui, &switch, area);
     let switch =
         switch.on_hover_text("On: your strokes type text. Off: they only show in this window.");
     if switch.changed() {
@@ -292,9 +307,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             let font = egui::TextStyle::Button.resolve(ui.style());
             job.append(&text, DOT + DOT_GAP, TextFormat::simple(font, colors.text));
         }
-        egui::Button::new(job)
-            .frame_when_inactive(false)
-            .min_size(vec2(if fits { 0.0 } else { DOT_BUTTON }, 0.0))
+        egui::Button::new(job).min_size(vec2(if fits { 0.0 } else { DOT_BUTTON }, 0.0))
     };
     let color = health_color(ui, Some(health));
     // The list stays open whatever shows before it.

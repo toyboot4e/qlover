@@ -52,6 +52,9 @@ struct Frontend {
     /// Whether the Dock was last told that the window is hidden.
     #[cfg(target_os = "macos")]
     hidden: bool,
+    /// Whether the window was last in full screen.
+    #[cfg(target_os = "macos")]
+    fullscreen: bool,
 }
 
 impl eframe::App for Frontend {
@@ -68,6 +71,14 @@ impl eframe::App for Frontend {
         if self.hidden != self.app.hidden {
             self.hidden = self.app.hidden;
             macos::show_in_dock(!self.hidden);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+            if self.fullscreen != fullscreen {
+                self.fullscreen = fullscreen;
+                macos::show_toolbar(!fullscreen);
+            }
         }
     }
 
@@ -159,6 +170,10 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
         Box::new(move |cc| {
             cc.egui_ctx.set_os(os);
             theme::apply(&cc.egui_ctx);
+            #[cfg(target_os = "macos")]
+            if os == OperatingSystem::Mac {
+                macos::make_room_for_bar();
+            }
             let (session, start) = Session::new(setup);
             let commands = Remote::listen_or_log(session.config().dir());
             let remotes = commands.into_iter().chain(other_guis).collect();
@@ -176,6 +191,8 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
                 tray,
                 #[cfg(target_os = "macos")]
                 hidden: false,
+                #[cfg(target_os = "macos")]
+                fullscreen: false,
             }))
         }),
     )?;
