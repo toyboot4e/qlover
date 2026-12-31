@@ -156,10 +156,8 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
             ui.weak("Needs the system of the profile");
             return;
         }
-        let system = app.shown_keymaps().system().clone();
-        ui.weak(format!(
-            "Click a key to change what it presses in every profile that uses {system}"
-        ));
+        ui.weak("Top: key on the device. Center: steno key it presses. Click to change it.")
+            .on_hover_text("Profiles with the same system share its keymaps");
         if !has_reset {
             draw_reset_button(app, ui, machine);
         }
@@ -266,7 +264,7 @@ fn draw_mapped_key(
         show_frames(ui);
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
         ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
-        ui.weak(format!("{name} presses{instead}"));
+        ui.weak(format!("{} key {name} presses{instead}", machine.label()));
         ui.horizontal_wrapped(|ui| {
             let steno_keys = keymaps.layout().keys.iter().copied().map(Some);
             for key in steno_keys.chain([None]) {
