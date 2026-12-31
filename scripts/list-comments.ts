@@ -23,7 +23,14 @@ const DOC_COMMENT = /^(?:\/\/\/(?!\/)|\/\/!|\/\*\*(?![*/])|\/\*!)/u;
 const paths = process.argv.slice(2);
 if (paths.length === 0) {
   process.chdir(`${import.meta.dir}/..`);
-  paths.push("qlover", "qlover-app", "qlover-gui", "qlover-tui");
+  paths.push(
+    "qlover",
+    "qlover-app",
+    "qlover-core",
+    "qlover-firmware",
+    "qlover-gui",
+    "qlover-tui",
+  );
 }
 
 const { exitCode, stdout } = Bun.spawnSync(
