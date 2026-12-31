@@ -5,7 +5,7 @@ use eframe::egui::{
 };
 use qlover::{
     config::{
-        Args, Setting, SpacePlacement,
+        Args, Profile, Setting, SpacePlacement,
         app::{AppSetting, Appearance, WindowLayout},
     },
     input::chord::ChordMode,
@@ -16,12 +16,13 @@ use super::{
     bar::draw_devices,
     icon::draw_icon,
     keymap::draw_keymap,
+    plugins::{PluginsAction, draw_plugin_folders},
     profiles::draw_profiles,
     widgets::{
         CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title, card_with_margin,
-        check_row, choice_row, draw_card_line, draw_field_row, draw_items, draw_link, draw_section,
-        draw_tab_row, drop_down, focus_field, focus_stroke, join_card_tab, light_row, palette,
-        set_label, tab_name,
+        check_row, choice_row, choices_label, draw_card_line, draw_field_row, draw_items,
+        draw_link, draw_section, draw_tab_row, drop_down, focus_field, focus_stroke, join_card_tab,
+        light_row, palette, set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -189,7 +190,7 @@ fn draw_app_choice(
     current: AppSetting,
     choices: [(&str, AppSetting); 3],
 ) {
-    ui.label(current.label());
+    choices_label(ui, current.label());
     for (name, choice) in choices {
         let is_current = choice == current;
         if choice_row(ui, is_current, capitalized(name)).clicked() && !is_current {
@@ -262,6 +263,10 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         app.open_config_dir();
     } else if asked.button || (named && asked.enter) {
         app.switch_config_dir();
+    }
+    let dirs = app.session.config().plugins_dirs();
+    if let Some(PluginsAction::Open(dir)) = draw_plugin_folders(ui, &dirs) {
+        app.show_plugins_dir(dir);
     }
     let size = vec2(ui.available_width(), CARD_MARGIN);
     let (space, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -349,12 +354,12 @@ pub(crate) fn value_label(value: &Setting) -> String {
 /// Draws the values that a setting can take, each in a row below its name.
 fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting]) {
     ui.vertical(|ui| {
-        ui.label(setting.label());
+        choices_label(ui, setting.label());
         for value in choices {
             let selected = *value == setting;
             let mut choice = choice_row(ui, selected, value_label(value));
-            if matches!(value, Setting::ChordMode(ChordMode::Arpeggiate)) {
-                choice = choice.on_hover_text("Press keys one by one, and space to end the stroke");
+            if let Setting::ChordMode(mode) = value {
+                choice = choice.on_hover_text(chord_mode_hint(*mode));
             }
             if choice.clicked() && !selected {
                 app.set(value.clone());
@@ -405,8 +410,17 @@ fn draw_switch(
     }
 }
 
+/// Returns when a stroke ends in a chord mode.
+pub(crate) fn chord_mode_hint(mode: ChordMode) -> &'static str {
+    match mode {
+        ChordMode::FirstUp => "The stroke ends as soon as you release any key",
+        ChordMode::AllKeysUp => "The stroke ends once you release all keys",
+        ChordMode::Arpeggiate => "Press keys one by one, and space to end the stroke",
+    }
+}
+
 /// Draws the number of a setting, which is saved once the user is done dragging or typing it. A
-/// click anywhere in its row starts to type it.
+/// click anywhere in its row starts to type it, and a button sets a changed one back.
 fn draw_number<N: egui::emath::Numeric>(
     app: &mut App,
     ui: &mut Ui,
@@ -426,6 +440,17 @@ fn draw_number<N: egui::emath::Numeric>(
         ui.add(number.min_size(vec2(NUMBER_WIDTH, ROW)))
     });
     let field = field.inner.labelled_by(label.id);
+    let default = Profile::default().settings();
+    let default = default.into_iter().find(|s| s.key() == setting.key());
+    if let Some(default) = default.filter(|default| *default != setting) {
+        let reset = ui.button(format!("Reset to {}", value_label(&default)));
+        set_label(ui, &reset, &format!("Reset {}", setting.label()));
+        if reset.clicked() {
+            ui.data_mut(|d| d.remove_temp::<f64>(id));
+            app.set(default);
+            return;
+        }
+    }
     if row.clicked() {
         // As a click on the field does, so that what the user types replaces the number.
         focus_field(ui, &field, &n.to_f64().to_string());

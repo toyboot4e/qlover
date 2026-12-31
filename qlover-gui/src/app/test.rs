@@ -934,11 +934,18 @@ fn the_configuration_folder_in_use_opens() {
     gui.open_page(SettingsPage::Application);
     // It leaves a file in the folder that it is asked to show.
     gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
-    gui.click("Open folder");
+    let open = |gui: &mut Gui| {
+        let button = gui.harness.get_all_by_label("Open folder").next();
+        button.unwrap().click();
+        gui.run();
+    };
+    open(&mut gui);
     assert!(dir.path().join("shown").exists());
     assert_eq!(gui.app().unread_errors, 0);
+    // The folders of the plugins are below it.
+    assert!(gui.shows("Plugin folders"));
     gui.harness.state_mut().show_folder = |_| Err(io::Error::other("no file manager"));
-    gui.click("Open folder");
+    open(&mut gui);
     assert!(gui.app().unread_errors > 0);
 }
 
@@ -4580,4 +4587,49 @@ fn the_whole_row_of_a_number_is_clickable() {
     let saved = gui.app().session.settings();
     let expected = Setting::UndoLevels(42.try_into().unwrap());
     assert!(saved.contains(&expected), "{saved:?}");
+}
+
+/// Checks that a changed number has a button that sets it back to the default, and no other has.
+#[proptest(cases = 12)]
+fn a_changed_number_is_set_back(#[strategy(1..1000usize)] levels: usize) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let default = gui.app().session.settings();
+    let levels = Setting::UndoLevels(levels.try_into().unwrap());
+    gui.harness.state_mut().set(levels.clone());
+    gui.open_page(SettingsPage::Profiles);
+    gui.click("Output");
+    prop_assert!(!gui.shows("Reset Delay between keys (ms)"));
+    prop_assert_eq!(
+        gui.shows("Reset Strokes to undo"),
+        !default.contains(&levels)
+    );
+    if gui.shows("Reset Strokes to undo") {
+        gui.click("Reset Strokes to undo");
+        prop_assert!(!gui.shows("Reset Strokes to undo"));
+    }
+    prop_assert_eq!(gui.app().session.settings(), default);
+}
+
+/// Checks that the path of a new dictionary keeps a usable width, with its buttons below it if they
+/// leave too little.
+#[proptest(cases = 12)]
+fn the_path_of_a_new_dictionary_stays_wide(#[strategy(420.0..1400.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
+    gui.harness.set_size(vec2(width, 900.0));
+    gui.run();
+    let rect = |label: &str| gui.harness.get_by_label(label).rect();
+    let path = rect("Dictionary path");
+    prop_assert!(path.width() >= 200.0, "{path}");
+    let buttons = ["Add", "Open…", "Add builtin"].map(rect);
+    let is_below = buttons[0].top() >= path.bottom();
+    for button in buttons {
+        prop_assert_eq!(button.top() >= path.bottom(), is_below);
+        prop_assert!(is_below || button.left() >= path.right());
+        prop_assert!(button.right() <= width - 14.0);
+    }
+    prop_assert!(buttons[0].right() <= buttons[1].left());
+    prop_assert!(buttons[1].right() <= buttons[2].left());
 }

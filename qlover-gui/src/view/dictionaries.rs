@@ -31,6 +31,9 @@ const DICTIONARY_ROW: f32 = 32.0;
 /// What a read-only dictionary means for the user.
 const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
 
+/// Narrowest inside of a card with the path of a new dictionary beside its buttons.
+const WIDE_PATH: f32 = 430.0;
+
 /// Room for the lock of a read-only dictionary.
 const LOCK_WIDTH: f32 = 18.0;
 
@@ -447,16 +450,36 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
     let named = !app.new_dictionary.trim().is_empty();
     let mut path = std::mem::take(&mut app.new_dictionary);
     let edit = TextEdit::singleline(&mut path).hint_text("Path, or drop files here");
-    let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
-        draw_builtins(app, ui);
+    let add = |ui: &mut Ui| {
+        ui.add_enabled(named, egui::Button::new("Add"))
+            .on_disabled_hover_text("Enter a path first")
+            .clicked()
+    };
+    let mut others = |ui: &mut Ui, reversed: bool| {
+        if reversed {
+            draw_builtins(app, ui);
+        }
         let open = ui.button("Open…");
         if open.on_hover_text("Pick dictionary files").clicked() {
             app.open_dictionaries();
         }
-        ui.add_enabled(named, egui::Button::new("Add"))
-            .on_disabled_hover_text("Enter a path first")
-            .clicked()
-    });
+        if !reversed {
+            draw_builtins(app, ui);
+        }
+    };
+    let mut asked;
+    if ui.available_width() < WIDE_PATH {
+        asked = draw_field_row(ui, "Dictionary path", edit, |_| false);
+        ui.horizontal(|ui| {
+            asked.button = add(ui);
+            others(ui, false);
+        });
+    } else {
+        asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
+            others(ui, true);
+            add(ui)
+        });
+    }
     let adds = asked.button || (named && asked.enter);
     if !adds || !app.add_dictionary(&path) {
         app.new_dictionary = path;

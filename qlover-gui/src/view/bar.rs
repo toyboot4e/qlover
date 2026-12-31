@@ -16,7 +16,7 @@ use super::{
     widgets::{
         BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
         button_text_width, capitalized, check_row, choice_row, draw_items, draw_link, focus_stroke,
-        is_macos, paint_card_tab, palette, profile_label, set_label, show_frames, tab_padding,
+        is_macos, paint_card_tab, palette, set_label, show_frames, tab_padding,
     },
 };
 use crate::app::App;
@@ -532,16 +532,15 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
     let current = app.shown_profile();
     let mut picked = current.to_owned();
     let mut new = false;
-    let label = profile_label(app, current);
     let draw_list = |ui: &mut Ui| {
         let list = egui::ComboBox::from_id_salt("profile")
-            .selected_text(label)
+            .selected_text(current)
             .truncate();
         let list = list.show_ui(ui, |ui| {
             ui.set_min_width(LIST_WIDTH);
             draw_items(ui, |ui, items| {
                 for name in app.session.config().profile_names() {
-                    if items.draw(ui, name == current, profile_label(app, name)) {
+                    if items.draw(ui, name == current, name) {
                         picked = name.to_owned();
                     }
                 }

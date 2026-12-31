@@ -15,7 +15,8 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        DENSE_GAP, MAX_KEY, ROW, choice_row, confirm, draw_items, drop_down, palette, show_frames,
+        DENSE_GAP, MAX_KEY, ROW, choice_row, choices_label, confirm, draw_items, drop_down,
+        palette, show_frames,
     },
 };
 use crate::app::App;
@@ -83,7 +84,7 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
         ui.spacing_mut().item_spacing.y = DENSE_GAP;
-        ui.label("Device");
+        choices_label(ui, "Device");
         for other in Machine::ALL {
             if choice_row(ui, other == machine, other.label()).clicked() {
                 app.keymap_machine = Some(other);

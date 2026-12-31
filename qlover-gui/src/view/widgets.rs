@@ -461,6 +461,14 @@ pub(super) fn check_row(ui: &mut Ui, on: &mut bool, label: &str) -> egui::Respon
     check
 }
 
+/// Draws the label of the choices below it, in a row as high as theirs.
+pub(super) fn choices_label(ui: &mut Ui, label: &str) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(ROW);
+        ui.label(label);
+    });
+}
+
 /// Draws one of a few choices in its row below their label, all of which can be clicked. It has the
 /// color of what is open if it is `selected`, and lights up otherwise.
 pub(super) fn choice_row(ui: &mut Ui, selected: bool, text: impl Into<String>) -> egui::Response {
