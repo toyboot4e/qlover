@@ -16,16 +16,16 @@ use qlover::{
 
 use super::{
     bar::{draw_devices, layout_row},
-    dictionaries::draw_profile_dictionaries,
+    dictionaries::{DICTIONARY_ORDER, draw_profile_dictionaries},
     icon::{draw_icon, mark},
     keymap::draw_keymap,
     plugins::{PluginsAction, draw_plugin_folders},
     profiles::draw_profiles,
     widgets::{
         CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title, card_with_margin,
-        check_row, choice_row, draw_card_line, draw_field_row, draw_group, draw_items, draw_link,
-        draw_section, draw_tab_row, drop_down, focus_field, focus_stroke, is_macos, join_card_tab,
-        light_row, palette, set_label, tab_name,
+        check_row, choice_name, choice_row, draw_card_line, draw_field_row, draw_group, draw_items,
+        draw_link, draw_section, draw_tab_row, drop_down, focus_field, focus_stroke, is_macos,
+        join_card_tab, light_row, palette, set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -167,7 +167,11 @@ fn draw_section_names(app: &mut App, ui: &mut Ui) -> &'static str {
     let shown = app.settings_section.unwrap_or(sections[0]);
     draw_tab_row(ui, 0.0, sections.len(), |ui| {
         for section in sections {
-            if tab_name(ui, section == shown, false, section).clicked() {
+            let mut name = tab_name(ui, section == shown, false, section);
+            if section == DICTIONARIES {
+                name = name.on_hover_text(DICTIONARY_ORDER);
+            }
+            if name.clicked() {
                 app.settings_section = Some(section);
             }
         }
@@ -232,9 +236,13 @@ fn draw_app_choice(
     choices: [(&str, AppSetting); 3],
 ) {
     draw_group(ui, current.label(), "");
+    let defaults = [
+        AppSetting::Appearance(Appearance::default()),
+        AppSetting::Layout(WindowLayout::default()),
+    ];
     for (name, choice) in choices {
         let is_current = choice == current;
-        let name = capitalized(name);
+        let name = choice_name(capitalized(name), defaults.contains(&choice));
         let row = match choice {
             AppSetting::Layout(layout) => layout_row(ui, is_current, &name, layout),
             _ => choice_row(ui, is_current, name),
@@ -320,8 +328,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     }
     let named = !app.config_dir.trim().is_empty();
     let mut chooses = false;
-    let edit = TextEdit::singleline(&mut app.config_dir)
-        .hint_text("Path of another folder to use instead");
+    let edit = TextEdit::singleline(&mut app.config_dir).hint_text("Other folder path");
     let asked = draw_field_row(ui, "Path of the configuration folder", edit, |ui| {
         let choose = ui.button("Choose…");
         chooses = choose.on_hover_text("Pick another folder to use").clicked();
@@ -405,7 +412,7 @@ fn draw_log_path(app: &mut App, ui: &mut Ui) {
                 app.show_log_dir();
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.label("Both go to");
+                ui.label("Log file");
                 let path = shorten_home(&app.session.log_path());
                 LongText::new(ui, "log file", RichText::new(path).weak()).show(ui);
             });
@@ -426,9 +433,11 @@ pub(crate) fn value_label(value: &Setting) -> String {
 /// Draws the values that a setting can take, each in a row.
 fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting]) {
     ui.vertical(|ui| {
+        let defaults = Profile::default().settings();
         for value in choices {
             let selected = *value == setting;
-            let mut choice = choice_row(ui, selected, value_label(value));
+            let name = choice_name(value_label(value), defaults.contains(value));
+            let mut choice = choice_row(ui, selected, name);
             if let Setting::ChordMode(mode) = value {
                 choice = choice.on_hover_text(chord_mode_hint(*mode));
             }

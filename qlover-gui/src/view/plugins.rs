@@ -406,7 +406,7 @@ fn draw_plugin_install(
     draw_section(ui, "Install a plugin");
     let ready = !installing && !url.trim().is_empty();
     let edit = TextEdit::singleline(url)
-        .hint_text("URL of its git repository")
+        .hint_text("Git repository URL")
         .interactive(!installing);
     let asked = draw_field_row(ui, "Plugin URL", edit, |ui| {
         let text = if updating {

@@ -28,10 +28,13 @@ const REDO_SHORTCUT: KeyboardShortcut =
 /// Height of the row of a dictionary, for buttons of full size.
 const DICTIONARY_ROW: f32 = 32.0;
 
+/// What the order of the dictionaries is for.
+pub(super) const DICTIONARY_ORDER: &str = "The first one with the longest outline wins";
+
 /// What a read-only dictionary means for the user.
 const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
 
-/// Narrowest inside of a card with the path of a new dictionary beside its buttons.
+/// Narrowest inside of a card with the path of a new dictionary beside all buttons.
 const WIDE_PATH: f32 = 490.0;
 
 /// Space around the list of the dictionaries of the system.
@@ -40,29 +43,40 @@ const MENU_MARGIN: i8 = 8;
 /// Room for the lock of a read-only dictionary.
 pub(super) const LOCK_WIDTH: f32 = 18.0;
 
-/// Draws the dictionaries down to a height of the window, and the controls to add one, to
-/// which they scroll.
+/// Draws the dictionaries, which scroll, above the controls to add one, which stay at a height of
+/// the window.
 pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
-    let height = height_left(ui, bottom);
-    let mut child = fixed_area(ui, height);
+    let mut area = fixed_area(ui, height_left(ui, bottom));
+    let profile = app.shown_profile();
+    let title = if matches!(app.loading(), Some(Reading::Profile(_))) {
+        format!("Loading the dictionaries of {profile}…")
+    } else {
+        format!("Dictionaries of {profile}")
+    };
+    area.add(egui::Label::new(title).truncate())
+        .on_hover_text(DICTIONARY_ORDER);
+    // As high as they were last drawn, which depends on the width.
+    let id = area.scope_id().with("controls");
+    let controls = area.data(|d| d.get_temp::<f32>(id)).unwrap_or_default();
+    let gap = area.spacing().item_spacing.y;
+    let height = (area.available_height() - controls - gap).max(DICTIONARY_ROW);
     ScrollArea::vertical()
         .id_salt(LogTab::Dictionaries)
+        .max_height(height)
+        .min_scrolled_height(height)
         .auto_shrink(false)
-        .show(&mut child, |ui| {
-            let profile = app.shown_profile();
-            let title = if matches!(app.loading(), Some(Reading::Profile(_))) {
-                format!("Loading the dictionaries of {profile}…")
-            } else {
-                format!("Dictionaries of {profile}")
-            };
-            ui.add(egui::Label::new(title).truncate());
-            draw_profile_dictionaries(app, ui);
-        });
+        .show(&mut area, |ui| draw_dictionary_list(app, ui));
+    let drawn = area.scope(|ui| draw_new_dictionary(app, ui));
+    let drawn = drawn.response.rect.height();
+    if (drawn - controls).abs() >= 1.0 {
+        area.data_mut(|d| d.insert_temp(id, drawn));
+        area.ctx()
+            .request_discard("the controls were laid out for another height");
+    }
 }
 
 /// Draws the dictionaries of the profile in use, and the controls to add one.
 pub(super) fn draw_profile_dictionaries(app: &mut App, ui: &mut Ui) {
-    ui.weak("The first one with the longest outline wins");
     draw_dictionary_list(app, ui);
     draw_new_dictionary(app, ui);
 }
@@ -153,7 +167,8 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
             && let Some(pointer) = ctx.pointer_interact_pos()
             && !ui.clip_rect().y_range().contains(pointer.y)
         {
-            ui.scroll_to_rect(row, None);
+            // The space around it, which scrolling adds, may lie beyond the end of the list.
+            ui.scroll_to_rect(row.shrink2(ui.spacing().item_spacing), None);
         }
         let builder = egui::UiBuilder::new().max_rect(row).id_salt(&names[i]);
         // A scope would have what is below the list follow the row drawn last.
@@ -476,30 +491,20 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
             .on_disabled_hover_text("Enter a path first")
             .clicked()
     };
-    let mut others = |ui: &mut Ui, reversed: bool| {
-        if reversed {
+    // The button of the system gets a row of its own before the path gets too short.
+    let narrow = ui.available_width() < WIDE_PATH;
+    let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
+        if !narrow {
             draw_system_dictionaries(app, ui);
         }
         let open = ui.button("Open…");
         if open.on_hover_text("Pick dictionary files").clicked() {
             app.open_dictionaries();
         }
-        if !reversed {
-            draw_system_dictionaries(app, ui);
-        }
-    };
-    let mut asked;
-    if ui.available_width() < WIDE_PATH {
-        asked = draw_field_row(ui, "Dictionary path", edit, |_| false);
-        ui.horizontal(|ui| {
-            asked.button = add(ui);
-            others(ui, false);
-        });
-    } else {
-        asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
-            others(ui, true);
-            add(ui)
-        });
+        add(ui)
+    });
+    if narrow {
+        draw_system_dictionaries(app, ui);
     }
     let adds = asked.button || (named && asked.enter);
     if !adds || !app.add_dictionary(&path) {

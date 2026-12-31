@@ -848,8 +848,9 @@ impl Session {
             Ok::<_, ConfigError>((system, dictionaries))
         };
         // The files of the old system may be gone since they were read.
-        let old =
-            defaults(&mut self.config, &self.profile.system).map_or_else(|_| Vec::new(), |d| d.1);
+        let old = defaults(&mut self.config, &self.profile.system).map(|d| d.1);
+        let has_defaults = old.as_ref().is_ok_and(|old| *old == self.dictionaries);
+        let old = old.unwrap_or_default();
         let (system, new) = defaults(&mut self.config, &source)?;
         let mut dictionaries = self.dictionaries.clone();
         let is_listed = |config: &Config| {
@@ -857,7 +858,9 @@ impl Session {
             profile.is_ok_and(|p| p.dictionaries.is_some())
         };
         // The default dictionaries of a missing system are not known.
-        if self.system_missing && dictionaries.is_empty() && !is_listed(&self.config) {
+        let is_unknown = self.system_missing && dictionaries.is_empty() && !is_listed(&self.config);
+        // The old system may have none, whose place in the list is not known.
+        if has_defaults || is_unknown {
             dictionaries.clone_from(&new);
         }
         let is_old = |d: &DictionaryConfig| {

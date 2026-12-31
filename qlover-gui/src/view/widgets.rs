@@ -575,6 +575,15 @@ pub(super) fn field_margin(ui: &Ui) -> Margin {
     ui.spacing().button_padding.into()
 }
 
+/// Returns the name of a choice, which tells whether it is the default.
+pub(crate) fn choice_name(name: String, is_default: bool) -> String {
+    if is_default {
+        format!("{name} (default)")
+    } else {
+        name
+    }
+}
+
 /// Returns the name of a profile, with a note if qlover starts with it.
 pub(super) fn profile_label(app: &App, name: &str) -> String {
     let is_default = app.session.config().profile_name(None) == name;

@@ -16,11 +16,12 @@ use super::{
     fits_columns, has_columns,
     widgets::{
         BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
-        button_text_width, capitalized, check_row, choice_row_with_space, draw_items, draw_link,
-        focus_stroke, is_macos, paint_card_tab, palette, set_label, show_frames, tab_padding,
+        button_text_width, capitalized, check_row, choice_name, choice_row_with_space, draw_items,
+        draw_link, focus_stroke, is_macos, paint_card_tab, palette, profile_label, set_label,
+        show_frames, tab_padding,
     },
 };
-use crate::app::App;
+use crate::app::{App, SettingsPage};
 
 /// Space that the connection has at least in a wide bar, which cuts longer ones.
 const STATUS_WIDTH: f32 = 130.0;
@@ -49,7 +50,7 @@ const GEAR: f32 = 18.0;
 const LAYOUT_SYMBOL: egui::Vec2 = vec2(18.0, 15.0);
 
 /// Width of the list of the layouts.
-const LAYOUTS_WIDTH: f32 = 160.0;
+const LAYOUTS_WIDTH: f32 = 190.0;
 
 /// Narrowest button with that symbol and the letter.
 const LAYOUT_BUTTON: f32 = 28.0;
@@ -83,6 +84,9 @@ const LONE_DOT: f32 = 14.0;
 
 /// Width of the button with that dot alone, which is to be easy to click.
 const DOT_BUTTON: f32 = 44.0;
+
+/// Letters of the name of what is connected that show at least, or else only that dot does.
+const LEAST_LETTERS: usize = 2;
 
 /// Space between that dot and the name of what is connected.
 const DOT_GAP: f32 = 6.0;
@@ -143,6 +147,12 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     let sides = sides.min(tab_padding(line));
     let arrow = spacing.icon_width + spacing.icon_spacing;
     let name = button_text_width(ui, app.shown_profile()) + arrow + 2.0 * sides;
+    // The names of what is connected tell more than that of the settings.
+    let others = start + output + name.ceil().max(MIN_PROFILE) + 2.0 * DOT_BUTTON + 4.0 * gap;
+    let gear_name = button_text_width(ui, "Settings") + 2.0 * ui.spacing().button_padding.x;
+    // A failure, which comes and goes, does not move the buttons.
+    let connected = status_width(ui, &capitalized(&app.connection().0));
+    let names_gear = line >= NAMED_GEAR && others + gear_name + connected <= line;
     let spare = rest - name.ceil().clamp(MIN_PROFILE, LIST_WIDTH) - least;
     // Without frames, the buttons at the right can do without the space between them.
     let button_gap = if spare >= DOT_BUTTON + gap { gap } else { 0.0 };
@@ -184,7 +194,7 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
             if has_layout {
                 ui.spacing_mut().item_spacing.x = button_gap;
             }
-            let settings = draw_settings_button(app, ui, line >= NAMED_GEAR);
+            let settings = draw_settings_button(app, ui, names_gear);
             widths[1] = right - settings.rect.left();
             if has_layout {
                 draw_layout_button(app, ui, layout_width);
@@ -334,7 +344,8 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
                 ("Columns", WindowLayout::Columns),
                 ("Rows", WindowLayout::Rows),
             ] {
-                if layout_row(ui, choice == layout, name, choice).clicked() && choice != layout {
+                let name = choice_name(name.to_owned(), choice == WindowLayout::default());
+                if layout_row(ui, choice == layout, &name, choice).clicked() && choice != layout {
                     app.set_app(AppSetting::Layout(choice));
                 }
             }
@@ -487,16 +498,19 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
     };
     let text = capitalized(&text);
     let fits = status_width(ui, &text) <= ui.available_width();
+    let start = String::from_iter(text.chars().take(LEAST_LETTERS).chain(['…']));
+    let is_cut = !fits && status_width(ui, &start) <= ui.available_width();
     let is_told = app.failure.is_some() && ui.available_width() > 2.0 * DOT_BUTTON;
     let button = if is_told {
         problem(&text)
     } else {
         let mut job = LayoutJob::default();
-        if fits {
+        if fits || is_cut {
             let font = egui::TextStyle::Button.resolve(ui.style());
             job.append(&text, DOT + DOT_GAP, TextFormat::simple(font, colors.text));
         }
-        egui::Button::new(job).min_size(vec2(if fits { 0.0 } else { DOT_BUTTON }, 0.0))
+        let least = if fits || is_cut { 0.0 } else { DOT_BUTTON };
+        egui::Button::new(job).truncate().min_size(vec2(least, 0.0))
     };
     let color = health_color(ui, Some(health));
     // The list stays open whatever shows before it.
@@ -517,8 +531,8 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
         if !is_told {
             let mut center = response.rect.center();
             // Alone, it is all that shows of the button.
-            let size = if fits { DOT } else { LONE_DOT };
-            if fits {
+            let size = if fits || is_cut { DOT } else { LONE_DOT };
+            if fits || is_cut {
                 center.x = response.rect.left() + ui.spacing().button_padding.x + DOT / 2.0;
             }
             ui.painter().circle_filled(center, size / 2.0, color);
@@ -581,7 +595,7 @@ fn draw_permission_list(app: &mut App, ui: &mut Ui) {
 fn draw_profile_list(app: &mut App, ui: &mut Ui) {
     let current = app.shown_profile();
     let mut picked = current.to_owned();
-    let mut new = false;
+    let mut edits = false;
     let draw_list = |ui: &mut Ui| {
         let list = egui::ComboBox::from_id_salt("profile")
             .selected_text(current)
@@ -590,12 +604,12 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
             ui.set_min_width(LIST_WIDTH);
             draw_items(ui, |ui, items| {
                 for name in app.session.config().profile_names() {
-                    if items.draw(ui, name == current, name) {
+                    if items.draw(ui, name == current, profile_label(app, name)) {
                         picked = name.to_owned();
                     }
                 }
                 ui.separator();
-                new = items.draw(ui, false, "New profile…");
+                edits = items.draw(ui, false, "Edit profile");
             });
         });
         list.response
@@ -606,8 +620,9 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
     if picked != current {
         app.switch_profile(&picked);
     }
-    if new {
-        app.ask_new_profile(false);
+    if edits {
+        app.show_settings = true;
+        app.settings_page = SettingsPage::Profiles;
     }
 }
 

@@ -1047,3 +1047,35 @@ fn another_system_in_place_of_a_missing_one_brings_its_dictionaries() {
     let config = fs::read_to_string(dir.path().join("config.toml")).unwrap();
     assert!(!config.contains("dictionaries"), "{config}");
 }
+
+/// Checks that the default dictionaries come back after a system that has none.
+#[test]
+fn the_default_dictionaries_survive_a_system_without_any() {
+    let listed =
+        r#"dictionaries = ["system:commands.json", "system:words.json", "builtin:numbers"]"#;
+    for list in ["", listed] {
+        let dir = directory(&format!("[profiles.default]\n{list}\n"), 0);
+        let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/plugins/test/other");
+        let system = fs::read_to_string(plugins.join("system.toml")).unwrap();
+        let (system, _) = system.split_once("[dictionaries]").unwrap();
+        let bare = dir.path().join("systems/bare");
+        fs::create_dir_all(&bare).unwrap();
+        fs::write(bare.join("system.toml"), system).unwrap();
+        let (mut session, mut engine) = start(dir.path());
+        let defaults = session.dictionaries().to_vec();
+        assert_eq!(defaults.len(), 3);
+        let old = session.settings().into_iter();
+        let old = old
+            .clone()
+            .find(|s| matches!(s, Setting::System(_)))
+            .unwrap();
+
+        let bare = Setting::System(SystemSource("bare".into()));
+        apply(session.set(bare).unwrap(), &mut engine);
+        assert_eq!(session.dictionaries(), []);
+        let (mut session, mut engine) = start(dir.path());
+        apply(session.set(old).unwrap(), &mut engine);
+        assert_eq!(session.dictionaries(), defaults, "{list}");
+        assert_eq!(engine.dictionaries().stack.len(), 3);
+    }
+}

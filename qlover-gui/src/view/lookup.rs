@@ -53,6 +53,8 @@ pub(super) fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<Ent
     let (found, count) = &app.found_entries;
     ui.weak(if app.lookup.is_blank() {
         "Type how a text or an outline starts".to_owned()
+    } else if app.session.dictionaries().is_empty() {
+        "This profile has no dictionaries to look in".to_owned()
     } else if found.len() < *count {
         format!("First {} of {count} entries", found.len())
     } else {

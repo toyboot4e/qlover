@@ -709,7 +709,7 @@ fn the_appearance_follows_the_system_until_one_is_picked() {
     gui.open_page(SettingsPage::Application);
     gui.click("Dark");
     assert_eq!(gui.harness.ctx.theme(), Theme::Dark);
-    gui.click("System");
+    gui.click("System (default)");
     assert_eq!(gui.harness.ctx.theme(), Theme::Light);
 }
 
@@ -1917,9 +1917,26 @@ fn a_profile_is_copied_then_removed_once_confirmed() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
-    gui.click("Clone…");
-    gui.type_text("work");
-    gui.press(Key::Enter);
+    for name in ["default copy", "default copy copy"] {
+        gui.click("Clone");
+        assert_eq!(gui.app().session.profile_name(), name);
+    }
+    gui.click("default");
+    gui.click("Clone");
+    assert_eq!(gui.app().session.profile_name(), "default copy 2");
+    for (name, new) in [
+        ("default copy copy", None),
+        ("default copy", None),
+        ("default copy 2", Some("work")),
+    ] {
+        let app = gui.harness.state_mut();
+        if let Some(new) = new {
+            assert!(app.rename_profile(name, new));
+        } else {
+            let _ = app.session.remove_profile(name).unwrap();
+        }
+    }
+    gui.run();
     assert_eq!(gui.app().session.profile_name(), "work");
     assert_eq!(gui.app().named_profile, None);
     assert_eq!(gui.dictionaries().len(), 2);
@@ -2210,6 +2227,7 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     let picked = |gui: &Gui| {
         ChordMode::ALL.map(|mode| {
             let label = view::settings::value_label(&Setting::ChordMode(mode));
+            let label = view::widgets::choice_name(label, mode == ChordMode::default());
             let button = gui.harness.get_by_role_and_label(Role::RadioButton, &label);
             button.accesskit_node().toggled() == Some(Toggled::True)
         })
@@ -2241,10 +2259,13 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
         (old.to_string(), new.to_string(), Reading::Setting(new))
     };
     let picked = |gui: &Gui, label: &str| {
-        let mut buttons = gui
-            .harness
-            .get_all_by_role_and_label(Role::RadioButton, label);
-        buttons.any(|b| b.accesskit_node().toggled() == Some(Toggled::True))
+        let default = format!("{label} (default)");
+        [label, &default].into_iter().any(|label| {
+            let mut buttons = gui
+                .harness
+                .query_all_by_role_and_label(Role::RadioButton, label);
+            buttons.any(|b| b.accesskit_node().toggled() == Some(Toggled::True))
+        })
     };
     prop_assert!(picked(&gui, &old) && !picked(&gui, &new));
     let (go, wait) = mpsc::channel::<()>();
@@ -2511,7 +2532,6 @@ fn a_stroke_changes_settings() {
 /// it otherwise.
 #[proptest(cases = 24)]
 fn a_new_profile_needs_a_name(
-    copy: bool,
     #[strategy(prop::sample::select(vec!["", "  ", "quiet", "fresh", " fresh "]))]
     typed: &'static str,
     #[strategy(prop::sample::select(vec![Key::Enter, Key::Tab, Key::Escape]))] end: Key,
@@ -2519,7 +2539,7 @@ fn a_new_profile_needs_a_name(
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
-    gui.click(if copy { "Clone…" } else { "+ New…" });
+    gui.click("+ New…");
     gui.type_text(typed);
     gui.press(end);
     let taken = typed == "quiet" && end != Key::Escape;
@@ -2577,7 +2597,10 @@ fn a_click_on_another_profile_keeps_the_name(is_new: bool) {
 fn a_new_profile_starts_from_the_defaults() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.pick("Profile", "New profile…");
+    gui.pick("Profile", "Edit profile");
+    assert!(gui.app().show_settings);
+    assert_eq!(gui.app().settings_page, SettingsPage::Profiles);
+    gui.click("+ New…");
     gui.type_text("fresh");
     gui.press(Key::Enter);
     assert_eq!(gui.app().session.profile_name(), "fresh");
@@ -3178,7 +3201,7 @@ fn the_settings_of_the_application_change_by_their_controls() {
     gui.open_page(SettingsPage::Application);
     for label in [
         "Dark",
-        "Rows",
+        "Rows (default)",
         "Keep above other windows",
         "Start minimized",
     ] {
@@ -3516,7 +3539,7 @@ fn the_buttons_of_the_profiles_stay_apart(
     let mut choices = choices.map(|c| (c.accesskit_node().label(), c.rect()));
     let choice = choices.find(|(label, _)| label.as_ref().is_some_and(|l| l.starts_with(&name)));
     let choice = choice.unwrap().1;
-    let buttons = ["+ New…", "Clone…", "Remove…", "Make default"];
+    let buttons = ["+ New…", "Clone", "Remove…", "Make default"];
     let rects = buttons.map(|b| gui.harness.get_by_label(b).rect());
     for pair in rects.windows(2) {
         prop_assert!(pair[0].right() <= pair[1].left(), "{:?}", pair);
@@ -3924,7 +3947,7 @@ fn undoing_leaves_text_fields_and_other_profiles_alone() {
     gui.harness.state_mut().change_dictionaries(action);
     gui.run();
     assert!(gui.app().next_edit(false).is_some());
-    gui.harness.state_mut().ask_new_profile(false);
+    gui.harness.state_mut().ask_new_profile();
     gui.run();
     gui.type_text("a");
     gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
@@ -4024,17 +4047,20 @@ fn grabbing_a_dictionary_does_not_scroll(
     #[strategy(-6.0..6.0f32)] moved: f32,
 ) {
     let dir = directory();
-    let (mut gui, names) = with_dictionaries_on(os, dir.path());
+    let (mut gui, names_of_rows) = with_dictionaries_on(os, dir.path());
     let height = 400.0;
     gui.harness.set_size(vec2(width, height));
     gui.run();
     gui.scroll(scrolled);
-    let start = row(&gui, &names[index]).rect().center();
+    let start = row(&gui, &names_of_rows[index]).rect().center();
     // Dragging out of what shows does scroll.
-    let names = gui.harness.query_by_label("Dictionaries");
-    let top = names.map_or(60.0, |names| names.rect().bottom());
+    let title = gui.harness.query_by_label("Dictionaries of default");
+    let top = title.map_or(60.0, |title| title.rect().bottom());
     prop_assume!((top + 16.0..height - 30.0).contains(&start.y));
-    let below = |gui: &Gui| gui.harness.get_by_label("System dictionaries").rect();
+    let end = gui.harness.get_by_label("System dictionaries").rect().top();
+    prop_assume!(start.y < end - 50.0);
+    let other = names_of_rows[(index + 1) % names_of_rows.len()].clone();
+    let below = |gui: &Gui| row(gui, &other).rect();
     let place = below(&gui);
     gui.harness.drag_at(start);
     gui.run();
@@ -4305,9 +4331,9 @@ fn the_controls_of_the_bar_fill_it(
     click(&mut gui, "Settings");
     prop_assert!(!gui.app().show_settings);
     click(&mut gui, "Profile");
-    prop_assert!(gui.shows("New profile…"));
+    prop_assert!(gui.shows("Edit profile"));
     click(&mut gui, "Profile");
-    prop_assert!(!gui.shows("New profile…"));
+    prop_assert!(!gui.shows("Edit profile"));
     let status = view::widgets::capitalized(&gui.app().connection().0);
     click(&mut gui, &status);
     prop_assert!(gui.shows("Looking for devices"));
@@ -4628,7 +4654,7 @@ fn a_button_of_the_bar_picks_the_layout(
     prop_assert!(!is_beside(&gui));
     for (label, layout, beside) in [
         ("Columns", WindowLayout::Columns, is_wide),
-        ("Rows", WindowLayout::Rows, false),
+        ("Rows (default)", WindowLayout::Rows, false),
         ("Auto", WindowLayout::Auto, by_shape),
     ] {
         let button = gui.harness.get_by_label("Layout").rect();
@@ -4650,7 +4676,7 @@ fn the_whole_row_of_a_choice_is_clickable() {
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Application);
     for (label, layout) in [
-        ("Rows", WindowLayout::Rows),
+        ("Rows (default)", WindowLayout::Rows),
         ("Columns", WindowLayout::Columns),
     ] {
         let choice = gui
@@ -4792,8 +4818,8 @@ fn a_changed_number_is_set_back(#[strategy(1..1000usize)] levels: usize) {
     prop_assert_eq!(gui.app().session.settings(), default);
 }
 
-/// Checks that the path of a new dictionary keeps a usable width, with its buttons below it if they
-/// leave too little.
+/// Checks that the path of a new dictionary keeps a usable width, with the buttons that take a file
+/// beside it, and that of the system below if they leave too little.
 #[proptest(cases = 12)]
 fn the_path_of_a_new_dictionary_stays_wide(#[strategy(420.0..1400.0f32)] width: f32) {
     let dir = directory();
@@ -4805,14 +4831,14 @@ fn the_path_of_a_new_dictionary_stays_wide(#[strategy(420.0..1400.0f32)] width: 
     let path = rect("Dictionary path");
     prop_assert!(path.width() >= 200.0, "{path}");
     let buttons = ["Add", "Open…", "System dictionaries"].map(rect);
-    let is_below = buttons[0].top() >= path.bottom();
     for button in buttons {
-        prop_assert_eq!(button.top() >= path.bottom(), is_below);
-        prop_assert!(is_below || button.left() >= path.right());
         prop_assert!(button.right() <= width - 14.0);
     }
-    prop_assert!(buttons[0].right() <= buttons[1].left());
-    prop_assert!(buttons[1].right() <= buttons[2].left());
+    let [add, open, system] = buttons;
+    prop_assert!(path.right() <= add.left() && add.right() <= open.left());
+    prop_assert!((add.center().y - path.center().y).abs() < 2.0);
+    prop_assert!((open.center().y - path.center().y).abs() < 2.0);
+    prop_assert!(open.right() <= system.left() || path.bottom() <= system.top());
 }
 
 /// Checks that the window does not scroll by itself as another tab below the keyboard opens.
@@ -5080,4 +5106,109 @@ fn reading_files_shows_everywhere() {
         gui.run();
         assert!(!gui.shows("Loading profile quiet"), "{page}");
     }
+}
+
+/// Checks that the default choice of a setting says so, whichever is picked, and no other does.
+#[test]
+fn the_default_choice_says_so() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    gui.click("Output");
+    for picked in ["After words", "Before words (default)"] {
+        gui.click(picked);
+        assert!(gui.shows("Before words (default)"));
+        assert!(gui.shows("After words"));
+    }
+    gui.click("Application");
+    for name in [
+        "System (default)",
+        "Light",
+        "Dark",
+        "Rows (default)",
+        "Columns",
+    ] {
+        assert!(gui.shows(name), "{name}");
+    }
+}
+
+/// Checks that the list of the profiles in the bar notes the default, and the bar itself does not.
+#[test]
+fn only_the_open_list_of_profiles_notes_the_default() {
+    let dir = directory();
+    let path = dir.path().join("config.toml");
+    let config = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("default_profile = \"quiet\"\n{config}")).unwrap();
+    let mut gui = Gui::new(dir.path());
+    assert!(!gui.shows("quiet (default)"));
+    gui.pick("Profile", "quiet (default)");
+    assert_eq!(gui.app().session.profile_name(), "quiet");
+    assert!(!gui.shows("quiet (default)"));
+}
+
+/// Checks that the lookup tells that there is nothing to look in.
+#[test]
+fn the_lookup_tells_that_there_are_no_dictionaries() {
+    let dir = directory();
+    let config = "[profiles.default]\ndictionaries = []\n";
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    let mut gui = Gui::new(dir.path());
+    let note = "This profile has no dictionaries to look in";
+    assert!(!gui.shows(note));
+    gui.harness.state_mut().lookup.text = "cat".to_owned();
+    gui.run();
+    assert!(gui.shows(note));
+}
+
+/// Checks that the bar shows as much of the names of the devices as there is room for.
+#[proptest(cases = 16)]
+fn the_bar_cuts_the_names_of_the_devices(#[strategy(420.0..1000.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    for setting in [Setting::GeminiPr(true), Setting::Keyboard(true)] {
+        gui.harness.state_mut().set(setting);
+    }
+    gui.harness.set_size(vec2(width, 900.0));
+    gui.run();
+    let name = view::widgets::capitalized(&gui.app().connection().0);
+    let rect = |label: &str| gui.harness.get_by_label(label).rect();
+    let (devices, layout) = (rect(&name), rect("Layout"));
+    prop_assert!(devices.right() <= layout.left() + 0.5);
+    // Either all of it shows or it takes the room, unless that is too little for any of it.
+    let left = layout.left() - rect("Steno").right() - 16.0;
+    prop_assert!(
+        devices.width() >= left.min(190.0) - 14.0 || left < 72.0,
+        "{devices} {left}"
+    );
+}
+
+/// Checks that the controls below the dictionaries stay where they are in the tab, however many
+/// there are to scroll.
+#[proptest(cases = 12)]
+fn the_controls_of_the_dictionaries_stay(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(900.0..1300.0f32)] height: f32,
+    #[strategy(1..30usize)] count: usize,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, height));
+    gui.run();
+    gui.click("Dictionaries");
+    let places = |gui: &Gui| {
+        ["Open…", "System dictionaries", "Add translation…"]
+            .map(|label| gui.harness.get_by_label(label).rect())
+    };
+    let before = places(&gui);
+    for i in 0..count {
+        let path = dir.path().join(format!("more{i}.json"));
+        fs::write(&path, "{}").unwrap();
+        prop_assert!(
+            gui.harness
+                .state_mut()
+                .add_dictionary(path.to_str().unwrap())
+        );
+    }
+    gui.run();
+    prop_assert_eq!(places(&gui), before);
 }

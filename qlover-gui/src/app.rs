@@ -173,10 +173,7 @@ pub(crate) enum ProfileToName {
     /// Profile of the configuration, by the name that it has.
     Old(String),
     /// Profile that is only added once it has a name.
-    New {
-        /// Whether it is a copy of the one in use, instead of having the default settings.
-        copy: bool,
-    },
+    New,
 }
 
 /// Profile that the user names in its place in the list.
@@ -1408,14 +1405,25 @@ impl App {
 
     /// Shows the text field that names a new profile, which has the default settings or is a copy
     /// of the one in use.
-    pub(crate) fn ask_new_profile(&mut self, copy: bool) {
+    pub(crate) fn ask_new_profile(&mut self) {
         self.show_settings = true;
         self.settings_page = SettingsPage::Profiles;
         self.named_profile = Some(NamedProfile {
-            profile: ProfileToName::New { copy },
+            profile: ProfileToName::New,
             typed: String::new(),
             takes_focus: true,
         });
+    }
+
+    /// Adds a copy of the profile in use, under a name that is not taken, and switches to it.
+    pub(crate) fn clone_profile(&mut self) {
+        let names = self.session.config().profile_names();
+        let copy = format!("{} copy", self.session.profile_name());
+        let numbered = (2..).map(|i| format!("{copy} {i}"));
+        let mut free = std::iter::once(copy.clone()).chain(numbered);
+        if let Some(name) = free.find(|name| !names.contains(&name.as_str())) {
+            self.add_profile(&name, true, false);
+        }
     }
 
     /// Adds a profile and switches to it. It has the default settings, or is a copy of the one in

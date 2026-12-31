@@ -58,7 +58,7 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
     let mut moved = None;
     let (mut add_new, mut add_copy) = (false, false);
     let names = config.profile_names();
-    let is_new = |p: &NamedProfile| matches!(p.profile, ProfileToName::New { .. });
+    let is_new = |p: &NamedProfile| matches!(p.profile, ProfileToName::New);
     let names_new = named.as_ref().is_some_and(is_new);
     let mut buttons = Vec::new();
     let default = config.profile_name(None);
@@ -71,7 +71,7 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
         }
         let is_named = |p: &&mut NamedProfile| match &p.profile {
             ProfileToName::Old(old) => old == name,
-            ProfileToName::New { .. } => false,
+            ProfileToName::New => false,
         };
         if let Some(profile) = named.as_mut().filter(is_named) {
             let (field, end) = draw_named_profile(ui, profile, loads);
@@ -136,8 +136,8 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
                 .on_disabled_hover_text(NAME_FIRST)
                 .clicked();
             add_copy = ui
-                .button(text("Clone…"))
-                .on_hover_text(format!("Add a clone of {shown}"))
+                .button(text("Clone"))
+                .on_hover_text(format!("Add a copy of {shown}"))
                 .on_disabled_hover_text(NAME_FIRST)
                 .clicked();
             remove = ui
@@ -180,9 +180,9 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
             _ if end == NamingEnd::Cancel => true,
             ProfileToName::Old(name) if typed == name => true,
             ProfileToName::Old(name) => app.rename_profile(name, typed) || !retries,
-            ProfileToName::New { .. } if typed.is_empty() => true,
-            ProfileToName::New { copy } => {
-                app.add_profile(typed, *copy, retries);
+            ProfileToName::New if typed.is_empty() => true,
+            ProfileToName::New => {
+                app.add_profile(typed, false, retries);
                 false
             }
         };
@@ -196,8 +196,11 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
     if let Some(name) = switch {
         app.switch_profile(&name);
     }
-    if add_new || add_copy {
-        app.ask_new_profile(add_copy);
+    if add_new {
+        app.ask_new_profile();
+    }
+    if add_copy {
+        app.clone_profile();
     }
 }
 
@@ -221,8 +224,7 @@ fn draw_named_profile(
 ) -> (egui::Response, Option<NamingEnd>) {
     let hint = match profile.profile {
         ProfileToName::Old(_) => "Profile name",
-        ProfileToName::New { copy: false } => "Name of the new profile",
-        ProfileToName::New { copy: true } => "Name of the clone",
+        ProfileToName::New => "New profile name",
     };
     let edit = TextEdit::singleline(&mut profile.typed).hint_text(hint);
     let (margin, width) = (field_margin(ui), ui.available_width());
@@ -296,9 +298,7 @@ fn draw_profile_button(
             .fixed_pos(place + (at - from))
             .show(ui.ctx(), |ui| ui.add(Radio::new(selected, label)));
     }
-    button.on_hover_text(
-        "Double-click it or press F2 to rename it; drag it, or press Alt and up or down, to move it",
-    )
+    button
 }
 
 /// Draws a line between the profiles where the dragged one would go, which takes the place of the

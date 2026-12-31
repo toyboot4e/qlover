@@ -14,3 +14,4 @@ cc 89746749f7934dd0f6315bd506481f6133df9621ffbb728402bb1244ea4d52c4 # shrinks to
 cc 741a557c488d0d70960f47b257f351e20166cc63290061f948fc503817f6a684 # shrinks to input = _ControlsStayWhereTheyAreArgs { events: [Failed("a")], width: 420.0, os: Mac }
 cc 3bb97b83e2971ec7973f99ed84f471aaedfc639b1826012e6b895a04e4d761c5 # shrinks to input = _AButtonOfTheBarPicksTheLayoutArgs { width: 420.0, height: 920.9818 }
 cc ecde243b035b64192bb40ee70ce2e78dd812c1c8bd013e34dc3f9e774594ffa6 # shrinks to input = _ThePathOfANewDictionaryStaysWideArgs { width: 551.6642 }
+cc 37e7f6ba70673736ebb818f93f667e0e28d8ccf5949d0ab42f9a7faf180a32c3 # shrinks to input = _ControlsStayWhereTheyAreArgs { events: [Failed("aw n  shw jdy     g   x   e y  ia vr  e mtkru     y f x  f  mph  we tsyd  cn xkmf rl   q  c")], width: 1000.0, os: Mac }
