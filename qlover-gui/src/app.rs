@@ -289,6 +289,8 @@ pub(crate) struct App {
     pub plugin_url: String,
     /// Installation or update of plugins under way.
     installing: Option<Installing>,
+    /// Source that is fetched or removed, until the plugins are read again after it.
+    source_change: Option<SourceChange>,
     /// What the last installation or update did, until the user closes the notice of it.
     pub installed: Option<Installed>,
     /// Why the last installation or update failed, if it did.
@@ -519,6 +521,17 @@ struct Installing {
     events: mpsc::Receiver<Installation>,
 }
 
+/// Optional source of a plugin that is fetched or removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SourceChange {
+    /// Folder of the plugin.
+    pub plugin: PathBuf,
+    /// Name of the source.
+    pub name: String,
+    /// Whether it is fetched, instead of removed.
+    pub fetched: bool,
+}
+
 /// Why a command on plugins failed.
 #[derive(Debug)]
 pub(crate) struct InstallFailure {
@@ -526,6 +539,8 @@ pub(crate) struct InstallFailure {
     pub done: &'static str,
     /// Folder of the plugin, if it was only a source of it.
     pub plugin: Option<PathBuf>,
+    /// Name of the source, if it was only that.
+    pub source: Option<String>,
     /// Reason.
     pub error: anyhow::Error,
 }
@@ -539,7 +554,8 @@ pub(crate) struct ReplacedPlugin {
     target: String,
 }
 
-/// Plugins or a source that were just installed, updated or uninstalled.
+/// Plugins that were just installed, updated or uninstalled, or a source whose change left a
+/// problem.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Installed {
     /// Name of the plugin or source, or `all plugins`.
@@ -631,6 +647,7 @@ impl App {
             config_dir: String::new(),
             plugin_url: String::new(),
             installing: None,
+            source_change: None,
             installed: None,
             install_error: None,
             install_plugin,
@@ -897,6 +914,7 @@ impl App {
                 Err(mpsc::TryRecvError::Disconnected) => {
                     let message = format!("{} not loaded: it crashed", loading.what);
                     self.loading = None;
+                    self.source_change = None;
                     self.push(Entry::Error(message));
                 }
             }
@@ -2042,16 +2060,28 @@ impl App {
 
     /// Fetches or removes an optional source of the plugin of a folder.
     pub(crate) fn set_source(&mut self, dir: &Path, source: String, fetched: bool) {
+        if self.is_installing() {
+            return;
+        }
         let command = if fetched { "fetch" } else { "unfetch" };
-        self.run_install(command, dir.to_string_lossy().into_owned(), Some(source));
+        self.source_change = Some(SourceChange {
+            plugin: dir.to_owned(),
+            name: source.clone(),
+            fetched,
+        });
+        self.start_install(command, dir.to_string_lossy().into_owned(), Some(source));
     }
 
     /// Runs a command on plugins in another thread, as they are downloaded. All of the window goes
     /// on meanwhile.
     fn run_install(&mut self, command: &'static str, target: String, source: Option<String>) {
-        if self.is_installing() {
-            return;
+        if !self.is_installing() {
+            self.start_install(command, target, source);
         }
+    }
+
+    /// Runs a command as [`run_install`](Self::run_install) does, while no other one runs.
+    fn start_install(&mut self, command: &'static str, target: String, source: Option<String>) {
         let (tx, events) = mpsc::channel();
         let (install, ctx) = (self.install_plugin, self.ctx.clone());
         let of_source = source.as_deref().unwrap_or_default();
@@ -2081,9 +2111,9 @@ impl App {
         self.install_error = None;
     }
 
-    /// Returns whether plugins are being installed or updated.
+    /// Returns whether plugins or their sources are being changed.
     pub(crate) fn is_installing(&self) -> bool {
-        self.installing.is_some()
+        self.installing.is_some() || self.source_change.is_some()
     }
 
     /// Returns the command that runs on plugins, if any.
@@ -2091,12 +2121,9 @@ impl App {
         self.installing.as_ref().map(|i| i.command)
     }
 
-    /// Returns the folder of the plugin and the name of the source that is being fetched or
-    /// removed, if any.
-    pub(crate) fn changing_source(&self) -> Option<(PathBuf, String)> {
-        let installing = self.installing.as_ref()?;
-        let source = installing.source.clone()?;
-        Some((installing.target.clone().into(), source))
+    /// Returns the source that is being fetched or removed, if any.
+    pub(crate) fn changing_source(&self) -> Option<&SourceChange> {
+        self.source_change.as_ref()
     }
 
     /// Logs what the installation or update of plugins prints. Once it ends, reads the plugins
@@ -2155,7 +2182,10 @@ impl App {
                     |session| Ok(session.reload_plugins()?),
                     |app, update: anyhow::Result<Update>| {
                         installed.problem = update.as_ref().err().map(|e| format!("{e:#}"));
-                        app.installed = Some(installed);
+                        app.source_change = None;
+                        if installed.plugin.is_none() || installed.problem.is_some() {
+                            app.installed = Some(installed);
+                        }
                         app.reloaded(update, "plugins");
                     },
                 );
@@ -2167,9 +2197,11 @@ impl App {
                     None => "plugin",
                 };
                 self.push(Entry::Error(format!("{what} not {done}: {e:#}")));
+                self.source_change = None;
                 self.install_error = Some(InstallFailure {
                     done,
                     plugin,
+                    source,
                     error: e,
                 });
                 // Others may be updated, or a part of this one.

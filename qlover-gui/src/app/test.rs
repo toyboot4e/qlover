@@ -48,7 +48,7 @@ use test_strategy::proptest;
 
 use super::{
     App, DictionaryAction, Entry, GitMissing, InstallFailure, Installed, LOG_CAPACITY, LogTab,
-    Reading, SettingsPage, TrayAction, Window,
+    Reading, SettingsPage, SourceChange, TrayAction, Window,
 };
 use crate::{
     theme,
@@ -1371,7 +1371,7 @@ fn optional_sources_are_fetched_and_removed(
 }
 
 /// Checks that an optional source is fetched and removed by the folder of its plugin, and that the
-/// window tells how it went.
+/// window tells only of a failure.
 #[test]
 fn an_optional_source_tells_how_its_download_ends() {
     let dir = directory();
@@ -1385,17 +1385,73 @@ fn an_optional_source_tells_how_its_download_ends() {
     };
     gui.open_plugins();
     let plugin = Path::new("plugins/mine");
-    for (fetched, notice) in [
-        (true, "Downloaded words"),
-        (false, "Not removed: no unfetch"),
-    ] {
+    for fetched in [true, false] {
         let app = gui.harness.state_mut();
         app.set_source(plugin, "words".to_owned(), fetched);
-        let changing = Some((plugin.to_owned(), "words".to_owned()));
-        assert_eq!(gui.app().changing_source(), changing);
+        let changing = SourceChange {
+            plugin: plugin.to_owned(),
+            name: "words".to_owned(),
+            fetched,
+        };
+        assert_eq!(gui.app().changing_source(), Some(&changing));
         gui.wait_for_plugin();
-        assert!(gui.shows(notice));
+        assert_eq!(gui.app().changing_source(), None);
+        assert_eq!(gui.app().installed, None);
+        assert_eq!(gui.shows("words not removed: no unfetch"), !fetched);
     }
+}
+
+/// Checks that the checkbox of an optional source changes once by a click, and goes back once if
+/// that fails.
+#[proptest(cases = 12)]
+fn the_checkbox_of_an_optional_source_does_not_flicker(fetched: bool, fails: bool) {
+    let dir = directory();
+    let folder = dir.path().join("plugins/mine");
+    let name = if fails { "offline" } else { "words" };
+    let files = folder.join("sources").join(name);
+    fs::create_dir_all(if fetched { &files } else { &folder }).unwrap();
+    let rev = "0".repeat(40);
+    let toml =
+        format!("format = 1\n[sources.{name}]\ngit = \"url\"\nrev = {rev:?}\noptional = true\n");
+    fs::write(folder.join("plugin.toml"), toml).unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().install_plugin = |command, plugin, source, _| {
+        let source = source.unwrap();
+        if source == "offline" {
+            return Err(io::Error::other("offline").into());
+        }
+        let files = Path::new(plugin).join("sources").join(source);
+        if command == "fetch" {
+            fs::create_dir_all(files)?;
+        } else {
+            fs::remove_dir_all(files)?;
+        }
+        Ok(())
+    };
+    gui.open_plugins();
+    let toggled = |gui: &Gui| {
+        let check = gui.harness.get_by_role_and_label(Role::CheckBox, name);
+        check.accesskit_node().toggled() == Some(Toggled::True)
+    };
+    prop_assert_eq!(toggled(&gui), fetched);
+    gui.harness
+        .get_by_role_and_label(Role::CheckBox, name)
+        .click();
+    let mut states = vec![fetched];
+    while gui.app().is_installing() || states.len() == 1 {
+        gui.harness.step();
+        states.push(toggled(&gui));
+    }
+    gui.run();
+    states.push(toggled(&gui));
+    states.dedup();
+    let expected = if fails {
+        vec![fetched, !fetched, fetched]
+    } else {
+        vec![fetched, !fetched]
+    };
+    prop_assert_eq!(states, expected);
+    prop_assert_eq!(&gui.app().installed, &None);
 }
 
 /// Checks that how a fetch or a removal ends shows below the sources of its plugin, above the next
@@ -1423,6 +1479,7 @@ fn the_end_of_a_download_shows_below_its_plugin(
     let failure = fails.then(|| InstallFailure {
         done: "downloaded",
         plugin: plugin.clone(),
+        source: Some("s0".to_owned()),
         error: io::Error::other("offline").into(),
     });
     let installed = (!fails).then(|| Installed {
@@ -1430,7 +1487,7 @@ fn the_end_of_a_download_shows_below_its_plugin(
         done: "downloaded",
         plugin,
         from_welcome: false,
-        problem: None,
+        problem: Some("no system".to_owned()),
     });
     let dirs = [PluginsDir::User(plugins_dir)];
     let mut harness = Harness::new_ui(|ui| {
@@ -1449,9 +1506,9 @@ fn the_end_of_a_download_shows_below_its_plugin(
     harness.set_size(vec2(800.0, 1200.0));
     harness.run();
     let notice = if fails {
-        "Not downloaded: offline"
+        "s0 not downloaded: offline"
     } else {
-        "Downloaded s0"
+        "s0 downloaded, but the plugins do not load: no system"
     };
     let notice = harness.get_by_label(notice).rect();
     let [one, two] = ["one", "two"].map(|name| harness.get_by_label(name).rect());

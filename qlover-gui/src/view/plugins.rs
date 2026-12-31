@@ -18,7 +18,7 @@ use super::widgets::{
     collapsing_row, confirm, draw_error, draw_field_row, draw_group, draw_link, draw_section,
     draw_section_line, fill_row, from_right, palette, section_title, split_row,
 };
-use crate::app::{App, GitMissing, InstallFailure, Installed};
+use crate::app::{App, GitMissing, InstallFailure, Installed, SourceChange};
 
 /// Why the buttons of the plugins are disabled while one is installed or updated.
 const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
@@ -28,20 +28,37 @@ const OPEN_SOURCES: usize = 8;
 
 /// Draws why the last command on plugins failed.
 fn draw_failure(ui: &mut Ui, failure: &InstallFailure) {
-    let InstallFailure { done, error, .. } = failure;
+    let InstallFailure {
+        done,
+        source,
+        error,
+        ..
+    } = failure;
     if error.is::<GitMissing>() {
         draw_git_advice(ui);
     } else {
-        draw_error(ui, &format!("Not {done}: {error:#}"));
+        let what = match source {
+            Some(source) => format!("{source} not"),
+            None => "Not".to_owned(),
+        };
+        draw_error(ui, &format!("{what} {done}: {error:#}"));
     }
 }
 
 /// Draws what the last command on plugins did.
 fn draw_installed(ui: &mut Ui, installed: &Installed) {
-    let what = capitalized(installed.done);
-    ui.colored_label(palette(ui).good, format!("{what} {}", installed.name));
+    let Installed { name, done, .. } = installed;
+    if installed.plugin.is_none() {
+        let what = capitalized(done);
+        ui.colored_label(palette(ui).good, format!("{what} {name}"));
+    }
     if let Some(problem) = &installed.problem {
-        draw_error(ui, problem);
+        let problem = if installed.plugin.is_some() {
+            format!("{name} {done}, but the plugins do not load: {problem}")
+        } else {
+            problem.clone()
+        };
+        draw_error(ui, &problem);
     }
 }
 
@@ -197,8 +214,8 @@ pub(crate) struct PluginList<'a, 'b> {
     pub(crate) systems: &'a [SystemSource],
     /// Whether a command on plugins runs.
     pub(crate) installing: bool,
-    /// Folder of the plugin and name of the source that the command is on, if it is on one.
-    pub(crate) changing: Option<(PathBuf, String)>,
+    /// Source that the command is on, if it is on one.
+    pub(crate) changing: Option<&'b SourceChange>,
     /// What the last command did, which shows here if it was on a source.
     pub(crate) installed: Option<&'b Installed>,
     /// Why the last command failed, which shows here if it was on a source.
@@ -393,12 +410,11 @@ fn draw_source<'a>(
     source: &OptionalSource<'a>,
     list: &PluginList<'_, '_>,
 ) -> Option<PluginsAction<'a>> {
-    let is_changing = list
+    let change = list
         .changing
-        .as_ref()
-        .is_some_and(|(dir, name)| dir == plugin && name == source.name);
+        .filter(|change| change.plugin == plugin && change.name == source.name);
     let is_of_user = is_of_user(plugin, list.dirs);
-    let mut on = source.fetched != is_changing;
+    let mut on = change.map_or(source.fetched, |change| change.fetched);
     let behind = ui.painter().add(egui::Shape::Noop);
     let row = ui.horizontal(|ui| {
         ui.set_min_height(ROW);
@@ -406,7 +422,7 @@ fn draw_source<'a>(
         let enabled = is_of_user && !list.installing;
         let check = ui
             .add_enabled(enabled, egui::Checkbox::new(&mut on, source.name))
-            .on_hover_text(if source.fetched {
+            .on_hover_text(if on {
                 "Remove its files"
             } else {
                 "Download it"
@@ -420,10 +436,10 @@ fn draw_source<'a>(
         if enabled {
             fill_row(ui, behind, &check, false);
         }
-        let text = match (is_changing, source.fetched) {
-            (true, false) => "Downloading…",
-            (true, true) => "Removing…",
-            _ => source.description.unwrap_or_default(),
+        let text = match change.map(|change| change.fetched) {
+            Some(true) => "Downloading…",
+            Some(false) => "Removing…",
+            None => source.description.unwrap_or_default(),
         };
         let id = ("source", plugin, source.name);
         let text = LongText::new(ui, id, RichText::new(text).weak());
