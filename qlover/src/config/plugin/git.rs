@@ -47,6 +47,15 @@ pub enum InstallError {
         /// How it ended.
         status: ExitStatus,
     },
+    /// Sources of a plugin cannot be fetched, though the others are.
+    #[error("cannot fetch {}", names.join(", "))]
+    Sources {
+        /// Names of the sources.
+        names: Vec<String>,
+        /// Error of the first one.
+        #[source]
+        source: Box<InstallError>,
+    },
     /// A folder that is not needed anymore cannot be removed.
     #[error("cannot remove {}", path.display())]
     Remove {
@@ -268,11 +277,24 @@ fn origin(name: &str, dir: &Path) -> Result<String, InstallError> {
 }
 
 /// Installs the plugin of a URL like [`install`], under a name.
+///
+/// Sources that cannot be fetched are only worth a warning, as other systems may not need them,
+/// but do not replace a plugin that may have them.
 fn install_as(name: &str, url: &str, plugins: &Path, replace: bool) -> Result<(), InstallError> {
     let dir = plugins.join(name);
+    let exists = fs::symlink_metadata(&dir).is_ok();
     make_dir(&dir, replace, |partial| {
         run(partial, &["clone", "--quiet", "--", url, "."])?;
-        fetch_sources(partial)
+        match fetch_sources(partial) {
+            Err(e @ InstallError::Sources { .. }) if !exists => {
+                eprintln!(
+                    "warning: {e}: what needs them does not work until `qlover plugin fetch \"{}\"` does",
+                    dir.display()
+                );
+                Ok(())
+            }
+            fetched => fetched,
+        }
     })?;
     println!("installed {name} into {}", dir.display());
     Ok(())
@@ -333,7 +355,12 @@ fn update_dir(dir: &Path) -> Result<(), InstallError> {
     fetch_sources(dir)
 }
 
-/// Fetches the sources of the plugin of a folder that are not at their commits.
+/// Fetches the sources of the plugin of a folder that are not at their commits. One that fails does
+/// not keep the others from it.
+///
+/// # Errors
+///
+/// Returns [`InstallError::Sources`] with those that failed, once all are done.
 fn fetch_sources(dir: &Path) -> Result<(), InstallError> {
     let plugin =
         Plugin::read(String::new(), dir.to_owned()).map_err(|e| InstallError::Plugin(e.into()))?;
@@ -348,20 +375,37 @@ fn fetch_sources(dir: &Path) -> Result<(), InstallError> {
         path: ignore,
         source,
     })?;
+    let mut failed = Vec::new();
+    let mut first = None;
     for (name, source) in &plugin.sources {
-        let path = sources.join(name);
-        if !path.join(".git").exists() {
-            println!("fetching {name}");
-            make_dir(&path, false, |partial| {
-                run(partial, &["init", "--quiet"])?;
-                check_out(partial, source)
-            })?;
-        } else if !is_at(&path, &source.rev)? {
-            println!("fetching {name}");
-            check_out(&path, source)?;
+        if let Err(e) = fetch_source(name, source, &sources) {
+            failed.push(name.clone());
+            first.get_or_insert(e);
         }
     }
-    Ok(())
+    first.map_or(Ok(()), |e| {
+        Err(InstallError::Sources {
+            names: failed,
+            source: Box::new(e),
+        })
+    })
+}
+
+/// Fetches a source into its folder in that of the sources, unless it is at its commit.
+fn fetch_source(name: &str, source: &Source, sources: &Path) -> Result<(), InstallError> {
+    let path = sources.join(name);
+    if !path.join(".git").exists() {
+        println!("fetching {name}");
+        make_dir(&path, false, |partial| {
+            run(partial, &["init", "--quiet"])?;
+            check_out(partial, source)
+        })
+    } else if !is_at(&path, &source.rev)? {
+        println!("fetching {name}");
+        check_out(&path, source)
+    } else {
+        Ok(())
+    }
 }
 
 /// Returns whether a git repository is at a commit.

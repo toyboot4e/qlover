@@ -118,17 +118,44 @@ fn a_source_at_its_commit_is_not_fetched_again() {
 #[test]
 fn a_failed_installation_leaves_nothing() {
     let repositories = Repositories::new("old");
-    repositories.pin(&"0".repeat(40));
-    assert!(matches!(
-        repositories.install(),
-        Err(InstallError::Git { command, .. }) if command == "fetch"
-    ));
     commit(&repositories.plugin(), "plugin.toml", "format = 2\n");
     assert!(matches!(
         repositories.install(),
         Err(InstallError::Plugin(e)) if matches!(*e, ConfigError::Plugin { .. })
     ));
     assert_eq!(fs::read_dir(repositories.plugins()).unwrap().count(), 0);
+}
+
+/// Checks that a plugin installs with the sources that can be fetched, and gets the others once
+/// they can be.
+#[test]
+fn a_source_that_cannot_be_fetched_leaves_the_others() {
+    let repositories = Repositories::new("old");
+    let rev = output(&repositories.source(), &["rev-parse", "HEAD"]);
+    let source = repositories.source();
+    let gone = repositories.dir.path().join("gone");
+    let toml = format!(
+        "format = 1\n[sources.a]\ngit = {gone:?}\nrev = {rev:?}\n\
+         [sources.words]\ngit = {source:?}\nrev = {rev:?}\n"
+    );
+    commit(&repositories.plugin(), "plugin.toml", &toml);
+    repositories.install().unwrap();
+    assert_eq!(repositories.installed(), "old");
+    let installed = repositories.plugins().join("steno");
+    assert!(!installed.join("sources/a").exists());
+    for result in [
+        fetch_sources(&installed),
+        update(None, &repositories.plugins()),
+    ] {
+        assert!(matches!(
+            result,
+            Err(InstallError::Sources { names, .. }) if names == ["a"]
+        ));
+    }
+
+    fs::rename(&source, &gone).unwrap();
+    fetch_sources(&installed).unwrap();
+    assert!(installed.join("sources/a/words.json").exists());
 }
 
 /// Checks that a plugin is replaced as a whole, but stays if the new one cannot be had, and that
@@ -318,10 +345,10 @@ fn an_installation_replaces_nothing() {
     fs::remove_dir(&taken).unwrap();
     repositories.install().unwrap();
     fs::remove_dir_all(taken.join("sources/words/.git")).unwrap();
-    assert!(matches!(
-        fetch_sources(&taken),
-        Err(InstallError::Exists(path)) if path == taken.join("sources/words")
-    ));
+    let Err(InstallError::Sources { source, .. }) = fetch_sources(&taken) else {
+        panic!("the folder of the source is taken");
+    };
+    assert!(matches!(*source, InstallError::Exists(path) if path == taken.join("sources/words")));
     assert_eq!(repositories.installed(), "old");
 }
 
