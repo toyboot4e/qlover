@@ -316,6 +316,11 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
             app.set_app(setting(on));
         }
     }
+    if let Some((_, mut on)) = app.startup
+        && check_row(ui, &mut on, "Start at login").changed()
+    {
+        app.start_at_login(on);
+    }
     ui.spacing_mut().item_spacing.y = gap;
     draw_section(ui, "Configuration folder");
     let dir = shorten_home(app.session.config().dir());

@@ -40,7 +40,10 @@ use qlover::{
     state::AppState,
 };
 
-use crate::worker::{Control, Event};
+use crate::{
+    startup::Startup,
+    worker::{Control, Event},
+};
 
 /// What to do with the [`App`] later.
 type Task = Box<dyn FnOnce(&mut App, &egui::Context) + Send>;
@@ -350,6 +353,9 @@ pub(crate) struct App {
     pub pick_folder: fn(&Path) -> Option<PathBuf>,
     /// Shows a directory in the file manager. Tests replace it.
     pub show_folder: fn(&Path) -> io::Result<()>,
+    /// Entry of the system that starts Qlover at login, if it can have one, and whether it is
+    /// there.
+    pub startup: Option<(Startup, bool)>,
     /// Change of the session under way, during which nothing else may change it.
     loading: Option<Loading>,
     /// What to do after that change, in order.
@@ -687,6 +693,7 @@ impl App {
             pick_file,
             pick_folder,
             show_folder,
+            startup: None,
             named_profile: None,
             removing_profile: false,
             resetting_keymap: None,
@@ -1560,6 +1567,30 @@ impl App {
             self.redone_next.retain(is_kept);
         }
         self.board = self.session.board();
+    }
+
+    /// Takes the entry of the system that starts Qlover at login, if there can be one.
+    pub(crate) fn set_startup(&mut self, startup: Option<Startup>) {
+        self.startup = startup.map(|startup| {
+            let is_on = startup.is_on();
+            (startup, is_on)
+        });
+    }
+
+    /// Has the system start Qlover at login, or not.
+    pub(crate) fn start_at_login(&mut self, on: bool) {
+        let Some((startup, is_on)) = &mut self.startup else {
+            return;
+        };
+        let result = startup.set(on);
+        *is_on = startup.is_on();
+        match result {
+            Ok(()) => {
+                let starts = if on { "starts" } else { "does not start" };
+                self.push(Entry::Message(format!("Qlover {starts} at login")));
+            }
+            Err(e) => self.fail("start at login not changed", e),
+        }
     }
 
     /// Switches to a profile of the configuration.

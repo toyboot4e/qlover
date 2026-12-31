@@ -23,7 +23,7 @@ use proptest::prelude::*;
 use qlover::{
     Engine, EngineCommand, EngineRequest,
     config::{
-        Config, PluginsDir, Setting, Setup, SystemSource,
+        Args, Config, PluginsDir, Setting, Setup, SystemSource,
         app::{AppSetting, AppSettings, Appearance, WindowLayout},
         plugin::Plugin,
     },
@@ -51,6 +51,7 @@ use super::{
     Reading, SettingsPage, SourceChange, TrayAction, Window,
 };
 use crate::{
+    startup::{Place, Startup},
     theme,
     view::{
         self,
@@ -5397,6 +5398,34 @@ fn the_layout_follows_the_shape_of_the_window_or_the_setting(
         WindowLayout::Auto if width > 850.0 && width > height => prop_assert!(is_beside),
         _ => {}
     }
+}
+
+/// Checks that Qlover starts at login if the user says so, and that a failure leaves it as it was.
+#[test]
+fn starting_at_login_is_a_setting() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Application);
+    assert!(!gui.shows("Start at login"));
+    let start = |gui: &mut Gui, entry: PathBuf| {
+        let place = Place::DesktopEntry(entry);
+        let startup = Startup::new(place, Path::new("/qlover"), &Args::default());
+        gui.harness.state_mut().set_startup(Some(startup));
+        gui.run();
+    };
+    let entry = dir.path().join("autostart/qlover.desktop");
+    start(&mut gui, entry.clone());
+    for on in [true, false] {
+        gui.click("Start at login");
+        assert_eq!(entry.exists(), on);
+        assert_eq!(gui.app().startup.as_ref().unwrap().1, on);
+    }
+    assert_eq!(gui.app().unread_errors, 0);
+    fs::write(dir.path().join("file"), "").unwrap();
+    start(&mut gui, dir.path().join("file/entry"));
+    gui.click("Start at login");
+    assert_eq!(gui.app().unread_errors, 1);
+    assert!(!gui.app().startup.as_ref().unwrap().1);
 }
 
 /// Checks that the window is widened for columns, and that the tabs fit beside the board then.

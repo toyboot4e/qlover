@@ -195,6 +195,9 @@ const SCREENS: &[Screen] = &[
         differs: None,
         start: Gui::new,
         open: |gui| {
+            let entry = Place::DesktopEntry("none/entry".into());
+            let startup = Startup::new(entry, Path::new("qlover"), &Args::default());
+            gui.harness.state_mut().set_startup(Some(startup));
             gui.click("Settings");
             gui.click("Application");
         },

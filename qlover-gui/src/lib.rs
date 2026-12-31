@@ -3,6 +3,7 @@
 mod app;
 #[cfg(target_os = "macos")]
 mod macos;
+mod startup;
 mod theme;
 #[cfg_attr(target_os = "linux", path = "tray/linux.rs")]
 #[cfg_attr(
@@ -26,7 +27,7 @@ use qlover::{
 #[cfg(all(feature = "dynamic", debug_assertions, not(windows)))]
 use qlover_gui_dylib as _;
 
-use crate::{app::App, tray::Tray};
+use crate::{app::App, startup::Startup, tray::Tray};
 
 /// Icon of the application, as a PNG.
 ///
@@ -158,6 +159,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     } else {
         viewport
     };
+    let startup = Startup::of_user(args);
     let options = eframe::NativeOptions {
         viewport,
         #[cfg(target_os = "macos")]
@@ -180,6 +182,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
             let (events, controls) = worker::spawn(cc.egui_ctx.clone(), start, remotes);
             let tray = Tray::new(&cc.egui_ctx);
             let mut app = App::new(session, events, controls);
+            app.set_startup(startup);
             app.has_tray = tray.as_ref().is_some_and(Tray::shows_window);
             app.greet();
             if let Some(path) = Config::default_state_path() {
