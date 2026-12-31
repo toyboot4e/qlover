@@ -61,7 +61,10 @@ fn only_a_folder_without_files_of_the_user_is_removed(
 ///
 /// The test runs itself again with a folder of the program, as setting a variable of its own
 /// process would reach the other tests.
-#[cfg(debug_assertions)]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "only debug builds take the folder of the program from a variable"
+)]
 #[test]
 fn switching_moves_every_path_and_back() {
     const NAME: &str = "config::portable::test::switching_moves_every_path_and_back";

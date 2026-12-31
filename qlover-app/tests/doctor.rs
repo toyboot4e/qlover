@@ -77,7 +77,10 @@ fn the_configuration_commands_print_what_the_doctor_reads() {
     assert!(Path::new(relative.trim_end()).is_absolute(), "{relative}");
 }
 
-#[cfg(debug_assertions)]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "only debug builds take the folder of the program from a variable"
+)]
 #[test]
 fn a_portable_folder_comes_before_those_of_the_user() {
     let dir = tempfile::tempdir().unwrap();
@@ -117,7 +120,10 @@ fn a_portable_folder_comes_before_those_of_the_user() {
     assert!(!found.contains("no system english"), "{found}");
 }
 
-#[cfg(debug_assertions)]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "only debug builds take the folder of the program from a variable"
+)]
 #[test]
 fn a_plugin_installs_into_the_portable_folder() {
     let dir = tempfile::tempdir().unwrap();
