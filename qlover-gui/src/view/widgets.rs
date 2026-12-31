@@ -73,6 +73,14 @@ pub(super) const CARD_MARGIN: f32 = 14.0;
 /// Radius of the corners of a card.
 const CARD_CORNER: u8 = 12;
 
+/// Shape of the shadow of a card, whose color is in the [`Palette`].
+const CARD_SHADOW: egui::Shadow = egui::Shadow {
+    offset: [0, 3],
+    blur: 14,
+    spread: 0,
+    color: egui::Color32::TRANSPARENT,
+};
+
 /// Returns the title of a card as it shows.
 pub(super) fn card_title(ui: &Ui, title: &str) -> RichText {
     RichText::new(title).size(17.0).color(palette(ui).accent)
@@ -90,16 +98,25 @@ pub(super) fn card_with_margin<R>(
     contents: impl FnOnce(&mut Ui) -> R,
 ) -> R {
     let colors = palette(ui);
-    Frame::new()
+    // What scrolls is clipped at the sides of the card.
+    let clip = ui.clip_rect().expand2(vec2(CARD_MARGIN, 0.0));
+    let painter = ui.painter().with_clip_rect(clip);
+    let below = painter.add(egui::Shape::Noop);
+    let card = Frame::new()
         .fill(colors.card)
-        .stroke((1.0, colors.border))
+        .stroke((1.0, colors.card_edge))
         .corner_radius(CARD_CORNER)
         .inner_margin(Margin::same(margin as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             contents(ui)
-        })
-        .inner
+        });
+    let shadow = egui::Shadow {
+        color: colors.shadow,
+        ..CARD_SHADOW
+    };
+    painter.set(below, shadow.as_shape(card.response.rect, CARD_CORNER));
+    card.inner
 }
 
 /// Draws the heading of a card, with the same line below as a row of tabs.

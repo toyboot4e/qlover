@@ -37,6 +37,9 @@ use widgets::{
 /// Narrowest window with the board next to the strokes.
 const WIDE: f32 = 752.0;
 
+/// Height of the light at the top of the window.
+const GLOW: f32 = 260.0;
+
 /// Shortest that the log gets before the window scrolls.
 const MIN_LOG: f32 = 120.0;
 
@@ -70,8 +73,9 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     draw_plugin_removal(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
     block_while_loading(app, ui.ctx());
+    paint_background(ui);
     egui::Panel::top("bar")
-        .frame(Frame::new().fill(palette(ui).background))
+        .frame(Frame::new())
         .show_separator_line(false)
         .show(ui, |ui| {
             let sense = egui::UiBuilder::new().sense(Sense::click_and_drag());
@@ -84,16 +88,13 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
                 act_as_title_bar(ui.ctx(), &bar.response);
             }
         });
-    let body = Frame::new()
-        .fill(palette(ui).background)
-        .inner_margin(Margin {
-            left: 14,
-            right: 14,
-            top: 0,
-            bottom: 14,
-        });
+    let body = Frame::new().inner_margin(Margin {
+        left: 14,
+        right: 14,
+        top: 0,
+        bottom: 14,
+    });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
-        paint_mark(ui);
         if app.show_settings {
             draw_settings(app, ui);
             return;
@@ -126,6 +127,23 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     // Strokes made in another application belong to its text.
     let focus = window_focus.or(lookup_focus);
     app.set_focus(focus.filter(|_| ui.input(|i| i.focused)));
+}
+
+/// Paints what is behind the bar and the cards.
+fn paint_background(ui: &Ui) {
+    let colors = palette(ui);
+    let window = ui.ctx().content_rect();
+    ui.painter().rect_filled(window, 0.0, colors.background);
+    let glow = window.with_max_y(window.top() + GLOW);
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(glow.left_top(), colors.glow);
+    mesh.colored_vertex(glow.right_top(), colors.glow);
+    mesh.colored_vertex(glow.left_bottom(), colors.background);
+    mesh.colored_vertex(glow.right_bottom(), colors.background);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(1, 2, 3);
+    ui.painter().add(mesh);
+    paint_mark(ui);
 }
 
 /// Adds the files dropped on the window to the dictionaries.
