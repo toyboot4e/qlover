@@ -97,8 +97,8 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
             }
         });
         ui.label(format!(
-            "It needs a steno system to translate strokes. {DEFAULT_PLUGIN} has English, Lapwing \
-             and Pinchord."
+            "It needs a steno system to translate strokes. {DEFAULT_PLUGIN} has some to get \
+             started."
         ));
         draw_portable_choice(app, ui);
         ui.horizontal_wrapped(|ui| {
@@ -598,13 +598,13 @@ fn draw_plugin_install(
     (asked.button || (ready && asked.enter)).then_some(PluginsAction::Install)
 }
 
-/// Draws the button that fills in the URL of the plugin with the systems that most users want.
+/// Draws the button that fills in the URL of the plugin with systems to get started.
 fn draw_defaults_url(ui: &mut Ui, url: &mut String) {
     ui.horizontal_wrapped(|ui| {
         if ui.button(format!("Fill in {DEFAULT_PLUGIN}")).clicked() {
             *url = DEFAULT_PLUGIN_URL.to_owned();
         }
-        ui.weak("English, Lapwing and Pinchord");
+        ui.weak("Systems to get started");
     });
 }
 

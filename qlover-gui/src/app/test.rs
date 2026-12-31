@@ -1715,7 +1715,7 @@ fn a_dismissed_welcome_stays_away() {
 
     let gui = start();
     assert!(!gui.shows("Welcome to Qlover"));
-    let is_error = |m: &Entry| matches!(m, Entry::Error(e) if e.contains("no system none"));
+    let is_error = |m: &Entry| matches!(m, Entry::Error(e) if e.ends_with("no system none"));
     assert!(gui.app().messages.iter().any(|m| is_error(&m.1)));
 }
 

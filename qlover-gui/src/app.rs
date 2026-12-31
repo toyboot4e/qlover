@@ -2231,7 +2231,19 @@ impl App {
 
     /// Logs an error with its sources.
     fn fail(&mut self, message: &str, e: impl Into<anyhow::Error>) {
-        self.push(Entry::Error(format!("{message}: {:#}", e.into())));
+        let e = e.into();
+        let config = e.downcast_ref::<ConfigError>();
+        let config = config.or_else(|| e.downcast_ref::<Arc<ConfigError>>().map(|e| &**e));
+        // The command that it tells is for the terminal, and the settings install plugins here.
+        let e = match config {
+            Some(ConfigError::UnknownSystem { name, .. }) => ConfigError::UnknownSystem {
+                name: name.clone(),
+                install: false,
+            }
+            .into(),
+            _ => e,
+        };
+        self.push(Entry::Error(format!("{message}: {e:#}")));
     }
 
     /// Appends a line to its tab of the log.
