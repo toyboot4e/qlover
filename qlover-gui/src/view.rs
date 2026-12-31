@@ -40,7 +40,7 @@ const BODY_MARGIN: f32 = 14.0;
 /// Narrowest window with the board next to the tabs.
 const WIDE: f32 = 752.0;
 
-/// Seconds that the settings, or what they covered, take to fade in.
+/// Seconds that the settings take to fade in. What they covered is back at once.
 const SETTINGS_FADE: f32 = 0.16;
 
 /// Height of the line that tells that files are read.
@@ -156,7 +156,6 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             page.multiply_opacity(eased);
             draw_settings(app, &mut page);
         } else {
-            ui.multiply_opacity(egui::emath::easing::cubic_out(1.0 - shown));
             lookup_focus = draw_main(app, ui);
         }
     });

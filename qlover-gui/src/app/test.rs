@@ -5274,3 +5274,27 @@ fn the_list_of_keyboards_previews_them(
         prop_assert_eq!(gui.app().session.board_shape(), BoardShape::ALL[from]);
     }
 }
+
+/// Checks that the settings fade in, and that what they covered shows at once as they close.
+#[test]
+fn the_settings_close_at_once() {
+    let dir = directory();
+    let setup = Setup::load(Config::load_dir(dir.path()).unwrap(), None).unwrap();
+    let mut gui = Gui::with_steps(OperatingSystem::default(), setup, 0.02);
+    let fades = |gui: &Gui| {
+        let mut shapes = gui.harness.output().shapes.iter();
+        shapes.any(|s| matches!(&s.shape, eframe::egui::Shape::Text(t) if t.opacity_factor < 1.0))
+    };
+    for open in [true, false] {
+        gui.harness
+            .key_press_modifiers(Modifiers::COMMAND, Key::Comma);
+        let faded = [(); 4].map(|()| {
+            gui.harness.step();
+            fades(&gui)
+        });
+        assert_eq!(gui.app().show_settings, open);
+        assert_eq!(faded.contains(&true), open);
+        gui.harness.run_steps(30);
+        assert!(!fades(&gui));
+    }
+}
