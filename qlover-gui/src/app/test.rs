@@ -4398,3 +4398,40 @@ fn the_settings_link_to_the_source_code() {
     let link = gui.harness.get_by_label("GitHub");
     assert_eq!(link.accesskit_node().role(), Role::Link);
 }
+
+/// Checks that the button beside that of the settings switches between columns and rows, and only
+/// shows in a window that has room for both.
+#[proptest(cases = 24)]
+fn a_button_of_the_bar_switches_the_layout(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(400.0..1400.0f32)] height: f32,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, height));
+    gui.run();
+    let labels = ["Lay out in rows", "Lay out in columns"];
+    let shown = |gui: &Gui| labels.map(|label| gui.shows(label));
+    if width < 750.0 {
+        prop_assert_eq!(shown(&gui), [false; 2]);
+        return Ok(());
+    }
+    prop_assume!(width > 800.0);
+    let is_beside = |gui: &Gui| {
+        let board = gui
+            .harness
+            .get_by_role_and_label(Role::ComboBox, "Keyboard display");
+        gui.harness.get_by_label("Lookup").rect().left() > board.rect().right()
+    };
+    for _ in 0..2 {
+        let beside = is_beside(&gui);
+        prop_assert_eq!(shown(&gui), [beside, !beside]);
+        let label = labels[usize::from(!beside)];
+        let button = gui.harness.get_by_label(label).rect();
+        let settings = gui.harness.get_by_label("Settings").rect();
+        prop_assert!(button.right() <= settings.left());
+        prop_assert!(gui.harness.get_by_label("Plover HID").rect().right() <= button.left());
+        gui.click(label);
+        prop_assert_eq!(is_beside(&gui), !beside);
+    }
+}

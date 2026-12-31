@@ -6,12 +6,18 @@ use eframe::egui::{
     text::{LayoutJob, TextFormat},
     vec2,
 };
-use qlover::input::{self, DeviceRow, DeviceStatus, Health};
+use qlover::{
+    config::app::{AppSetting, WindowLayout},
+    input::{self, DeviceRow, DeviceStatus, Health},
+};
 
-use super::widgets::{
-    BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, SETTINGS_SHORTCUT, TAB_FADE, button_text_width,
-    capitalized, check_row, draw_items, draw_link, focus_stroke, is_macos, palette, profile_label,
-    set_label, show_frames, tab_padding,
+use super::{
+    fits_columns, has_columns,
+    widgets::{
+        BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, SETTINGS_SHORTCUT, TAB_FADE,
+        button_text_width, capitalized, check_row, draw_items, draw_link, focus_stroke, is_macos,
+        palette, profile_label, set_label, show_frames, tab_padding,
+    },
 };
 use crate::app::App;
 
@@ -22,6 +28,9 @@ const STATUS_WIDTH: f32 = 130.0;
 /// [`ROW`](super::widgets::ROW). With the margins, the bar is as high as macOS centers the buttons of
 /// the window on.
 const BAR_ROW: f32 = 36.0;
+
+/// Height of the bar.
+pub(super) const BAR_HEIGHT: f32 = BAR_ROW + 2.0 * BAR_MARGIN;
 
 /// Opacity of the color behind a control under the pointer.
 const SOFT_HOVER: f32 = 0.08;
@@ -34,6 +43,9 @@ const SOFT_CORNER: u8 = 8;
 
 /// Size of the gear that shows the settings.
 const GEAR: f32 = 18.0;
+
+/// Size of the symbol of the layout.
+const LAYOUT_SYMBOL: egui::Vec2 = vec2(18.0, 15.0);
 
 /// Narrowest line of the bar with a name beside that gear.
 const NAMED_GEAR: f32 = 480.0;
@@ -93,7 +105,7 @@ fn window_buttons(ctx: &egui::Context) -> f32 {
 pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = BAR_ROW;
     let id = ui.scope_id().with("widths");
-    // As they were last drawn: the switch and the button of the settings.
+    // As they were last drawn: the switch, and the buttons of the layout and the settings.
     let last = ui.data(|d| d.get_temp::<[f32; 2]>(id)).unwrap_or_default();
     let [output, settings] = last;
     let mut widths = last;
@@ -137,9 +149,14 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
         let switch = ui.horizontal(|ui| draw_output_switch(app, ui));
         widths[0] = switch.response.rect.width();
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            widths[1] = draw_settings_button(app, ui, line >= NAMED_GEAR)
+            let right = ui.max_rect().right();
+            let mut left = draw_settings_button(app, ui, line >= NAMED_GEAR)
                 .rect
-                .width();
+                .left();
+            if fits_columns(ui.ctx()) {
+                left = draw_layout_button(app, ui).rect.left();
+            }
+            widths[1] = right - left;
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 draw_status(app, ui);
             });
@@ -238,6 +255,41 @@ fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Respon
         app.show_settings = !open;
     }
     button
+}
+
+/// Draws the button that puts the board beside the tabs or above them, whichever it is not now. Its
+/// symbol shows how they are.
+fn draw_layout_button(app: &mut App, ui: &mut Ui) -> egui::Response {
+    let columns = has_columns(app.session.config().app().layout, ui.ctx());
+    let (other, name) = if columns {
+        (WindowLayout::Rows, "Lay out in rows")
+    } else {
+        (WindowLayout::Columns, "Lay out in columns")
+    };
+    let button = soft(ui, false, |ui| {
+        let (area, button) = ui.allocate_exact_size(vec2(DOT_BUTTON, BAR_ROW), Sense::click());
+        paint_layout(ui, area.center(), columns);
+        button
+    });
+    set_label(ui, &button, name);
+    let button = button.on_hover_text(name);
+    if button.clicked() {
+        app.set_app(AppSetting::Layout(other));
+    }
+    button
+}
+
+/// Paints a window that is divided into columns or rows.
+fn paint_layout(ui: &Ui, center: egui::Pos2, columns: bool) {
+    let area = egui::Rect::from_center_size(center, LAYOUT_SYMBOL);
+    let stroke = egui::Stroke::new(1.5, palette(ui).text);
+    let painter = ui.painter();
+    painter.rect_stroke(area, 3.0, stroke, egui::StrokeKind::Inside);
+    if columns {
+        painter.vline(center.x, area.y_range(), stroke);
+    } else {
+        painter.hline(area.x_range(), center.y, stroke);
+    }
 }
 
 /// Draws the switch of the output.

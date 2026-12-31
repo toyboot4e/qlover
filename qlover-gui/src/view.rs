@@ -13,12 +13,12 @@ pub(crate) mod widgets;
 
 use eframe::egui::{
     self, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Margin, Modifiers, RichText,
-    ScrollArea, Sense, Ui,
+    ScrollArea, Sense, Ui, vec2,
 };
 use qlover::{EngineRequest, EntryField, config::app::WindowLayout};
 
 use crate::app::{App, Entry, LogTab};
-use bar::{act_as_title_bar, draw_bar, draw_permissions};
+use bar::{BAR_HEIGHT, act_as_title_bar, draw_bar, draw_permissions};
 use board::draw_board;
 use dictionaries::{draw_dictionaries, take_undo_keys};
 use icon::mark;
@@ -33,6 +33,9 @@ use widgets::{
     BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, NARROW_TABS, ROW, SETTINGS_SHORTCUT, card, counted,
     draw_tab_row, fixed_area, is_macos, palette, tab_name,
 };
+
+/// Space around the cards, except below the bar.
+const BODY_MARGIN: f32 = 14.0;
 
 /// Narrowest window with the board next to the tabs.
 const WIDE: f32 = 752.0;
@@ -82,7 +85,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             let sense = egui::UiBuilder::new().sense(Sense::click_and_drag());
             let bar = ui.scope_builder(sense, |ui| {
                 Frame::new()
-                    .inner_margin(Margin::symmetric(14, BAR_MARGIN as i8))
+                    .inner_margin(Margin::symmetric(BODY_MARGIN as i8, BAR_MARGIN as i8))
                     .show(ui, |ui| draw_bar(app, ui));
             });
             if is_macos(ui.ctx()) {
@@ -90,10 +93,10 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             }
         });
     let body = Frame::new().inner_margin(Margin {
-        left: 14,
-        right: 14,
+        left: BODY_MARGIN as i8,
+        right: BODY_MARGIN as i8,
         top: 0,
-        bottom: 14,
+        bottom: BODY_MARGIN as i8,
     });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
         if app.show_settings {
@@ -108,7 +111,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             draw_welcome_end(app, ui);
         }
         let height = ui.available_height();
-        if !has_columns(app.session.config().app().layout, ui.available_size()) {
+        if !has_columns(app.session.config().app().layout, ui.ctx()) {
             ScrollArea::vertical().show(ui, |ui| {
                 let bottom = ui.cursor().top() + height;
                 draw_board(app, ui);
@@ -134,14 +137,25 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     ui.data_mut(|d| d.insert_temp(Id::unique(HAD_FOCUS), has_focus));
 }
 
-/// Returns whether the board is beside the tabs in an area, and not above them.
-fn has_columns(layout: WindowLayout, area: egui::Vec2) -> bool {
-    let is_wide = area.x >= WIDE;
-    match layout {
-        WindowLayout::Auto => is_wide && area.x >= area.y,
-        WindowLayout::Columns => is_wide,
-        WindowLayout::Rows => false,
-    }
+/// Returns the size of what is below the bar.
+fn body_size(ctx: &egui::Context) -> egui::Vec2 {
+    ctx.content_rect().size() - vec2(2.0 * BODY_MARGIN, BAR_HEIGHT + BODY_MARGIN)
+}
+
+/// Returns whether the window is wide enough for the board beside the tabs.
+fn fits_columns(ctx: &egui::Context) -> bool {
+    body_size(ctx).x >= WIDE
+}
+
+/// Returns whether the board is beside the tabs, and not above them.
+fn has_columns(layout: WindowLayout, ctx: &egui::Context) -> bool {
+    let size = body_size(ctx);
+    fits_columns(ctx)
+        && match layout {
+            WindowLayout::Auto => size.x >= size.y,
+            WindowLayout::Columns => true,
+            WindowLayout::Rows => false,
+        }
 }
 
 /// Closes the settings by Escape, unless it is for a field, a list that dropped down or a dialog.
