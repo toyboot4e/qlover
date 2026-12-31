@@ -1,8 +1,8 @@
 //! List of the dictionaries, with undoing their changes.
 
 use eframe::egui::{
-    self, Align, Frame, Id, Key, KeyboardShortcut, Layout, Modifiers, RichText, ScrollArea, Sense,
-    TextEdit, Ui, pos2, vec2,
+    self, Frame, Id, Key, KeyboardShortcut, Modifiers, RichText, ScrollArea, Sense, TextEdit, Ui,
+    pos2, vec2,
 };
 use qlover::config::{DictionarySource, shorten_home};
 
@@ -10,7 +10,7 @@ use super::{
     height_left,
     widgets::{
         ActionButton, LongText, ROW, ROW_GAP, check_row, draw_field_row, draw_items, fixed_area,
-        focus_came, palette, show_frames,
+        focus_came, palette, show_frames, split_row,
     },
 };
 use crate::app::{App, DictionaryAction, EMPTY, LogTab, Reading};
@@ -219,30 +219,59 @@ fn draw_dictionary(
     (list, ids): (egui::Id, &[egui::Id]),
     dragged: bool,
 ) -> Option<DictionaryAction> {
-    let colors = palette(ui);
-    let last = ids.len() - 1;
     let dictionary = &app.session.dictionaries()[index];
-    let (source, mut enabled) = (dictionary.source.clone(), dictionary.enabled);
+    let (source, enabled) = (dictionary.source.clone(), dictionary.enabled);
     let name = app.session.short_name(&source);
-    let area = ui.max_rect();
-    let row = ui.interact(area, ids[index], Sense::click_and_drag());
-    let grabbed = row.clicked() || row.drag_started() || row.secondary_clicked();
-    if grabbed {
-        row.request_focus();
-    }
-    let came = focus_came(ui, list, &row);
-    if came || grabbed {
+    let row = ui.interact(ui.max_rect(), ids[index], Sense::click_and_drag());
+    if takes_selection(ui, list, &row) {
         app.selected_dictionary = Some(source.clone());
-    }
-    if came && !grabbed {
-        row.scroll_to_me(None);
     }
     let selected = app.selected_dictionary.as_ref() == Some(&source);
     row.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, &name)
     });
+    let by_key = take_row_keys(ui, &row, index, ids, enabled);
+    paint_row(ui, &row, selected, dragged);
+    let cursor = if dragged {
+        egui::CursorIcon::Grabbing
+    } else {
+        egui::CursorIcon::Grab
+    };
+    let mut by_menu = None;
+    row.on_hover_and_drag_cursor(cursor).context_menu(|ui| {
+        by_menu = draw_dictionary_menu(app, ui, index);
+        if by_menu.is_some() {
+            // A key only closes the innermost menu by itself, if any.
+            egui::Popup::close_all(ui.ctx());
+        }
+    });
+    let by_button = draw_dictionary_contents(app, ui, index, ids[index]);
+    by_key.or(by_menu).or(by_button)
+}
 
-    let mut action = None;
+/// Gives the row that the user grabs the keyboard focus. Returns whether the row is the one that
+/// they go on with, by the pointer or by the keys, which scroll to it.
+fn takes_selection(ui: &Ui, list: egui::Id, row: &egui::Response) -> bool {
+    let grabbed = row.clicked() || row.drag_started() || row.secondary_clicked();
+    if grabbed {
+        row.request_focus();
+    }
+    let came = focus_came(ui, list, row);
+    if came && !grabbed {
+        row.scroll_to_me(None);
+    }
+    came || grabbed
+}
+
+/// Takes the keys that change the dictionary of the row with the keyboard focus, or move the focus
+/// to the row next to it. Returns the change.
+fn take_row_keys(
+    ui: &Ui,
+    row: &egui::Response,
+    index: usize,
+    ids: &[egui::Id],
+    enabled: bool,
+) -> Option<DictionaryAction> {
     let has_menu = row.context_menu_opened();
     let had_menu = ui.data_mut(|d| {
         let id = row.id.with("menu");
@@ -253,120 +282,141 @@ fn draw_dictionary(
         row.request_focus();
     }
     // The open menu takes the keys.
-    if row.has_focus() && !has_menu {
-        let arrows = egui::EventFilter {
-            vertical_arrows: true,
-            ..Default::default()
-        };
-        ui.memory_mut(|m| m.set_focus_lock_filter(row.id, arrows));
-        // The row that gets the focus next is not to see the same key.
-        let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
-        let above = index.checked_sub(1);
-        let below = (index < last).then_some(index + 1);
-        for (key, next) in [(Key::ArrowUp, above), (Key::ArrowDown, below)] {
-            if pressed(Modifiers::ALT, key) {
-                action = next.map(|next| DictionaryAction::Move(index, next));
-            } else if pressed(Modifiers::NONE, key)
-                && let Some(next) = next
-            {
-                ui.memory_mut(|m| m.request_focus(ids[next]));
-                ui.ctx().request_repaint();
-            }
-        }
-        if pressed(Modifiers::NONE, Key::Space) {
-            action = Some(DictionaryAction::Enable(index, !enabled));
-        } else if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace)
+    if !row.has_focus() || has_menu {
+        return None;
+    }
+    let arrows = egui::EventFilter {
+        vertical_arrows: true,
+        ..Default::default()
+    };
+    ui.memory_mut(|m| m.set_focus_lock_filter(row.id, arrows));
+    // The row that gets the focus next is not to see the same key.
+    let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
+    let mut action = None;
+    let above = index.checked_sub(1);
+    let below = Some(index + 1).filter(|below| *below < ids.len());
+    for (key, next) in [(Key::ArrowUp, above), (Key::ArrowDown, below)] {
+        if pressed(Modifiers::ALT, key) {
+            action = next.map(|next| DictionaryAction::Move(index, next));
+        } else if pressed(Modifiers::NONE, key)
+            && let Some(next) = next
         {
-            action = Some(DictionaryAction::Remove(index));
+            ui.memory_mut(|m| m.request_focus(ids[next]));
+            ui.ctx().request_repaint();
         }
     }
+    if pressed(Modifiers::NONE, Key::Space) {
+        action = Some(DictionaryAction::Enable(index, !enabled));
+    } else if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace) {
+        action = Some(DictionaryAction::Remove(index));
+    }
+    action
+}
 
+/// Paints what is behind a row.
+fn paint_row(ui: &Ui, row: &egui::Response, selected: bool, dragged: bool) {
+    let fill = |color| ui.painter().rect_filled(row.rect, 6.0, color);
     if dragged {
-        ui.painter().rect_filled(area, 6.0, colors.key);
+        fill(palette(ui).key);
     }
     if selected {
-        let fill = ui.visuals().selection.bg_fill;
-        ui.painter().rect_filled(area, 6.0, fill);
+        fill(ui.visuals().selection.bg_fill);
     } else if row.hovered() {
-        ui.painter().rect_filled(area, 6.0, colors.key);
+        fill(palette(ui).key);
     }
-    let cursor = if dragged {
-        egui::CursorIcon::Grabbing
-    } else {
-        egui::CursorIcon::Grab
-    };
-    let row = row.on_hover_and_drag_cursor(cursor);
-    row.context_menu(|ui| {
-        let picked = draw_dictionary_menu(app, ui, index);
-        if picked.is_some() {
-            // A key only closes the innermost menu by itself, if any.
-            egui::Popup::close_all(ui.ctx());
-        }
-        action = action.take().or(picked);
-    });
+}
 
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        let height = std::mem::replace(&mut ui.spacing_mut().interact_size.y, ROW);
+/// Draws the buttons of a dictionary at the right of its row, and what it is in the space left.
+///
+/// Returns the change that the user asks for, if any.
+fn draw_dictionary_contents(
+    app: &App,
+    ui: &mut Ui,
+    index: usize,
+    id: egui::Id,
+) -> Option<DictionaryAction> {
+    let dictionary = &app.session.dictionaries()[index];
+    let height = std::mem::replace(&mut ui.spacing_mut().interact_size.y, ROW);
+    let buttons = |ui: &mut Ui| {
         ui.add_space(4.0);
         let remove = ActionButton::new("×")
-            .label(format!("Remove {name}"))
+            .label(format!(
+                "Remove {}",
+                app.session.short_name(&dictionary.source)
+            ))
             .hint("Remove, keeping the file");
-        if remove.clicked(ui) {
-            action = Some(DictionaryAction::Remove(index));
-        }
-        action = action.take().or(draw_replacements(app, ui, index));
+        let removes = remove.clicked(ui);
+        let replaces = draw_replacements(app, ui, index);
         let view = ActionButton::new("View").hint("List its entries");
         if view.clicked(ui) {
-            action = Some(DictionaryAction::View(index));
+            Some(DictionaryAction::View(index))
+        } else if removes {
+            Some(DictionaryAction::Remove(index))
+        } else {
+            replaces
         }
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            // A checkbox without a label is as wide as it is high.
-            ui.spacing_mut().interact_size.y = height;
-            ui.add_space(4.0);
-            let check = ui.checkbox(&mut enabled, "");
-            if check.changed() {
-                action = Some(DictionaryAction::Enable(index, enabled));
-            }
-            let text = if source == EMPTY {
-                RichText::new("Empty").color(colors.weak)
-            } else {
-                RichText::new(&name)
-            };
-            let is_read_only = source.writable().is_none();
-            let lock = if is_read_only {
-                LOCK_WIDTH + ui.spacing().item_spacing.x
-            } else {
-                0.0
-            };
-            // Clicks and drags are for the row.
-            let label = LongText {
-                width: ui.available_width() - lock,
-                selectable: false,
-                group: Some("dictionaries"),
-                hint: file_hint(app, &source),
-                ..LongText::new(ui, ("dictionary", ids[index]), text)
-            };
-            check.labelled_by(label.show(ui).id);
-            if is_read_only {
-                draw_lock(ui);
-            }
-            // The name of a file elsewhere is its path.
-            if let DictionarySource::File(path) = &source
-                && let Some(dir) = path.parent()
-                && dir.starts_with(app.session.config().dir())
-            {
-                let dir = RichText::new(shorten_home(dir)).color(colors.weak);
-                LongText {
-                    selectable: false,
-                    from_end: true,
-                    hint: file_hint(app, &source),
-                    ..LongText::new(ui, ("folder", ids[index]), dir)
-                }
-                .show(ui);
-            }
-        });
+    };
+    let (toggled, asked) = split_row(ui, buttons, |ui| {
+        // A checkbox without a label is as wide as it is high.
+        ui.spacing_mut().interact_size.y = height;
+        ui.add_space(4.0);
+        let mut enabled = dictionary.enabled;
+        let check = ui.checkbox(&mut enabled, "");
+        let name = draw_dictionary_name(app, ui, &dictionary.source, id);
+        let toggled = check.changed();
+        check.labelled_by(name.id);
+        toggled.then_some(DictionaryAction::Enable(index, enabled))
     });
-    action
+    toggled.or(asked)
+}
+
+/// Draws the name of a dictionary in the row with an [`Id`], with a lock if it is read-only, and
+/// the folder of a file. Returns the name.
+fn draw_dictionary_name(
+    app: &App,
+    ui: &mut Ui,
+    source: &DictionarySource,
+    id: egui::Id,
+) -> egui::Response {
+    let weak = palette(ui).weak;
+    let text = if *source == EMPTY {
+        RichText::new("Empty").color(weak)
+    } else {
+        RichText::new(app.session.short_name(source))
+    };
+    let is_read_only = source.writable().is_none();
+    let lock = if is_read_only {
+        LOCK_WIDTH + ui.spacing().item_spacing.x
+    } else {
+        0.0
+    };
+    // Clicks and drags are for the row.
+    let name = LongText {
+        width: ui.available_width() - lock,
+        selectable: false,
+        group: Some("dictionaries"),
+        hint: file_hint(app, source),
+        ..LongText::new(ui, ("dictionary", id), text)
+    };
+    let name = name.show(ui);
+    if is_read_only {
+        draw_lock(ui);
+    }
+    // The name of a file elsewhere is its path.
+    if let DictionarySource::File(path) = source
+        && let Some(dir) = path.parent()
+        && dir.starts_with(app.session.config().dir())
+    {
+        let dir = RichText::new(shorten_home(dir)).color(weak);
+        LongText {
+            selectable: false,
+            from_end: true,
+            hint: file_hint(app, source),
+            ..LongText::new(ui, ("folder", id), dir)
+        }
+        .show(ui);
+    }
+    name
 }
 
 /// Draws the dictionaries that can take a place in the list, and returns the one that the user
