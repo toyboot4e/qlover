@@ -467,10 +467,23 @@ pub(super) fn check_row(ui: &mut Ui, on: &mut bool, label: &str) -> egui::Respon
 /// Draws one of a few choices in its row below their label, all of which can be clicked. It has the
 /// color of what is open if it is `selected`, and lights up otherwise.
 pub(super) fn choice_row(ui: &mut Ui, selected: bool, text: impl Into<String>) -> egui::Response {
+    choice_row_with_space(ui, selected, text, 0.0)
+}
+
+/// Draws a [`choice_row`] with `space` between its mark and its text, for a symbol.
+pub(super) fn choice_row_with_space(
+    ui: &mut Ui,
+    selected: bool,
+    text: impl Into<String>,
+    space: f32,
+) -> egui::Response {
     let behind = ui.painter().add(egui::Shape::Noop);
     let choice = ui.horizontal(|ui| {
         ui.add_space(CARD_MARGIN);
-        ui.add(Radio::new(selected, text))
+        ui.add(Radio {
+            space,
+            ..Radio::new(selected, text)
+        })
     });
     fill_row(ui, behind, &choice.inner, selected);
     choice.inner
@@ -567,6 +580,8 @@ pub(super) struct Radio {
     pub(super) sense: Sense,
     /// Identity, if it is not to depend on the place.
     pub(super) id: Option<Id>,
+    /// Space for a symbol before the text.
+    pub(super) space: f32,
 }
 
 impl Radio {
@@ -577,6 +592,7 @@ impl Radio {
             text: text.into(),
             sense: Sense::click(),
             id: None,
+            space: 0.0,
         }
     }
 }
@@ -584,7 +600,8 @@ impl Radio {
 impl egui::Widget for Radio {
     fn ui(self, ui: &mut Ui) -> egui::Response {
         let colors = palette(ui);
-        let (mark, gap) = (ui.spacing().icon_width, ui.spacing().icon_spacing);
+        let mark = ui.spacing().icon_width;
+        let gap = ui.spacing().icon_spacing + self.space;
         // Among others in rows that wrap, it may go to the next one.
         let room = if ui.layout().main_wrap() {
             ui.max_rect().width()

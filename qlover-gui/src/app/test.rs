@@ -2401,6 +2401,7 @@ fn the_bar_stays_on_one_line(
         "Steno",
         "Permission missing",
         "Plover HID",
+        "Layout",
         "Settings",
     ];
     let closed = rects(&gui, &parts);
@@ -2414,6 +2415,7 @@ fn the_bar_stays_on_one_line(
     prop_assert_eq!(
         closed.len(),
         4 + usize::from(hides_permission && gui.shows("Plover HID"))
+            + usize::from(gui.shows("Layout"))
     );
     gui.click("Settings");
     prop_assert_eq!(rects(&gui, &parts), closed);
@@ -4534,22 +4536,20 @@ fn the_settings_link_to_the_source_code() {
     assert_eq!(link.accesskit_node().role(), Role::Link);
 }
 
-/// Checks that the button beside that of the settings lists the layouts to pick from, and only
-/// shows in a window that has room for both.
+/// Checks that the button beside that of the settings lists the layouts to pick from, also in a
+/// window that is too narrow for columns.
 #[proptest(cases = 24)]
 fn a_button_of_the_bar_picks_the_layout(
+    #[strategy(system())] os: OperatingSystem,
     #[strategy(420.0..1400.0f32)] width: f32,
     #[strategy(400.0..1400.0f32)] height: f32,
 ) {
     let dir = directory();
-    let mut gui = Gui::new(dir.path());
+    let mut gui = Gui::on(os, dir.path());
     gui.harness.set_size(vec2(width, height));
     gui.run();
-    if width < 750.0 {
-        prop_assert!(!gui.shows("Layout"));
-        return Ok(());
-    }
-    prop_assume!(width > 800.0);
+    prop_assume!(!(750.0..800.0).contains(&width));
+    let is_wide = width >= 800.0;
     let is_beside = |gui: &Gui| {
         let board = gui
             .harness
@@ -4557,10 +4557,10 @@ fn a_button_of_the_bar_picks_the_layout(
         gui.harness.get_by_label("Lookup").rect().left() > board.rect().right()
     };
     prop_assume!((width - height).abs() > 100.0);
-    let by_shape = width > height;
+    let by_shape = is_wide && width > height;
     prop_assert!(!is_beside(&gui));
     for (label, layout, beside) in [
-        ("Columns", WindowLayout::Columns, true),
+        ("Columns", WindowLayout::Columns, is_wide),
         ("Rows", WindowLayout::Rows, false),
         ("Auto", WindowLayout::Auto, by_shape),
     ] {

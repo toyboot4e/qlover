@@ -14,7 +14,7 @@ use qlover::{
 };
 
 use super::{
-    bar::draw_devices,
+    bar::{draw_devices, layout_row},
     icon::{draw_icon, mark},
     keymap::draw_keymap,
     plugins::{PluginsAction, draw_plugin_folders},
@@ -224,7 +224,12 @@ fn draw_app_choice(
     draw_group(ui, current.label(), "");
     for (name, choice) in choices {
         let is_current = choice == current;
-        if choice_row(ui, is_current, capitalized(name)).clicked() && !is_current {
+        let name = capitalized(name);
+        let row = match choice {
+            AppSetting::Layout(layout) => layout_row(ui, is_current, &name, layout),
+            _ => choice_row(ui, is_current, name),
+        };
+        if row.clicked() && !is_current {
             app.set_app(choice);
         }
     }

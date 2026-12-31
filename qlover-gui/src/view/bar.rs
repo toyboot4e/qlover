@@ -3,6 +3,7 @@
 use eframe::egui::{
     self, Align, Align2, Color32, Frame, Layout, Margin, RichText, Sense, Ui,
     containers::menu::{MenuButton, MenuConfig},
+    pos2,
     text::{LayoutJob, TextFormat},
     vec2,
 };
@@ -15,8 +16,8 @@ use super::{
     fits_columns, has_columns,
     widgets::{
         BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
-        button_text_width, capitalized, check_row, choice_row, draw_items, draw_link, focus_stroke,
-        is_macos, paint_card_tab, palette, set_label, show_frames, tab_padding,
+        button_text_width, capitalized, check_row, choice_row_with_space, draw_items, draw_link,
+        focus_stroke, is_macos, paint_card_tab, palette, set_label, show_frames, tab_padding,
     },
 };
 use crate::app::App;
@@ -48,7 +49,16 @@ const GEAR: f32 = 18.0;
 const LAYOUT_SYMBOL: egui::Vec2 = vec2(18.0, 15.0);
 
 /// Width of the list of the layouts.
-const LAYOUTS_WIDTH: f32 = 130.0;
+const LAYOUTS_WIDTH: f32 = 160.0;
+
+/// Narrowest button with that symbol and the letter.
+const LAYOUT_BUTTON: f32 = 28.0;
+
+/// Space that this symbol takes in a list, with the letter.
+const LAYOUT_SPACE: f32 = 36.0;
+
+/// Why the picked layout does not show.
+const NEEDS_WIDTH: &str = "Columns show once the window is wide enough";
 
 /// Size of the letter beside that symbol while the layout follows the window.
 const AUTO_LETTER: f32 = 12.0;
@@ -114,7 +124,7 @@ fn window_buttons(ctx: &egui::Context) -> f32 {
 pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = BAR_ROW;
     let id = ui.scope_id().with("widths");
-    // As they were last drawn: the switch, and the buttons of the layout and the settings.
+    // As they were last drawn: the switch, and the button of the settings.
     let last = ui.data(|d| d.get_temp::<[f32; 2]>(id)).unwrap_or_default();
     let [output, settings] = last;
     let mut widths = last;
@@ -122,12 +132,25 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     let buttons = window_buttons(ui.ctx());
     let start = if buttons > 0.0 { buttons + gap } else { 0.0 };
     let line = ui.available_width();
-    let rest = line - start - output - settings - 3.0 * gap;
+    let mut rest = line - start - output - settings - 3.0 * gap;
     let least = if hides_permission(app) {
         PERMISSION_WIDTH
     } else {
         DOT_BUTTON
     };
+    // In a narrow bar, the name of the profile matters more than the button of the layout.
+    let (sides, spacing) = (ui.spacing().button_padding.x, ui.spacing());
+    let sides = sides.min(tab_padding(line));
+    let arrow = spacing.icon_width + spacing.icon_spacing;
+    let name = button_text_width(ui, app.shown_profile()) + arrow + 2.0 * sides;
+    let spare = rest - name.ceil().clamp(MIN_PROFILE, LIST_WIDTH) - least;
+    // Without frames, the buttons at the right can do without the space between them.
+    let button_gap = if spare >= DOT_BUTTON + gap { gap } else { 0.0 };
+    let layout_width = (spare + gap - 2.0 * button_gap).min(DOT_BUTTON);
+    let has_layout = layout_width >= LAYOUT_BUTTON;
+    if has_layout {
+        rest += gap - 2.0 * button_gap - layout_width;
+    }
     // A long name takes what the others leave, but does not hide the connection.
     let widest = (rest - STATUS_WIDTH).max(LIST_WIDTH.min(rest - least));
     let widest = widest.max(MIN_PROFILE);
@@ -144,7 +167,6 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
         widget.bg_stroke = egui::Stroke::NONE;
     }
     // In a narrow bar, the names need the space.
-    let sides = ui.spacing().button_padding.x.min(tab_padding(line));
     ui.spacing_mut().button_padding.x = sides;
     ui.horizontal(|ui| {
         if buttons > 0.0 {
@@ -159,14 +181,16 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
         widths[0] = switch.response.rect.width();
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let right = ui.max_rect().right();
-            let mut left = draw_settings_button(app, ui, line >= NAMED_GEAR)
-                .rect
-                .left();
-            if fits_columns(ui.ctx()) {
-                left = draw_layout_button(app, ui).rect.left();
+            if has_layout {
+                ui.spacing_mut().item_spacing.x = button_gap;
             }
-            widths[1] = right - left;
+            let settings = draw_settings_button(app, ui, line >= NAMED_GEAR);
+            widths[1] = right - settings.rect.left();
+            if has_layout {
+                draw_layout_button(app, ui, layout_width);
+            }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = gap;
                 draw_status(app, ui);
             });
         });
@@ -289,12 +313,12 @@ pub(super) fn switch_layout(app: &mut App, ctx: &egui::Context) {
 
 /// Draws the button that puts the board beside the tabs or above them, whichever it is not now. Its
 /// symbol shows how they are.
-fn draw_layout_button(app: &mut App, ui: &mut Ui) -> egui::Response {
+fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response {
     let layout = app.session.config().app().layout;
     let columns = has_columns(layout, ui.ctx());
     let is_auto = layout == WindowLayout::Auto;
     let button = soft(ui, false, |ui| {
-        let (area, button) = ui.allocate_exact_size(vec2(DOT_BUTTON, BAR_ROW), Sense::click());
+        let (area, button) = ui.allocate_exact_size(vec2(width, BAR_ROW), Sense::click());
         paint_layout(ui, area.center(), columns, is_auto);
         button
     });
@@ -310,16 +334,42 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui) -> egui::Response {
                 ("Columns", WindowLayout::Columns),
                 ("Rows", WindowLayout::Rows),
             ] {
-                if choice_row(ui, choice == layout, name).clicked() && choice != layout {
+                if layout_row(ui, choice == layout, name, choice).clicked() && choice != layout {
                     app.set_app(AppSetting::Layout(choice));
                 }
             }
         });
     });
     let shortcut = ui.ctx().format_shortcut(&LAYOUT_SHORTCUT);
-    button.on_hover_text(format!(
-        "Pick the layout\n{shortcut} switches between columns and rows"
-    ))
+    button.on_hover_text(if fits_columns(ui.ctx()) {
+        format!("Pick the layout\n{shortcut} switches between columns and rows")
+    } else {
+        format!("Pick the layout\n{NEEDS_WIDTH}")
+    })
+}
+
+/// Draws a layout to pick, with the symbol that the button of the bar has while it is picked.
+pub(super) fn layout_row(
+    ui: &mut Ui,
+    selected: bool,
+    name: &str,
+    layout: WindowLayout,
+) -> egui::Response {
+    let row = choice_row_with_space(ui, selected, name, LAYOUT_SPACE);
+    let left = row.rect.left() + ui.spacing().icon_width + ui.spacing().icon_spacing;
+    let center = pos2(left + LAYOUT_SYMBOL.x / 2.0, row.rect.center().y);
+    let is_auto = layout == WindowLayout::Auto;
+    let columns = match layout {
+        WindowLayout::Auto => has_columns(layout, ui.ctx()),
+        layout => layout == WindowLayout::Columns,
+    };
+    let shift = if is_auto { AUTO_SHIFT } else { 0.0 };
+    paint_layout(ui, center + vec2(shift, 0.0), columns, is_auto);
+    if layout == WindowLayout::Columns && !fits_columns(ui.ctx()) {
+        row.on_hover_text(NEEDS_WIDTH)
+    } else {
+        row
+    }
 }
 
 /// Paints a window that is divided into columns or rows.
