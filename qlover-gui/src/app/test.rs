@@ -1535,9 +1535,17 @@ fn the_state_follows_the_choice_of_the_welcome() {
     assert!(folder.join("state.toml").exists());
     assert!(!of_user.exists());
 
+    let line = "Portable: settings are kept next to Qlover in qlover-data/";
+    gui.open_page(SettingsPage::Application);
+    assert!(gui.shows(line));
+    gui.click("Settings");
+
     gui.click("In my user folder");
     assert!(!folder.exists());
     assert!(of_user.exists());
+    gui.open_page(SettingsPage::Application);
+    assert!(!gui.shows(line));
+    gui.click("Settings");
 
     gui.click("Next to Qlover (portable)");
     gui.click("Dismiss");

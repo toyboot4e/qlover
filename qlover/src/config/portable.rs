@@ -59,6 +59,11 @@ pub(super) fn dir() -> Option<PathBuf> {
     place().filter(|dir| dir.is_dir())
 }
 
+/// Returns whether a configuration is that of the portable folder.
+pub fn has(config: &Config) -> bool {
+    dir().is_some_and(|dir| dir == config.dir())
+}
+
 /// Returns whether a folder can be created in another one.
 fn is_writable(dir: &Path) -> bool {
     let probe = dir.join(PROBE_DIR);

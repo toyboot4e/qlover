@@ -46,7 +46,7 @@ Qlover comes without steno systems. Install [qlover-defaults](https://github.com
 qlover plugin install https://github.com/toyboot4e/qlover-defaults
 ```
 
-The GUI and the TUI change the settings and save them to `config.toml`, where every field is optional. `qlover doctor` checks it. See [docs/config.md](docs/config.md) for where it is, its fields, plugins and dictionaries.
+The GUI and the TUI change the settings and save them to `config.toml`, where every field is optional. `qlover doctor` checks it. A folder `qlover-data` next to the program makes Qlover [portable](docs/config.md#portable). See [docs/config.md](docs/config.md) for where the file is, its fields, plugins and dictionaries.
 
 ## Usage
 

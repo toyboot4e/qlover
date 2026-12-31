@@ -3,7 +3,7 @@ use std::{env, fs, path::Path, process::Command};
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{FAKE_PROGRAM_DIR, PORTABLE_DIR, base_of, choice, is_writable, remove, switch};
+use super::{FAKE_PROGRAM_DIR, PORTABLE_DIR, base_of, choice, has, is_writable, remove, switch};
 use crate::config::Config;
 
 #[test]
@@ -103,6 +103,7 @@ fn switching_moves_every_path_and_back() {
     assert_eq!(paths()[0], portable);
     assert_eq!(paths()[1..], files);
     assert_eq!(choice(&config(&files[0])), Some(true));
+    assert!(has(&config(&files[0])) && !has(&config(&of_user[1])));
     assert_eq!(choice(&config(&of_user[1])), None);
 
     fs::write(&files[0], "").unwrap();
@@ -110,6 +111,7 @@ fn switching_moves_every_path_and_back() {
     assert_eq!(paths()[0], portable);
     fs::remove_file(&files[0]).unwrap();
     assert_eq!(switch(false).unwrap(), of_user[0]);
+    assert!(!has(&config(&files[0])) && !has(&config(&of_user[1])));
     assert_eq!(paths(), of_user);
     assert!(!portable.exists());
 }

@@ -7,6 +7,7 @@ use qlover::{
     config::{
         Args, Profile, Setting, SpacePlacement,
         app::{AppSetting, Appearance, WindowLayout},
+        portable::{self, PORTABLE_DIR},
     },
     input::chord::ChordMode,
     model::board::BoardShape,
@@ -297,6 +298,11 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
             });
         });
     });
+    if portable::has(app.session.config()) {
+        ui.weak(format!(
+            "Portable: settings are kept next to Qlover in {PORTABLE_DIR}/"
+        ));
+    }
     let named = !app.config_dir.trim().is_empty();
     let mut chooses = false;
     let edit = TextEdit::singleline(&mut app.config_dir)
