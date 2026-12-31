@@ -350,6 +350,8 @@ pub(super) fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryFie
     };
     // An entry being changed in the lookup would also take the key.
     let mut close = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    // A click beside an open list only closes the list, whose items can be outside of the window.
+    let is_covered = egui::Popup::is_any_open(ctx);
     let width = match window {
         Window::View { .. } => 560.0,
         Window::AddTranslation { .. } => 400.0,
@@ -407,7 +409,17 @@ pub(super) fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryFie
                 }
             }
         });
-    if close {
+    // What the user typed is not lost by a click.
+    let holds_text = matches!(
+        &window,
+        Window::AddTranslation { outline, text, .. } if !outline.is_empty() || !text.is_empty()
+    );
+    let place = shown.as_ref().map(|window| window.response.rect);
+    let clicks_beside = ctx.input(|i| {
+        let at = i.pointer.interact_pos().filter(|_| i.pointer.any_click());
+        at.zip(place).is_some_and(|(at, place)| !place.contains(at))
+    });
+    if close || (clicks_beside && !is_covered && !holds_text) {
         app.close_window();
         return None;
     }
