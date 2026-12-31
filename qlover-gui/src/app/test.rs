@@ -4482,3 +4482,55 @@ fn a_shortcut_switches_the_layout(
         prop_assert_eq!(layout(&gui), expected);
     }
 }
+
+/// Checks that a line shows between the profiles while one is dragged, where it goes once dropped.
+#[proptest(cases = 24)]
+fn a_line_shows_where_a_dragged_profile_goes(
+    #[strategy(0..4usize)] from: usize,
+    #[strategy(0..4usize)] to: usize,
+) {
+    let dir = directory();
+    let mut config = Config::load_dir(dir.path()).unwrap();
+    for name in ["third", "fourth"] {
+        config.add_profile(name, None).unwrap();
+    }
+    let mut names = config.profile_names();
+    let names = names.drain(..).map(str::to_owned).collect::<Vec<_>>();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    let rows = names.iter().map(|name| {
+        gui.harness
+            .get_by_role_and_label(Role::RadioButton, name)
+            .rect()
+    });
+    let centers = rows.map(|row| row.center()).collect::<Vec<_>>();
+    gui.harness.drag_at(centers[from]);
+    gui.run();
+    gui.harness.hover_at(centers[to]);
+    gui.run();
+    let accent = gui.harness.ctx.global_style().visuals.hyperlink_color;
+    let shapes = gui.harness.output().shapes.iter();
+    let lines = shapes.filter_map(|s| match &s.shape {
+        eframe::egui::Shape::LineSegment { points, stroke }
+            if stroke.width == 2.0 && stroke.color == accent && points[0].y == points[1].y =>
+        {
+            Some(points[0].y)
+        }
+        _ => None,
+    });
+    let lines = lines.collect::<Vec<_>>();
+    gui.harness.drop_at(centers[to]);
+    gui.run();
+    let mut expected = names.clone();
+    let name = expected.remove(from);
+    expected.insert(to, name);
+    let config = Config::load_dir(dir.path()).unwrap();
+    prop_assert_eq!(config.profile_names(), expected);
+    if from == to {
+        prop_assert!(lines.is_empty(), "{lines:?}");
+        return Ok(());
+    }
+    prop_assert_eq!(lines.len(), 1, "{:?}", lines);
+    let before = centers.iter().filter(|c| c.y < lines[0]).count();
+    prop_assert_eq!(before, if to > from { to + 1 } else { to });
+}

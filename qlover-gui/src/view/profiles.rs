@@ -33,6 +33,9 @@ const RENAME_WIDTH: f32 = 76.0;
 /// Height of that button, which leaves the color of the row around it.
 const RENAME_HEIGHT: f32 = 22.0;
 
+/// Width of the line where a dragged profile goes.
+const DROP_LINE: f32 = 2.0;
+
 /// Opacity of the color of the row under the pointer.
 const ROW_HOVER: f32 = 0.08;
 
@@ -293,7 +296,9 @@ fn draw_profile_button(
     )
 }
 
-/// Marks the profile whose place the dragged one would take, which is the nearest to the pointer.
+/// Draws a line between the profiles where the dragged one would go, which takes the place of the
+/// nearest to the pointer.
+///
 /// Returns the places to move it from and to once it is dropped.
 fn profile_dropped(ui: &Ui, buttons: &[egui::Response]) -> Option<(usize, usize)> {
     let from = egui::DragAndDrop::payload::<DraggedProfile>(ui.ctx())?.0;
@@ -301,10 +306,15 @@ fn profile_dropped(ui: &Ui, buttons: &[egui::Response]) -> Option<(usize, usize)
     let distance = |i: &usize| (buttons[*i].rect.center().y - at.y).abs();
     let to = (0..buttons.len()).min_by(|a, b| distance(a).total_cmp(&distance(b)))?;
     if to != from {
-        let stroke = (2.0, palette(ui).accent);
-        let rect = buttons[to].rect;
-        ui.painter()
-            .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
+        let row = buttons[to].rect;
+        // The others move up or down to where the dragged one was.
+        let between = if to > from {
+            row.bottom() + DENSE_GAP / 2.0
+        } else {
+            row.top() - DENSE_GAP / 2.0
+        };
+        let stroke = (DROP_LINE, palette(ui).accent);
+        ui.painter().hline(row.x_range(), between, stroke);
     }
     ui.input(|i| i.pointer.any_released()).then_some((from, to))
 }
