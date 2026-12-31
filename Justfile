@@ -245,6 +245,15 @@ emulate table target="thumbv7em-none-eabihf":
 metrics:
     @bun .github/metrics.ts measure
 
+# Reports outdated crates, flake inputs, GitHub Actions and npm packages, without changing anything.
+outdated:
+    @scripts/update.ts report
+
+# Updates them in the working tree, and reports what is left. Breaking updates are included, so the code may need fixes.
+update:
+    @scripts/update.ts update
+    git diff --stat
+
 # Updates qlover-defaults in `flake.lock` to its latest commit on GitHub, and commits that.
 update-defaults:
     nix flake update qlover-defaults

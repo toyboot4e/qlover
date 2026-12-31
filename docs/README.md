@@ -12,4 +12,6 @@ Notes for Qlover's developers. User documentation lives in [`website/`](../websi
 - [ui.md](ui.md): the rules that the window of the GUI follows, and the tests that check them
 - [`adr/`](adr/): designs and surveys behind past decisions, to be dropped later
 
+`just outdated` reports outdated dependencies and tools, and `just update` updates them without committing. That includes breaking updates, after which the code may need fixes.
+
 `just mutants-main` looks for untested code in what changed on `main` since the last run, with [cargo-mutants](https://mutants.rs). `just mutants-fix` also lets Claude Code add the missing tests.

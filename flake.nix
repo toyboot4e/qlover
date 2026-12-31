@@ -199,6 +199,7 @@
                 ast-grep
                 bun
                 cargo-deny
+                cargo-edit
                 cargo-mutants
                 cargo-nextest
                 gh-actions-lock
