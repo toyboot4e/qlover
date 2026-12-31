@@ -1,3 +1,5 @@
+#:schema ../../../../schema/board-1.json
+format = 1
 name = "Ecosteno"
 machine = "gemini-pr"
 # The keys without a name switch modes and layers of the device.

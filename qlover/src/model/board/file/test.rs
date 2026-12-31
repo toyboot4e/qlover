@@ -11,7 +11,7 @@ use crate::{
 fn read(machine: Machine, row: &str) -> Result<DrawnKeyboard, BoardFileError> {
     let machine = machine.name();
     DrawnKeyboard::from_toml(&format!(
-        "name = \"A\"\nmachine = \"{machine}\"\nrows = [{{ {row} }}]"
+        "format = 1\nname = \"A\"\nmachine = \"{machine}\"\nrows = [{{ {row} }}]"
     ))
 }
 
@@ -113,4 +113,15 @@ fn lengths_are_quarters_of_a_key_in_range() {
 fn a_typo_in_a_field_is_an_error() {
     let error = read(Machine::PloverHid, "x = 0, y = 0, wide = 2, keys = \"\"").unwrap_err();
     assert!(matches!(error, BoardFileError::Toml(_)), "{error}");
+}
+
+#[test]
+fn a_file_in_another_format_tells_it() {
+    for format in [0, 2] {
+        let error = DrawnKeyboard::from_toml(&format!("format = {format}\nkeys = 1")).unwrap_err();
+        assert!(
+            matches!(error, BoardFileError::Format(f) if f == format),
+            "{error}"
+        );
+    }
 }

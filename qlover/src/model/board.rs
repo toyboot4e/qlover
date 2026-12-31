@@ -1,6 +1,6 @@
 //! Places of steno keys on a drawn keyboard, for showing strokes.
 
-mod file;
+pub(crate) mod file;
 #[cfg(test)]
 mod test;
 

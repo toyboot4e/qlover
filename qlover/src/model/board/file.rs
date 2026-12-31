@@ -1,6 +1,7 @@
 //! Drawn keyboards read from TOML files instead of code.
 //!
 //! ```toml
+//! format = 1
 //! name = "My keyboard"
 //! machine = "plover-hid"
 //! rows = [
@@ -23,6 +24,9 @@ use thiserror::Error;
 use super::{KEY, Place};
 use crate::input::Machine;
 
+/// Version of the format of the file that qlover reads.
+pub(crate) const FORMAT: u32 = 1;
+
 /// Name of a key that never strokes.
 const UNUSED: &str = "_";
 
@@ -31,10 +35,13 @@ const MAX_LENGTH: u16 = 100;
 
 /// Error of reading the file of a drawn keyboard.
 #[derive(Debug, Error)]
-pub(super) enum BoardFileError {
+pub(crate) enum BoardFileError {
     /// The file is not valid TOML, or lacks a field.
     #[error(transparent)]
     Toml(#[from] toml::de::Error),
+    /// The file is in a format that qlover does not read.
+    #[error("board format {0} is not supported; Qlover reads format {FORMAT}")]
+    Format(u32),
     /// The machine has no key of this name.
     #[error("no key `{0}` on the machine")]
     Key(String),
@@ -43,10 +50,23 @@ pub(super) enum BoardFileError {
     Length(f64),
 }
 
-/// Contents of the file.
+/// Part of the file read before the rest, so that a file in a newer format reports its format
+/// instead of a parse error.
 #[derive(Deserialize)]
+struct Header {
+    /// Version of the file format.
+    format: u32,
+}
+
+/// Contents of the file of a drawn keyboard.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-struct BoardFile {
+pub(crate) struct BoardFile {
+    /// Version of the file format, checked by [`Header`].
+    #[expect(dead_code, reason = "checked before the file is read")]
+    #[cfg_attr(test, schemars(description = "Version of the file format.", extend("const" = FORMAT)))]
+    format: u32,
     /// What a user interface calls the keyboard.
     name: String,
     /// Kind of device that the keyboard is.
@@ -55,24 +75,29 @@ struct BoardFile {
     rows: Vec<Row>,
 }
 
-/// Keys of one size next to each other.
+/// Keys of one size next to each other, with lengths in plain keys.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 struct Row {
     /// Left edge of the first key.
+    #[cfg_attr(test, schemars(range(min = 0, max = MAX_LENGTH), extend("multipleOf" = 0.25)))]
     x: f64,
     /// Top edge.
+    #[cfg_attr(test, schemars(range(min = 0, max = MAX_LENGTH), extend("multipleOf" = 0.25)))]
     y: f64,
     /// Width of each key.
     #[serde(default = "plain")]
+    #[cfg_attr(test, schemars(range(min = 0.25, max = MAX_LENGTH), extend("multipleOf" = 0.25)))]
     width: f64,
     /// Height of each key.
     #[serde(default = "plain")]
+    #[cfg_attr(test, schemars(range(min = 0.25, max = MAX_LENGTH), extend("multipleOf" = 0.25)))]
     height: f64,
     /// Whether the keys show only while they press a steno key.
     #[serde(default)]
     optional: bool,
-    /// Names of the keys, separated by spaces.
+    /// Names of the keys as in a keymap, or `_` for one that never strokes, separated by spaces.
     keys: String,
 }
 
@@ -94,7 +119,7 @@ pub(super) struct DrawnKey {
 
 /// Keyboard read from a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct DrawnKeyboard {
+pub(crate) struct DrawnKeyboard {
     /// What a user interface calls the keyboard.
     pub(super) name: String,
     /// Kind of device that the keyboard is.
@@ -115,9 +140,13 @@ impl DrawnKeyboard {
     ///
     /// # Errors
     ///
-    /// Returns a [`BoardFileError`] if the file does not parse, names a key that the machine lacks
-    /// or has a length that is not in quarters of a key.
-    pub(super) fn from_toml(text: &str) -> Result<Self, BoardFileError> {
+    /// Returns a [`BoardFileError`] if the file is in another format, does not parse, names a key
+    /// that the machine lacks or has a length that is not in quarters of a key.
+    pub(crate) fn from_toml(text: &str) -> Result<Self, BoardFileError> {
+        let header: Header = toml::from_str(text)?;
+        if header.format != FORMAT {
+            return Err(BoardFileError::Format(header.format));
+        }
         let file: BoardFile = toml::from_str(text)?;
         let mut keys = Vec::new();
         for row in &file.rows {

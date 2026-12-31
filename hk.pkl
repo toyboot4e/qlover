@@ -27,8 +27,8 @@ steps {
     }
     // `tombi.toml` picks the schemas of this checkout.
     ["tombi"] {
-        glob = List("qlover/testdata/**/*.toml", "schema/*.json", "tombi.toml")
-        check = "tombi lint --offline --error-on-warnings qlover/testdata"
+        glob = List("qlover/testdata/**/*.toml", "qlover/src/model/board/*.toml", "schema/*.json", "tombi.toml")
+        check = "tombi lint --offline --error-on-warnings qlover/testdata qlover/src/model/board"
     }
     ["rustdoc"] {
         glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock")

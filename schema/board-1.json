@@ -1,0 +1,114 @@
+{
+  "$id": "https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/board-1.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Machine": {
+      "description": "Kind of device that strokes come from.",
+      "oneOf": [
+        {
+          "const": "plover-hid",
+          "description": "USB device that speaks the Plover HID protocol.",
+          "type": "string"
+        },
+        {
+          "const": "gemini-pr",
+          "description": "Serial device that speaks the Gemini PR protocol.",
+          "type": "string"
+        },
+        {
+          "const": "keyboard",
+          "description": "Ordinary keyboards, built in or not.",
+          "type": "string"
+        }
+      ]
+    },
+    "Row": {
+      "additionalProperties": false,
+      "description": "Keys of one size next to each other, with lengths in plain keys.",
+      "properties": {
+        "height": {
+          "default": 1.0,
+          "description": "Height of each key.",
+          "maximum": 100,
+          "minimum": 0.25,
+          "multipleOf": 0.25,
+          "type": "number"
+        },
+        "keys": {
+          "description": "Names of the keys as in a keymap, or `_` for one that never strokes, separated by spaces.",
+          "type": "string"
+        },
+        "optional": {
+          "default": false,
+          "description": "Whether the keys show only while they press a steno key.",
+          "type": "boolean"
+        },
+        "width": {
+          "default": 1.0,
+          "description": "Width of each key.",
+          "maximum": 100,
+          "minimum": 0.25,
+          "multipleOf": 0.25,
+          "type": "number"
+        },
+        "x": {
+          "description": "Left edge of the first key.",
+          "maximum": 100,
+          "minimum": 0,
+          "multipleOf": 0.25,
+          "type": "number"
+        },
+        "y": {
+          "description": "Top edge.",
+          "maximum": 100,
+          "minimum": 0,
+          "multipleOf": 0.25,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "keys"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Contents of the file of a drawn keyboard.",
+  "properties": {
+    "format": {
+      "const": 1,
+      "description": "Version of the file format.",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "machine": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Machine"
+        }
+      ],
+      "description": "Kind of device that the keyboard is."
+    },
+    "name": {
+      "description": "What a user interface calls the keyboard.",
+      "type": "string"
+    },
+    "rows": {
+      "description": "Keys next to each other.",
+      "items": {
+        "$ref": "#/definitions/Row"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "name",
+    "machine",
+    "rows"
+  ],
+  "title": "Qlover keyboard display",
+  "type": "object"
+}

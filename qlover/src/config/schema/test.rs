@@ -10,7 +10,10 @@ use test_strategy::proptest;
 use super::{CONFIG_LINE, split_line};
 use crate::{
     config::{Config, ConfigFile, DictionaryConfig, DictionarySource, plugin::PluginFile},
-    model::systems::{data::SystemFile, test::ENGLISH_TOML},
+    model::{
+        board::file::{self, BoardFile, BoardFileError, DrawnKeyboard},
+        systems::{data::SystemFile, test::ENGLISH_TOML},
+    },
 };
 
 /// Folder of the schemas in their public URLs.
@@ -65,10 +68,17 @@ enum Kind {
     Plugin,
     /// System in the format of this version.
     System(u32),
+    Board,
 }
 
 impl Kind {
-    const ALL: [Self; 4] = [Self::Config, Self::Plugin, Self::System(1), Self::System(2)];
+    const ALL: [Self; 5] = [
+        Self::Config,
+        Self::Plugin,
+        Self::System(1),
+        Self::System(2),
+        Self::Board,
+    ];
 
     /// Returns the name of the schema file.
     fn file(self) -> String {
@@ -76,6 +86,7 @@ impl Kind {
             Self::Config => "config.json".to_owned(),
             Self::Plugin => format!("plugin-{}.json", crate::config::plugin::FORMAT),
             Self::System(format) => format!("system-{format}.json"),
+            Self::Board => format!("board-{}.json", file::FORMAT),
         }
     }
 
@@ -95,6 +106,10 @@ impl Kind {
             Self::System(_) => (
                 "Qlover steno system",
                 generator.into_root_schema_for::<SystemFile>(),
+            ),
+            Self::Board => (
+                "Qlover keyboard display",
+                generator.into_root_schema_for::<BoardFile>(),
             ),
         };
         let mut schema = schema.to_value();
@@ -116,6 +131,10 @@ impl Kind {
         match self {
             Self::Config => toml::from_str::<ConfigFile>(text).is_ok(),
             Self::Plugin => PluginFile::from_toml(text).is_ok(),
+            Self::Board => matches!(
+                DrawnKeyboard::from_toml(text),
+                Ok(_) | Err(BoardFileError::Key(_))
+            ),
             Self::System(format) => {
                 let has_program =
                     |table: toml::Table| table.keys().any(|k| k.starts_with("program"));
@@ -133,6 +152,7 @@ impl Kind {
                 .into_iter()
                 .find(|text| text.contains("[sources."))
                 .unwrap(),
+            Self::Board => "format = 1\nname = \"A\"\nmachine = \"plover-hid\"\nrows = [{ x = 0, y = 0.5, width = 1.25, height = 2, optional = true, keys = \"S1- _\" }]".to_owned(),
             Self::System(format) => {
                 let program = match format {
                     1 => "",
@@ -174,7 +194,7 @@ fn clean(value: &mut Value) {
                 *text = link.replace_all(text, "$1").into_owned();
             }
             let format = map.get("format").and_then(Value::as_str);
-            if format.is_some_and(|format| format.starts_with("uint")) {
+            if format.is_some_and(|format| format.starts_with("uint") || format == "double") {
                 map.remove("format");
             }
             if map.get("default") == Some(&Value::Null) {
@@ -283,6 +303,31 @@ fn schemas_accept_the_examples() {
     }
 }
 
+#[test]
+fn the_schema_accepts_the_builtin_boards() {
+    let validator = jsonschema::validator_for(&Kind::Board.schema()).unwrap();
+    let dir = repository("qlover/src/model/board");
+    let files = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path());
+    let files = files.filter(|path| path.extension().is_some_and(|e| e == "toml"));
+    let mut count = 0;
+    for path in files {
+        let text = fs::read_to_string(&path).unwrap();
+        let schema = split_line(&text)
+            .0
+            .trim_start_matches("#:schema ")
+            .trim_end();
+        assert!(dir.join(schema).is_file(), "{}: {schema:?}", path.display());
+        let file = serde_json::to_value(toml::from_str::<toml::Value>(&text).unwrap()).unwrap();
+        let errors = validator.iter_errors(&file).map(|e| e.to_string());
+        let errors = errors.collect::<Vec<_>>();
+        assert!(errors.is_empty(), "{}: {errors:?}", path.display());
+        count += 1;
+    }
+    assert!(count > 0);
+}
+
 /// Checks that a schema accepts a file with a change exactly if qlover reads it.
 #[proptest]
 fn schemas_agree_with_the_readers(
@@ -291,7 +336,7 @@ fn schemas_agree_with_the_readers(
     #[strategy(prop::option::weighted(0.8, values()))] new: Option<toml::Value>,
 ) {
     thread_local! {
-        static VALIDATORS: [Validator; 4] =
+        static VALIDATORS: [Validator; 5] =
             Kind::ALL.map(|kind| jsonschema::validator_for(&kind.schema()).unwrap());
     }
     let mut file = kind.example();
@@ -306,6 +351,7 @@ fn schemas_agree_with_the_readers(
         Kind::Config => None,
         Kind::Plugin => Some(crate::config::plugin::FORMAT),
         Kind::System(format) => Some(format),
+        Kind::Board => Some(file::FORMAT),
     };
     let reads = kind.reads(&text)
         && format.is_none_or(|format| file["format"].as_integer() == Some(i64::from(format)));

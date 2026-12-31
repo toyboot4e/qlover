@@ -1,3 +1,5 @@
+#:schema ../../../../schema/board-1.json
+format = 1
 name = "Jaffle"
 machine = "plover-hid"
 # The keys without a name type or switch layers instead of stroking.
