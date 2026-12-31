@@ -421,6 +421,23 @@ pub(super) fn choice_row(ui: &mut Ui, selected: bool, text: impl Into<String>) -
     choice.inner
 }
 
+/// Draws what is behind a row with a label and a field, which lights up under the pointer. Returns
+/// the row, which is clicked outside of the field.
+pub(super) fn light_row(ui: &Ui, id: Id) -> egui::Response {
+    let area = ui.max_rect();
+    let mut row = area.with_max_y(area.top() + ROW);
+    row.set_left(row.left() - CHOICE_MARGIN);
+    let whole = ui.interact(row, id, Sense::click());
+    // It is only a larger area of its field, which takes the focus by itself.
+    let hovered = whole.contains_pointer() && ui.is_enabled();
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(id.with("hover"), hovered, TAB_FADE);
+    let color = palette(ui).hover.gamma_multiply(TAB_FILL * hover);
+    ui.painter().rect_filled(row, CHOICE_CORNER, color);
+    whole
+}
+
 /// Lets a control be clicked up to the end of its row, and sets the color `behind` it.
 fn fill_row(ui: &Ui, behind: egui::layers::ShapeIdx, control: &egui::Response, selected: bool) {
     let mut row = control.rect;

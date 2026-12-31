@@ -20,7 +20,8 @@ use super::{
     widgets::{
         CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title, card_with_margin,
         check_row, choice_row, draw_card_line, draw_field_row, draw_items, draw_link, draw_section,
-        draw_tab_row, drop_down, focus_stroke, palette, set_label, tab_name,
+        draw_tab_row, drop_down, focus_field, focus_stroke, light_row, palette, set_label,
+        tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -33,6 +34,9 @@ const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";
 
 /// Space after the choices of a setting, which tells them from the next one.
 const CHOICES_GAP: f32 = 6.0;
+
+/// Width of the field of a number, for the longest one.
+const NUMBER_WIDTH: f32 = 80.0;
 
 /// Widest that the settings get.
 const MAX_SETTINGS: f32 = 1000.0;
@@ -399,7 +403,8 @@ fn draw_switch(
     }
 }
 
-/// Draws the number of a setting, which is saved once the user is done dragging or typing it.
+/// Draws the number of a setting, which is saved once the user is done dragging or typing it. A
+/// click anywhere in its row starts to type it.
 fn draw_number<N: egui::emath::Numeric>(
     app: &mut App,
     ui: &mut Ui,
@@ -411,10 +416,18 @@ fn draw_number<N: egui::emath::Numeric>(
     let mut n = ui
         .data(|d| d.get_temp::<f64>(id))
         .map_or(saved, N::from_f64);
-    let label = ui.label(setting.label());
-    let field = ui
-        .add(egui::DragValue::new(&mut n).range(N::MIN..=N::from_f64(100_000.0)))
-        .labelled_by(label.id);
+    let row = light_row(ui, id.with("row"));
+    let label = ui.add(egui::Label::new(setting.label()).selectable(false));
+    let field = ui.scope(|ui| {
+        ui.visuals_mut().widgets.inactive.weak_bg_fill = ui.visuals().text_edit_bg_color();
+        let number = egui::DragValue::new(&mut n).range(N::MIN..=N::from_f64(100_000.0));
+        ui.add(number.min_size(vec2(NUMBER_WIDTH, ROW)))
+    });
+    let field = field.inner.labelled_by(label.id);
+    if row.clicked() {
+        // As a click on the field does, so that what the user types replaces the number.
+        focus_field(ui, &field, &n.to_f64().to_string());
+    }
     if field.has_focus() {
         let radius = ui.visuals().widgets.active.corner_radius;
         let inside = egui::StrokeKind::Inside;

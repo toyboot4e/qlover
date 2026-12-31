@@ -4534,3 +4534,30 @@ fn a_line_shows_where_a_dragged_profile_goes(
     let before = centers.iter().filter(|c| c.y < lines[0]).count();
     prop_assert_eq!(before, if to > from { to + 1 } else { to });
 }
+
+/// Checks that a click at the end of the row of a number starts to type it in place of the old one.
+#[test]
+fn the_whole_row_of_a_number_is_clickable() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Profiles);
+    gui.click("Output");
+    let field = |gui: &Gui| {
+        gui.harness
+            .get_by_role_and_label(Role::SpinButton, "Strokes to undo")
+            .rect()
+    };
+    let at = field(&gui);
+    assert!(at.width() >= 80.0 && at.height() >= 27.5, "{at}");
+    let end = pos2(940.0, at.center().y);
+    gui.harness.hover_at(end);
+    gui.run();
+    gui.harness.drag_at(end);
+    gui.harness.drop_at(end);
+    gui.run();
+    gui.type_text("42");
+    gui.press(Key::Enter);
+    let saved = gui.app().session.settings();
+    let expected = Setting::UndoLevels(42.try_into().unwrap());
+    assert!(saved.contains(&expected), "{saved:?}");
+}
