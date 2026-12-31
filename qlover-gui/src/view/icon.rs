@@ -5,7 +5,7 @@ use eframe::{
     icon_data::from_png_bytes,
 };
 
-use super::widgets::palette;
+use super::widgets::{CARD_MARGIN, palette};
 
 /// Bird of the icon in one color, without its shield.
 const MARK: &[u8] = include_bytes!("../../icons/mark.png");
@@ -14,16 +14,16 @@ const MARK: &[u8] = include_bytes!("../../icons/mark.png");
 const ABOUT: &[u8] = include_bytes!("../../icons/about.png");
 
 /// Size of the mark next to the shorter side of the window.
-const MARK_SIZE: f32 = 0.45;
+const MARK_SIZE: f32 = 0.4;
 
 /// Largest that the mark gets, at which it is still sharp.
 const MAX_MARK: f32 = 320.0;
 
-/// Part of the mark that is beyond the edges of the window.
+/// Part of the mark that is below the window.
 const MARK_CUT: f32 = 0.12;
 
 /// Opacity of the mark, which is not to draw attention.
-const MARK_OPACITY: f32 = 0.05;
+const MARK_OPACITY: f32 = 0.08;
 
 /// Returns the texture of a PNG, which is read once.
 fn texture(ui: &Ui, name: &'static str, png: &[u8]) -> TextureHandle {
@@ -39,21 +39,19 @@ fn texture(ui: &Ui, name: &'static str, png: &[u8]) -> TextureHandle {
     texture
 }
 
-/// Paints the mark faintly in the corner of the window, for what is drawn later to cover.
+/// Paints the mark faintly in the corner of the window, for what is drawn later to cover. It is on
+/// the left, where the board leaves space below it.
 pub(super) fn paint_mark(ui: &Ui) {
     let window = ui.ctx().content_rect();
     let size = (window.size().min_elem() * MARK_SIZE).min(MAX_MARK);
-    let cut = vec2(size, -size) * MARK_CUT;
-    let area = Align2::RIGHT_BOTTOM.anchor_size(window.right_bottom(), egui::Vec2::splat(size));
+    let corner = window.left_bottom() + vec2(CARD_MARGIN, size * MARK_CUT);
+    let area = Align2::LEFT_BOTTOM.anchor_size(corner, egui::Vec2::splat(size));
     let whole = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
     let color = palette(ui).accent.gamma_multiply(MARK_OPACITY);
     let mark = texture(ui, "mark", MARK);
-    ui.painter().with_clip_rect(window).image(
-        mark.id(),
-        area.translate(vec2(cut.x, -cut.y)),
-        whole,
-        color,
-    );
+    ui.painter()
+        .with_clip_rect(window)
+        .image(mark.id(), area, whole, color);
 }
 
 /// Draws the icon in its colors.
