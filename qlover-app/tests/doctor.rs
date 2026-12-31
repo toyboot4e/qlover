@@ -117,6 +117,60 @@ fn a_portable_folder_comes_before_those_of_the_user() {
     assert!(!found.contains("no system english"), "{found}");
 }
 
+#[cfg(debug_assertions)]
+#[test]
+fn a_plugin_installs_into_the_portable_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("mine");
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("plugin.toml"), "format = 1\n").unwrap();
+    for args in [
+        &["init", "--quiet"][..],
+        &["add", "plugin.toml"],
+        &[
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "-m",
+            "add",
+        ],
+    ] {
+        let mut git = Command::new("git");
+        // A git hook sets these, and they win over the folder.
+        for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"] {
+            git.env_remove(name);
+        }
+        let status = git
+            .arg("-C")
+            .arg(&source)
+            .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{args:?}");
+    }
+    let portable = dir.path().join("program").join(PORTABLE_DIR);
+    fs::create_dir_all(&portable).unwrap();
+    let run = |command: &str, target: &OsStr| {
+        let output = Command::new(env!("CARGO_BIN_EXE_qlover"))
+            .args(["plugin", command])
+            .arg(target)
+            .env("XDG_DATA_HOME", dir.path().join("user"))
+            .env(FAKE_PROGRAM_DIR, dir.path().join("program"))
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    let installed = portable.join("plugins/mine");
+    run("install", source.as_ref());
+    assert!(installed.join("plugin.toml").exists());
+    assert!(!dir.path().join("user").exists());
+    run("uninstall", "mine".as_ref());
+    assert!(!installed.exists());
+}
+
 #[test]
 fn send_command_fails_without_a_running_qlover() {
     let dir = tempfile::tempdir().unwrap();

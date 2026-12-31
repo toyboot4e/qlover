@@ -1492,6 +1492,59 @@ fn the_welcome_lets_the_user_choose_where_the_settings_are() {
     assert!(!gui.shows(PORTABLE));
 }
 
+/// Checks that the state of the application goes into the folder that the welcome creates and out
+/// of it again, with the folders of a new user.
+///
+/// The test runs itself again with those, as setting variables of its own process would reach the
+/// other tests. On Windows, no variable moves the folders of the user.
+#[cfg(all(debug_assertions, not(windows)))]
+#[test]
+fn the_state_follows_the_choice_of_the_welcome() {
+    use qlover::config::portable;
+
+    const NAME: &str = "app::test::the_state_follows_the_choice_of_the_welcome";
+    let Some(program) = std::env::var_os(portable::FAKE_PROGRAM_DIR) else {
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("program");
+        fs::create_dir(&program).unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME])
+            .env(portable::FAKE_PROGRAM_DIR, program)
+            .env("XDG_CONFIG_HOME", dir.path().join("config"))
+            .env("XDG_DATA_HOME", dir.path().join("data"))
+            .env("XDG_STATE_HOME", dir.path().join("state"))
+            .env_remove(qlover::config::PLUGINS_VAR)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{text}");
+        assert!(text.contains("1 passed"), "{text}");
+        return;
+    };
+    let folder = Path::new(&program).join(portable::PORTABLE_DIR);
+    let of_user = Config::default_state_path().unwrap();
+    let (setup, _) = Setup::start(Config::load(None).unwrap(), None).unwrap();
+    let mut gui = Gui::of(OperatingSystem::default(), setup);
+    let app = gui.harness.state_mut();
+    app.restore(AppState::load(&of_user));
+    app.portable = portable::choice(app.session.config());
+    gui.run();
+
+    gui.click("Next to Qlover (portable)");
+    assert_eq!(gui.app().session.config().dir(), folder);
+    assert!(folder.join("state.toml").exists());
+    assert!(!of_user.exists());
+
+    gui.click("In my user folder");
+    assert!(!folder.exists());
+    assert!(of_user.exists());
+
+    gui.click("Next to Qlover (portable)");
+    gui.click("Dismiss");
+    assert!(AppState::load(&folder.join("state.toml")).welcome_dismissed());
+    assert!(!AppState::load(&of_user).welcome_dismissed());
+}
+
 #[test]
 fn a_button_fills_in_the_url_of_the_default_plugin() {
     let dir = directory();
