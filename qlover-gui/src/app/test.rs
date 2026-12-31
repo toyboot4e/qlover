@@ -5428,9 +5428,10 @@ fn starting_at_login_is_a_setting() {
     assert!(!gui.app().startup.as_ref().unwrap().1);
 }
 
-/// Checks that the row of a dictionary does not light up, move or stay selected by its buttons.
+/// Checks that the row of a dictionary lights up under its buttons as elsewhere, but that they do
+/// not move or select it.
 #[proptest(cases = 24)]
-fn the_buttons_of_a_dictionary_leave_its_row_alone(
+fn the_buttons_of_a_dictionary_do_not_grab_its_row(
     #[strategy(prop::sample::select(vec!["View", "Rename user.json", "Remove user.json"]))]
     button: &'static str,
     #[strategy(-60.0..60.0f32)] moved: f32,
@@ -5461,12 +5462,13 @@ fn the_buttons_of_a_dictionary_leave_its_row_alone(
         .center();
     gui.harness.hover_at(at);
     gui.run();
-    prop_assert!(!is_lit(&gui));
+    prop_assert!(is_lit(&gui));
     gui.harness.drag_at(at);
     gui.run();
+    prop_assert!(is_lit(&gui));
     gui.harness.hover_at(at + vec2(0.0, moved));
     gui.run();
-    prop_assert!(!is_lit(&gui));
+    prop_assert_eq!(is_lit(&gui), area.contains(at + vec2(0.0, moved)));
     gui.harness.hover_at(at + vec2(0.0, 100.0));
     gui.run();
     gui.harness.drop_at(at + vec2(0.0, 100.0));

@@ -246,7 +246,10 @@ fn draw_dictionary(
         !matches!(action, DictionaryAction::Rename(_)) || app.session.config().can_rename(&source)
     });
     let renames = row.double_clicked() && app.session.config().can_rename(&source);
-    paint_row(ui, &row, selected, dragged);
+    // Its buttons are over it, and another row can be dragged over it.
+    let drags = ui.ctx().dragged_id().is_some_and(|id| ids.contains(&id));
+    let is_pointed = row.enabled() && row.contains_pointer() && !drags;
+    paint_row(ui, &row, (selected, is_pointed), dragged);
     let cursor = if dragged {
         egui::CursorIcon::Grabbing
     } else {
@@ -366,15 +369,15 @@ fn take_row_keys(
     action
 }
 
-/// Paints what is behind a row.
-fn paint_row(ui: &Ui, row: &egui::Response, selected: bool, dragged: bool) {
+/// Paints what is behind a row, given whether it is selected and under the pointer.
+fn paint_row(ui: &Ui, row: &egui::Response, (selected, is_pointed): (bool, bool), dragged: bool) {
     let fill = |color| ui.painter().rect_filled(row.rect, 6.0, color);
     if dragged {
         fill(palette(ui).key);
     }
     if selected {
         fill(ui.visuals().selection.bg_fill);
-    } else if row.hovered() {
+    } else if is_pointed {
         fill(palette(ui).key);
     }
 }
@@ -397,7 +400,7 @@ fn draw_dictionary_contents(
     let has_room = ui.available_width() >= RENAME_ROOM;
     let row = ui.max_rect();
     let buttons = |ui: &mut Ui| {
-        // A button only takes clicks, so that the row would light up and be dragged below it.
+        // A button only takes clicks, so that the row would be dragged below it.
         let behind = id.with("buttons");
         let left = ui.data(|d| d.get_temp::<f32>(behind));
         let area = row.with_min_x(left.unwrap_or(row.right()));
