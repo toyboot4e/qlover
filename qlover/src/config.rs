@@ -245,7 +245,8 @@ pub enum ConfigError {
         source: PluginError,
     },
 
-    /// A source of a plugin, which a system needs, is not in the folder of the plugin.
+    /// A source of a plugin, which a system or dictionary needs, is not in the folder of the
+    /// plugin.
     #[error(
         "source {name} is missing: run `qlover plugin fetch \"{}\"`",
         plugin.display()
@@ -272,6 +273,19 @@ pub enum ConfigError {
         /// System that the profile names.
         name: SystemSource,
         /// Full names of the systems.
+        among: Vec<String>,
+    },
+
+    /// No plugin has a dictionary of a profile.
+    #[error("no plugin has a dictionary {0}")]
+    UnknownDictionary(String),
+
+    /// Several plugins have a dictionary that a profile names without the plugin.
+    #[error("several plugins have a dictionary {name}: pick one of {}", among.join(", "))]
+    AmbiguousDictionary {
+        /// Dictionary that the profile names.
+        name: String,
+        /// Full names of the dictionaries.
         among: Vec<String>,
     },
 
@@ -1033,11 +1047,12 @@ impl FoundSystem {
     }
 }
 
-/// Dictionary of a [`Profile`]: a file, one of the system, or a [`Builtin`] one.
+/// Dictionary of a [`Profile`]: a file, one of the system or of a plugin, or a [`Builtin`] one.
 ///
 /// # Serialization format
 ///
-/// A source is serialized as `builtin:<name>`, `system:<path>` or the path of the file.
+/// A source is serialized as `builtin:<name>`, `system:<path>`, `plugin:<plugin>/<name>`, or
+/// `plugin:<name>` if only one plugin has it, or the path of the file.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
 pub enum DictionarySource {
@@ -1046,6 +1061,8 @@ pub enum DictionarySource {
     File(PathBuf),
     /// File of the system, as [`SystemFiles::path`] finds it, which is only read.
     System(PathBuf),
+    /// Dictionary of a [`Plugin`] by its name, which is only read.
+    Plugin(String),
     /// Dictionary built into qlover.
     Builtin(Builtin),
 }
@@ -1056,6 +1073,9 @@ impl TryFrom<String> for DictionarySource {
     fn try_from(s: String) -> Result<Self, Self::Error> {
         if let Some(path) = s.strip_prefix("system:") {
             return Ok(Self::System(path.into()));
+        }
+        if let Some(name) = s.strip_prefix("plugin:") {
+            return Ok(Self::Plugin(name.to_owned()));
         }
         match s.strip_prefix("builtin:") {
             Some(name) => Builtin::from_name(name)
@@ -1071,6 +1091,7 @@ impl fmt::Display for DictionarySource {
         match self {
             Self::File(path) => write!(f, "{}", path.display()),
             Self::System(path) => write!(f, "system:{}", path.display()),
+            Self::Plugin(name) => write!(f, "plugin:{name}"),
             Self::Builtin(builtin) => write!(f, "builtin:{}", builtin.name()),
         }
     }
@@ -1124,7 +1145,8 @@ impl DictionarySource {
         names.sort_unstable();
         for name in system.default_dictionaries() {
             let path = PathBuf::from(name);
-            if !name.starts_with("builtin:") && !names.contains(&path) {
+            let is_elsewhere = ["builtin:", "plugin:"].iter().any(|p| name.starts_with(p));
+            if !is_elsewhere && !names.contains(&path) {
                 names.push(path);
             }
         }
@@ -1132,10 +1154,11 @@ impl DictionarySource {
     }
 
     /// Returns the path of the file, given those of the system, or `None` if there is none.
-    fn path(&self, files: &SystemFiles) -> Option<PathBuf> {
+    pub(crate) fn path(&self, files: &SystemFiles) -> Option<PathBuf> {
         match self {
             Self::File(path) => Some(path.clone()),
             Self::System(path) => Some(files.path(path)),
+            Self::Plugin(name) => Some(files.plugin_dictionary(name).ok()?.1.path.clone()),
             Self::Builtin(_) => None,
         }
     }
@@ -1145,7 +1168,8 @@ impl DictionarySource {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if the file cannot be read or is not valid.
+    /// Returns a [`ConfigError`] if the file cannot be read or is not valid, or if no plugin, or
+    /// more than one, has the dictionary.
     pub fn load(
         &self,
         layout: &StenoKeyboardLayout,
@@ -1154,6 +1178,26 @@ impl DictionarySource {
         let path = match self {
             Self::File(path) => path.clone(),
             Self::System(path) => files.path(path),
+            Self::Plugin(name) => {
+                let found = files.plugin_dictionary(name).map_err(|among| {
+                    let name = name.clone();
+                    if among.is_empty() {
+                        ConfigError::UnknownDictionary(name)
+                    } else {
+                        ConfigError::AmbiguousDictionary { name, among }
+                    }
+                });
+                let (_, dictionary) = found?;
+                if let Some(source) = &dictionary.source
+                    && !plugin::source_dir(&dictionary.plugin, source).is_dir()
+                {
+                    return Err(ConfigError::MissingSource {
+                        name: source.clone(),
+                        plugin: dictionary.plugin.clone(),
+                    });
+                }
+                dictionary.path.clone()
+            }
             Self::Builtin(builtin) => return Ok(builtin.load(layout)),
         };
         let text = fs::read_to_string(&path).map_err(|source| ConfigError::Read {
@@ -1830,6 +1874,9 @@ impl Config {
     ) -> Result<DataSystem, ConfigError> {
         let found = self.find_system(&profile.system)?;
         let mut system = found.read()?;
+        let plugins = self.plugins();
+        let dictionaries = plugins.iter().flat_map(|p| p.plugin_dictionaries());
+        system.files.plugin_dictionaries = dictionaries.collect();
         let name = self.keymaps_name(&found.name).map(str::to_owned);
         if let Some(keymaps) = name.and_then(|name| self.file.keymap.get_mut(&name)) {
             for source in system.fit(keymaps) {
@@ -1920,7 +1967,9 @@ impl Config {
                 .map(|d| d.source)
             {
                 let path = source.path(system.files());
-                if path.is_none() || checked.contains(&path) {
+                // Finding one of a plugin can fail.
+                let is_missing = path.is_none() && matches!(source, DictionarySource::Plugin(_));
+                if !is_missing && (path.is_none() || checked.contains(&path)) {
                     continue;
                 }
                 if let Err(e) = source.load(system.keyboard(), system.files()) {

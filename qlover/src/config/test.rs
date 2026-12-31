@@ -470,6 +470,72 @@ fn a_system_reads_the_files_of_a_source(in_folder: bool, fetched: bool, out: boo
     prop_assert_eq!(source.to_string(), format!("system:{name}"));
 }
 
+/// Checks that a profile names a dictionary of a plugin with the plugin, or without it if no other
+/// has the name, and that its file is in the plugin or a source that is there.
+#[proptest]
+fn a_profile_names_a_dictionary_of_a_plugin(
+    #[strategy(0..3usize)] plugins: usize,
+    full: bool,
+    in_source: bool,
+    fetched: bool,
+    out: bool,
+) {
+    let name = if full { "plugin:p0/cat" } else { "plugin:cat" };
+    let written = name.to_owned();
+    let (dir, path) = write_config(&format!("[profiles.default]\ndictionaries = [{name:?}]\n"));
+    let out_of = if out { "../" } else { "" };
+    let of_source = if in_source { "words:" } else { "" };
+    let rev = "0".repeat(40);
+    for i in 0..plugins {
+        let plugin = dir.path().join(format!("plugins/p{i}"));
+        let toml = format!(
+            "format = 1\n[dictionaries]\ncat = \"{of_source}{out_of}cat.json\"\n\
+             [sources.words]\ngit = \"url\"\nrev = {rev:?}\n"
+        );
+        fs::create_dir_all(&plugin).unwrap();
+        fs::write(plugin.join("plugin.toml"), toml).unwrap();
+        let json = format!(r#"{{"KAT": "cat {i}"}}"#);
+        if in_source && fetched {
+            fs::create_dir_all(plugin.join("sources/words")).unwrap();
+            fs::write(plugin.join("sources/words/cat.json"), json).unwrap();
+        } else if !in_source {
+            fs::write(plugin.join("cat.json"), json).unwrap();
+        }
+    }
+
+    let config = Config::load(Some(&path)).unwrap();
+    let mut problems = config.check(None);
+    if out && plugins > 0 {
+        let outside = problems
+            .iter()
+            .filter(|p| matches!(p, ConfigError::Plugin { .. }));
+        prop_assert_eq!(outside.count(), plugins);
+        return Ok(());
+    }
+    let is_found = plugins == 1 || full && plugins > 0;
+    if is_found && (!in_source || fetched) {
+        prop_assert!(problems.is_empty(), "{:?}", problems);
+        let setup = Setup::load(config, None).unwrap();
+        let cat = setup.dicts.get(&outline("KAT"));
+        prop_assert_eq!(cat.as_deref(), Some(&string("cat 0")));
+        prop_assert_eq!(setup.profile.writable_dictionary(&setup.system), None);
+        return Ok(());
+    }
+    prop_assert_eq!(problems.len(), 1);
+    match problems.remove(0) {
+        ConfigError::MissingSource { name, .. } => prop_assert!(is_found && name == "words"),
+        ConfigError::UnknownDictionary(name) => {
+            prop_assert_eq!(plugins, 0);
+            prop_assert_eq!(format!("plugin:{name}"), written);
+        }
+        ConfigError::AmbiguousDictionary { among, .. } => {
+            prop_assert!(!full);
+            prop_assert_eq!(among, ["p0/cat", "p1/cat"]);
+        }
+        e => prop_assert!(false, "{e:?}"),
+    }
+}
+
 #[test]
 fn dictionaries_of_every_system_load_and_take_no_entries() {
     for name in ["english", "other", "affixes"] {

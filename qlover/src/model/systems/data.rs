@@ -211,13 +211,26 @@ struct DictionariesSection {
     default: Vec<String>,
 }
 
-/// Where the files that a system names are.
+/// Dictionary of a plugin, for any system with its keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PluginDictionary {
+    /// File of the dictionary.
+    pub(crate) path: PathBuf,
+    /// Name of the source with the file, or `None` if the plugin has it.
+    pub(crate) source: Option<String>,
+    /// Folder of the plugin.
+    pub(crate) plugin: PathBuf,
+}
+
+/// Where the files that a system and its dictionaries name are.
 #[derive(Debug, Clone, Default)]
 pub struct SystemFiles {
     /// Folder of the system file, or an empty path if it was read from text.
     pub(crate) dir: PathBuf,
     /// Folders of the sources of the plugin of the system, by their names.
     pub(crate) sources: BTreeMap<String, PathBuf>,
+    /// Dictionaries of every plugin, by their full names.
+    pub(crate) plugin_dictionaries: BTreeMap<String, PluginDictionary>,
 }
 
 impl SystemFiles {
@@ -231,6 +244,27 @@ impl SystemFiles {
     pub(crate) fn in_source<'a>(&self, name: &'a str) -> Option<(&Path, &'a str)> {
         let (source, path) = name.split_once(':')?;
         Some((self.sources.get(source)?, path))
+    }
+
+    /// Finds a dictionary of a plugin by its full name, `<plugin>/<name>`, or by `<name>` if only
+    /// one plugin has it, and returns it with its full name.
+    ///
+    /// # Errors
+    ///
+    /// Returns the full names of the dictionaries with that name, none if there is no such one.
+    pub(crate) fn plugin_dictionary(
+        &self,
+        name: &str,
+    ) -> Result<(&str, &PluginDictionary), Vec<String>> {
+        let has_name = |full: &str| {
+            full == name || full.split_once('/').is_some_and(|(_, short)| short == name)
+        };
+        let all = self.plugin_dictionaries.iter();
+        let found = all.filter(|(full, _)| has_name(full)).collect::<Vec<_>>();
+        match found[..] {
+            [(full, dictionary)] => Ok((full, dictionary)),
+            _ => Err(found.into_iter().map(|(full, _)| full.clone()).collect()),
+        }
     }
 
     /// Returns the path of a file: that of `<source>:<path>`, or else a path relative to the folder

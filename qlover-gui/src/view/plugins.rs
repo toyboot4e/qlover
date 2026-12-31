@@ -338,9 +338,10 @@ pub(crate) fn draw_plugins<'a>(
         draw_error(ui, &error.join(": "));
     }
     for plugin in plugins {
-        let systems = plugin.system_names().collect::<Vec<_>>().join(", ");
+        let names = plugin.system_names().chain(plugin.dictionary_names());
+        let names = names.collect::<Vec<_>>().join(", ");
         action =
-            draw_plugin_row(ui, plugin.dir(), plugin.page(), &systems, dirs, installing).or(action);
+            draw_plugin_row(ui, plugin.dir(), plugin.page(), &names, dirs, installing).or(action);
     }
     action
 }

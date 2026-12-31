@@ -1,4 +1,4 @@
-//! Plugins: folders with a `plugin.toml` that add systems to qlover.
+//! Plugins: folders with a `plugin.toml` that add systems and dictionaries to qlover.
 //!
 //! ```toml
 //! format = 1
@@ -6,6 +6,9 @@
 //! [systems]
 //! english = "english.toml"
 //! pinchord = "pinchord/system.toml"
+//!
+//! [dictionaries]
+//! numbers = "numbers/two-digits.json"
 //!
 //! [sources.lapwing-aio]
 //! git = "https://github.com/aerickt/plover-lapwing-aio"
@@ -16,7 +19,10 @@
 //! [`data`](crate::model::systems::data) reads them, by the names of the systems. Their paths are
 //! relative to the folder and stay in it. qlover reads nothing that is not listed.
 //!
-//! `sources` are git repositories with files that the systems name as `<source>:<path>`, so that a
+//! `dictionaries` has dictionaries for any system with their keys, by their names. A profile names
+//! one as `plugin:<plugin>/<name>`.
+//!
+//! `sources` are git repositories with files that the others name as `<source>:<path>`, so that a
 //! plugin needs no copy of them. [`PluginCommand`] fetches them into `sources/<source>` in the
 //! folder. `rev` is a full commit hash.
 
@@ -39,6 +45,7 @@ use serde::Deserialize;
 use thiserror::Error;
 
 use super::{ConfigError, PluginsDir};
+use crate::model::systems::data::PluginDictionary;
 
 /// Name of the file that defines a plugin in its folder.
 pub const PLUGIN_FILE: &str = "plugin.toml";
@@ -92,12 +99,15 @@ pub(super) struct PluginFile {
     /// System files by the names of the systems.
     #[serde(default)]
     systems: BTreeMap<String, PathBuf>,
+    /// Dictionary files by the names of the dictionaries, or `<source>:<path>`.
+    #[serde(default)]
+    dictionaries: BTreeMap<String, String>,
     /// Sources by their names.
     #[serde(default)]
     sources: BTreeMap<String, Source>,
 }
 
-/// Git repository with files for the systems of a plugin.
+/// Git repository with files for the systems and dictionaries of a plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -118,6 +128,8 @@ pub struct Plugin {
     pub(super) dir: PathBuf,
     /// System files, relative to the folder, by the names of the systems.
     pub(super) systems: BTreeMap<String, PathBuf>,
+    /// Dictionary files by the names of the dictionaries, as written in the file.
+    dictionaries: BTreeMap<String, String>,
     /// Sources by their names.
     sources: BTreeMap<String, Source>,
     /// Web page of the repository that it was cloned from.
@@ -190,6 +202,7 @@ impl Plugin {
             name,
             dir,
             systems: file.systems,
+            dictionaries: file.dictionaries,
             sources: file.sources,
         })
     }
@@ -212,6 +225,29 @@ impl Plugin {
     /// Returns the names of the systems, sorted.
     pub fn system_names(&self) -> impl Iterator<Item = &str> {
         self.systems.keys().map(String::as_str)
+    }
+
+    /// Returns the names of the dictionaries, sorted.
+    pub fn dictionary_names(&self) -> impl Iterator<Item = &str> {
+        self.dictionaries.keys().map(String::as_str)
+    }
+
+    /// Returns the dictionaries by their full names, `<plugin>/<name>`.
+    pub(super) fn plugin_dictionaries(&self) -> impl Iterator<Item = (String, PluginDictionary)> {
+        self.dictionaries.iter().map(|(name, file)| {
+            let (dir, source, path) = match in_source(&self.sources, file) {
+                Some((source, path)) => {
+                    (source_dir(&self.dir, source), Some(source.to_owned()), path)
+                }
+                None => (self.dir.clone(), None, file.as_str()),
+            };
+            let dictionary = PluginDictionary {
+                path: dir.join(path),
+                source,
+                plugin: self.dir.clone(),
+            };
+            (format!("{}/{name}", self.name), dictionary)
+        })
     }
 
     /// Returns the folders of the sources by their names.
@@ -240,8 +276,14 @@ impl PluginFile {
         if let Some(path) = file.systems.values().find(|path| leaves(path)) {
             return Err(PluginError::Outside(path.clone()));
         }
+        for name in file.dictionaries.values() {
+            let path = in_source(&file.sources, name).map_or(name.as_str(), |(_, path)| path);
+            if leaves(Path::new(path)) {
+                return Err(PluginError::Outside(name.into()));
+            }
+        }
         for (name, source) in &file.sources {
-            if !is_folder_name(name) || matches!(name.as_str(), "builtin" | "system") {
+            if !is_folder_name(name) || matches!(name.as_str(), "builtin" | "system" | "plugin") {
                 return Err(PluginError::SourceName(name.clone()));
             }
             let is_hash = matches!(source.rev.len(), 40 | 64)
@@ -252,6 +294,18 @@ impl PluginFile {
         }
         Ok(file)
     }
+}
+
+/// Returns the folder of a source, given that of the plugin.
+pub(super) fn source_dir(plugin: &Path, source: &str) -> PathBuf {
+    plugin.join(SOURCES_DIR).join(source)
+}
+
+/// Splits `<source>:<path>` into the name of one of the sources and the path in it, or returns
+/// `None` if the name does not start with a source.
+fn in_source<'a>(sources: &BTreeMap<String, Source>, file: &'a str) -> Option<(&'a str, &'a str)> {
+    file.split_once(':')
+        .filter(|(source, _)| sources.contains_key(*source))
 }
 
 /// Returns whether a name is safe as that of a folder on every platform.

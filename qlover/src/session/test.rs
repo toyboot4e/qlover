@@ -529,6 +529,41 @@ fn unused_builtins_are_those_to_add() {
 }
 
 #[test]
+fn a_dictionary_of_a_plugin_is_added_once_and_survives_another_system() {
+    let dir = directory("[profiles.default]\ndictionaries = [\"plugin:cat\"]\n", 0);
+    let plugin = dir.path().join("plugins/p");
+    fs::create_dir_all(&plugin).unwrap();
+    let toml = "format = 1\n[dictionaries]\ncat = \"cat.json\"\ndog = \"dog.json\"\n";
+    fs::write(plugin.join("plugin.toml"), toml).unwrap();
+    for name in ["cat", "dog"] {
+        fs::write(plugin.join(format!("{name}.json")), "{}").unwrap();
+    }
+    let (mut session, mut engine) = start(dir.path());
+    let unused = session.unused_builtins();
+    assert!(unused.contains(&"plugin:p/dog".to_owned()));
+    assert!(!unused.contains(&"plugin:p/cat".to_owned()));
+    assert!(matches!(
+        session.add_dictionary("plugin:p/cat"),
+        Err(ConfigError::DictionaryTwice(_))
+    ));
+    let change = session.add_dictionary("plugin:p/dog").unwrap();
+    apply(change, &mut engine);
+    let sources = |session: &Session| {
+        let sources = session.dictionaries().iter().map(|d| d.source.to_string());
+        let sources = sources.filter(|s| s.starts_with("plugin:"));
+        sources.collect::<Vec<_>>()
+    };
+    let before = sources(&session);
+    assert_eq!(before.len(), 2);
+    let change = session
+        .set(Setting::System(SystemSource("other".into())))
+        .unwrap();
+    apply(change, &mut engine);
+    assert_eq!(sources(&session), before);
+    assert_eq!(sources(&start(dir.path()).0), before);
+}
+
+#[test]
 fn a_renamed_profile_stays_in_use() {
     let config = "[profiles.default]\ndictionaries = []\n[profiles.b]\ndictionaries = []\n";
     let dir = directory(config, 0);

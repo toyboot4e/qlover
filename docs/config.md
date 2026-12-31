@@ -94,7 +94,7 @@ The folder of plugins is:
 
 ## Dictionaries
 
-Dictionary files are Plover JSON, relative to the configuration file. A `.modal` file of the plugin `plover-modal-dictionary` and a `.banks` file, which spells strokes by banks of keys, work too. `system:<file>` is a dictionary in the folder of the system, which takes no new entries. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`, and `builtin:empty` has no entries and holds the place of a dictionary to pick later. Without `dictionaries`, the default dictionaries of the system are used. A dictionary written as `{ path = "main.json", enabled = false }` is read but does not translate.
+Dictionary files are Plover JSON, relative to the configuration file. A `.modal` file of the plugin `plover-modal-dictionary` and a `.banks` file, which spells strokes by banks of keys, work too. `system:<file>` is a dictionary in the folder of the system, which takes no new entries. `plugin:<plugin>/<name>` is one that a plugin has for any system with its keys, or `plugin:<name>` if no other plugin has the name, and takes none either. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`, and `builtin:empty` has no entries and holds the place of a dictionary to pick later. Without `dictionaries`, the default dictionaries of the system are used. A dictionary written as `{ path = "main.json", enabled = false }` is read but does not translate.
 
 Copy Plover's `american_english_words.txt` into the configuration directory to spell suffixes as Plover does with its word list, as in `{^able}` choosing between `-able` and `-ible`.
 

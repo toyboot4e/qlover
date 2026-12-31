@@ -548,7 +548,9 @@ fn draw_system_dictionaries(app: &mut App, ui: &mut Ui) {
             }
         });
     });
-    button.on_hover_text("Dictionaries that come with the system, and digits for the number key");
+    button.on_hover_text(
+        "Dictionaries that come with the system or a plugin, and digits for the number key",
+    );
 }
 
 /// Undoes or redoes changes of the dictionaries by the keys, unless they are for a text field or

@@ -1,8 +1,9 @@
 # Plugins
 
-Design of how Qlover finds and reads plugins: folders that add steno systems, and their programs, to it.
+Design of how Qlover finds and reads plugins: folders that add steno systems, their programs, and dictionaries to it.
 
-Built so far: plugins with systems, their [sources](#sources) and their [programs](#programs).
+Built so far: plugins with systems, [dictionaries](#dictionaries), their [sources](#sources) and their
+[programs](#programs).
 
 ## Goals
 
@@ -101,6 +102,24 @@ A profile can leave out the plugin. `system = "english"` is, in order:
 If several plugins have an `english`, Qlover picks none and the error lists their full names. The GUI and the TUI show
 and save full names, so installing another plugin does not change a profile set there.
 
+## Dictionaries
+
+A plugin can have dictionaries that belong to no system of its own, such as one of numbers or emoji:
+
+```toml
+format = 1
+
+[dictionaries]
+numbers = "numbers/two-digits.json"
+emoji = "emoji-data:dictionaries/emoji.json"
+```
+
+- A path is relative to `plugin.toml`, or in a [source](#sources), and stays in the plugin.
+- A profile names one as `plugin:<plugin>/<name>`. It can leave out the plugin if no other has the name. The GUI and the
+  TUI list them with those of the system, and save full names.
+- It takes no new entries, so that a new version of the plugin replaces it safely.
+- Switching the system keeps it. Outlines with keys that the system lacks are left out, with a warning.
+
 ## Sources
 
 Most files of a system often come from another project, such as the dictionaries of Lapwing. `plugin.toml` can pin that
@@ -125,7 +144,8 @@ default = ["lapwing-aio:plover_lapwing/dictionaries/lapwing-base.json"]
 ```
 
 - `rev` is a full commit hash, so everyone gets the same files, and a new version of a source is a change to the plugin.
-- The name of a source has letters, digits, `-`, `_` and `.`. `builtin` and `system` are taken by dictionaries.
+- The name of a source has letters, digits, `-`, `_` and `.`. `builtin`, `system` and
+  `plugin` are taken by dictionaries.
 - Qlover fetches sources into `sources/<name>` in the folder of the plugin, and only when told to. A system whose
   source is missing is an error with the command to run.
 - A package, such as one of Nix, puts the files in `sources/<name>` itself.
@@ -202,4 +222,4 @@ text, and can hold back the end of it until more follows. The other finds the ou
 
 - Whether the TUI can install and update plugins too.
 - Whether suggestions and the search for entries ask programs too, which can take a while for each stroke.
-- What else a plugin can provide, such as dictionaries without a system.
+- What else a plugin can provide, such as shapes of the keyboard display.

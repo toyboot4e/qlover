@@ -497,14 +497,14 @@ impl Session {
         }
     }
 
-    /// Returns the builtin dictionaries with entries, and those of the system, that the profile
-    /// does not have, as [`add_dictionary`](Self::add_dictionary) takes them.
+    /// Returns the builtin dictionaries with entries, and those of the system and of plugins, that
+    /// the profile does not have, as [`add_dictionary`](Self::add_dictionary) takes them.
     pub fn unused_builtins(&self) -> Vec<String> {
         let unused = self.builtins().into_iter().filter(|(_, at)| at.is_none());
         unused.map(|(name, _)| name).collect()
     }
 
-    /// Returns the builtin dictionaries with entries, and those of the system, as
+    /// Returns the builtin dictionaries with entries, and those of the system and of plugins, as
     /// [`add_dictionary`](Self::add_dictionary) takes them, each with its index among those of the
     /// profile, if it is there.
     pub fn builtins(&self) -> Vec<(String, Option<usize>)> {
@@ -513,11 +513,36 @@ impl Session {
             .filter(|builtin| *builtin != Builtin::Empty)
             .map(DictionarySource::Builtin)
             .chain(self.system_files.iter().cloned())
+            .chain(self.plugin_dictionaries())
             .map(|source| {
-                let at = self.dictionaries.iter().position(|d| d.source == source);
+                let at = self.position_of(&source);
                 (source.to_string(), at)
             })
             .collect()
+    }
+
+    /// Returns the dictionaries of the plugins by their full names.
+    fn plugin_dictionaries(&self) -> impl Iterator<Item = DictionarySource> {
+        let names = self.files.plugin_dictionaries.keys();
+        names.cloned().map(DictionarySource::Plugin)
+    }
+
+    /// Returns the index of a dictionary of the profile, which can name one of a plugin without the
+    /// plugin.
+    fn position_of(&self, source: &DictionarySource) -> Option<usize> {
+        let full_name = |source: &DictionarySource| match source {
+            DictionarySource::Plugin(name) => {
+                let found = self.files.plugin_dictionary(name);
+                found.map_or_else(
+                    |_| source.clone(),
+                    |(name, _)| DictionarySource::Plugin(name.to_owned()),
+                )
+            }
+            source => source.clone(),
+        };
+        let source = full_name(source);
+        let mut dictionaries = self.dictionaries.iter();
+        dictionaries.position(|d| full_name(&d.source) == source)
     }
 
     /// Returns a [`DictionarySource`] as short as tells it from the others of the profile and of
@@ -525,22 +550,27 @@ impl Session {
     /// file names them.
     pub fn short_name(&self, source: &DictionarySource) -> String {
         let name = self.config.source_name(source);
-        if !matches!(source, DictionarySource::System(_)) {
+        if !matches!(
+            source,
+            DictionarySource::System(_) | DictionarySource::Plugin(_)
+        ) {
             return name;
         }
+        let plugin_dictionaries = self.plugin_dictionaries().collect::<Vec<_>>();
         let sources = self.dictionaries.iter().map(|d| &d.source);
         let others = sources
             .chain(&self.system_files)
+            .chain(&plugin_dictionaries)
             .filter(|other| *other != source)
             .map(|other| self.config.source_name(other))
             .collect::<Vec<_>>();
         shortest_end(&name, &others).to_owned()
     }
 
-    /// Returns the path of a dictionary of the system in use, or `None` for others.
+    /// Returns the path of a dictionary of the system in use or of a plugin, or `None` for others.
     pub fn system_path(&self, source: &DictionarySource) -> Option<PathBuf> {
         match source {
-            DictionarySource::System(path) => Some(self.files.path(path)),
+            DictionarySource::System(_) | DictionarySource::Plugin(_) => source.path(&self.files),
             DictionarySource::File(_) | DictionarySource::Builtin(_) => None,
         }
     }
@@ -954,7 +984,7 @@ impl Session {
             Err(e) => return Err(ConfigError::UnknownBuiltin(e)),
         };
         let source = self.config.resolve_source(source);
-        if self.dictionaries.iter().any(|d| d.source == source) {
+        if self.position_of(&source).is_some() {
             return Err(ConfigError::DictionaryTwice(source));
         }
         let dict = source.load(&self.keymaps.layout, &self.files)?;

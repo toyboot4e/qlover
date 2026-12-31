@@ -5,7 +5,7 @@
   "definitions": {
     "Source": {
       "additionalProperties": false,
-      "description": "Git repository with files for the systems of a plugin.",
+      "description": "Git repository with files for the systems and dictionaries of a plugin.",
       "properties": {
         "git": {
           "description": "URL of the repository.",
@@ -26,6 +26,14 @@
   },
   "description": "Contents of `plugin.toml`.",
   "properties": {
+    "dictionaries": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Dictionary files by the names of the dictionaries, or `<source>:<path>`.",
+      "type": "object"
+    },
     "format": {
       "const": 1,
       "description": "Version of the file format.",

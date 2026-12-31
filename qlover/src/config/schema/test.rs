@@ -26,7 +26,7 @@ impl JsonSchema for DictionarySource {
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({
-            "description": "Path of a file, `system:<path>` for one of the system, `builtin:numbers` or `builtin:empty`.",
+            "description": "Path of a file, `system:<path>` for one of the system, `plugin:<plugin>/<name>` for one of a plugin, `builtin:numbers` or `builtin:empty`.",
             "type": "string",
         })
     }

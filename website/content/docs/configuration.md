@@ -41,8 +41,8 @@ dictionaries = ["user.json", "system:main.json", "builtin:numbers"] # first wins
 Dictionary files are Plover JSON, relative to the configuration file. Earlier dictionaries win over
 later ones.
 
-`system:main.json` is the file `main.json` in the folder of the system, and `builtin:numbers` translates `#`
-strokes to digits, as in `#SH` for `14`. Without `dictionaries`, the default dictionaries of the system
+`system:main.json` is the file `main.json` in the folder of the system, `plugin:my-plugin/emoji` is the
+dictionary `emoji` of the plugin `my-plugin`, and `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`. Without `dictionaries`, the default dictionaries of the system
 are used.
 
 ## Systems
