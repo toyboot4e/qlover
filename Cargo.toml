@@ -14,6 +14,8 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+# The tests spend most of their time in egui and the runtime of WebAssembly.
+opt-level = 1
 
 [profile.release]
 lto = true
