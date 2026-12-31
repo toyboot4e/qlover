@@ -3351,10 +3351,10 @@ fn the_buttons_of_the_profiles_stay_apart(
     );
 }
 
-/// Checks that the list of the systems stays in its card above the tabs of the keymap, however long
-/// the name of the system is.
+/// Checks that the list of the systems stays in its card and apart from the devices of the keymap,
+/// however long the name of the system is.
 #[proptest(cases = 24)]
-fn the_system_stays_above_the_tabs_of_the_keymap(
+fn the_system_stays_apart_from_the_devices_of_the_keymap(
     #[strategy(420.0..1400.0f32)] width: f32,
     #[strategy("[a-z]{1,60}")] name: String,
     #[strategy(1.0..1.15f32)] scale: f32,
@@ -3377,15 +3377,22 @@ fn the_system_stays_above_the_tabs_of_the_keymap(
     });
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    let tab = |tab| gui.harness.get_by_role_and_label(Role::Button, tab).rect();
-    let (first, last) = (tab("Gemini PR"), tab("Keyboard"));
+    let device = |name| {
+        gui.harness
+            .get_by_role_and_label(Role::RadioButton, name)
+            .rect()
+    };
+    let devices = Machine::ALL.map(|machine| device(machine.label()));
+    let (first, last) = (devices[0], devices[devices.len() - 1]);
     let list = gui
         .harness
         .get_by_role_and_label(Role::ComboBox, "System keymap")
         .rect();
     prop_assert!((first.center().y - last.center().y).abs() < 1.0);
-    prop_assert!(list.bottom() <= first.top(), "{list} {first}");
+    let is_apart = list.bottom() <= first.top() || list.right() <= first.left();
+    prop_assert!(is_apart, "{list} {first}");
     let right = settings_right(width);
+    prop_assert!(last.right() <= right + 0.5, "{last} {right}");
     prop_assert!(list.right() <= right + 0.5, "{list} {right}");
     prop_assert!(list.width() >= 60.0, "{list}");
 }
@@ -4221,4 +4228,41 @@ fn the_lookup_takes_the_focus_only_when_asked() {
         .unwrap();
     gui.run();
     assert!(focused(&gui));
+}
+
+#[test]
+fn escape_closes_the_settings_after_what_is_over_them() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Application);
+    gui.click("Close settings");
+    assert!(!gui.app().show_settings);
+    gui.open_page(SettingsPage::Application);
+    gui.press(Key::Escape);
+    assert!(!gui.app().show_settings);
+
+    gui.open_page(SettingsPage::Application);
+    gui.harness.get_by_role(Role::TextInput).click();
+    gui.run();
+    gui.press(Key::Escape);
+    assert!(gui.app().show_settings);
+    gui.press(Key::Escape);
+    assert!(!gui.app().show_settings);
+
+    gui.open_page(SettingsPage::Keymaps);
+    gui.harness
+        .get_by_role_and_label(Role::ComboBox, "System keymap")
+        .click();
+    gui.run();
+    gui.press(Key::Escape);
+    assert!(gui.app().show_settings);
+
+    gui.click_page(SettingsPage::Profiles);
+    gui.click("quiet");
+    gui.click("Remove…");
+    gui.press(Key::Escape);
+    assert!(gui.app().show_settings);
+    assert!(!gui.shows("Cancel"));
+    gui.press(Key::Escape);
+    assert!(!gui.app().show_settings);
 }

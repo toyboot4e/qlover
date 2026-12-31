@@ -15,8 +15,7 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        CARD_MARGIN, MAX_KEY, ROW, button_text_width, confirm, draw_items, draw_tab_row, drop_down,
-        palette, set_label, show_frames, tab_name,
+        CARD_MARGIN, MAX_KEY, ROW, Radio, confirm, draw_items, drop_down, palette, show_frames,
     },
 };
 use crate::app::App;
@@ -24,6 +23,12 @@ use crate::app::App;
 /// Size of a button that picks the steno key of a key, which has a short text but is to be easy to
 /// click.
 const KEY_CHOICE: egui::Vec2 = vec2(44.0, 36.0);
+
+/// Narrowest inside of a card with the devices of a keymap beside the systems.
+const WIDE_KEYMAP: f32 = 640.0;
+
+/// Space for those devices, which a long name of a system leaves.
+const DEVICES_WIDTH: f32 = 340.0;
 
 /// Buttons in a row of the steno keys to pick from.
 const KEY_CHOICES: f32 = 7.0;
@@ -42,9 +47,8 @@ pub(super) fn choice<'a>(
     )
 }
 
-/// Draws the list of the systems whose keymaps show, which tells the one of the profile, from the
-/// right. Its name is beside it if there is room.
-pub(super) fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
+/// Draws the list of the systems whose keymaps show, which tells the one of the profile.
+fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
     let in_use = app.session.system_name().clone();
     let shown = app.shown_keymaps().system().clone();
     let name = |system: &SystemSource| {
@@ -55,9 +59,8 @@ pub(super) fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
         }
     };
     let mut picked = None;
-    let width = ui.spacing().combo_width.min(ui.available_width());
-    ui.spacing_mut().combo_width = width;
-    let list = drop_down(ui, "keymap system", name(&shown), |ui| {
+    let label = ui.label("System keymap");
+    drop_down(ui, "keymap system", name(&shown), |ui| {
         draw_items(ui, |ui, items| {
             for system in app.session.systems() {
                 if items.draw(ui, system == shown, name(&system)) {
@@ -65,15 +68,23 @@ pub(super) fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
                 }
             }
         });
-    });
-    let title = "System keymap";
-    set_label(ui, &list, title);
-    list.on_hover_text(format!("{title}: {}", name(&shown)));
-    if ui.available_width() > button_text_width(ui, title) + ui.spacing().item_spacing.x {
-        ui.label(title);
-    }
+    })
+    .labelled_by(label.id)
+    .on_hover_text(name(&shown));
     if let Some(system) = picked.filter(|system| *system != shown) {
         app.show_keymaps_of(&system);
+    }
+}
+
+/// Draws the devices to pick the one whose keys show.
+fn draw_keymap_devices(app: &mut App, ui: &mut Ui, machine: Machine) {
+    for other in Machine::ALL {
+        if ui
+            .add(Radio::new(other == machine, other.label()))
+            .clicked()
+        {
+            app.keymap_machine = Some(other);
+        }
     }
 }
 
@@ -83,13 +94,23 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
         .keymap_machine
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
-    draw_tab_row(ui, CARD_MARGIN, |ui| {
-        for other in Machine::ALL {
-            if tab_name(ui, other == machine, false, other.label()).clicked() {
-                app.keymap_machine = Some(other);
+    let is_wide = ui.available_width() >= WIDE_KEYMAP;
+    ui.horizontal(|ui| {
+        ui.set_min_height(ROW);
+        ui.scope(|ui| {
+            if is_wide {
+                ui.set_max_width(ui.available_width() - DEVICES_WIDTH);
             }
+            draw_keymap_system(app, ui);
+        });
+        if is_wide {
+            ui.add_space(CARD_MARGIN);
+            draw_keymap_devices(app, ui, machine);
         }
     });
+    if !is_wide {
+        ui.horizontal(|ui| draw_keymap_devices(app, ui, machine));
+    }
     if app.other_keymaps.is_none() && !app.session.has_system() {
         ui.weak("Needs the system of the profile");
         return;

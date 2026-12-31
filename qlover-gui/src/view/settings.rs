@@ -15,12 +15,12 @@ use qlover::{
 use super::{
     bar::draw_devices,
     icon::draw_icon,
-    keymap::{draw_keymap, draw_keymap_system},
+    keymap::draw_keymap,
     profiles::draw_profiles,
     widgets::{
         CARD_MARGIN, DENSE_GAP, DENSE_ROW, LongText, ROW, Radio, capitalized, card_title,
         card_with_margin, draw_card_line, draw_field_row, draw_items, draw_section, draw_tab_row,
-        drop_down, focus_stroke, palette, tab_name,
+        drop_down, focus_stroke, palette, set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -61,11 +61,14 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
                     draw_page_names(app, ui);
                     rest.min.x = ui.cursor().left() + CARD_MARGIN;
                 });
-                if app.settings_page == SettingsPage::Keymaps {
-                    rest.max.y = ui.min_rect().bottom();
-                    let layout = Layout::right_to_left(Align::Center);
-                    let area = egui::UiBuilder::new().max_rect(rest).layout(layout);
-                    draw_keymap_system(app, &mut ui.new_child(area));
+                rest.max.y = ui.min_rect().bottom();
+                let layout = Layout::right_to_left(Align::Center);
+                let area = egui::UiBuilder::new().max_rect(rest).layout(layout);
+                let mut end = ui.new_child(area);
+                let close = end.button("×");
+                set_label(&end, &close, "Close settings");
+                if close.on_hover_text("Close (Esc)").clicked() {
+                    app.show_settings = false;
                 }
             });
             ScrollArea::vertical()

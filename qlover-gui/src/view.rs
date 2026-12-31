@@ -37,6 +37,9 @@ use widgets::{
 /// Narrowest window with the board next to the strokes.
 const WIDE: f32 = 752.0;
 
+/// Name of whether something had the keyboard focus in the last frame.
+const HAD_FOCUS: &str = "had focus";
+
 /// Shortest that the log gets before the window scrolls.
 const MIN_LOG: f32 = 120.0;
 
@@ -62,6 +65,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     if ui.input_mut(|i| i.consume_shortcut(&SETTINGS_SHORTCUT)) {
         app.show_settings = !app.show_settings;
     }
+    close_settings_by_key(app, ui);
     let window_focus = draw_window(app, &ui.ctx().clone());
     let mut lookup_focus = None;
     draw_profile_removal(app, &ui.ctx().clone());
@@ -126,6 +130,24 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     // Strokes made in another application belong to its text.
     let focus = window_focus.or(lookup_focus);
     app.set_focus(focus.filter(|_| ui.input(|i| i.focused)));
+    let has_focus = ui.memory(|m| m.focused().is_some());
+    ui.data_mut(|d| d.insert_temp(Id::unique(HAD_FOCUS), has_focus));
+}
+
+/// Closes the settings by Escape, unless it is for a field, a list that dropped down or a dialog.
+fn close_settings_by_key(app: &mut App, ui: &Ui) {
+    let ctx = ui.ctx();
+    // The key took the focus away before this frame.
+    let had_focus = ui.data(|d| d.get_temp(Id::unique(HAD_FOCUS)).unwrap_or(false));
+    let is_covered = egui::Popup::is_any_open(ctx) || ctx.memory(|m| m.top_modal_layer().is_some());
+    if app.show_settings
+        && !had_focus
+        && !is_covered
+        && app.window.is_none()
+        && ui.input(|i| i.key_pressed(Key::Escape))
+    {
+        app.show_settings = false;
+    }
 }
 
 /// Paints what is behind the bar and the cards.
