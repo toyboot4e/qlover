@@ -20,6 +20,9 @@ pub(super) const MAX_KEY: f32 = 46.0;
 /// Space above and below the row of the bar.
 pub(super) const BAR_MARGIN: f32 = 8.0;
 
+/// Space around the heading of a group of settings.
+const GROUP_GAP: f32 = 8.0;
+
 /// Space between the rows of settings, which are close to each other as they are one list.
 pub(super) const DENSE_GAP: f32 = 2.0;
 
@@ -461,14 +464,6 @@ pub(super) fn check_row(ui: &mut Ui, on: &mut bool, label: &str) -> egui::Respon
     check
 }
 
-/// Draws the label of the choices below it, in a row as high as theirs.
-pub(super) fn choices_label(ui: &mut Ui, label: &str) {
-    ui.horizontal(|ui| {
-        ui.set_min_height(ROW);
-        ui.label(label);
-    });
-}
-
 /// Draws one of a few choices in its row below their label, all of which can be clicked. It has the
 /// color of what is open if it is `selected`, and lights up otherwise.
 pub(super) fn choice_row(ui: &mut Ui, selected: bool, text: impl Into<String>) -> egui::Response {
@@ -907,6 +902,27 @@ pub(super) fn draw_section_line(ui: &mut Ui) {
     ui.add_space(-6.0);
     let (space, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
     draw_card_line(ui, space.with_max_y(space.center().y));
+}
+
+/// Draws the heading of a group of settings, with a note beside it that may be empty. The first
+/// group has no space above it.
+pub(super) fn draw_group(ui: &mut Ui, title: &str, note: &str) {
+    let dense = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, GROUP_GAP);
+    if ui.min_rect().height() > 1.0 {
+        ui.add_space(14.0);
+    }
+    ui.scope(|ui| {
+        // It is as high as its text, as the heading of `draw_section` is.
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.horizontal(|ui| {
+            ui.label(section_title(ui, title));
+            if !note.is_empty() {
+                ui.weak(note);
+            }
+        });
+    });
+    draw_section_line(ui);
+    ui.spacing_mut().item_spacing.y = dense;
 }
 
 /// Returns the heading of a section of a card as it shows.

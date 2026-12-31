@@ -219,7 +219,12 @@ fn draw_named_profile(
     profile: &mut NamedProfile,
     loads: bool,
 ) -> (egui::Response, Option<NamingEnd>) {
-    let edit = TextEdit::singleline(&mut profile.typed).hint_text("Profile name");
+    let hint = match profile.profile {
+        ProfileToName::Old(_) => "Profile name",
+        ProfileToName::New { copy: false } => "Name of the new profile",
+        ProfileToName::New { copy: true } => "Name of the clone",
+    };
+    let edit = TextEdit::singleline(&mut profile.typed).hint_text(hint);
     let (margin, width) = (field_margin(ui), ui.available_width());
     let field = framed_field(ui, "named profile", edit, margin, width);
     set_label(ui, &field, "Profile name");

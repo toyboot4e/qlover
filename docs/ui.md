@@ -27,8 +27,8 @@ These hold in every window from 420 points wide, whatever the names, files and d
 ## Layout
 
 - A card starts with a heading (`draw_heading`) or with tabs (`draw_tab_row`). Both are equally high and have a line below from edge to edge, so that they line up in cards and columns side by side. A page below tabs has no heading that repeats its tab.
-- A section inside a card has a smaller heading (`draw_section`).
-- What applies to several settings is the heading above them, such as the devices that they are for, not a note below. (`settings_tell_which_devices_they_are_for`)
+- A section inside a card has a smaller heading (`draw_section`), and so has each group of settings (`draw_group`). A plain label is only for a control beside it.
+- What applies to several settings is beside the heading above them, such as the devices that they are for, not a note below. (`settings_tell_which_devices_they_are_for`)
 - What is in a card starts at its margin. Only a device is indented, below its kind.
 - Buttons, text fields and lists that drop down are 28 points high (`ROW`).
 - What has a short name is larger than its text, to be easy to click. All that is in the bar is 36 points high (`BAR_ROW`) and can be clicked from the top of the bar to its bottom (`fill_bar`), and the steno keys to pick from are 44 by 36 points. (`the_controls_of_the_bar_fill_it`, `the_steno_keys_to_pick_are_easy_to_click`)

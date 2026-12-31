@@ -15,8 +15,8 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        DENSE_GAP, MAX_KEY, ROW, choice_row, choices_label, confirm, draw_items, drop_down,
-        palette, show_frames,
+        DENSE_GAP, MAX_KEY, ROW, choice_row, confirm, draw_group, draw_items, drop_down, palette,
+        show_frames,
     },
 };
 use crate::app::App;
@@ -81,10 +81,10 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
         ui.set_min_height(ROW);
         draw_keymap_system(app, ui);
     });
+    draw_group(ui, "Device", "");
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
         ui.spacing_mut().item_spacing.y = DENSE_GAP;
-        choices_label(ui, "Device");
         for other in Machine::ALL {
             if choice_row(ui, other == machine, other.label()).clicked() {
                 app.keymap_machine = Some(other);
@@ -96,10 +96,14 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
         return;
     }
     let keymaps = app.shown_keymaps().clone();
+    draw_group(ui, "Keys", "Profiles with this system share them");
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
         ui.horizontal_wrapped(|ui| {
-            ui.label("Profiles with this system share the keymap.");
+            ui.weak(
+                "Click a key to pick the steno key that it presses. The last stroke is lit, and a \
+                 dot marks the keys that you changed.",
+            );
             let changed = keymaps.is_changed(machine);
             let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
             let reset = reset
@@ -110,10 +114,6 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
             }
         });
     });
-    ui.weak(
-        "Click a key to pick the steno key that it presses. The last stroke is lit, and a dot marks \
-         the keys that you changed.",
-    );
     let places = key_places(machine);
     let edge = |of: fn(&Place) -> u16| places.iter().map(|(_, p)| of(p)).max().unwrap_or(0);
     let keys = |n: u16| f32::from(n) / f32::from(KEY);

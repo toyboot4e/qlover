@@ -1734,15 +1734,16 @@ fn settings_tell_which_devices_they_are_for() {
     let settings = gui.app().session.settings();
     for section in ["System and chords", "Output", "Log files"] {
         gui.click(section);
-        let heading = gui
+        let notes = gui
             .harness
-            .query_by_label(view::settings::NOT_FOR_GEMINI_PR);
-        let heading = heading.map(|h| h.rect());
+            .query_all_by_label(view::settings::NOT_FOR_GEMINI_PR);
+        let notes = notes.map(|h| h.rect()).collect::<Vec<_>>();
         let shown = settings.iter().filter(|s| s.section() == section);
         for setting in shown {
             let mut label = gui.harness.query_all_by_label(setting.label());
             let label = label.next().unwrap().rect();
-            let is_below = heading.is_some_and(|h| h.bottom() < label.top());
+            // The name of a setting with choices is the heading, with the note beside it.
+            let is_below = notes.iter().any(|note| note.top() < label.bottom());
             assert_eq!(is_below, setting.note().is_some(), "{setting:?}");
         }
     }

@@ -20,21 +20,18 @@ use super::{
     profiles::draw_profiles,
     widgets::{
         CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title, card_with_margin,
-        check_row, choice_row, choices_label, draw_card_line, draw_field_row, draw_items,
-        draw_link, draw_section, draw_tab_row, drop_down, focus_field, focus_stroke, join_card_tab,
-        light_row, palette, set_label, tab_name,
+        check_row, choice_row, draw_card_line, draw_field_row, draw_group, draw_items, draw_link,
+        draw_section, draw_tab_row, drop_down, focus_field, focus_stroke, join_card_tab, light_row,
+        palette, set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
 
-/// Heading of the settings that do nothing for Gemini PR, which names the others.
+/// Note beside the heading of settings that do nothing for Gemini PR, which names the others.
 pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards";
 
 /// Page of the source code.
 const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";
-
-/// Space after the choices of a setting, which tells them from the next one.
-const CHOICES_GAP: f32 = 6.0;
 
 /// Width of the field of a number, for the longest one.
 const NUMBER_WIDTH: f32 = 80.0;
@@ -128,7 +125,7 @@ fn draw_profiles_page(app: &mut App, ui: &mut Ui) {
     ui.add_space(CARD_MARGIN - ui.spacing().item_spacing.y);
     draw_card_line(ui, inside.with_max_y(ui.cursor().top()));
     let section = draw_section_names(app, ui);
-    draw_profile_settings(app, ui, section);
+    ui.scope(|ui| draw_profile_settings(app, ui, section));
 }
 
 /// Draws the profiles on the left of the settings of the one in use. Each scrolls by itself, below
@@ -176,23 +173,33 @@ fn draw_section_names(app: &mut App, ui: &mut Ui) -> &'static str {
     shown
 }
 
+/// Returns the heading above a setting, if it is the first of a group.
+fn group_title(setting: &Setting) -> Option<&'static str> {
+    match setting {
+        Setting::System(_) | Setting::ChordMode(_) | Setting::SpacePlacement(_) => {
+            Some(setting.label())
+        }
+        Setting::DoubleTapRepeat(_) => Some("Repeat"),
+        Setting::StartCapitalized(_) => Some("First word"),
+        Setting::UndoLevels(_) => Some("Typing"),
+        _ => None,
+    }
+}
+
 /// Draws the settings of the profile in use in a section.
 fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
     let mut settings = app.session.settings();
     settings.retain(|setting| !is_elsewhere(setting) && setting.section() == section);
     ui.spacing_mut().interact_size.y = ROW;
-    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
+    ui.spacing_mut().item_spacing.y = DENSE_GAP;
     if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
         draw_log_path(app, ui);
     }
-    let mut headed = false;
     for setting in settings {
-        // A heading tells it before the user tries them, which a note below them would not.
-        if setting.note().is_some() && !headed {
-            headed = true;
-            ui.spacing_mut().item_spacing.y = gap;
-            draw_section(ui, NOT_FOR_GEMINI_PR);
-            ui.spacing_mut().item_spacing.y = DENSE_GAP;
+        if let Some(title) = group_title(&setting) {
+            // The user reads it before trying them, unlike a note below them.
+            let note = setting.note().map_or("", |_| NOT_FOR_GEMINI_PR);
+            draw_group(ui, title, note);
         }
         ui.horizontal(|ui| {
             let is_number = matches!(
@@ -218,14 +225,13 @@ fn draw_app_choice(
     current: AppSetting,
     choices: [(&str, AppSetting); 3],
 ) {
-    choices_label(ui, current.label());
+    draw_group(ui, current.label(), "");
     for (name, choice) in choices {
         let is_current = choice == current;
         if choice_row(ui, is_current, capitalized(name)).clicked() && !is_current {
             app.set_app(choice);
         }
     }
-    ui.add_space(CHOICES_GAP);
 }
 
 /// Draws the settings of the application.
@@ -246,6 +252,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         AppSetting::KeepRunning as fn(bool) -> _,
         settings.keep_running,
     );
+    draw_group(ui, "Window", "");
     for (setting, mut on) in [
         (
             AppSetting::AlwaysOnTop as fn(bool) -> _,
@@ -379,10 +386,9 @@ pub(crate) fn value_label(value: &Setting) -> String {
     }
 }
 
-/// Draws the values that a setting can take, each in a row below its name.
+/// Draws the values that a setting can take, each in a row.
 fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting]) {
     ui.vertical(|ui| {
-        choices_label(ui, setting.label());
         for value in choices {
             let selected = *value == setting;
             let mut choice = choice_row(ui, selected, value_label(value));
@@ -393,7 +399,6 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
                 app.set(value.clone());
             }
         }
-        ui.add_space(CHOICES_GAP);
     });
 }
 
