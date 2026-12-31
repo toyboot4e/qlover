@@ -20,10 +20,7 @@ pub(super) const MAX_KEY: f32 = 46.0;
 /// Space above and below the row of the bar.
 pub(super) const BAR_MARGIN: f32 = 8.0;
 
-/// Height of a row of settings without buttons, which are close to each other as they are one list.
-pub(super) const DENSE_ROW: f32 = 22.0;
-
-/// Space between those rows.
+/// Space between the rows of settings, which are close to each other as they are one list.
 pub(super) const DENSE_GAP: f32 = 2.0;
 
 /// Width of a list that drops down, whatever is selected.
@@ -61,6 +58,10 @@ pub(super) const TAB_FADE: f32 = 0.12;
 /// Shortcut of the settings, as applications for macOS have it.
 pub(super) const SETTINGS_SHORTCUT: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
+
+/// Shortcut that switches between columns and rows.
+pub(super) const LAYOUT_SHORTCUT: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND, Key::Slash);
 
 /// Width of a dialog that asks for a confirmation.
 const CONFIRM_WIDTH: f32 = 360.0;
@@ -404,18 +405,41 @@ pub(super) fn button_text_width(ui: &Ui, text: &str) -> f32 {
 pub(super) fn check_row(ui: &mut Ui, on: &mut bool, label: &str) -> egui::Response {
     let behind = ui.painter().add(egui::Shape::Noop);
     let check = ui.checkbox(on, label);
-    let row = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), check.rect.y_range());
-    let row = row.expand2(vec2(CHOICE_MARGIN, 0.0));
-    let whole = ui.interact(row, check.id, check.sense);
+    fill_row(ui, behind, &check, false);
+    check
+}
+
+/// Draws one of a few choices in its row below their label, all of which can be clicked. It has the
+/// color of what is open if it is `selected`, and lights up otherwise.
+pub(super) fn choice_row(ui: &mut Ui, selected: bool, text: impl Into<String>) -> egui::Response {
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let choice = ui.horizontal(|ui| {
+        ui.add_space(CARD_MARGIN);
+        ui.add(Radio::new(selected, text))
+    });
+    fill_row(ui, behind, &choice.inner, selected);
+    choice.inner
+}
+
+/// Lets a control be clicked up to the end of its row, and sets the color `behind` it.
+fn fill_row(ui: &Ui, behind: egui::layers::ShapeIdx, control: &egui::Response, selected: bool) {
+    let mut row = control.rect;
+    row.set_right(ui.max_rect().right());
+    row.set_left(row.left() - CHOICE_MARGIN);
+    let whole = ui.interact(row, control.id, control.sense);
     let hover = ui.ctx().animate_bool_with_time(
-        check.id.with("hover"),
+        control.id.with("row"),
         whole.hovered() && ui.is_enabled(),
         TAB_FADE,
     );
-    let color = palette(ui).hover.gamma_multiply(TAB_FILL * hover);
+    let colors = palette(ui);
+    let color = if selected {
+        colors.accent.gamma_multiply(TAB_FILL)
+    } else {
+        colors.hover.gamma_multiply(TAB_FILL * hover)
+    };
     ui.painter()
         .set(behind, egui::Shape::rect_filled(row, CHOICE_CORNER, color));
-    check
 }
 
 /// Returns the area of the next row of a card, from edge to edge.
@@ -471,8 +495,6 @@ pub(super) struct Radio {
     pub(super) sense: Sense,
     /// Identity, if it is not to depend on the place.
     pub(super) id: Option<Id>,
-    /// Whether it is alone in a row, which has the color of the choice instead.
-    pub(super) in_row: bool,
 }
 
 impl Radio {
@@ -483,7 +505,6 @@ impl Radio {
             text: text.into(),
             sense: Sense::click(),
             id: None,
-            in_row: false,
         }
     }
 }
@@ -516,15 +537,6 @@ impl egui::Widget for Radio {
             choice.hovered() || choice.has_focus(),
             TAB_FADE,
         );
-        if !self.in_row {
-            let color = if self.selected {
-                colors.accent.gamma_multiply(TAB_FILL)
-            } else {
-                colors.hover.gamma_multiply(TAB_FILL * hover)
-            };
-            let pill = area.expand2(vec2(CHOICE_MARGIN, 0.0));
-            ui.painter().rect_filled(pill, CHOICE_CORNER, color);
-        }
         let center = pos2(area.left() + mark / 2.0, area.center().y);
         paint_mark(ui, center, self.selected, hover);
         let painter = ui.painter();

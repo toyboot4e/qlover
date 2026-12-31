@@ -878,9 +878,9 @@ fn settings_right(width: f32) -> f32 {
     f32::midpoint(width, card) - 14.0
 }
 
-/// Checks that the systems to pick from stay within the card, below each other if they are many.
+/// Checks that the systems to pick from stay within the card, each in a row as high as a button.
 #[proptest(cases = 12)]
-fn the_systems_wrap_in_the_settings(
+fn each_system_has_a_row_in_the_settings(
     #[strategy(420.0..1400.0f32)] width: f32,
     #[strategy(prop::collection::btree_set("[a-z]{1,20}", 0..8))] names: BTreeSet<String>,
 ) {
@@ -897,13 +897,13 @@ fn the_systems_wrap_in_the_settings(
     gui.run();
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
     let (label, first) = (rect("System"), rect("affixes"));
-    prop_assert!((label.center().y - first.center().y).abs() < 1.5);
+    prop_assert!(label.bottom() <= first.top());
     let right = settings_right(width);
     let mut last = first;
     for name in &names {
         let button = rect(&format!("z{name}"));
-        prop_assert!(button.left() >= first.left() && button.right() <= right + 0.5);
-        prop_assert!(button.left() >= last.right() || button.top() >= last.bottom());
+        prop_assert!(button.left() == first.left() && button.right() <= right + 0.5);
+        prop_assert!(button.top() >= last.bottom() && button.height() >= 27.5);
         last = button;
     }
     prop_assert!(rect("Chord mode").top() >= last.bottom());
@@ -3396,9 +3396,8 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
         .harness
         .get_by_role_and_label(Role::ComboBox, "System keymap")
         .rect();
-    prop_assert!((first.center().y - last.center().y).abs() < 1.0);
-    let is_apart = list.bottom() <= first.top() || list.right() <= first.left();
-    prop_assert!(is_apart, "{list} {first}");
+    prop_assert!(first.bottom() <= last.top());
+    prop_assert!(list.bottom() <= first.top(), "{list} {first}");
     let right = settings_right(width);
     prop_assert!(last.right() <= right + 0.5, "{last} {right}");
     prop_assert!(list.right() <= right + 0.5, "{list} {right}");
@@ -4433,5 +4432,53 @@ fn a_button_of_the_bar_switches_the_layout(
         prop_assert!(gui.harness.get_by_label("Plover HID").rect().right() <= button.left());
         gui.click(label);
         prop_assert_eq!(is_beside(&gui), !beside);
+    }
+}
+
+/// Checks that each choice of a setting has a row of its own that can be clicked at its end.
+#[test]
+fn the_whole_row_of_a_choice_is_clickable() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Application);
+    for (label, layout) in [
+        ("Rows", WindowLayout::Rows),
+        ("Columns", WindowLayout::Columns),
+    ] {
+        let choice = gui
+            .harness
+            .get_by_role_and_label(Role::RadioButton, label)
+            .rect();
+        let at = pos2(900.0, choice.center().y);
+        gui.harness.hover_at(at);
+        gui.run();
+        gui.harness.drag_at(at);
+        gui.harness.drop_at(at);
+        gui.run();
+        assert_eq!(gui.app().session.config().app().layout, layout);
+    }
+}
+
+/// Checks that the shortcut switches the layout on every system, but not in a narrow window.
+#[proptest(cases = 12)]
+fn a_shortcut_switches_the_layout(
+    #[strategy(system())] os: OperatingSystem,
+    #[strategy(prop::sample::select(vec![420.0, 1000.0]))] width: f32,
+) {
+    let dir = directory();
+    let mut gui = Gui::on(os, dir.path());
+    gui.harness.set_size(vec2(width, 640.0));
+    gui.run();
+    let layout = |gui: &Gui| gui.app().session.config().app().layout;
+    for expected in [WindowLayout::Rows, WindowLayout::Columns] {
+        gui.harness
+            .key_press_modifiers(Modifiers::COMMAND, Key::Slash);
+        gui.run();
+        let expected = if width > 500.0 {
+            expected
+        } else {
+            WindowLayout::Auto
+        };
+        prop_assert_eq!(layout(&gui), expected);
     }
 }

@@ -14,7 +14,7 @@ use qlover::{
 use super::{
     fits_columns, has_columns,
     widgets::{
-        BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, SETTINGS_SHORTCUT, TAB_FADE,
+        BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
         button_text_width, capitalized, check_row, draw_items, draw_link, focus_stroke, is_macos,
         palette, profile_label, set_label, show_frames, tab_padding,
     },
@@ -25,7 +25,7 @@ use crate::app::App;
 const STATUS_WIDTH: f32 = 130.0;
 
 /// Height of all that is in the bar, which is easier to click than a usual
-/// [`ROW`](super::widgets::ROW). With the margins, the bar is as high as macOS centers the buttons of
+/// [`ROW`]. With the margins, the bar is as high as macOS centers the buttons of
 /// the window on.
 const BAR_ROW: f32 = 36.0;
 
@@ -257,14 +257,28 @@ fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Respon
     button
 }
 
+/// Puts the board beside the tabs or above them, whichever it is not now, if there is room for
+/// both.
+pub(super) fn switch_layout(app: &mut App, ctx: &egui::Context) {
+    if !fits_columns(ctx) {
+        return;
+    }
+    let other = if has_columns(app.session.config().app().layout, ctx) {
+        WindowLayout::Rows
+    } else {
+        WindowLayout::Columns
+    };
+    app.set_app(AppSetting::Layout(other));
+}
+
 /// Draws the button that puts the board beside the tabs or above them, whichever it is not now. Its
 /// symbol shows how they are.
 fn draw_layout_button(app: &mut App, ui: &mut Ui) -> egui::Response {
     let columns = has_columns(app.session.config().app().layout, ui.ctx());
-    let (other, name) = if columns {
-        (WindowLayout::Rows, "Lay out in rows")
+    let name = if columns {
+        "Lay out in rows"
     } else {
-        (WindowLayout::Columns, "Lay out in columns")
+        "Lay out in columns"
     };
     let button = soft(ui, false, |ui| {
         let (area, button) = ui.allocate_exact_size(vec2(DOT_BUTTON, BAR_ROW), Sense::click());
@@ -272,9 +286,10 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui) -> egui::Response {
         button
     });
     set_label(ui, &button, name);
-    let button = button.on_hover_text(name);
+    let shortcut = ui.ctx().format_shortcut(&LAYOUT_SHORTCUT);
+    let button = button.on_hover_text(format!("{name} ({shortcut})"));
     if button.clicked() {
-        app.set_app(AppSetting::Layout(other));
+        switch_layout(app, ui.ctx());
     }
     button
 }
@@ -522,7 +537,7 @@ pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
         ui.weak("Looking for devices");
         return;
     }
-    ui.spacing_mut().interact_size.y = DENSE_ROW;
+    ui.spacing_mut().interact_size.y = ROW;
     ui.spacing_mut().item_spacing.y = DENSE_GAP;
     let inputs = app.session.inputs();
     let mut turned_machine = None;

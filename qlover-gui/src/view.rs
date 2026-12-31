@@ -18,7 +18,7 @@ use eframe::egui::{
 use qlover::{EngineRequest, EntryField, config::app::WindowLayout};
 
 use crate::app::{App, Entry, LogTab};
-use bar::{BAR_HEIGHT, act_as_title_bar, draw_bar, draw_permissions};
+use bar::{BAR_HEIGHT, act_as_title_bar, draw_bar, draw_permissions, switch_layout};
 use board::draw_board;
 use dictionaries::{draw_dictionaries, take_undo_keys};
 use icon::mark;
@@ -30,8 +30,8 @@ use plugins::{
 use profiles::draw_profile_removal;
 use settings::draw_settings;
 use widgets::{
-    BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, NARROW_TABS, ROW, SETTINGS_SHORTCUT, card, counted,
-    draw_tab_row, fixed_area, is_macos, palette, tab_name,
+    BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS, ROW, SETTINGS_SHORTCUT,
+    card, counted, draw_tab_row, fixed_area, is_macos, palette, tab_name,
 };
 
 /// Space around the cards, except below the bar.
@@ -67,6 +67,9 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     }
     if ui.input_mut(|i| i.consume_shortcut(&SETTINGS_SHORTCUT)) {
         app.show_settings = !app.show_settings;
+    }
+    if !loads && ui.input_mut(|i| i.consume_shortcut(&LAYOUT_SHORTCUT)) {
+        switch_layout(app, ui.ctx());
     }
     close_settings_by_key(app, ui);
     let window_focus = draw_window(app, &ui.ctx().clone());

@@ -15,7 +15,7 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        CARD_MARGIN, MAX_KEY, ROW, Radio, confirm, draw_items, drop_down, palette, show_frames,
+        DENSE_GAP, MAX_KEY, ROW, choice_row, confirm, draw_items, drop_down, palette, show_frames,
     },
 };
 use crate::app::App;
@@ -23,12 +23,6 @@ use crate::app::App;
 /// Size of a button that picks the steno key of a key, which has a short text but is to be easy to
 /// click.
 const KEY_CHOICE: egui::Vec2 = vec2(44.0, 36.0);
-
-/// Narrowest inside of a card with the devices of a keymap beside the systems.
-const WIDE_KEYMAP: f32 = 640.0;
-
-/// Space for those devices, which a long name of a system leaves.
-const DEVICES_WIDTH: f32 = 340.0;
 
 /// Buttons in a row of the steno keys to pick from.
 const KEY_CHOICES: f32 = 7.0;
@@ -76,41 +70,26 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws the devices to pick the one whose keys show.
-fn draw_keymap_devices(app: &mut App, ui: &mut Ui, machine: Machine) {
-    for other in Machine::ALL {
-        if ui
-            .add(Radio::new(other == machine, other.label()))
-            .clicked()
-        {
-            app.keymap_machine = Some(other);
-        }
-    }
-}
-
 /// Draws the keys of a device with the steno keys that they press, which a click changes.
 pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
     let machine = app
         .keymap_machine
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
-    let is_wide = ui.available_width() >= WIDE_KEYMAP;
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
-        ui.scope(|ui| {
-            if is_wide {
-                ui.set_max_width(ui.available_width() - DEVICES_WIDTH);
+        draw_keymap_system(app, ui);
+    });
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = ROW;
+        ui.spacing_mut().item_spacing.y = DENSE_GAP;
+        ui.label("Device");
+        for other in Machine::ALL {
+            if choice_row(ui, other == machine, other.label()).clicked() {
+                app.keymap_machine = Some(other);
             }
-            draw_keymap_system(app, ui);
-        });
-        if is_wide {
-            ui.add_space(CARD_MARGIN);
-            draw_keymap_devices(app, ui, machine);
         }
     });
-    if !is_wide {
-        ui.horizontal(|ui| draw_keymap_devices(app, ui, machine));
-    }
     if app.other_keymaps.is_none() && !app.session.has_system() {
         ui.weak("Needs the system of the profile");
         return;

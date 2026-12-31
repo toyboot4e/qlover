@@ -3,8 +3,8 @@
 use eframe::egui::{self, Align, Id, Key, Layout, Modifiers, RichText, Sense, TextEdit, Ui, vec2};
 
 use super::widgets::{
-    CARD_MARGIN, DENSE_GAP, DENSE_ROW, ROW, Radio, confirm, entered, field_margin, focus_field,
-    framed_field, next_row, paint_shown_row, palette, profile_label, set_label,
+    CARD_MARGIN, DENSE_GAP, ROW, Radio, confirm, entered, field_margin, focus_field, framed_field,
+    next_row, paint_shown_row, palette, profile_label, set_label,
 };
 use crate::app::{App, NamedProfile, ProfileToName};
 
@@ -29,6 +29,9 @@ pub(super) fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
 
 /// Space at the end of the row of the profile in use for the button that renames it.
 const RENAME_WIDTH: f32 = 76.0;
+
+/// Height of that button, which leaves the color of the row around it.
+const RENAME_HEIGHT: f32 = 22.0;
 
 /// Opacity of the color of the row under the pointer.
 const ROW_HOVER: f32 = 0.08;
@@ -243,7 +246,7 @@ fn draw_rename_button(ui: &mut Ui, row: egui::Rect, names_new: bool) -> bool {
     let inside = row.shrink2(vec2(CARD_MARGIN, 0.0));
     let layout = Layout::right_to_left(Align::Center);
     let mut end = ui.new_child(egui::UiBuilder::new().max_rect(inside).layout(layout));
-    end.spacing_mut().interact_size.y = DENSE_ROW;
+    end.spacing_mut().interact_size.y = RENAME_HEIGHT;
     end.spacing_mut().button_padding = vec2(6.0, 2.0);
     let text = RichText::new("Rename…").size(13.0);
     end.add_enabled(!names_new, egui::Button::new(text))
@@ -264,7 +267,6 @@ fn draw_profile_button(
         sense: Sense::click_and_drag(),
         // The focus stays at its place in the list, whichever is selected.
         id: Some(Id::unique(("profile", index))),
-        in_row: true,
         ..Radio::new(selected, label)
     };
     let button = ui.add(new(label.clone()));

@@ -18,9 +18,9 @@ use super::{
     keymap::draw_keymap,
     profiles::draw_profiles,
     widgets::{
-        CARD_MARGIN, DENSE_GAP, DENSE_ROW, LongText, ROW, Radio, capitalized, card_title,
-        card_with_margin, check_row, draw_card_line, draw_field_row, draw_items, draw_link,
-        draw_section, draw_tab_row, drop_down, focus_stroke, palette, set_label, tab_name,
+        CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title, card_with_margin,
+        check_row, choice_row, draw_card_line, draw_field_row, draw_items, draw_link, draw_section,
+        draw_tab_row, drop_down, focus_stroke, palette, set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -30,6 +30,9 @@ pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards";
 
 /// Page of the source code.
 const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";
+
+/// Space after the choices of a setting, which tells them from the next one.
+const CHOICES_GAP: f32 = 6.0;
 
 /// Widest that the settings get.
 const MAX_SETTINGS: f32 = 1000.0;
@@ -141,7 +144,7 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
             }
         }
     });
-    ui.spacing_mut().interact_size.y = DENSE_ROW;
+    ui.spacing_mut().interact_size.y = ROW;
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
     settings.retain(|setting| setting.section() == shown);
     if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
@@ -180,22 +183,21 @@ fn draw_app_choice(
     current: AppSetting,
     choices: [(&str, AppSetting); 3],
 ) {
-    ui.horizontal(|ui| {
-        ui.label(current.label());
-        for (name, choice) in choices {
-            let radio = ui.add(Radio::new(choice == current, capitalized(name)));
-            if radio.clicked() && choice != current {
-                app.set_app(choice);
-            }
+    ui.label(current.label());
+    for (name, choice) in choices {
+        let is_current = choice == current;
+        if choice_row(ui, is_current, capitalized(name)).clicked() && !is_current {
+            app.set_app(choice);
         }
-    });
+    }
+    ui.add_space(CHOICES_GAP);
 }
 
 /// Draws the settings of the application.
 fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     let settings = app.session.config().app();
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
-    ui.spacing_mut().interact_size.y = DENSE_ROW;
+    ui.spacing_mut().interact_size.y = ROW;
     let appearances = Appearance::ALL.map(|a| (a.name(), AppSetting::Appearance(a)));
     draw_app_choice(
         app,
@@ -338,13 +340,13 @@ pub(crate) fn value_label(value: &Setting) -> String {
     }
 }
 
-/// Draws the values that a setting can take, on more lines if one is too short.
+/// Draws the values that a setting can take, each in a row below its name.
 fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting]) {
-    ui.label(setting.label());
-    ui.horizontal_wrapped(|ui| {
+    ui.vertical(|ui| {
+        ui.label(setting.label());
         for value in choices {
             let selected = *value == setting;
-            let mut choice = ui.add(Radio::new(selected, value_label(value)));
+            let mut choice = choice_row(ui, selected, value_label(value));
             if matches!(value, Setting::ChordMode(ChordMode::Arpeggiate)) {
                 choice = choice.on_hover_text("Press keys one by one, and space to end the stroke");
             }
@@ -352,6 +354,7 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
                 app.set(value.clone());
             }
         }
+        ui.add_space(CHOICES_GAP);
     });
 }
 
