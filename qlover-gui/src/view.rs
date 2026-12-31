@@ -50,12 +50,6 @@ const LOADING_ROUND: f64 = 1.2;
 /// Part of this line that runs along it.
 const LOADING_PART: f32 = 0.3;
 
-/// Seconds until what shows is as dim as it gets while files are read.
-const LOADING_FADE: f32 = 0.4;
-
-/// How much of its color it loses.
-const LOADING_DIM: f32 = 0.5;
-
 /// How far the settings come down from the bar as they open.
 const SETTINGS_DROP: f32 = 12.0;
 
@@ -86,7 +80,6 @@ const CLOSE_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAN
 
 /// Draws the whole window.
 pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
-    let loads = app.loading().is_some();
     add_dropped_files(app, ui.ctx());
     take_undo_keys(app, &ui.ctx().clone());
     if is_macos(ui.ctx()) && ui.input_mut(|i| i.consume_shortcut(&QUIT_SHORTCUT)) {
@@ -137,11 +130,6 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             app.show_settings,
             SETTINGS_FADE,
         );
-        // What shows is not yet that of what is read. A short wait hardly dims it.
-        let old = ui
-            .ctx()
-            .animate_bool_with_time(Id::unique("old"), loads, LOADING_FADE);
-        ui.multiply_opacity(1.0 - old * LOADING_DIM);
         // Only what the user goes to is drawn, as two pages over each other cannot be read.
         if app.show_settings {
             let eased = egui::emath::easing::cubic_out(shown);
