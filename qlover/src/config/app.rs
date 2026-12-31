@@ -37,9 +37,9 @@ impl Appearance {
 #[cfg_attr(test, derive(schemars::JsonSchema, serde::Serialize))]
 #[serde(rename_all = "lowercase")]
 pub enum WindowLayout {
-    /// Side by side in a window that is wider than high, and one below the other otherwise.
+    /// Side by side in a wide window that is wider than high, and one below the other otherwise.
     Auto,
-    /// Side by side, if the window is wide enough.
+    /// Side by side.
     Columns,
     /// One below the other.
     #[default]

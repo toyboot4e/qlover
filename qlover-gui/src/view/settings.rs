@@ -43,6 +43,9 @@ const PROFILE_LIST: f32 = 320.0;
 /// Narrowest inside of a card with the list of the profiles beside their settings.
 const WIDE_PROFILES: f32 = 690.0;
 
+/// Narrowest inside of a card whose heading names the list of the keyboards in full.
+const FULL_TITLE: f32 = 240.0;
+
 /// Returns whether a setting shows without opening the settings, or with another one there.
 fn is_elsewhere(setting: &Setting) -> bool {
     matches!(
@@ -471,10 +474,15 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
 /// pointer or has the keyboard focus.
 pub(super) fn draw_board_list(app: &mut App, ui: &mut Ui, shape: BoardShape) -> Option<BoardShape> {
     let setting = Setting::Board(shape);
-    let label = card_title(ui, setting.label());
-    let label = ui.label(label);
+    let has_room = ui.available_width() >= FULL_TITLE;
+    let title = if has_room {
+        setting.label()
+    } else {
+        "Keyboard"
+    };
+    ui.label(card_title(ui, title));
     let (mut picked, mut pointed) = (shape, None);
-    drop_down(ui, setting.key(), value_label(&setting), |ui| {
+    let list = drop_down(ui, setting.key(), value_label(&setting), |ui| {
         draw_items(ui, |ui, items| {
             for choice in BoardShape::ALL {
                 if items.draw(ui, choice == shape, value_label(&Setting::Board(choice))) {
@@ -483,8 +491,8 @@ pub(super) fn draw_board_list(app: &mut App, ui: &mut Ui, shape: BoardShape) -> 
             }
             pointed = items.hovered.or(items.focused);
         });
-    })
-    .labelled_by(label.id);
+    });
+    set_label(ui, &list, setting.label());
     if picked != shape {
         app.set(Setting::Board(picked));
         return None;

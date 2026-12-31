@@ -66,6 +66,18 @@ const ERROR_COUNT: f32 = 10.0;
 /// Size of the text that tells where dropped files go.
 const DROP_TEXT: f32 = 18.0;
 
+/// Smallest size of the window, in which rows fit.
+pub(crate) const MIN_WINDOW: egui::Vec2 = vec2(420.0, 320.0);
+
+/// Width that the tabs need, which is all that the smallest window has.
+const TABS_WIDTH: f32 = MIN_WINDOW.x - 2.0 * BODY_MARGIN;
+
+/// Width that the board needs beside the tabs.
+const BOARD_WIDTH: f32 = 200.0;
+
+/// Space between the board and the tabs beside it.
+const COLUMN_GAP: f32 = 8.0;
+
 /// Shortest that the tabs below the board get before the window scrolls.
 const MIN_TABS: f32 = 300.0;
 
@@ -85,6 +97,7 @@ const CLOSE_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAN
 /// Draws the whole window.
 pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     add_dropped_files(app, ui.ctx());
+    fit_window(app.session.config().app().layout, ui.ctx());
     take_undo_keys(app, &ui.ctx().clone());
     if is_macos(ui.ctx()) && ui.input_mut(|i| i.consume_shortcut(&QUIT_SHORTCUT)) {
         app.request(EngineRequest::Quit, ui.ctx());
@@ -174,17 +187,37 @@ fn draw_main(app: &mut App, ui: &mut Ui) -> Option<EntryField> {
         });
         return lookup_focus;
     }
-    ui.columns(2, |columns| {
-        ScrollArea::vertical()
-            .id_salt("left")
-            .show(&mut columns[0], |ui| {
-                draw_board(app, ui);
-            });
-        let right = &mut columns[1];
-        let bottom = right.cursor().top() + height;
-        lookup_focus = draw_tabs(app, right, bottom);
-    });
+    let area = ui.available_rect_before_wrap();
+    let width = area.width() - COLUMN_GAP;
+    let half = width / 2.0;
+    let board = half.min((width - TABS_WIDTH).max(BOARD_WIDTH));
+    let left = area.with_max_x(area.left() + board);
+    let right = area.with_min_x(left.right() + COLUMN_GAP);
+    let left = &mut ui.new_child(egui::UiBuilder::new().id_salt("left").max_rect(left));
+    ScrollArea::vertical().show(left, |ui| draw_board(app, ui));
+    let right = &mut ui.new_child(egui::UiBuilder::new().id_salt("right").max_rect(right));
+    lookup_focus = draw_tabs(app, right, area.top() + height);
+    ui.allocate_rect(area, Sense::hover());
     lookup_focus
+}
+
+/// Keeps the window as wide as its layout needs, and widens it once the user picks columns.
+fn fit_window(layout: WindowLayout, ctx: &egui::Context) {
+    let columns = TABS_WIDTH + COLUMN_GAP + BOARD_WIDTH + 2.0 * BODY_MARGIN;
+    let least = match layout {
+        WindowLayout::Columns => vec2(columns, MIN_WINDOW.y),
+        WindowLayout::Auto | WindowLayout::Rows => MIN_WINDOW,
+    };
+    let id = Id::unique("least size of the window");
+    let old = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, MIN_WINDOW), least));
+    if old == least {
+        return;
+    }
+    ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(least));
+    let size = ctx.content_rect().size();
+    if size.x < least.x {
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size.max(least)));
+    }
 }
 
 /// Returns the size of what is below the bar.
@@ -192,20 +225,14 @@ fn body_size(ctx: &egui::Context) -> egui::Vec2 {
     ctx.content_rect().size() - vec2(2.0 * BODY_MARGIN, BAR_HEIGHT + BODY_MARGIN)
 }
 
-/// Returns whether the window is wide enough for the board beside the tabs.
-fn fits_columns(ctx: &egui::Context) -> bool {
-    body_size(ctx).x >= WIDE
-}
-
 /// Returns whether the board is beside the tabs, and not above them.
 fn has_columns(layout: WindowLayout, ctx: &egui::Context) -> bool {
     let size = body_size(ctx);
-    fits_columns(ctx)
-        && match layout {
-            WindowLayout::Auto => size.x >= size.y,
-            WindowLayout::Columns => true,
-            WindowLayout::Rows => false,
-        }
+    match layout {
+        WindowLayout::Auto => size.x >= size.y.max(WIDE),
+        WindowLayout::Columns => true,
+        WindowLayout::Rows => false,
+    }
 }
 
 /// Closes the settings by Escape, unless it is for a field, a list that dropped down or a dialog.

@@ -3907,8 +3907,7 @@ fn controls_stay_where_they_are(
     }
 }
 
-/// Checks that the suggestions show below the keyboard, and the tabs below them only in a narrow
-/// window.
+/// Checks that the suggestions show below the keyboard, and columns have the tabs beside both.
 #[proptest(cases = 24)]
 fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width: f32) {
     let dir = directory();
@@ -3925,12 +3924,7 @@ fn the_suggestions_are_next_to_the_keyboard(#[strategy(420.0..1400.0f32)] width:
     prop_assert!(keyboard.bottom() < suggestions.top());
     let tabs = rect("Lookup");
     let beside = tabs.left() > suggestions.right() && tabs.top() < suggestions.top();
-    prop_assert!(beside || tabs.top() > suggestions.bottom());
-    if width < 700.0 {
-        prop_assert!(!beside);
-    } else if width > 800.0 {
-        prop_assert!(beside);
-    }
+    prop_assert!(beside);
 }
 
 /// Checks that each suggestion takes one row within the card, however long it is.
@@ -5060,19 +5054,20 @@ fn the_controls_of_the_bar_fill_it(
     prop_assert!(gui.shows("Looking for devices"));
 }
 
-/// Checks that the steno keys to pick from are large and stay in the window.
+/// Checks that the steno keys to pick from are as high as the button above and stay in the window.
 #[proptest(cases = 12)]
-fn the_steno_keys_to_pick_are_easy_to_click(#[strategy(420.0..1400.0f32)] width: f32) {
+fn the_steno_keys_to_pick_are_as_high_as_other_buttons(#[strategy(420.0..1400.0f32)] width: f32) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Keymaps);
     gui.harness.set_size(vec2(width, 640.0));
     gui.run();
     gui.pick("Protocol", "Keyboard");
+    let reset = gui.harness.get_by_label("Reset keymap…").rect().height();
     gui.click("space presses nothing");
     for key in ["#", "S-", "*", "-Z", "Nothing"] {
         let key = gui.harness.get_by_role_and_label(Role::Button, key).rect();
-        prop_assert!(key.width() >= 44.0 && key.height() >= 36.0, "{key}");
+        prop_assert!((key.height() - reset).abs() < 0.5, "{key}");
         prop_assert!(key.left() >= 0.0 && key.right() <= width, "{key}");
         prop_assert!(key.top() >= 0.0 && key.bottom() <= 640.0, "{key}");
     }
@@ -5375,8 +5370,7 @@ fn escape_closes_the_settings_after_what_is_over_them() {
     assert!(!gui.app().show_settings);
 }
 
-/// Checks that the board is beside the tabs in a window wider than high, or as the user picks, but
-/// never in a narrow one.
+/// Checks that the board is beside the tabs in a window wider than high, or as the user picks.
 #[proptest(cases = 24)]
 fn the_layout_follows_the_shape_of_the_window_or_the_setting(
     #[strategy(420.0..1400.0f32)] width: f32,
@@ -5397,11 +5391,51 @@ fn the_layout_follows_the_shape_of_the_window_or_the_setting(
     prop_assert_eq!(is_beside, tab.top() < board.bottom());
     match layout {
         WindowLayout::Rows => prop_assert!(!is_beside),
-        _ if width < 750.0 => prop_assert!(!is_beside),
-        WindowLayout::Columns if width > 850.0 => prop_assert!(is_beside),
+        WindowLayout::Columns => prop_assert!(is_beside),
+        WindowLayout::Auto if width < 750.0 => prop_assert!(!is_beside),
         WindowLayout::Auto if height > width + 100.0 => prop_assert!(!is_beside),
         WindowLayout::Auto if width > 850.0 && width > height => prop_assert!(is_beside),
         _ => {}
+    }
+}
+
+/// Checks that the window is widened for columns, and that the tabs fit beside the board then.
+#[test]
+fn the_window_is_wide_enough_for_columns() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(420.0, 640.0));
+    gui.run();
+    let mut least = None;
+    let mut size = None;
+    let columns = AppSetting::Layout(WindowLayout::Columns);
+    gui.harness.state_mut().set_app(columns);
+    for _ in 0..3 {
+        gui.harness.step();
+        let output = &gui.harness.output().viewport_output[&ViewportId::ROOT];
+        for command in &output.commands {
+            match command {
+                ViewportCommand::MinInnerSize(to) => least = Some(*to),
+                ViewportCommand::InnerSize(to) => size = Some(*to),
+                _ => {}
+            }
+        }
+    }
+    let least = least.unwrap();
+    assert!(least.x > 420.0 && least.x <= 640.0, "{least}");
+    assert_eq!(size, Some(vec2(least.x, 640.0)));
+    gui.harness.set_size(vec2(least.x, 640.0));
+    gui.run();
+    gui.click("Dictionaries");
+    let left = gui.harness.get_by_label("Lookup").rect().left();
+    for button in [
+        "Add",
+        "Add translation…",
+        "Open dictionary folder",
+        "Remove user.json",
+    ] {
+        let button = gui.harness.get_by_label(button).rect();
+        assert!(button.left() > left && button.right() < least.x, "{button}");
     }
 }
 
@@ -5499,7 +5533,7 @@ fn the_settings_link_to_the_source_code() {
 }
 
 /// Checks that the button beside that of the settings lists the layouts to pick from, also in a
-/// window that is too narrow for columns.
+/// narrow window.
 #[proptest(cases = 24)]
 fn a_button_of_the_bar_picks_the_layout(
     #[strategy(system())] os: OperatingSystem,
@@ -5522,7 +5556,7 @@ fn a_button_of_the_bar_picks_the_layout(
     let by_shape = is_wide && width > height;
     prop_assert!(!is_beside(&gui));
     for (label, layout, beside) in [
-        ("Columns", WindowLayout::Columns, is_wide),
+        ("Columns", WindowLayout::Columns, true),
         ("Rows (default)", WindowLayout::Rows, false),
         ("Auto", WindowLayout::Auto, by_shape),
     ] {
@@ -5562,7 +5596,7 @@ fn the_whole_row_of_a_choice_is_clickable() {
     }
 }
 
-/// Checks that the shortcut switches the layout on every system, but not in a narrow window.
+/// Checks that the shortcut switches the layout on every system, also in a narrow window.
 #[proptest(cases = 12)]
 fn a_shortcut_switches_the_layout(
     #[strategy(system())] os: OperatingSystem,
@@ -5577,11 +5611,6 @@ fn a_shortcut_switches_the_layout(
         gui.harness
             .key_press_modifiers(Modifiers::COMMAND, Key::Slash);
         gui.run();
-        let expected = if width > 500.0 {
-            expected
-        } else {
-            WindowLayout::default()
-        };
         prop_assert_eq!(layout(&gui), expected);
     }
 }

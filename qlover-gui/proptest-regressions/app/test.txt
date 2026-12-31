@@ -17,3 +17,5 @@ cc ecde243b035b64192bb40ee70ce2e78dd812c1c8bd013e34dc3f9e774594ffa6 # shrinks to
 cc 37e7f6ba70673736ebb818f93f667e0e28d8ccf5949d0ab42f9a7faf180a32c3 # shrinks to input = _ControlsStayWhereTheyAreArgs { events: [Failed("aw n  shw jdy     g   x   e y  ia vr  e mtkru     y f x  f  mph  we tsyd  cn xkmf rl   q  c")], width: 1000.0, os: Mac }
 cc 1bbbe24a93543c4ed8aef2ebf96cf793586a696a79d55df2c3a58d84ada7b9b5 # shrinks to input = _TheWindowCanBeUsedWhileAProfileIsReadArgs { acts: [Look, Switch(true), Delay(342), Add, Theme(true), Switch(true)] }
 cc 7a2a00ca7efdbc64dee8bec6dafb0be025e6051a56d44aac037a655a5d314970 # shrinks to input = _TheSystemStaysApartFromTheDevicesOfTheKeymapArgs { width: 895.4874, name: "a", scale: 1.0 }
+cc 005b5ef9d746f03d7866bd65a1b3033a09bdddae416b0d86db04958cb9d24cf3 # shrinks to input = _AButtonOfTheBarPicksTheLayoutArgs { os: Mac, width: 420.0, height: 535.2947 }
+cc 8b8206c50a529469a178f7b553a3fb7ad9a84ebbe5d47fa2097853331cc8321b # shrinks to input = _TheLayoutFollowsTheShapeOfTheWindowOrTheSettingArgs { width: 420.0, height: 320.0, layout: Columns }

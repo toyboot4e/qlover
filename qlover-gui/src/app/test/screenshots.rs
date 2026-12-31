@@ -1,7 +1,7 @@
 //! Pictures of the window in each of its states, drawn without a screen.
 
 use egui_system_font_provider::SystemFontProvider;
-use qlover::config::app::{AppSetting, Appearance};
+use qlover::config::app::{AppSetting, Appearance, WindowLayout};
 
 use super::*;
 use crate::app::Installed;
@@ -197,6 +197,20 @@ const SCREENS: &[Screen] = &[
         open: |gui| {
             gui.click("Settings");
             gui.click("Application");
+        },
+    },
+    Screen {
+        name: "columns",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            let columns = AppSetting::Layout(WindowLayout::Columns);
+            gui.harness.state_mut().set_app(columns);
+            // The window itself widens so far.
+            let size = gui.harness.ctx.content_rect().size();
+            gui.harness.set_size(size.max(vec2(628.0, 0.0)));
+            gui.run();
+            gui.click("Dictionaries");
         },
     },
     Screen {

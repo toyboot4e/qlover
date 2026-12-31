@@ -16,7 +16,7 @@ use qlover::{
 
 use self::layout::Contents;
 use super::{
-    fits_columns, has_columns,
+    has_columns,
     widgets::{
         BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
         button_text_width, capitalized, check_row, choice_name, choice_row_with_space, draw_items,
@@ -45,9 +45,6 @@ const LAYOUTS_WIDTH: f32 = 190.0;
 
 /// Space that this symbol takes in a list, with the letter.
 const LAYOUT_SPACE: f32 = 36.0;
-
-/// Why the picked layout does not show.
-const NEEDS_WIDTH: &str = "Columns show once the window is wide enough";
 
 /// Size of the letter beside that symbol while the layout follows the window.
 const AUTO_LETTER: f32 = 12.0;
@@ -247,12 +244,8 @@ fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Respon
     button
 }
 
-/// Puts the board beside the tabs or above them, whichever it is not now, if there is room for
-/// both.
+/// Puts the board beside the tabs or above them, whichever it is not now.
 pub(super) fn switch_layout(app: &mut App, ctx: &egui::Context) {
-    if !fits_columns(ctx) {
-        return;
-    }
     let other = if has_columns(app.session.config().app().layout, ctx) {
         WindowLayout::Rows
     } else {
@@ -285,10 +278,7 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
                 ("Rows", WindowLayout::Rows),
             ] {
                 let name = choice_name(name.to_owned(), choice == WindowLayout::default());
-                let mut row = layout_row(ui, choice == layout, &name, choice);
-                if choice == WindowLayout::Columns && !fits_columns(ui.ctx()) {
-                    row = row.on_hover_text(NEEDS_WIDTH);
-                }
+                let row = layout_row(ui, choice == layout, &name, choice);
                 if row.clicked() && choice != layout {
                     app.set_app(AppSetting::Layout(choice));
                 }
@@ -296,11 +286,9 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
         });
     });
     let shortcut = ui.ctx().format_shortcut(&LAYOUT_SHORTCUT);
-    button.on_hover_text(if fits_columns(ui.ctx()) {
-        format!("Pick the layout\n{shortcut} switches between columns and rows")
-    } else {
-        format!("Pick the layout\n{NEEDS_WIDTH}")
-    })
+    button.on_hover_text(format!(
+        "Pick the layout\n{shortcut} switches between columns and rows"
+    ))
 }
 
 /// Draws a layout to pick, with the symbol that the button of the bar has while it is picked.

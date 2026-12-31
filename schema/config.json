@@ -367,12 +367,12 @@
       "oneOf": [
         {
           "const": "auto",
-          "description": "Side by side in a window that is wider than high, and one below the other otherwise.",
+          "description": "Side by side in a wide window that is wider than high, and one below the other otherwise.",
           "type": "string"
         },
         {
           "const": "columns",
-          "description": "Side by side, if the window is wide enough.",
+          "description": "Side by side.",
           "type": "string"
         },
         {
