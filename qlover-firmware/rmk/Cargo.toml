@@ -6,7 +6,7 @@ license = "CC0-1.0"
 publish = false
 description = "Steno engine of Qlover for keyboards with RMK"
 
-# RMK needs patches of Embassy that only the workspace of a firmware can have.
+# Cargo rejects a crate in this repository that is not a member of its workspace, unless it has one of its own.
 [workspace]
 
 [features]

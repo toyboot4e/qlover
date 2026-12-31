@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v32.1.1
-      # This hangs on macOS while it fetches Pinchord for the packages with systems.
+      # Fetching Pinchord for the packages with systems hangs on macOS.
       - if: runner.os == 'Linux'
         run: |
           nix flake check --no-build
