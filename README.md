@@ -8,6 +8,11 @@
 
 <p align="center"><i>WIP stenography engine in Rust, compatible with <a href="https://github.com/opensteno/plover">Plover</a> dictionaries.</i></p>
 
+<p align="center">
+    <a href="https://github.com/toyboot4e/qlover/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/toyboot4e/qlover/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
+    <a href="LICENSE"><img alt="License: CC0-1.0" src="https://img.shields.io/badge/license-CC0--1.0-blue" /></a>
+</p>
+
 <!-- rumdl-enable MD033 MD041 -->
 
 ## Platforms
