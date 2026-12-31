@@ -112,8 +112,6 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
         if app.show_settings {
-            let window = ui.ctx().content_rect();
-            ui.painter().with_clip_rect(window).add(mark(ui, window));
             draw_settings(app, ui);
             return;
         }

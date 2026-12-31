@@ -908,7 +908,7 @@ fn each_system_has_a_row_in_the_settings(
     prop_assert!(rect("Chord mode").top() >= last.bottom());
 }
 
-/// Checks that the settings hang from their button at any width, and are no wider than they need.
+/// Checks that the settings hang from their button at any width.
 #[proptest(cases = 24)]
 fn the_settings_hang_from_their_button(#[strategy(420.0..2400.0f32)] width: f32) {
     let dir = directory();
@@ -924,7 +924,6 @@ fn the_settings_hang_from_their_button(#[strategy(420.0..2400.0f32)] width: f32)
         "{right} {button}"
     );
     prop_assert!(left < button.left());
-    prop_assert!(right - left <= 1000.0);
 }
 
 #[test]
@@ -4688,23 +4687,33 @@ fn each_column_of_the_settings_scrolls_by_itself() {
     assert!(gui.shows("Time between repeats (ms)"));
 }
 
-/// Checks that the card of the settings is only as high as what it holds.
-#[test]
-fn short_settings_have_a_short_card() {
+/// Checks that the card of the settings fills the window on every page.
+#[proptest(cases = 12)]
+fn the_settings_fill_the_window(
+    #[strategy(420.0..2400.0f32)] width: f32,
+    #[strategy(320.0..1600.0f32)] height: f32,
+) {
+    // The harness adds 8 points to the margin of the window.
+    const MARGIN: f32 = 14.0 + 8.0;
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Profiles);
-    gui.click("Devices");
-    gui.harness.set_size(vec2(1000.0, 900.0));
-    gui.run();
-    let shapes = gui.harness.output().shapes.iter();
-    let cards = shapes.filter_map(|s| match &s.shape {
-        // The window has no round corners.
-        eframe::egui::Shape::Rect(r) if r.corner_radius.sw > 0 && r.rect.width() > 900.0 => {
-            Some(r.rect.height())
-        }
-        _ => None,
-    });
-    let highest = cards.fold(0.0, f32::max);
-    assert!((100.0..500.0).contains(&highest), "{highest}");
+    gui.harness.set_size(vec2(width, height));
+    for page in SettingsPage::ALL {
+        gui.harness.state_mut().settings_page = page;
+        gui.run();
+        let window = gui.harness.ctx.content_rect();
+        let shapes = gui.harness.output().shapes.iter();
+        let mut cards = shapes.filter_map(|s| match &s.shape {
+            // The window has no round corners.
+            eframe::egui::Shape::Rect(r) if r.corner_radius.sw > 0 => Some(r.rect),
+            _ => None,
+        });
+        let fills = |card: Rect| {
+            (card.left() - window.left() - MARGIN).abs() < 1.5
+                && (window.right() - card.right() - MARGIN).abs() < 1.5
+                && (window.bottom() - card.bottom() - MARGIN).abs() < 1.5
+        };
+        prop_assert!(cards.any(fills), "{page:?}");
+    }
 }

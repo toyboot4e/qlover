@@ -14,7 +14,7 @@ use qlover::{
 
 use super::{
     bar::draw_devices,
-    icon::draw_icon,
+    icon::{draw_icon, mark},
     keymap::draw_keymap,
     plugins::{PluginsAction, draw_plugin_folders},
     profiles::draw_profiles,
@@ -36,9 +36,6 @@ const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";
 /// Width of the field of a number, for the longest one.
 const NUMBER_WIDTH: f32 = 80.0;
 
-/// Widest that the settings get.
-const MAX_SETTINGS: f32 = 1000.0;
-
 /// Width of the list of the profiles beside their settings.
 const PROFILE_LIST: f32 = 320.0;
 
@@ -55,13 +52,13 @@ fn is_elsewhere(setting: &Setting) -> bool {
 
 /// Draws the open page of the settings in a card, below the tabs of all, which stay as it scrolls.
 pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
-    let area = ui.available_rect_before_wrap();
-    // They hang from their button, which is at the right.
-    let left = area.left().max(area.right() - MAX_SETTINGS);
-    let below_button = egui::UiBuilder::new().max_rect(area.with_min_x(left));
-    let card = ui.scope_builder(below_button, |ui| {
+    let card = ui.scope(|ui| {
         // The margin is that of the contents, as the names of tabs in it start at its edge.
         card_with_margin(ui, 0.0, |ui| {
+            // The card fills the window, whatever the open page holds.
+            ui.set_min_height(ui.available_height());
+            let inside = ui.max_rect();
+            ui.painter().add(mark(ui, inside));
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
             let sides = Margin::symmetric(CARD_MARGIN as i8, 0);
             Frame::new().inner_margin(sides).show(ui, |ui| {
@@ -149,8 +146,6 @@ fn draw_profile_columns(app: &mut App, ui: &mut Ui) {
     scroll_page(&mut settings, section, gap, |ui| {
         draw_profile_settings(app, ui, section);
     });
-    let bottom = list.min_rect().bottom().max(settings.min_rect().bottom());
-    let area = area.with_max_y(bottom);
     ui.allocate_rect(area, Sense::hover());
     ui.painter()
         .vline(line, area.y_range(), (1.0, palette(ui).border));
