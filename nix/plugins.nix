@@ -5,7 +5,7 @@ let
   withSources =
     pkgs: name: src: chosen:
     let
-      all = (fromTOML (builtins.readFile "${src}/plugin.toml")).sources or { };
+      all = (fromTOML (builtins.readFile (src + "/plugin.toml"))).sources or { };
       unknown = lib.subtractLists (lib.attrNames all) chosen;
       sources =
         lib.throwIf (unknown != [ ]) "plugin ${name} has no source ${lib.concatStringsSep ", " unknown}"
