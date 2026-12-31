@@ -2,7 +2,7 @@
 
 mod headless;
 
-use qlover::config::{Args, Command};
+use qlover::cli::{Args, Command};
 
 /// Starts the frontend that shows when the user names none.
 fn run_default(args: &Args) -> anyhow::Result<()> {

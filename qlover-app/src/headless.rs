@@ -11,7 +11,8 @@ use std::{
 
 use qlover::{
     Engine, EngineCommand, EngineRequest,
-    config::{Args, ConfigError, Setting, Setup},
+    cli::Args,
+    config::{ConfigError, Setting, Setup},
     hidapi::HidApi,
     input::{self, Health},
     output::{self, Output},

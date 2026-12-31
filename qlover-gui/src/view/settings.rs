@@ -2,8 +2,9 @@
 
 use eframe::egui::{self, Frame, Margin, RichText, ScrollArea, Sense, TextEdit, Ui, vec2};
 use qlover::{
+    cli::Args,
     config::{
-        Args, Profile, Setting, SpacePlacement,
+        Profile, Setting, SpacePlacement,
         app::{AppSetting, Appearance, WindowLayout},
         portable::{self, PORTABLE_DIR},
         shorten_home,

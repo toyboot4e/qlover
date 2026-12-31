@@ -13,7 +13,8 @@ use std::{
 use jiff::{ZonedDateTime, civil::Time};
 use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
-    config::{Args, ConfigError, Setting, Setup, SpacePlacement, SystemSource},
+    cli::Args,
+    config::{ConfigError, Setting, Setup, SpacePlacement, SystemSource},
     hidapi::HidApi,
     input::{self, ConnectError, DeviceInfo, DeviceRow, DeviceStatus, Health, chord::ChordMode},
     model::{

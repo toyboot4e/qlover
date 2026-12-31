@@ -22,8 +22,9 @@ use egui_kittest::{
 use proptest::prelude::*;
 use qlover::{
     Engine, EngineCommand, EngineRequest,
+    cli::Args,
     config::{
-        Args, Config, PluginsDir, Setting, Setup, SystemSource,
+        Config, PluginsDir, Setting, Setup, SystemSource,
         app::{AppSetting, AppSettings, Appearance, WindowLayout},
         plugin::Plugin,
     },

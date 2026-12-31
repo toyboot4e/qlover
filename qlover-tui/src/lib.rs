@@ -7,7 +7,8 @@ use std::{io, time::Duration};
 
 use anyhow::Context as _;
 use qlover::{
-    config::{Args, Config, Setup},
+    cli::Args,
+    config::{Config, Setup},
     hidapi::HidApi,
     remote::Remote,
     state::AppState,

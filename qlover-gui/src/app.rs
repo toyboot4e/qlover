@@ -19,9 +19,9 @@ use eframe::egui;
 use jiff::{ZonedDateTime, civil::Time};
 use qlover::{
     EngineCommand, EngineRequest, EntryField,
+    cli::Args,
     config::{
-        Args, Config, ConfigError, DictionaryConfig, DictionarySource, PluginsDir, Setting,
-        SystemSource,
+        Config, ConfigError, DictionaryConfig, DictionarySource, PluginsDir, Setting, SystemSource,
         app::{AppSetting, AppSettings, Appearance},
         plugin::PluginCommand,
         portable,

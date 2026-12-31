@@ -19,7 +19,8 @@ use std::{env, io, path::Path};
 
 use eframe::egui::{self, os::OperatingSystem};
 use qlover::{
-    config::{Args, Config, Setup, portable},
+    cli::Args,
+    config::{Config, Setup, portable},
     remote::{self, Remote},
     session::Session,
     state::AppState,

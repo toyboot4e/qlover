@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use qlover::config::{Args, ConfigLocation};
+use qlover::cli::{Args, ConfigLocation};
 
 /// Name of the entry for macOS, also that of its file.
 const LABEL: &str = "io.github.toyboot4e.qlover";
