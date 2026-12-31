@@ -32,8 +32,8 @@ use qlover::{
 
 use crate::{
     app::{
-        App, DictionaryAction, EMPTY, EditedEntry, Entry, GitMissing, LogTab, NamedProfile,
-        ProfileToName, SettingsPage, Window,
+        App, DictionaryAction, EMPTY, EditedEntry, Entry, GitMissing, InstallFailure, LogTab,
+        NamedProfile, ProfileToName, SettingsPage, Window,
     },
     theme::Palette,
     type_ahead::TypeAhead,
@@ -798,6 +798,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     draw_profile_removal(app, &ui.ctx().clone());
     draw_keymap_reset(app, &ui.ctx().clone());
     draw_plugin_replacement(app, &ui.ctx().clone());
+    draw_plugin_removal(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
     block_while_loading(app, ui.ctx());
     egui::Panel::top("bar")
@@ -880,12 +881,8 @@ fn draw_install_error(app: &App, ui: &mut Ui) {
     match &app.install_error {
         Some(failure) if failure.error.is::<GitMissing>() => draw_git_advice(ui),
         Some(failure) => {
-            let what = if failure.is_update {
-                "Not updated"
-            } else {
-                "Not installed"
-            };
-            draw_error(ui, &format!("{what}: {:#}", failure.error));
+            let InstallFailure { done, error } = failure;
+            draw_error(ui, &format!("Not {done}: {error:#}"));
         }
         None => {}
     }
@@ -2134,6 +2131,8 @@ pub(crate) enum PluginsAction<'a> {
     Update(Option<&'a Path>),
     /// Installs the plugin of a folder again.
     Reinstall(&'a Path),
+    /// Uninstalls the plugin of a folder.
+    Uninstall(&'a Path),
     /// Shows a folder in the file manager.
     Open(&'a PluginsDir),
     /// Reads the plugins again.
@@ -2159,11 +2158,7 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
             draw_install_error(app, ui);
         }
         if let Some(installed) = &app.installed {
-            let what = if installed.is_update {
-                "Updated"
-            } else {
-                "Installed"
-            };
+            let what = capitalized(installed.done);
             ui.colored_label(palette(ui).good, format!("{what} {}", installed.name));
             if let Some(problem) = &installed.problem {
                 draw_error(ui, problem);
@@ -2190,6 +2185,7 @@ fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
         Some(PluginsAction::Reinstall(dir)) => {
             app.reinstall_plugin(folder_name(dir), dir.to_owned());
         }
+        Some(PluginsAction::Uninstall(dir)) => app.uninstalled_plugin = Some(dir.to_owned()),
         Some(PluginsAction::Open(dir)) => app.show_plugins_dir(dir),
         Some(PluginsAction::Reload) => app.reload_plugins(),
         Some(PluginsAction::Install) => app.install_plugin(),
@@ -2203,16 +2199,15 @@ fn folder_name(dir: &Path) -> String {
     name.to_string_lossy().into_owned()
 }
 
-/// Returns whether the plugin of a folder is a git checkout of the user, which qlover can update.
-fn can_update(plugin: &Path, dirs: &[PluginsDir]) -> bool {
-    let is_of_user = dirs.iter().any(
-        |dir| matches!(dir, PluginsDir::User(path) if plugin.parent() == Some(path.as_path())),
-    );
-    is_of_user && plugin.join(".git").exists()
+/// Returns whether the plugin of a folder is in that of the user, which qlover can uninstall. It
+/// can update it too if it is a git checkout.
+fn is_of_user(plugin: &Path, dirs: &[PluginsDir]) -> bool {
+    dirs.iter()
+        .any(|dir| matches!(dir, PluginsDir::User(path) if plugin.parent() == Some(path.as_path())))
 }
 
 /// Draws the name of the plugin of a folder with its systems, and on the right the buttons to
-/// update it, if qlover can.
+/// update and uninstall it, if qlover can.
 ///
 /// Returns what the user asks for, if anything.
 fn draw_plugin_row<'a>(
@@ -2227,7 +2222,22 @@ fn draw_plugin_row<'a>(
     let row = ui.horizontal(|ui| {
         ui.set_min_height(ROW);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if can_update(plugin, dirs) {
+            let is_of_user = is_of_user(plugin, dirs);
+            if is_of_user {
+                let uninstall = ui.add_enabled(!installing, egui::Button::new("×"));
+                set_label(
+                    ui,
+                    &uninstall,
+                    &format!("Uninstall {}", folder_name(plugin)),
+                );
+                let uninstall = uninstall
+                    .on_hover_text("Uninstall…")
+                    .on_disabled_hover_text(BUSY_WITH_PLUGINS);
+                if uninstall.clicked() {
+                    action = Some(PluginsAction::Uninstall(plugin));
+                }
+            }
+            if is_of_user && plugin.join(".git").exists() {
                 let reinstall = ui
                     .add_enabled(!installing, egui::Button::new("Reinstall…"))
                     .on_hover_text("Replace it with a new copy, if it does not update")
@@ -2492,6 +2502,27 @@ fn draw_plugin_replacement(app: &mut App, ctx: &egui::Context) {
     match answer {
         Some(true) => app.replace_plugin(),
         Some(false) => app.replaced_plugin = None,
+        None => {}
+    }
+}
+
+/// Asks whether to uninstall a plugin.
+fn draw_plugin_removal(app: &mut App, ctx: &egui::Context) {
+    let Some(dir) = &app.uninstalled_plugin else {
+        return;
+    };
+    let title = format!("Uninstall {}?", folder_name(dir));
+    let answer = confirm(ctx, "uninstall plugin", &title, "Uninstall", |ui| {
+        if app.session.has_system_in(dir) {
+            let system = app.session.system_name();
+            ui.label(format!("The system in use, {system}, comes from it."));
+        }
+        ui.label("Its folder is deleted, and changes in it are lost:");
+        ui.weak(dir.display().to_string());
+    });
+    match answer {
+        Some(true) => app.uninstall_plugin(),
+        Some(false) => app.uninstalled_plugin = None,
         None => {}
     }
 }

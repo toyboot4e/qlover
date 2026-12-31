@@ -18,7 +18,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 ## Undo and confirmation
 
 - What can be undone does not ask. This holds for the list of the dictionaries and for their entries.
-- What cannot be undone asks in a dialog (`confirm`): removing a profile, resetting a keymap and replacing a plugin.
+- What cannot be undone asks in a dialog (`confirm`): removing a profile, resetting a keymap, and replacing or uninstalling a plugin.
 - The changes of the dictionaries and of their entries share one history, and the last change is undone first. (`entries_and_dictionaries_are_undone_in_order`)
 - A shortcut is never the only way. Undo and Redo are buttons wherever such a change is made, and tell under the pointer what they would change (`draw_undo_buttons`). Away from the list of the dictionaries, the last edit stands beside them, as nothing else there tells what they are about (`last_edit`).
 - The history forgets the entries once the session is read again, as by another profile. (`reading_the_configuration_again_forgets_the_changes_of_entries`)

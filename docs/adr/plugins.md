@@ -134,7 +134,7 @@ Qlover does not run Python, so tables generated from the Python dictionaries of 
 
 ## Commands
 
-All of them run `git`, which has to be installed:
+All but `uninstall` run `git`, which has to be installed:
 
 - `qlover plugin install <url>` clones a plugin into `<data>/qlover/plugins` and fetches its sources. If anything fails,
   it leaves nothing behind.
@@ -142,9 +142,12 @@ All of them run `git`, which has to be installed:
   changes are lost. The name of an installed plugin works in place of the URL, and clones it from where it came from.
 - `qlover plugin update [<name>]` pulls the plugins there, or one of them, and fetches the sources whose commit changed.
   One that fails does not stop the others.
+- `qlover plugin uninstall <name>` removes a plugin there, with its changes. Of a link to a folder elsewhere, it removes
+  only the link.
 - `qlover plugin fetch <folder>` fetches the sources of a plugin in any folder, such as a checkout to work on.
 
-The GUI installs, reinstalls and updates plugins with these commands, and asks before it replaces one.
+The GUI installs, reinstalls, updates and uninstalls plugins with these commands, and asks before it replaces or removes
+one.
 
 After a `git pull` by hand, `qlover plugin fetch` brings the sources up to date.
 

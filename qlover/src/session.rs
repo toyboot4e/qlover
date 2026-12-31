@@ -373,6 +373,11 @@ impl Session {
         &self.plugins
     }
 
+    /// Returns whether the system in use is in a folder, such as that of a plugin.
+    pub fn has_system_in(&self, dir: &Path) -> bool {
+        !self.system_missing && self.files.dir().starts_with(dir)
+    }
+
     /// Returns the errors of the plugins that are not valid, as of when
     /// [`plugins`](Self::plugins) were read.
     pub fn plugin_errors(&self) -> &[Arc<ConfigError>] {

@@ -280,6 +280,8 @@ pub(crate) struct App {
     pub taken_dir: fn(&str) -> Option<PathBuf>,
     /// Plugin that the user is asked whether to replace, if any.
     pub replaced_plugin: Option<ReplacedPlugin>,
+    /// Folder of the plugin that the user is asked whether to uninstall.
+    pub uninstalled_plugin: Option<PathBuf>,
     /// Dictionary to add in its text field.
     pub new_dictionary: String,
     /// Dictionary selected in the list, which stays selected as it moves.
@@ -446,8 +448,8 @@ fn has_git() -> bool {
     git.output().is_ok_and(|output| output.status.success())
 }
 
-/// Function that runs a command, `install`, `reinstall` or `update`, on the URL or the name of a
-/// plugin, passing on each line that it prints. An empty name is that of all plugins.
+/// Function that runs a command, `install`, `reinstall`, `update` or `uninstall`, on the URL or the
+/// name of a plugin, passing on each line that it prints. An empty name is that of all plugins.
 type InstallPlugin = fn(&str, &str, &dyn Fn(String)) -> anyhow::Result<()>;
 
 /// Command on plugins that runs in another thread.
@@ -460,11 +462,11 @@ struct Installing {
     events: mpsc::Receiver<Installation>,
 }
 
-/// Why plugins were not installed or updated.
+/// Why a command on plugins failed.
 #[derive(Debug)]
 pub(crate) struct InstallFailure {
-    /// Whether it was an update.
-    pub is_update: bool,
+    /// What the command was to do, as `installed`.
+    pub done: &'static str,
     /// Reason.
     pub error: anyhow::Error,
 }
@@ -478,13 +480,13 @@ pub(crate) struct ReplacedPlugin {
     target: String,
 }
 
-/// Plugins that were just installed or updated.
+/// Plugins that were just installed, updated or uninstalled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Installed {
     /// Name of the plugin, or `all plugins`.
     pub name: String,
-    /// Whether it was updated and not installed.
-    pub is_update: bool,
+    /// What was done to it, as `installed`.
+    pub done: &'static str,
     /// Whether it was installed from the welcome.
     pub from_welcome: bool,
     /// Why the system in use does not load with it, if it does not.
@@ -563,6 +565,7 @@ impl App {
             install_plugin,
             taken_dir: PluginCommand::taken_dir,
             replaced_plugin: None,
+            uninstalled_plugin: None,
             new_dictionary: String::new(),
             selected_dictionary: None,
             undone_next: Vec::new(),
@@ -1753,6 +1756,14 @@ impl App {
         }
     }
 
+    /// Uninstalls the plugin that the user was asked about.
+    pub(crate) fn uninstall_plugin(&mut self) {
+        let dir = self.uninstalled_plugin.take();
+        if let Some(name) = dir.as_deref().and_then(Path::file_name) {
+            self.run_install("uninstall", name.to_string_lossy().into_owned());
+        }
+    }
+
     /// Updates the plugin of a name, or all.
     pub(crate) fn update_plugins(&mut self, name: Option<String>) {
         self.run_install("update", name.unwrap_or_default());
@@ -1822,9 +1833,14 @@ impl App {
             return;
         };
         let is_update = command == "update";
+        let done = match command {
+            "update" => "updated",
+            "uninstall" => "uninstalled",
+            _ => "installed",
+        };
         match installed {
             Ok(()) => {
-                if self.plugin_url.trim() == target {
+                if done == "installed" && self.plugin_url.trim() == target {
                     self.plugin_url.clear();
                 }
                 let name = if target.is_empty() {
@@ -1834,8 +1850,8 @@ impl App {
                 };
                 let mut installed = Installed {
                     name: name.to_owned(),
-                    is_update,
-                    from_welcome: !is_update && self.shows_welcome(),
+                    done,
+                    from_welcome: done == "installed" && self.shows_welcome(),
                     problem: None,
                 };
                 self.load(
@@ -1849,16 +1865,9 @@ impl App {
                 );
             }
             Err(e) => {
-                let what = if is_update {
-                    "plugins not updated"
-                } else {
-                    "plugin not installed"
-                };
-                self.push(Entry::Error(format!("{what}: {e:#}")));
-                self.install_error = Some(InstallFailure {
-                    is_update,
-                    error: e,
-                });
+                let what = if is_update { "plugins" } else { "plugin" };
+                self.push(Entry::Error(format!("{what} not {done}: {e:#}")));
+                self.install_error = Some(InstallFailure { done, error: e });
                 // Others may be updated, or a part of this one.
                 if is_update {
                     self.reload_plugins();

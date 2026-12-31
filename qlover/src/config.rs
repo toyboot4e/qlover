@@ -2717,6 +2717,7 @@ Commands:
   plugin reinstall <URL>  Install a plugin in place of the one there, with its changes lost;
                           the name of an installed one works too
   plugin update [<NAME>]  Pull the installed plugins, or one, and fetch their sources
+  plugin uninstall <NAME> Remove an installed plugin, with its changes lost
   plugin fetch <FOLDER>   Fetch the sources of a plugin in any folder
 
 Options:
@@ -2833,6 +2834,7 @@ Options:
                         "install" => PluginCommand::Install(parser.value()?.string()?),
                         "reinstall" => PluginCommand::Reinstall(parser.value()?.string()?),
                         "update" => PluginCommand::Update(None),
+                        "uninstall" => PluginCommand::Uninstall(parser.value()?.string()?),
                         "fetch" => PluginCommand::Fetch(parser.value()?.into()),
                         other => return Err(format!("unknown plugin command {other:?}").into()),
                     };

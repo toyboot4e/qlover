@@ -6,7 +6,7 @@ use std::{
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{InstallError, fetch_sources, git, install, plugin_name, reinstall, update};
+use super::{InstallError, fetch_sources, git, install, plugin_name, reinstall, uninstall, update};
 use crate::config::ConfigError;
 
 /// Runs git in a folder and returns what it prints.
@@ -189,6 +189,63 @@ fn a_plugin_reinstalls_by_its_name() {
         reinstall("copy", &plugins),
         Err(InstallError::NoOrigin(name)) if name == "copy"
     ));
+}
+
+/// Checks that only the plugin of the name is removed, valid or not, and that no name leads out of
+/// the folder of plugins.
+#[proptest(cases = 32)]
+fn an_uninstallation_removes_the_plugin_alone(is_valid: bool, is_left_over: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = dir.path().join("plugins");
+    for folder in [
+        "plugins/mine",
+        "plugins/other",
+        "outside",
+        "plugins/.hidden",
+    ] {
+        let folder = dir.path().join(folder);
+        fs::create_dir_all(folder.join("sources")).unwrap();
+        let toml = if is_valid { "format = 1\n" } else { "broken" };
+        fs::write(folder.join("plugin.toml"), toml).unwrap();
+    }
+    fs::create_dir(plugins.join("folder")).unwrap();
+    if is_left_over {
+        fs::create_dir_all(plugins.join(".mine.old/file")).unwrap();
+    }
+    for name in [
+        "",
+        ".",
+        "..",
+        "../outside",
+        "other/",
+        ".hidden",
+        "folder",
+        "none",
+    ] {
+        let result = uninstall(name, &plugins);
+        prop_assert!(matches!(result, Err(InstallError::Unknown(n)) if n == name));
+    }
+    uninstall("mine", &plugins).unwrap();
+    let names = fs::read_dir(&plugins).unwrap();
+    let mut names = names.map(|e| e.unwrap().file_name()).collect::<Vec<_>>();
+    names.sort_unstable();
+    prop_assert_eq!(names, [".hidden", "folder", "other"]);
+    prop_assert!(dir.path().join("outside/sources").exists());
+}
+
+/// Checks that a link to a plugin elsewhere is removed, and not what it leads to.
+#[cfg(unix)]
+#[test]
+fn an_uninstallation_leaves_the_target_of_a_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let (plugins, checkout) = (dir.path().join("plugins"), dir.path().join("checkout"));
+    fs::create_dir_all(&plugins).unwrap();
+    fs::create_dir_all(&checkout).unwrap();
+    fs::write(checkout.join("plugin.toml"), "format = 1\n").unwrap();
+    std::os::unix::fs::symlink(&checkout, plugins.join("mine")).unwrap();
+    uninstall("mine", &plugins).unwrap();
+    assert_eq!(fs::read_dir(&plugins).unwrap().count(), 0);
+    assert!(checkout.join("plugin.toml").exists());
 }
 
 #[test]

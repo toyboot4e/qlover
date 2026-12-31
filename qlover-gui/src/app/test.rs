@@ -1135,10 +1135,10 @@ fn an_installed_plugin_is_replaced_once_confirmed() {
     assert_eq!(gui.app().unread_errors, 0);
 }
 
-/// Checks that only git checkouts in the folder of the user have buttons to update them, valid or
-/// not, which do nothing while others are installed.
+/// Checks that only plugins in the folder of the user can be uninstalled, valid or not, and that of
+/// them only git checkouts update. The buttons do nothing while others are installed.
 #[proptest(cases = 24)]
-fn the_checkouts_of_the_user_update(
+fn the_plugins_of_the_user_update_and_uninstall(
     is_of_user: bool,
     is_checkout: bool,
     is_valid: bool,
@@ -1177,6 +1177,9 @@ fn the_checkouts_of_the_user_update(
         Some(PluginsAction::Reinstall(dir)) => {
             asked.push(format!("reinstall {}", dir.file_name().unwrap().display()));
         }
+        Some(PluginsAction::Uninstall(dir)) => {
+            asked.push(format!("uninstall {}", dir.file_name().unwrap().display()));
+        }
         _ => {}
     };
     let mut harness = Harness::new_ui_state(draw, Vec::new());
@@ -1187,6 +1190,7 @@ fn the_checkouts_of_the_user_update(
     for (label, shows, asks) in [
         ("Update", is_of_user && is_checkout, "update mine"),
         ("Reinstall…", is_of_user && is_checkout, "reinstall mine"),
+        ("Uninstall mine", is_of_user, "uninstall mine"),
         ("Update all", true, "update"),
     ] {
         prop_assert_eq!(harness.query_by_label(label).is_some(), shows);
@@ -1249,6 +1253,44 @@ fn installed_plugins_update_and_reinstall_by_name() {
     assert_eq!(last(&gui), loaded);
     assert_eq!(gui.app().unread_errors, 1);
     assert_eq!(gui.app().plugin_url, "https://example.com/mine");
+}
+
+/// Checks that a plugin is uninstalled only once the user confirms, who is told if its system is in
+/// use, and that a failure shows.
+#[proptest(cases = 12)]
+fn a_plugin_is_uninstalled_once_confirmed(is_in_use: bool, confirms: bool, fails: bool) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let app = gui.harness.state_mut();
+    app.install_plugin = if fails {
+        |_, _, _| Err(io::Error::other("busy").into())
+    } else {
+        |command, name, _| {
+            assert_eq!((command, name), ("uninstall", "mine"));
+            Ok(())
+        }
+    };
+    app.plugin_url = "mine".to_owned();
+    let folder = if is_in_use {
+        dir.path().join("systems")
+    } else {
+        PathBuf::from("plugins/mine")
+    };
+    prop_assert_eq!(app.session.has_system_in(&folder), is_in_use);
+    app.uninstalled_plugin = Some(folder.clone());
+    gui.click("Plugins");
+    prop_assert_eq!(gui.shows("The system in use"), is_in_use);
+    prop_assert!(!gui.app().is_installing());
+    if is_in_use {
+        gui.harness.state_mut().uninstalled_plugin = Some(PathBuf::from("plugins/mine"));
+        gui.run();
+    }
+    gui.click(if confirms { "Uninstall" } else { "Cancel" });
+    gui.wait_for_plugin();
+    prop_assert!(!gui.shows("Uninstall mine?"));
+    prop_assert_eq!(gui.shows("Uninstalled mine"), confirms && !fails);
+    prop_assert_eq!(gui.shows("Not uninstalled: busy"), confirms && fails);
+    prop_assert_eq!(&gui.app().plugin_url, "mine");
 }
 
 /// Checks that a log that cannot be written is an error, once.

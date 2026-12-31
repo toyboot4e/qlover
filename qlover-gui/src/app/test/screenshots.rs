@@ -32,7 +32,7 @@ const SCREENS: &[Screen] = &[
         open: |gui| {
             gui.harness.state_mut().installed = Some(Installed {
                 name: "qlover-defaults".to_owned(),
-                is_update: false,
+                done: "installed",
                 from_welcome: true,
                 problem: None,
             });
@@ -68,6 +68,17 @@ const SCREENS: &[Screen] = &[
         differs: None,
         start: Gui::new,
         open: |gui| gui.click("Plugins"),
+    },
+    Screen {
+        name: "uninstall",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            let dir = gui.app().session.plugins()[0].dir().to_owned();
+            gui.click("Plugins");
+            gui.harness.state_mut().uninstalled_plugin = Some(dir);
+            gui.run();
+        },
     },
     Screen {
         name: "strokes",

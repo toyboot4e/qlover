@@ -62,9 +62,10 @@ Every Plover HID keyboard is read, so there is nothing to set for one. See [plat
 ```sh
 qlover plugin install https://github.com/toyboot4e/qlover-defaults
 qlover plugin update # later
+qlover plugin uninstall qlover-defaults # to remove it
 ```
 
-The Plugins tab of the GUI installs, updates and reinstalls plugins too.
+The Plugins tab of the GUI installs, updates, reinstalls and uninstalls plugins too.
 
 The folder of plugins is:
 

@@ -79,6 +79,7 @@ impl PluginCommand {
             Self::Install(url) => install(url, &plugins()?, false),
             Self::Reinstall(target) => reinstall(target, &plugins()?),
             Self::Update(name) => update(name.as_deref(), &plugins()?),
+            Self::Uninstall(name) => uninstall(name, &plugins()?),
             Self::Fetch(dir) => fetch_sources(dir),
         }
     }
@@ -227,6 +228,24 @@ fn reinstall(target: &str, plugins: &Path) -> Result<(), InstallError> {
     install_as(target, &url, plugins, true)
 }
 
+/// Removes the plugin of a name, or only the link if it is one to a folder elsewhere.
+///
+/// # Errors
+///
+/// Returns [`InstallError::Unknown`] if the folder of plugins has none of that name, or the error
+/// of the removal.
+fn uninstall(name: &str, plugins: &Path) -> Result<(), InstallError> {
+    let dir = plugin_dirs(Some(name), plugins).pop();
+    let dir = dir.ok_or_else(|| InstallError::Unknown(name.to_owned()))?;
+    // Nothing finds a hidden folder, so that a part of the plugin is never left in use.
+    let old = plugins.join(format!(".{name}.old"));
+    remove_dir(&old)?;
+    move_dir(&dir, &old)?;
+    remove_dir(&old)?;
+    println!("uninstalled {name} from {}", dir.display());
+    Ok(())
+}
+
 /// Returns the URL that the plugin of a name was cloned from, given its folder.
 fn origin(name: &str, dir: &Path) -> Result<String, InstallError> {
     if !dir.is_dir() {
@@ -267,14 +286,9 @@ fn plugin_name(url: &str) -> Option<&str> {
     is_folder_name(name).then_some(name)
 }
 
-/// Pulls the git checkouts in a folder of plugins, or the one of a name, and fetches their sources.
-/// One that fails does not keep the others from it.
-///
-/// # Errors
-///
-/// Returns the first error, once all are done.
-fn update(name: Option<&str>, plugins: &Path) -> Result<(), InstallError> {
-    let mut dirs = fs::read_dir(plugins)
+/// Returns the folders of the plugins in a folder, or of the one of a name.
+fn plugin_dirs(name: Option<&str>, plugins: &Path) -> Vec<PathBuf> {
+    fs::read_dir(plugins)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
@@ -285,7 +299,17 @@ fn update(name: Option<&str>, plugins: &Path) -> Result<(), InstallError> {
         })
         .map(|entry| entry.path())
         .filter(|dir| dir.join(PLUGIN_FILE).is_file())
-        .collect::<Vec<_>>();
+        .collect()
+}
+
+/// Pulls the git checkouts in a folder of plugins, or the one of a name, and fetches their sources.
+/// One that fails does not keep the others from it.
+///
+/// # Errors
+///
+/// Returns the first error, once all are done.
+fn update(name: Option<&str>, plugins: &Path) -> Result<(), InstallError> {
+    let mut dirs = plugin_dirs(name, plugins);
     if let (Some(name), true) = (name, dirs.is_empty()) {
         return Err(InstallError::Unknown(name.to_owned()));
     }

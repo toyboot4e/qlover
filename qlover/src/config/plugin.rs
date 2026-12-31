@@ -264,7 +264,7 @@ fn is_folder_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
 }
 
-/// Subcommand that installs or updates plugins, by running `git`.
+/// Subcommand that installs or updates plugins, by running `git`, or uninstalls them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginCommand {
     /// Clones a plugin into the folder of plugins of the user and fetches its sources, given its
@@ -275,6 +275,8 @@ pub enum PluginCommand {
     Reinstall(String),
     /// Pulls a plugin of the user, or else all, and fetches the sources, given its name.
     Update(Option<String>),
+    /// Removes a plugin of the user with its folder, given its name.
+    Uninstall(String),
     /// Fetches the sources of a plugin, given its folder.
     Fetch(PathBuf),
 }
