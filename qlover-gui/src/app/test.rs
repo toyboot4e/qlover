@@ -2444,7 +2444,7 @@ fn an_entry_is_found_changed_and_removed() {
     assert!(engine.contains(&doggy), "{engine:?}");
 
     gui.click("Remove TKOG → doggy");
-    assert!(gui.shows("Removed TKOG → doggy"));
+    assert!(gui.shows("Last edit: removed TKOG → doggy") && gui.shows("0 entries"));
     let [engine, file] = main_entries(&gui);
     assert_eq!(engine, file);
     assert_eq!(engine.len(), before.len() - 1);
@@ -3878,6 +3878,7 @@ fn entries_and_dictionaries_are_undone_in_order(
         prop_assert_eq!(&state(&gui), expected);
     }
     prop_assert!(gui.app().next_edit(false).is_none());
+    prop_assert!(gui.shows("No dictionary edits to undo"));
     for expected in &states[1..] {
         gui.click("Redo");
         prop_assert_eq!(&state(&gui), expected);

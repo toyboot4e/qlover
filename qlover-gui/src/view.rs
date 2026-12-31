@@ -1578,9 +1578,16 @@ fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option
     let (changed, focus) = draw_filter(ui, &mut filter, takes_focus);
     app.lookup = filter;
     if changed {
-        app.entry_notice = None;
         app.find_entries();
     }
+    let (found, count) = &app.found_entries;
+    ui.weak(if app.lookup.is_blank() {
+        "Type how a text or an outline starts".to_owned()
+    } else if found.len() < *count {
+        format!("First {} of {count} entries", found.len())
+    } else {
+        counted(*count, "entr", "y", "ies")
+    });
     draw_entry_error(app, ui);
     let rows = if scrolls { 0.0 } else { LOOKUP_ROWS };
     let below = ROW + ui.spacing().item_spacing.y;
@@ -1594,22 +1601,13 @@ fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option
         .id_salt(LogTab::Lookup)
         .auto_shrink(false)
         .show(&mut child, |ui| draw_found_entries(app, ui));
-    let (found, count) = &app.found_entries;
-    let status = if let Some(notice) = &app.entry_notice {
-        capitalized(notice)
-    } else if app.lookup.is_blank() {
-        "Type how a text or an outline starts".to_owned()
-    } else if found.len() < *count {
-        format!("First {} of {count} entries", found.len())
-    } else {
-        counted(*count, "entr", "y", "ies")
-    };
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             draw_undo_buttons(app, ui, true);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(egui::Label::new(RichText::new(status).weak()).truncate());
+                let edit = last_edit(app);
+                ui.add(egui::Label::new(RichText::new(edit).weak()).truncate());
             });
         });
     });
@@ -3275,6 +3273,14 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
     ui.separator();
     command(ui, true, "Remove", DictionaryAction::Remove(index));
     action
+}
+
+/// Returns what the button to undo is about, for where nothing else tells it.
+fn last_edit(app: &App) -> String {
+    match app.next_edit(false) {
+        Some(edit) => format!("Last edit: {edit}"),
+        None => "No dictionary edits to undo".to_owned(),
+    }
 }
 
 /// Draws the buttons that undo the last change of the dictionaries or their entries and do it

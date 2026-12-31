@@ -381,8 +381,6 @@ pub(crate) struct App {
     pub viewed: Option<Vec<FoundEntry>>,
     /// Why the last change of an entry failed.
     pub entry_error: Option<String>,
-    /// What the last change of an entry did, until the lookup finds others.
-    pub entry_notice: Option<String>,
     /// What the outline and the text of a new or changed entry map to.
     pub entry_info: (String, String),
 }
@@ -612,7 +610,6 @@ impl App {
             found_entries: (Vec::new(), 0),
             viewed: None,
             entry_error: None,
-            entry_notice: None,
             entry_info: (String::new(), String::new()),
             session,
         }
@@ -1098,7 +1095,6 @@ impl App {
 
     /// Logs a change of an entry, and remembers it to undo.
     fn entry_edited(&mut self, message: String) {
-        self.entry_notice = Some(message.clone());
         self.push(Entry::Message(message.clone()));
         self.redone_next.clear();
         self.undone_next.push(Edit {
@@ -1112,7 +1108,6 @@ impl App {
     fn follow_dictionaries(&mut self) {
         self.edited = None;
         self.entry_error = None;
-        self.entry_notice = None;
         self.found_entries = (Vec::new(), 0);
         self.find_entries();
         match &mut self.window {
@@ -1633,8 +1628,7 @@ impl App {
                     self.edited = None;
                     self.entry_error = None;
                     self.find_entries();
-                    self.push(Entry::Message(message.clone()));
-                    self.entry_notice = Some(message);
+                    self.push(Entry::Message(message));
                 })
             }
         };
