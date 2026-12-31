@@ -228,7 +228,9 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     } else if asked.button || (named && asked.enter) {
         app.switch_config_dir();
     }
-    ui.add_space(6.0);
+    let size = vec2(ui.available_width(), CARD_MARGIN);
+    let (space, _) = ui.allocate_exact_size(size, Sense::hover());
+    draw_card_line(ui, space.with_max_y(space.center().y));
     ui.horizontal(|ui| {
         draw_icon(ui);
         ui.weak(Args::TITLE);
