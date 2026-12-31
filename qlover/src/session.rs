@@ -269,6 +269,9 @@ pub struct Session {
     keymaps: SystemKeymaps,
     /// Changes of entries that [`undo_entry`](Self::undo_entry) takes back, the last one last.
     undo: Vec<EntryUndo>,
+    /// Undone changes of entries that [`redo_entry`](Self::redo_entry) does again, the last undone one
+    /// last.
+    redo: Vec<EntryUndo>,
 }
 
 /// Returns the shortest end of a name, from after a `/` or `:`, that no other name has too, or all
@@ -289,7 +292,7 @@ fn plugin_errors(config: &Config) -> Vec<Arc<ConfigError>> {
     config.plugin_errors().into_iter().map(Arc::new).collect()
 }
 
-/// Changes that take back an edit of a dictionary file.
+/// Changes that take back an edit of a dictionary file, or do it again.
 #[derive(Debug, Clone)]
 struct EntryUndo {
     /// Dictionary file.
@@ -312,6 +315,7 @@ impl Session {
             system_files: DictionarySource::of_system(&setup.system),
             keymaps: SystemKeymaps::new(&setup.config, setup.profile.system.clone(), &setup.system),
             undo: Vec::new(),
+            redo: Vec::new(),
             config: setup.config,
             profile_name: setup.profile_name,
             profile: setup.profile,
@@ -1035,15 +1039,48 @@ impl Session {
     /// Returns an [`EntryError`] if there is no change to undo, the profile no longer has the
     /// dictionary, or its file cannot be written.
     pub fn undo_entry(&mut self) -> Result<(String, Update), EntryError> {
-        let EntryUndo { path, changes } = self.undo.last().cloned().ok_or(EntryError::NoUndo)?;
+        let undo = self.undo.last().cloned().ok_or(EntryError::NoUndo)?;
+        let (outlines, redo, update) = self.take_back(undo)?;
+        self.undo.pop();
+        self.redo.push(redo);
+        Ok((format!("undid the change of {outlines}"), update))
+    }
+
+    /// Returns whether there is an undone change of an entry to do again, which there is none after
+    /// another change.
+    pub fn can_redo_entry(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    /// Does the last undone change of an entry again, and returns a message for the user with the
+    /// update.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`EntryError`] as [`undo_entry`](Self::undo_entry) does.
+    pub fn redo_entry(&mut self) -> Result<(String, Update), EntryError> {
+        let redo = self.redo.last().cloned().ok_or(EntryError::NoRedo)?;
+        let (outlines, undo, update) = self.take_back(redo)?;
+        self.redo.pop();
+        self.undo.push(undo);
+        Ok((format!("redid the change of {outlines}"), update))
+    }
+
+    /// Writes the changes of an [`EntryUndo`], and returns the outlines for display with what takes
+    /// those changes back in turn.
+    fn take_back(&self, edit: EntryUndo) -> Result<(String, EntryUndo, Update), EntryError> {
+        let EntryUndo { path, changes } = edit;
         let mut dictionaries = self.dictionaries.iter();
         let index = dictionaries.position(|d| d.source.writable() == Some(&path));
         let index = index.ok_or(EntryError::NoDictionary)?;
         let outlines = changes.iter().map(|c| c.0.to_string()).collect::<Vec<_>>();
-        let message = format!("undid the change of {}", outlines.join(" and "));
-        config::edit_entries(&path, &changes, &self.keymaps.layout).map_err(Box::new)?;
-        self.undo.pop();
-        Ok((message, Update::EditEntries(index, changes)))
+        let back = config::edit_entries(&path, &changes, &self.keymaps.layout).map_err(Box::new)?;
+        let back = EntryUndo {
+            path,
+            changes: back,
+        };
+        let update = Update::EditEntries(index, changes);
+        Ok((outlines.join(" and "), back, update))
     }
 
     /// Changes entries of a dictionary file, by the index of the dictionary, so that they can be
@@ -1059,6 +1096,7 @@ impl Session {
         let path = path.ok_or_else(|| EntryError::ReadOnly(dictionary.source.to_string()))?;
         let undo = config::edit_entries(path, &changes, &self.keymaps.layout).map_err(Box::new)?;
         let path = path.to_owned();
+        self.redo.clear();
         self.undo.push(EntryUndo {
             path,
             changes: undo,
@@ -1091,6 +1129,9 @@ pub enum EntryError {
     /// No entry was changed since the profile was loaded.
     #[error("nothing to undo")]
     NoUndo,
+    /// No change of an entry was undone since the last other one.
+    #[error("nothing to redo")]
+    NoRedo,
     /// The dictionary file cannot be read or written.
     #[error(transparent)]
     Write(#[from] Box<ConfigError>),

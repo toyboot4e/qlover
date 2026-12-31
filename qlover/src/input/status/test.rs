@@ -92,3 +92,23 @@ fn rows_have_the_devices_below_their_kind(
     expected.sort_by_key(|d| d.device.machine == Machine::GeminiPr);
     prop_assert_eq!(listed, expected);
 }
+
+/// Checks that a device alone is told to work as well in the list as in the summary.
+#[test]
+fn a_device_works_as_well_in_the_list_as_in_the_summary() {
+    let states = [
+        DeviceState::Missing,
+        DeviceState::Connected,
+        DeviceState::Silent,
+        DeviceState::Failed(ConnectError::Failed("why".to_owned())),
+    ];
+    for state in states {
+        let device = DeviceInfo::keyboard();
+        let status = DeviceStatus { device, state };
+        assert_eq!(
+            status.health(),
+            Some(summary(std::slice::from_ref(&status)).1),
+            "{status:?}"
+        );
+    }
+}

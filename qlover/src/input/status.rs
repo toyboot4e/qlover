@@ -38,6 +38,16 @@ impl DeviceStatus {
         }
     }
 
+    /// Returns how well the device works, or `None` if it is not to be read.
+    pub fn health(&self) -> Option<Health> {
+        match self.state {
+            DeviceState::Off => None,
+            DeviceState::Missing => Some(Health::Waiting),
+            DeviceState::Connected | DeviceState::Silent => Some(Health::Connected),
+            DeviceState::Failed(_) => Some(Health::Failed),
+        }
+    }
+
     /// Returns a few words on the state, or `None` if there is nothing to tell.
     pub fn note(&self) -> Option<&'static str> {
         match self.state {

@@ -648,6 +648,14 @@ fn entries_change_and_undo_in_the_file_and_the_engine() {
         assert_eq!(texts(dir.path(), &engine), expected);
     }
     assert!(!session.can_undo_entry());
+    for expected in [[None, some("a\nb")], [None, some("bat")], [None, None]] {
+        assert!(session.can_redo_entry());
+        session.redo_entry().unwrap().1.apply(&mut engine);
+        assert_eq!(texts(dir.path(), &engine), expected);
+    }
+    assert!(matches!(session.redo_entry(), Err(EntryError::NoRedo)));
+    session.undo_entry().unwrap().1.apply(&mut engine);
+    assert!(session.can_redo_entry());
 
     assert!(matches!(
         session.remove_entry(&entry(0, "#S", "1")),
@@ -658,6 +666,7 @@ fn entries_change_and_undo_in_the_file_and_the_engine() {
         .unwrap()
         .1
         .apply(&mut engine);
+    assert!(!session.can_redo_entry());
     apply(session.remove_dictionary(1), &mut engine);
     assert!(matches!(
         session.undo_entry(),
