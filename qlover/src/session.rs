@@ -499,26 +499,33 @@ impl Session {
         }
     }
 
-    /// Returns the builtin dictionaries with entries, and those of the system and of plugins, that
-    /// the profile does not have, as [`add_dictionary`](Self::add_dictionary) takes them.
-    pub fn unused_builtins(&self) -> Vec<String> {
-        let unused = self.builtins().into_iter().filter(|(_, at)| at.is_none());
+    /// Returns those of the [`available_dictionaries`](Self::available_dictionaries) that the
+    /// profile does not have.
+    pub fn unused_dictionaries(&self) -> Vec<String> {
+        let available = self.available_dictionaries().into_iter();
+        let unused = available.filter(|(_, at)| at.is_none());
         unused.map(|(name, _)| name).collect()
     }
 
-    /// Returns the builtin dictionaries with entries, and those of the system and of plugins, as
+    /// Returns the dictionary files right beside the configuration file, the builtin dictionaries
+    /// with entries, and those of the system and of plugins, as
     /// [`add_dictionary`](Self::add_dictionary) takes them, each with its index among those of the
     /// profile, if it is there.
-    pub fn builtins(&self) -> Vec<(String, Option<usize>)> {
-        Builtin::ALL
+    ///
+    /// It reads the folder of the configuration file, as the user can put files there any time.
+    pub fn available_dictionaries(&self) -> Vec<(String, Option<usize>)> {
+        let dir = self.config.dir();
+        let builtins = Builtin::ALL.into_iter();
+        let builtins = builtins.filter(|builtin| *builtin != Builtin::Empty);
+        DictionarySource::names_in(dir)
             .into_iter()
-            .filter(|builtin| *builtin != Builtin::Empty)
-            .map(DictionarySource::Builtin)
+            .map(|name| DictionarySource::File(dir.join(name)))
+            .chain(builtins.map(DictionarySource::Builtin))
             .chain(self.system_files.iter().cloned())
             .chain(self.plugin_dictionaries())
             .map(|source| {
                 let at = self.position_of(&source);
-                (source.to_string(), at)
+                (self.config.source_name(&source), at)
             })
             .collect()
     }

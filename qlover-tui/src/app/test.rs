@@ -736,7 +736,7 @@ fn a_board_and_a_system_show_at_once() {
 fn arrows_fill_in_the_builtin_dictionaries() {
     let dir = directory();
     let mut app = app(dir.path());
-    let builtins = app.session.unused_builtins();
+    let builtins = app.session.unused_dictionaries();
     press(&mut app, KeyCode::Char('d'));
     press(&mut app, KeyCode::Char('a'));
     for name in builtins.iter().chain(&builtins[..1]) {
@@ -1097,7 +1097,7 @@ fn a_click_acts_on_what_it_hits() {
 fn a_builtin_dictionary_is_added_by_clicks() {
     let dir = directory();
     let mut app = app(dir.path());
-    let name = app.session.unused_builtins()[1].clone();
+    let name = app.session.unused_dictionaries()[1].clone();
     click(&mut app, Target::Command('d'));
     click(&mut app, Target::Key(KeyCode::Char('a')));
     click(&mut app, Target::Row(1));

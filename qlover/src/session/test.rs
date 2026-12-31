@@ -556,25 +556,32 @@ fn a_system_that_cannot_be_read_changes_nothing() {
 }
 
 #[test]
-fn unused_builtins_are_those_to_add() {
+fn unused_dictionaries_are_those_to_add() {
     let dir = directory(
-        "[profiles.default]\ndictionaries = [\"system:words.json\"]\n",
-        0,
+        "[profiles.default]\ndictionaries = [\"system:words.json\", \"d1.json\"]\n",
+        3,
     );
+    // Only files right in the folder are for the user to find there.
+    fs::create_dir(dir.path().join("deep")).unwrap();
+    fs::write(dir.path().join("deep/d.json"), "{}").unwrap();
     let (mut session, mut engine) = start(dir.path());
-    let unused = session.unused_builtins();
+    let unused = session.unused_dictionaries();
     // The empty one is not to add but to hold a place.
     assert_eq!(
         unused,
         [
+            "d0.json",
+            "d2.json",
             "builtin:numbers",
             "system:commands.json",
             "system:extra.json"
         ]
     );
-    let change = session.add_dictionary("builtin:numbers").unwrap();
-    apply(change, &mut engine);
-    assert_eq!(session.unused_builtins().len(), unused.len() - 1);
+    for (i, name) in unused.iter().enumerate() {
+        let change = session.add_dictionary(name).unwrap();
+        apply(change, &mut engine);
+        assert_eq!(session.unused_dictionaries(), unused[i + 1..]);
+    }
 }
 
 #[test]
@@ -588,7 +595,7 @@ fn a_dictionary_of_a_plugin_is_added_once_and_survives_another_system() {
         fs::write(plugin.join(format!("{name}.json")), "{}").unwrap();
     }
     let (mut session, mut engine) = start(dir.path());
-    let unused = session.unused_builtins();
+    let unused = session.unused_dictionaries();
     assert!(unused.contains(&"plugin:p/dog".to_owned()));
     assert!(!unused.contains(&"plugin:p/cat".to_owned()));
     assert!(matches!(

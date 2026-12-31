@@ -545,7 +545,7 @@ impl App {
             | Window::Profiles { selected }
             | Window::Devices { selected } => Some(*selected),
             Window::AddDictionary(input) => {
-                let unused = self.session.unused_builtins();
+                let unused = self.session.unused_dictionaries();
                 unused.iter().position(|name| *name == input.text)
             }
             _ => None,
@@ -572,7 +572,7 @@ impl App {
                 | Window::Devices { selected },
             ) => *selected = row,
             Some(Window::AddDictionary(input)) => {
-                if let Some(name) = self.session.unused_builtins().into_iter().nth(row) {
+                if let Some(name) = self.session.unused_dictionaries().into_iter().nth(row) {
                     *input = Input::selected(name);
                 }
             }
@@ -990,7 +990,7 @@ impl App {
                 (_, EntryField::Text) => text.key(code),
             },
             Window::AddDictionary(input) if matches!(code, KeyCode::Up | KeyCode::Down) => {
-                let unused = self.session.unused_builtins();
+                let unused = self.session.unused_dictionaries();
                 if !unused.is_empty() {
                     let text = cycle(&unused, &input.text, code == KeyCode::Down);
                     *input = Input::selected(text);

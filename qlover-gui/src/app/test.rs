@@ -1964,10 +1964,10 @@ fn a_board_is_picked_without_the_settings() {
     );
 }
 
-/// Checks that the list of the dictionaries of the system stays open in its place while each is
+/// Checks that the list of the available dictionaries stays open in its place while each is
 /// added and removed by its checkbox, which tells whether the profile has it.
 #[proptest(cases = 16)]
-fn the_dictionaries_of_the_system_are_checked_in_one_list(
+fn the_available_dictionaries_are_checked_in_one_list(
     #[strategy(prop::collection::vec(any::<prop::sample::Index>(), 1..8))] clicks: Vec<
         prop::sample::Index,
     >,
@@ -1975,7 +1975,7 @@ fn the_dictionaries_of_the_system_are_checked_in_one_list(
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Dictionaries");
-    gui.click("System dictionaries");
+    gui.click("Available dictionaries");
     // The list of the profile has checkboxes with the same names, further to the left.
     let checkbox = |gui: &Gui, label: &str| {
         let boxes = gui
@@ -1992,7 +1992,7 @@ fn the_dictionaries_of_the_system_are_checked_in_one_list(
             .unwrap()
     };
     for click in clicks {
-        let before = gui.app().session.builtins();
+        let before = gui.app().session.available_dictionaries();
         let (name, at) = click.get(&before).clone();
         let label = gui.app().short_name(&name);
         let (place, _) = checkbox(&gui, &label);
@@ -2000,7 +2000,7 @@ fn the_dictionaries_of_the_system_are_checked_in_one_list(
         gui.harness.drag_at(place.center());
         gui.harness.drop_at(place.center());
         gui.run();
-        let after = gui.app().session.builtins();
+        let after = gui.app().session.available_dictionaries();
         for ((other, was), (_, is)) in before.iter().zip(&after) {
             prop_assert_eq!(was.is_some() != is.is_some(), *other == name);
         }
@@ -4338,7 +4338,13 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
         assert!(pair[0].bottom() <= pair[1].top());
     }
     let last = rows.last().unwrap().bottom();
-    assert!(last <= gui.harness.get_by_label("System dictionaries").rect().top());
+    assert!(
+        last <= gui
+            .harness
+            .get_by_label("Available dictionaries")
+            .rect()
+            .top()
+    );
     let add = gui.harness.get_by_label("Add translation…").rect();
     assert!(add.height() >= 24.0);
 }
@@ -4592,7 +4598,7 @@ fn a_dictionary_is_dragged_to_its_place(
     let start = row(&gui, &names[from]).rect().center();
     let pitch = row(&gui, &names[1]).rect().top() - row(&gui, &names[0]).rect().top();
     let end = start + vec2(0.0, pitch * (to - from as i32) as f32);
-    let below = |gui: &Gui| gui.harness.get_by_label("System dictionaries").rect();
+    let below = |gui: &Gui| gui.harness.get_by_label("Available dictionaries").rect();
     let place = below(&gui);
     gui.harness.drag_at(start);
     gui.run();
@@ -4623,7 +4629,7 @@ fn the_dictionaries_scroll_to_their_end() {
     let dir = directory();
     let (mut gui, _) = with_dictionaries(dir.path());
     let bottom = |gui: &Gui| {
-        let last = gui.harness.get_by_label("System dictionaries");
+        let last = gui.harness.get_by_label("Available dictionaries");
         last.rect().bottom()
     };
     let before = bottom(&gui);
@@ -4656,7 +4662,11 @@ fn grabbing_a_dictionary_does_not_scroll(
     let title = gui.harness.query_by_label("Dictionaries of default");
     let top = title.map_or(60.0, |title| title.rect().bottom());
     prop_assume!((top + 16.0..height - 30.0).contains(&start.y));
-    let end = gui.harness.get_by_label("System dictionaries").rect().top();
+    let end = gui
+        .harness
+        .get_by_label("Available dictionaries")
+        .rect()
+        .top();
     prop_assume!(start.y < end - 50.0);
     let other = names_of_rows[(index + 1) % names_of_rows.len()].clone();
     let below = |gui: &Gui| row(gui, &other).rect();
@@ -5440,7 +5450,12 @@ fn the_path_of_a_new_dictionary_stays_wide(#[strategy(420.0..1400.0f32)] width: 
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
     let path = rect("Dictionary path");
     prop_assert!(path.width() >= 200.0, "{path}");
-    let buttons = ["Add", "Open…", "New user dictionary", "System dictionaries"];
+    let buttons = [
+        "Add",
+        "Open…",
+        "New user dictionary",
+        "Available dictionaries",
+    ];
     let buttons = buttons.map(rect);
     for button in buttons {
         prop_assert!(button.right() <= width - 14.0);
@@ -5808,7 +5823,7 @@ fn the_controls_of_the_dictionaries_stay(
     gui.run();
     gui.click("Dictionaries");
     let places = |gui: &Gui| {
-        ["Open…", "System dictionaries", "Add translation…"]
+        ["Open…", "Available dictionaries", "Add translation…"]
             .map(|label| gui.harness.get_by_label(label).rect())
     };
     let before = places(&gui);

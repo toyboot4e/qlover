@@ -996,7 +996,7 @@ fn window_content(app: &App, window: &Window) -> Content {
                 (input_line("File", input, true), None),
                 text_line("Plover JSON, relative to the configuration, or one of these:"),
             ];
-            let unused = app.session.unused_builtins().into_iter().enumerate();
+            let unused = app.session.unused_dictionaries().into_iter().enumerate();
             lines.extend(unused.map(|(i, name)| {
                 let line = Line::from(format!("  {name}"));
                 let line = highlight(line, name == input.text);

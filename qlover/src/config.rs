@@ -1153,14 +1153,14 @@ impl DictionarySource {
         }
     }
 
-    /// Returns the dictionary files in the folder of a system, sorted by name, then its default
-    /// ones from elsewhere.
-    pub fn of_system(system: &DataSystem) -> Vec<Self> {
+    /// Returns the names of the dictionary files right in a folder, sorted, or none if it cannot be
+    /// read.
+    pub(crate) fn names_in(dir: &Path) -> Vec<PathBuf> {
         let is_dictionary = |path: &Path| {
             let extension = path.extension().and_then(|e| e.to_str());
             matches!(extension, Some("json" | "modal" | "banks"))
         };
-        let mut names = fs::read_dir(system.files().dir())
+        let mut names = fs::read_dir(dir)
             .into_iter()
             .flatten()
             .filter_map(Result::ok)
@@ -1168,6 +1168,13 @@ impl DictionarySource {
             .filter(|name| is_dictionary(name))
             .collect::<Vec<_>>();
         names.sort_unstable();
+        names
+    }
+
+    /// Returns the dictionary files in the folder of a system, sorted by name, then its default
+    /// ones from elsewhere.
+    pub fn of_system(system: &DataSystem) -> Vec<Self> {
+        let mut names = Self::names_in(system.files().dir());
         for name in system.default_dictionaries() {
             let path = PathBuf::from(name);
             let is_elsewhere = ["builtin:", "plugin:"].iter().any(|p| name.starts_with(p));

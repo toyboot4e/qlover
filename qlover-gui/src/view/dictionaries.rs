@@ -38,9 +38,9 @@ pub(super) const WHILE_READING: &str = "Wait until the files are read";
 const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
 
 /// Narrowest inside of a card with the path of a new dictionary beside all buttons.
-const WIDE_PATH: f32 = 490.0;
+const WIDE_PATH: f32 = 510.0;
 
-/// Space around the list of the dictionaries of the system.
+/// Space around the list of the available dictionaries.
 const MENU_MARGIN: i8 = 8;
 
 /// Room for the lock of a read-only dictionary.
@@ -432,9 +432,9 @@ fn draw_dictionary_name(
 fn draw_candidates(app: &App, ui: &mut Ui) -> Option<Option<String>> {
     let mut picked = None;
     draw_items(ui, |ui, items| {
-        let builtins = app.session.unused_builtins();
-        let any = !builtins.is_empty();
-        for name in builtins {
+        let unused = app.session.unused_dictionaries();
+        let any = !unused.is_empty();
+        for name in unused {
             if items.draw(ui, false, app.short_name(&name)) {
                 picked = Some(Some(name));
             }
@@ -553,7 +553,7 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
     let narrow = ui.available_width() < WIDE_PATH;
     let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
         if !narrow {
-            draw_system_dictionaries(app, ui);
+            draw_available_dictionaries(app, ui);
         }
         let open = ActionButton::new("Open…").hint("Pick dictionary files");
         if open.clicked(ui) {
@@ -562,7 +562,7 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
         add.clicked(ui)
     });
     if narrow {
-        draw_system_dictionaries(app, ui);
+        draw_available_dictionaries(app, ui);
     }
     let adds = asked.button || (named && asked.enter);
     if !adds || !app.add_dictionary(&path) {
@@ -585,12 +585,12 @@ pub(super) fn draw_create_button(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws the button with the dictionaries of the system, and those built in, which stays open while
+/// Draws the button with the dictionaries that Qlover finds by itself, whose list stays open while
 /// the user checks those that the profile is to have.
-fn draw_system_dictionaries(app: &mut App, ui: &mut Ui) {
-    let button = ui.button("System dictionaries");
+fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
+    let button = ui.button("Available dictionaries");
     // The list stays open whatever shows before the button, which gets another identity by that.
-    let id = Id::unique("system dictionaries");
+    let id = Id::unique("available dictionaries");
     let popup = egui::Popup::menu(&button)
         .id(id)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
@@ -610,7 +610,7 @@ fn draw_system_dictionaries(app: &mut App, ui: &mut Ui) {
             if app.loading().is_some() {
                 ui.disable();
             }
-            for (name, at) in app.session.builtins() {
+            for (name, at) in app.session.available_dictionaries() {
                 let mut on = at.is_some();
                 if !check_row(ui, &mut on, &app.short_name(&name)).changed() {
                     continue;
@@ -624,7 +624,7 @@ fn draw_system_dictionaries(app: &mut App, ui: &mut Ui) {
         });
     });
     button.on_hover_text(
-        "Dictionaries that come with the system or a plugin, and digits for the number key",
+        "Dictionaries in your configuration folder, of the system and of plugins, and digits for the number key",
     );
 }
 
