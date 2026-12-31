@@ -238,9 +238,15 @@
         system:
         let
           craneLib = craneLibFor.${system};
-          args = commonArgsFor.${system} // {
-            cargoArtifacts = cargoArtifactsFor.${system};
+          # Link-time optimization makes the checks slow. The dependencies need the same profile, or cargo rebuilds them.
+          fastProfile = {
+            CARGO_PROFILE_RELEASE_LTO = "false";
+            CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
           };
+          cargoArtifacts = craneLib.buildDepsOnly (commonArgsFor.${system} // fastProfile);
+          args = commonArgsFor.${system} // fastProfile // { inherit cargoArtifacts; };
+          withFastProfile = package: package.overrideAttrs (fastProfile // { inherit cargoArtifacts; });
+          qlover-tui = withFastProfile self.packages.${system}.qlover-tui;
           # Only the tests read these, so that changes of them do not rebuild the packages.
           testSrc = nixpkgs.lib.fileset.toSource {
             root = ./.;
@@ -252,12 +258,13 @@
           };
         in
         {
-          inherit (self.packages.${system}) qlover qlover-tui;
+          inherit qlover-tui;
+          qlover = withFastProfile self.packages.${system}.qlover;
           treefmt = treefmtFor.${system}.check self;
           plugins =
             let
               pkgs = pkgsFor.${system};
-              package = self.packages.${system}.qlover-tui.withPlugins {
+              package = plugins.withPlugins pkgs qlover-tui {
                 test = ./qlover/testdata/plugins/test;
               };
             in
