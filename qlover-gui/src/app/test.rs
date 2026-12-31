@@ -4338,3 +4338,21 @@ fn the_profile_in_use_is_renamed_by_its_button() {
     assert_eq!(gui.app().session.profile_name(), "work");
     assert!(gui.shows("Rename…"));
 }
+
+/// Checks that a checkbox of the settings is clicked at the end of its row.
+#[test]
+fn the_whole_row_of_a_checkbox_is_clickable() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Application);
+    let check = gui.harness.get_by_label("Start minimized").rect();
+    let at = pos2(900.0, check.center().y);
+    for on in [true, false] {
+        gui.harness.hover_at(at);
+        gui.run();
+        gui.harness.drag_at(at);
+        gui.harness.drop_at(at);
+        gui.run();
+        assert_eq!(gui.app().session.config().app().start_minimized, on);
+    }
+}

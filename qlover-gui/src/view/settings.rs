@@ -19,8 +19,8 @@ use super::{
     profiles::draw_profiles,
     widgets::{
         CARD_MARGIN, DENSE_GAP, DENSE_ROW, LongText, ROW, Radio, capitalized, card_title,
-        card_with_margin, draw_card_line, draw_field_row, draw_items, draw_section, draw_tab_row,
-        drop_down, focus_stroke, palette, set_label, tab_name,
+        card_with_margin, check_row, draw_card_line, draw_field_row, draw_items, draw_section,
+        draw_tab_row, drop_down, focus_stroke, palette, set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -217,7 +217,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     .chain(app.has_tray.then_some(keep_running))
     {
         let label = setting(on).label();
-        if ui.checkbox(&mut on, label).changed() {
+        if check_row(ui, &mut on, label).changed() {
             app.set_app(setting(on));
         }
     }
@@ -387,7 +387,7 @@ fn draw_switch(
     mut on: bool,
     make: impl Fn(bool) -> Setting,
 ) {
-    if ui.checkbox(&mut on, setting.label()).changed() {
+    if check_row(ui, &mut on, setting.label()).changed() {
         app.set(make(on));
     }
 }

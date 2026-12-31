@@ -76,6 +76,12 @@ pub(super) const CARD_MARGIN: f32 = 14.0;
 /// Width of the outline of a card, which is outside of its margin.
 pub(super) const CARD_OUTLINE: f32 = 1.0;
 
+/// Space beside a choice or a checkbox that has its color.
+const CHOICE_MARGIN: f32 = 3.0;
+
+/// Radius of the corners of that color.
+const CHOICE_CORNER: f32 = 6.0;
+
 /// Radius of the corners of a card.
 const CARD_CORNER: u8 = 12;
 
@@ -394,6 +400,24 @@ pub(super) fn button_text_width(ui: &Ui, text: &str) -> f32 {
     text.size().x
 }
 
+/// Draws a checkbox that is alone in its row, all of which can be clicked and lights up.
+pub(super) fn check_row(ui: &mut Ui, on: &mut bool, label: &str) -> egui::Response {
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let check = ui.checkbox(on, label);
+    let row = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), check.rect.y_range());
+    let row = row.expand2(vec2(CHOICE_MARGIN, 0.0));
+    let whole = ui.interact(row, check.id, check.sense);
+    let hover = ui.ctx().animate_bool_with_time(
+        check.id.with("hover"),
+        whole.hovered() && ui.is_enabled(),
+        TAB_FADE,
+    );
+    let color = palette(ui).hover.gamma_multiply(TAB_FILL * hover);
+    ui.painter()
+        .set(behind, egui::Shape::rect_filled(row, CHOICE_CORNER, color));
+    check
+}
+
 /// Returns the area of the next row of a card, from edge to edge.
 pub(super) fn next_row(ui: &Ui) -> egui::Rect {
     let top = ui.cursor().top();
@@ -447,6 +471,8 @@ pub(super) struct Radio {
     pub(super) sense: Sense,
     /// Identity, if it is not to depend on the place.
     pub(super) id: Option<Id>,
+    /// Whether it is alone in a row, which has the color of the choice instead.
+    pub(super) in_row: bool,
 }
 
 impl Radio {
@@ -457,6 +483,7 @@ impl Radio {
             text: text.into(),
             sense: Sense::click(),
             id: None,
+            in_row: false,
         }
     }
 }
@@ -489,6 +516,15 @@ impl egui::Widget for Radio {
             choice.hovered() || choice.has_focus(),
             TAB_FADE,
         );
+        if !self.in_row {
+            let color = if self.selected {
+                colors.accent.gamma_multiply(TAB_FILL)
+            } else {
+                colors.hover.gamma_multiply(TAB_FILL * hover)
+            };
+            let pill = area.expand2(vec2(CHOICE_MARGIN, 0.0));
+            ui.painter().rect_filled(pill, CHOICE_CORNER, color);
+        }
         let center = pos2(area.left() + mark / 2.0, area.center().y);
         paint_mark(ui, center, self.selected, hover);
         let painter = ui.painter();
@@ -501,8 +537,8 @@ impl egui::Widget for Radio {
         if choice.has_focus() {
             let outside = egui::StrokeKind::Outside;
             painter.rect_stroke(
-                area.expand2(vec2(3.0, 0.0)),
-                4.0,
+                area.expand2(vec2(CHOICE_MARGIN, 0.0)),
+                CHOICE_CORNER,
                 (1.0, colors.accent),
                 outside,
             );

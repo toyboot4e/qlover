@@ -264,6 +264,7 @@ fn draw_profile_button(
         sense: Sense::click_and_drag(),
         // The focus stays at its place in the list, whichever is selected.
         id: Some(Id::unique(("profile", index))),
+        in_row: true,
         ..Radio::new(selected, label)
     };
     let button = ui.add(new(label.clone()));

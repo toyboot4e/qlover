@@ -10,8 +10,8 @@ use qlover::input::{self, DeviceRow, DeviceStatus, Health};
 
 use super::widgets::{
     BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, SETTINGS_SHORTCUT, TAB_FADE, button_text_width,
-    capitalized, draw_items, draw_link, focus_stroke, is_macos, palette, profile_label, set_label,
-    show_frames, tab_padding,
+    capitalized, check_row, draw_items, draw_link, focus_stroke, is_macos, palette, profile_label,
+    set_label, show_frames, tab_padding,
 };
 use crate::app::App;
 
@@ -352,7 +352,10 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             let (response, _) = menu.ui(ui, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 show_frames(ui);
-                draw_devices(app, ui);
+                Frame::new().inner_margin(DEVICES_MARGIN).show(ui, |ui| {
+                    ui.set_min_width(DEVICES_WIDTH);
+                    draw_devices(app, ui);
+                });
             });
             response
         });
@@ -454,6 +457,12 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// Space around the devices that drop down in the bar.
+const DEVICES_MARGIN: f32 = 6.0;
+
+/// Narrowest that they drop down.
+const DEVICES_WIDTH: f32 = 280.0;
+
 /// Draws each kind of device with a switch, and below it its devices with their states. The user
 /// picks those at serial ports.
 pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
@@ -470,7 +479,7 @@ pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
             match row {
                 DeviceRow::Machine(machine, _) => {
                     let mut on = inputs.has_machine(machine);
-                    if ui.checkbox(&mut on, row.label()).changed() {
+                    if check_row(ui, &mut on, &row.label()).changed() {
                         turned_machine = Some((machine, on));
                     }
                 }
@@ -485,7 +494,9 @@ pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
                 }
             }
             if let Some(note) = row.note() {
-                ui.weak(capitalized(note));
+                let note = RichText::new(capitalized(note)).weak();
+                // To select its text would take the clicks of the row.
+                ui.add(egui::Label::new(note).selectable(false));
             }
         });
     }

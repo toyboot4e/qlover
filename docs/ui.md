@@ -41,6 +41,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 ## Controls
 
+- The row of a checkbox or a profile that has it alone can be clicked anywhere, and lights up under the pointer (`check_row`). (`the_whole_row_of_a_checkbox_is_clickable`, `the_whole_row_of_a_profile_is_clickable`)
 - What can be clicked looks so: a button has a frame, also in a popup, where egui leaves it out (`show_frames`). Tabs, links and the items of a list that drops down have none. Neither does what is in the bar, which has a soft color behind it while it is open or under the pointer (`soft`).
 - A link has the color of links and is underlined before the pointer is on it (`draw_link`). (`links_look_like_links`)
 - One of a few choices is picked by radio buttons (`Radio`), and one of many from a list that drops down (`drop_down`). It looks like a text field and not like a button, as it holds a value. A list opens on its current item, and typing finds others. (`a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
