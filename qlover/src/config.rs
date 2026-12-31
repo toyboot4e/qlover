@@ -2581,11 +2581,14 @@ impl Config {
     /// Returns a [`DictionarySource`] as the file names it, relative to its directory if in it.
     pub fn source_name(&self, source: &DictionarySource) -> String {
         match source {
-            DictionarySource::File(path) => path
-                .strip_prefix(self.dir())
-                .unwrap_or(path)
-                .display()
-                .to_string(),
+            DictionarySource::File(path) => path.strip_prefix(self.dir()).map_or_else(
+                |_| path.display().to_string(),
+                // Any system reads slashes, and the file may be shared with others.
+                |inside| {
+                    let parts = inside.iter().map(|part| part.to_string_lossy());
+                    parts.collect::<Vec<_>>().join("/")
+                },
+            ),
             source => source.to_string(),
         }
     }
