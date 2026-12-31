@@ -135,10 +135,12 @@ impl Gui {
                 std::thread::sleep(std::time::Duration::from_millis(1));
                 self.harness.step();
             }
-            self.harness.run();
+            // The line that tells of it moves on until it is done.
+            let ran = self.harness.try_run();
             if self.app().loading().is_some() {
                 continue;
             }
+            ran.unwrap();
             let mut answered = false;
             while let Ok(control) = self.controls.try_recv() {
                 if let Some(event) = self.worker.control(control) {
@@ -2175,10 +2177,10 @@ fn the_window_goes_on_while_files_are_read() {
     let read = move |_: &mut Session| wait.recv().unwrap();
     let app = gui.harness.state_mut();
     app.load(Reading::Other("slow files".to_owned()), read, |_, ()| ());
-    gui.harness.run();
-    assert!(!gui.shows("slow files"));
+    gui.harness.run_steps(8);
+    assert!(gui.shows("Loading slow files"));
     gui.harness.get_by_label("Dictionaries").click();
-    gui.harness.run();
+    gui.harness.run_steps(8);
     assert_eq!(gui.app().log_tab, LogTab::Lookup);
     let strokes = gui.app().strokes;
     let stroke = gui.worker.engine.system.keyboard().parse_stroke("KAT");
@@ -2186,7 +2188,7 @@ fn the_window_goes_on_while_files_are_read() {
     for event in gui.worker.command(command) {
         gui.events.send(event).unwrap();
     }
-    gui.harness.run();
+    gui.harness.run_steps(8);
     assert_eq!(gui.app().strokes, strokes + 1);
     go.send(()).unwrap();
     gui.run();
@@ -2257,7 +2259,7 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
         }
     };
     gui.harness.state_mut().load(what, read, |_, ()| ());
-    gui.harness.run();
+    gui.harness.run_steps(8);
     prop_assert!(picked(&gui, &new) && !picked(&gui, &old));
     prop_assert_eq!(gui.can_click("Make default"), profile);
     go.send(()).unwrap();
@@ -5048,4 +5050,34 @@ fn the_lookup_marks_read_only_entries() {
         "{all:?}"
     );
     assert!(all.iter().any(|(shown, _)| *shown > 0), "{all:?}");
+}
+
+/// Checks that a line tells that a profile is read, over each page and dialog, until it is done.
+#[test]
+fn reading_files_shows_everywhere() {
+    let dir = directory();
+    for page in ["tabs", "settings", "dialog"] {
+        let mut gui = Gui::new(dir.path());
+        gui.click("Dictionaries");
+        match page {
+            "settings" => gui.open_settings(),
+            "dialog" => gui
+                .harness
+                .state_mut()
+                .change_dictionaries(DictionaryAction::View(0)),
+            _ => {}
+        }
+        let (go, wait) = mpsc::channel::<()>();
+        let what = Reading::Profile("quiet".to_owned());
+        let read = move |_: &mut Session| wait.recv().unwrap();
+        gui.harness.state_mut().load(what, read, |_, ()| ());
+        gui.harness.run_steps(4);
+        assert!(gui.shows("Loading profile quiet"), "{page}");
+        if page == "tabs" {
+            assert!(gui.shows("Loading the dictionaries of quiet…"));
+        }
+        go.send(()).unwrap();
+        gui.run();
+        assert!(!gui.shows("Loading profile quiet"), "{page}");
+    }
 }

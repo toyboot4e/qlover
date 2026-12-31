@@ -43,6 +43,21 @@ const WIDE: f32 = 752.0;
 /// Seconds that the settings, or what they covered, take to fade in.
 const SETTINGS_FADE: f32 = 0.16;
 
+/// Height of the line that tells that files are read.
+const LOADING_LINE: f32 = 3.0;
+
+/// Seconds that a part of this line takes along the window.
+const LOADING_ROUND: f64 = 1.2;
+
+/// Part of this line that runs along it.
+const LOADING_PART: f32 = 0.3;
+
+/// Seconds until what shows is as dim as it gets while files are read.
+const LOADING_FADE: f32 = 0.4;
+
+/// How much of its color it loses.
+const LOADING_DIM: f32 = 0.5;
+
 /// How far the settings come down from the bar as they open.
 const SETTINGS_DROP: f32 = 12.0;
 
@@ -99,6 +114,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     draw_plugin_removal(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
     block_while_loading(app, ui.ctx());
+    show_loading(app, ui.ctx());
     paint_background(ui);
     egui::Panel::top("bar")
         .frame(Frame::new())
@@ -126,6 +142,11 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             app.show_settings,
             SETTINGS_FADE,
         );
+        // What shows is not yet that of what is read. A short wait hardly dims it.
+        let old = ui
+            .ctx()
+            .animate_bool_with_time(Id::unique("old"), loads, LOADING_FADE);
+        ui.multiply_opacity(1.0 - old * LOADING_DIM);
         // Only what the user goes to is drawn, as two pages over each other cannot be read.
         if app.show_settings {
             let eased = egui::emath::easing::cubic_out(shown);
@@ -247,6 +268,33 @@ fn block_while_loading(app: &App, ctx: &egui::Context) {
             .frame(Frame::NONE)
             .show(ctx, |_| ());
     }
+}
+
+/// Shows that files are read by a line that runs along the top edge of the window, over anything
+/// else that is open.
+fn show_loading(app: &App, ctx: &egui::Context) {
+    let Some(what) = app.loading() else {
+        return;
+    };
+    let window = ctx.content_rect();
+    egui::Area::new(Id::unique("loading line"))
+        .order(egui::Order::Tooltip)
+        .interactable(false)
+        .fixed_pos(window.min)
+        .show(ctx, |ui| {
+            let size = vec2(window.width(), LOADING_LINE);
+            let (area, line) = ui.allocate_exact_size(size, Sense::hover());
+            set_label(ui, &line, &format!("Loading {what}"));
+            let phase = (ui.input(|i| i.time) / LOADING_ROUND).fract() as f32;
+            let run = area.width() * LOADING_PART;
+            let left = area.left() - run + phase * (area.width() + run);
+            let part = egui::Rect::from_min_size(pos2(left, area.top()), vec2(run, area.height()));
+            let color = palette(ui).accent;
+            ui.painter()
+                .rect_filled(area, 0.0, color.gamma_multiply(0.2));
+            ui.painter().rect_filled(part.intersect(area), 1.0, color);
+        });
+    ctx.request_repaint_after(std::time::Duration::from_millis(16));
 }
 
 /// Draws the names of the tabs, which switch to them.

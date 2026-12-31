@@ -13,7 +13,7 @@ use super::{
         palette, set_label, show_frames,
     },
 };
-use crate::app::{App, DictionaryAction, EMPTY, LogTab};
+use crate::app::{App, DictionaryAction, EMPTY, LogTab, Reading};
 
 /// Seconds that a dictionary takes to slide to its new place.
 const ROW_SLIDE: f32 = 0.18;
@@ -49,7 +49,12 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
         .id_salt(LogTab::Dictionaries)
         .auto_shrink(false)
         .show(&mut child, |ui| {
-            let title = format!("Dictionaries of {}", app.shown_profile());
+            let profile = app.shown_profile();
+            let title = if matches!(app.loading(), Some(Reading::Profile(_))) {
+                format!("Loading the dictionaries of {profile}…")
+            } else {
+                format!("Dictionaries of {profile}")
+            };
             ui.add(egui::Label::new(title).truncate());
             draw_profile_dictionaries(app, ui);
         });
