@@ -9,9 +9,9 @@ use eframe::egui::{
 use qlover::input::{self, DeviceRow, DeviceStatus, Health};
 
 use super::widgets::{
-    BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, SETTINGS_SHORTCUT, TAB_FADE, capitalized,
-    draw_items, draw_link, focus_stroke, is_macos, palette, profile_label, set_label, show_frames,
-    tab_padding,
+    BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, SETTINGS_SHORTCUT, TAB_FADE, button_text_width,
+    capitalized, draw_items, draw_link, focus_stroke, is_macos, palette, profile_label, set_label,
+    show_frames, tab_padding,
 };
 use crate::app::App;
 
@@ -150,14 +150,6 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
         ui.ctx()
             .request_discard("the bar was laid out for other widths");
     }
-}
-
-/// Returns the width of the text of a button on one line.
-fn button_text_width(ui: &Ui, text: &str) -> f32 {
-    let wrap = Some(egui::TextWrapMode::Extend);
-    let text = egui::WidgetText::from(text);
-    let text = text.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
-    text.size().x
 }
 
 /// Lets a control of the bar be clicked from the top of the bar to its bottom.

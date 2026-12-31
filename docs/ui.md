@@ -25,7 +25,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 ## Layout
 
-- A card starts with a heading (`draw_heading`) or with tabs (`draw_tab_row`). Both are equally high and have a line below from edge to edge, so that they line up in cards and columns side by side.
+- A card starts with a heading (`draw_heading`) or with tabs (`draw_tab_row`). Both are equally high and have a line below from edge to edge, so that they line up in cards and columns side by side. A page below tabs has no heading that repeats its tab.
 - A section inside a card has a smaller heading (`draw_section`).
 - What applies to several settings is the heading above them, such as the devices that they are for, not a note below. (`settings_tell_which_devices_they_are_for`)
 - What is in a card starts at its margin. Only a device is indented, below its kind.

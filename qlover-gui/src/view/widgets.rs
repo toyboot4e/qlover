@@ -383,6 +383,14 @@ fn paint_chevron(ui: &Ui, center: egui::Pos2) {
     ui.painter().line(points.to_vec(), stroke);
 }
 
+/// Returns the width of the text of a button on one line.
+pub(super) fn button_text_width(ui: &Ui, text: &str) -> f32 {
+    let wrap = Some(egui::TextWrapMode::Extend);
+    let text = egui::WidgetText::from(text);
+    let text = text.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
+    text.size().x
+}
+
 /// Returns the outline of what has the keyboard focus.
 pub(super) fn focus_stroke(ui: &Ui) -> egui::Stroke {
     egui::Stroke::new(1.0, palette(ui).accent)

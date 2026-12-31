@@ -15,8 +15,8 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        MAX_KEY, ROW, card_title, confirm, draw_heading, draw_items, draw_tab_row, drop_down,
-        palette, show_frames, tab_name,
+        CARD_MARGIN, MAX_KEY, ROW, button_text_width, confirm, draw_items, draw_tab_row, drop_down,
+        palette, set_label, show_frames, tab_name,
     },
 };
 use crate::app::App;
@@ -42,8 +42,9 @@ pub(super) fn choice<'a>(
     )
 }
 
-/// Draws the heading of the keymap with a list of the systems, which tells the one of the profile.
-fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
+/// Draws the list of the systems whose keymaps show, which tells the one of the profile, from the
+/// right. Its name is beside it if there is room.
+pub(super) fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
     let in_use = app.session.system_name().clone();
     let shown = app.shown_keymaps().system().clone();
     let name = |system: &SystemSource| {
@@ -54,20 +55,23 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
         }
     };
     let mut picked = None;
-    draw_heading(ui, |ui| {
-        let label = ui.label(card_title(ui, "System keymap"));
-        drop_down(ui, "keymap system", name(&shown), |ui| {
-            draw_items(ui, |ui, items| {
-                for system in app.session.systems() {
-                    if items.draw(ui, system == shown, name(&system)) {
-                        picked = Some(system);
-                    }
+    let width = ui.spacing().combo_width.min(ui.available_width());
+    ui.spacing_mut().combo_width = width;
+    let list = drop_down(ui, "keymap system", name(&shown), |ui| {
+        draw_items(ui, |ui, items| {
+            for system in app.session.systems() {
+                if items.draw(ui, system == shown, name(&system)) {
+                    picked = Some(system);
                 }
-            });
-        })
-        .labelled_by(label.id)
-        .on_hover_text(name(&shown));
+            }
+        });
     });
+    let title = "System keymap";
+    set_label(ui, &list, title);
+    list.on_hover_text(format!("{title}: {}", name(&shown)));
+    if ui.available_width() > button_text_width(ui, title) + ui.spacing().item_spacing.x {
+        ui.label(title);
+    }
     if let Some(system) = picked.filter(|system| *system != shown) {
         app.show_keymaps_of(&system);
     }
@@ -79,10 +83,7 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
         .keymap_machine
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
-    draw_keymap_system(app, ui);
-    // The tabs touch the line of the heading.
-    let raise = ui.spacing().item_spacing.y;
-    draw_tab_row(ui, raise, |ui| {
+    draw_tab_row(ui, CARD_MARGIN, |ui| {
         for other in Machine::ALL {
             if tab_name(ui, other == machine, false, other.label()).clicked() {
                 app.keymap_machine = Some(other);

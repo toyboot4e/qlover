@@ -3,8 +3,8 @@
 use eframe::egui::{self, Align, Id, Key, Layout, Modifiers, RichText, Sense, TextEdit, Ui, vec2};
 
 use super::widgets::{
-    DENSE_GAP, ROW, Radio, card_title, confirm, draw_heading, entered, field_margin, focus_field,
-    framed_field, palette, profile_label, set_label,
+    DENSE_GAP, ROW, Radio, confirm, entered, field_margin, focus_field, framed_field, palette,
+    profile_label, set_label,
 };
 use crate::app::{App, NamedProfile, ProfileToName};
 
@@ -33,9 +33,6 @@ struct DraggedProfile(usize);
 /// Draws the choice of the profile, and the controls to add one, rename it in its place, make it
 /// the default, clone and remove it.
 pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui) {
-    draw_heading(ui, |ui| {
-        ui.label(card_title(ui, "Profiles"));
-    });
     ui.spacing_mut().interact_size.y = ROW;
     let mut named = app.named_profile.take();
     let mut finished = None;

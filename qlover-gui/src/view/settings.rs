@@ -15,12 +15,12 @@ use qlover::{
 use super::{
     bar::draw_devices,
     icon::draw_icon,
-    keymap::draw_keymap,
+    keymap::{draw_keymap, draw_keymap_system},
     profiles::draw_profiles,
     widgets::{
         CARD_MARGIN, DENSE_GAP, DENSE_ROW, LongText, ROW, Radio, capitalized, card_title,
-        card_with_margin, draw_card_line, draw_field_row, draw_heading, draw_items, draw_section,
-        draw_tab_row, drop_down, focus_stroke, palette, section_title, tab_name,
+        card_with_margin, draw_card_line, draw_field_row, draw_items, draw_section, draw_tab_row,
+        drop_down, focus_stroke, palette, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -56,7 +56,17 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
             let sides = Margin::symmetric(CARD_MARGIN as i8, 0);
             Frame::new().inner_margin(sides).show(ui, |ui| {
-                draw_tab_row(ui, 0.0, |ui| draw_page_names(app, ui));
+                let mut rest = ui.available_rect_before_wrap();
+                draw_tab_row(ui, 0.0, |ui| {
+                    draw_page_names(app, ui);
+                    rest.min.x = ui.cursor().left() + CARD_MARGIN;
+                });
+                if app.settings_page == SettingsPage::Keymaps {
+                    rest.max.y = ui.min_rect().bottom();
+                    let layout = Layout::right_to_left(Align::Center);
+                    let area = egui::UiBuilder::new().max_rect(rest).layout(layout);
+                    draw_keymap_system(app, &mut ui.new_child(area));
+                }
             });
             ScrollArea::vertical()
                 .id_salt(app.settings_page)
@@ -159,9 +169,6 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
 
 /// Draws the settings of the application.
 fn draw_app_settings(app: &mut App, ui: &mut Ui) {
-    draw_heading(ui, |ui| {
-        ui.label(section_title(ui, "Window"));
-    });
     let settings = app.session.config().app();
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
     ui.spacing_mut().interact_size.y = DENSE_ROW;
