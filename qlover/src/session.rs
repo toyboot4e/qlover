@@ -248,6 +248,10 @@ pub struct Session {
     dictionaries: Vec<DictionaryConfig>,
     /// Whether a placeholder stands in for the system, as in [`Setup::start`].
     system_missing: bool,
+    /// Why the system could not be read the last time, if so.
+    system_error: Option<Arc<ConfigError>>,
+    /// Dictionaries that could not be read the last time, with why.
+    broken: Vec<(DictionarySource, Arc<ConfigError>)>,
     /// Where the files of the system in use are.
     files: SystemFiles,
     /// Systems to pick from.
@@ -301,6 +305,8 @@ impl Session {
         let session = Self {
             dictionaries: setup.profile.dictionary_sources(&setup.system),
             system_missing: setup.system_missing,
+            system_error: setup.system_error,
+            broken: setup.broken,
             files: setup.system.files().clone(),
             systems: setup.config.systems(),
             plugins: setup.config.plugins(),
@@ -334,6 +340,34 @@ impl Session {
     /// Returns the dictionaries, the first taking precedence.
     pub fn dictionaries(&self) -> &[DictionaryConfig] {
         &self.dictionaries
+    }
+
+    /// Returns why the system of the profile could not be read the last time, if so.
+    pub fn system_error(&self) -> Option<&Arc<ConfigError>> {
+        self.system_error.as_ref()
+    }
+
+    /// Returns why a dictionary of the profile could not be read the last time, if so.
+    pub fn dictionary_error(&self, source: &DictionarySource) -> Option<&Arc<ConfigError>> {
+        let mut broken = self.broken.iter();
+        broken.find(|(s, _)| s == source).map(|(_, e)| e)
+    }
+
+    /// Finds out whether the system or which dictionaries cannot be read, after reading them all
+    /// has failed.
+    fn find_broken(&mut self) {
+        // Without the system, they are all broken already.
+        if self.system_missing {
+            return;
+        }
+        let system = self.config.load_system(&self.profile);
+        self.system_error = system.err().map(Arc::new);
+        let read =
+            DictionaryConfig::load_all(&self.dictionaries, &self.keymaps.layout, &self.files);
+        let read = self.dictionaries.iter().zip(read);
+        self.broken = read
+            .filter_map(|(d, read)| Some((d.source.clone(), Arc::new(read.err()?))))
+            .collect();
     }
 
     /// Returns the devices in use.
@@ -643,10 +677,15 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] as [`Setup::reload`] does, and changes nothing.
+    /// Returns a [`ConfigError`] as [`Setup::reload`] does, and changes nothing but the errors
+    /// of the [system](Self::system_error) and the [dictionaries](Self::dictionary_error).
     pub fn reload(&mut self) -> Result<Update, ConfigError> {
         let profile = self.profile_name.clone();
-        self.switch_profile(&profile)
+        let update = self.switch_profile(&profile);
+        if update.is_err() {
+            self.find_broken();
+        }
+        update
     }
 
     /// Reads the plugins again, with the configuration and the system in use, which drops the
@@ -654,8 +693,9 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] as [`Setup::reload`] does, and changes nothing but the plugins and
-    /// systems to pick from.
+    /// Returns a [`ConfigError`] as [`Setup::reload`] does, and changes nothing but the plugins,
+    /// the systems to pick from and the errors of the [system](Self::system_error) and the
+    /// [dictionaries](Self::dictionary_error).
     pub fn reload_plugins(&mut self) -> Result<Update, ConfigError> {
         match Setup::reload(&self.config, &self.profile_name) {
             Ok(setup) => {
@@ -667,6 +707,7 @@ impl Session {
                 self.plugins = self.config.plugins();
                 self.plugin_errors = plugin_errors(&self.config);
                 self.systems = self.config.systems();
+                self.find_broken();
                 Err(e)
             }
         }
@@ -703,12 +744,19 @@ impl Session {
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if a dictionary, or the missing system, cannot be read or is not
-    /// valid, and changes nothing.
+    /// valid, and changes nothing but the errors of the
+    /// [system](Self::system_error) and the [dictionaries](Self::dictionary_error).
     pub fn reload_dictionaries(&mut self) -> Result<Update, ConfigError> {
         if self.system_missing {
             return self.reload();
         }
-        self.load_dictionaries(&self.dictionaries)
+        let update = self.load_dictionaries(&self.dictionaries);
+        if update.is_ok() {
+            self.broken.clear();
+        } else {
+            self.find_broken();
+        }
+        update
     }
 
     /// Reads dictionaries for the [`Engine`] to use instead of its own.
@@ -731,6 +779,7 @@ impl Session {
     ) -> Result<Change, ConfigError> {
         let update = self.load_dictionaries(&dictionaries)?;
         self.dictionaries = dictionaries;
+        self.broken.clear();
         Ok(self.save_dictionaries(update))
     }
 
@@ -909,6 +958,8 @@ impl Session {
             system,
             dicts,
             system_missing: false,
+            system_error: None,
+            broken: Vec::new(),
         };
         let (session, start) = Self::new(setup);
         *self = session;
@@ -968,6 +1019,7 @@ impl Session {
     /// Panics if the index is past the end.
     pub fn insert_dictionary(&mut self, index: usize, text: &str) -> Result<Change, ConfigError> {
         let (source, dict) = self.read_dictionary(text)?;
+        self.broken.retain(|(broken, _)| *broken != source);
         self.dictionaries.insert(index, source.into());
         Ok(self.save_dictionaries(Update::InsertDictionary(index, dict)))
     }

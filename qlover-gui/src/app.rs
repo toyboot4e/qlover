@@ -2229,8 +2229,33 @@ impl App {
         }
     }
 
-    /// Logs an error with its sources.
-    fn fail(&mut self, message: &str, e: impl Into<anyhow::Error>) {
+    /// Returns what the row of a dictionary tells if it could not be read, and why.
+    pub(crate) fn dictionary_problem(
+        &self,
+        source: &DictionarySource,
+    ) -> Option<(&'static str, String)> {
+        self.session.dictionary_error(source).map(Self::problem)
+    }
+
+    /// Returns what the name of the system in use tells if it could not be read, and why.
+    pub(crate) fn system_problem(&self) -> Option<(&'static str, String)> {
+        self.session.system_error().map(Self::problem)
+    }
+
+    /// Returns in short how something could not be read, and why.
+    fn problem(e: &Arc<ConfigError>) -> (&'static str, String) {
+        let status = match &**e {
+            ConfigError::Read { source, .. } if source.kind() == io::ErrorKind::NotFound => {
+                "not found"
+            }
+            ConfigError::UnknownDictionary(_) | ConfigError::UnknownSystem { .. } => "not found",
+            _ => "not loaded",
+        };
+        (status, Self::describe(e.clone()))
+    }
+
+    /// Returns the text of an error with its sources.
+    fn describe(e: impl Into<anyhow::Error>) -> String {
         let e = e.into();
         let config = e.downcast_ref::<ConfigError>();
         let config = config.or_else(|| e.downcast_ref::<Arc<ConfigError>>().map(|e| &**e));
@@ -2243,7 +2268,12 @@ impl App {
             .into(),
             _ => e,
         };
-        self.push(Entry::Error(format!("{message}: {e:#}")));
+        format!("{e:#}")
+    }
+
+    /// Logs an error with its sources.
+    fn fail(&mut self, message: &str, e: impl Into<anyhow::Error>) {
+        self.push(Entry::Error(format!("{message}: {}", Self::describe(e))));
     }
 
     /// Appends a line to its tab of the log.

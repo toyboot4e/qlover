@@ -2585,6 +2585,10 @@ pub struct Setup {
     pub dicts: Dictionaries,
     /// Whether a placeholder stands in for the system of the profile, which cannot be read.
     pub(crate) system_missing: bool,
+    /// Why the system of the profile cannot be read, if so.
+    pub(crate) system_error: Option<Arc<ConfigError>>,
+    /// Dictionaries of the profile that cannot be read, and are empty, with why.
+    pub(crate) broken: Vec<(DictionarySource, Arc<ConfigError>)>,
 }
 
 impl Setup {
@@ -2617,23 +2621,31 @@ impl Setup {
             read => read?,
         };
         let system = config.fit_system(&read, &mut problems);
+        let mut problems = problems.into_iter().map(Arc::new).collect::<Vec<_>>();
         let system_missing = system.is_err();
+        let mut system_error = None;
         let system = system.unwrap_or_else(|e| {
+            let e = Arc::new(e);
+            system_error = Some(e.clone());
             problems.push(e);
             DataSystem::placeholder()
         });
+        let mut broken = Vec::new();
         let mut sources = read.dictionary_sources(&system);
         let empty = DictionarySource::Builtin(Builtin::Empty);
         if system_missing {
             // Without the system, every dictionary would fail for the same reason.
             for d in &mut sources {
-                d.source = empty.clone();
+                let source = std::mem::replace(&mut d.source, empty.clone());
+                broken.extend(system_error.clone().map(|e| (source, e)));
             }
         }
         let loaded = DictionaryConfig::load_all(&sources, system.keyboard(), system.files());
         let mut stack = Vec::new();
         for (d, dict) in sources.iter().zip(loaded) {
             stack.push(dict.or_else(|e| {
+                let e = Arc::new(e);
+                broken.push((d.source.clone(), e.clone()));
                 problems.push(e);
                 let empty = DictionaryConfig {
                     source: empty.clone(),
@@ -2649,8 +2661,9 @@ impl Setup {
             system,
             dicts: Dictionaries { stack },
             system_missing,
+            system_error,
+            broken,
         };
-        let problems = problems.into_iter().map(Arc::new);
         Ok((setup, known.into_iter().chain(problems).collect()))
     }
 
@@ -2675,6 +2688,8 @@ impl Setup {
             system,
             dicts,
             system_missing: false,
+            system_error: None,
+            broken: Vec::new(),
         })
     }
 

@@ -119,10 +119,18 @@ fn draw_system_name(app: &App, ui: &mut Ui) {
         return;
     }
     let system = app.session.system_name();
-    let name = RichText::new(short_system(system)).weak();
+    let name = short_system(system);
+    let hint = format!("System of the profile: {system}");
+    let (name, hint) = match app.system_problem() {
+        Some((status, why)) => (
+            RichText::new(format!("{name} ({status})")).color(palette(ui).bad),
+            format!("{hint}\n{why}"),
+        ),
+        None => (RichText::new(name).weak(), hint),
+    };
     from_right(ui, |ui| {
         ui.add(egui::Label::new(name).selectable(false).truncate())
-            .on_hover_text(format!("System of the profile: {system}"));
+            .on_hover_text(hint);
     });
 }
 

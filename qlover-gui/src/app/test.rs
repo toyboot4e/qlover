@@ -5014,6 +5014,92 @@ fn read_only_dictionaries_are_marked(
     }
 }
 
+/// Starts the GUI with the problems of a configuration, as the application does.
+fn start_with_problems(dir: &Path) -> Gui {
+    let (setup, problems) = Setup::start(Config::load_dir(dir).unwrap(), None).unwrap();
+    let mut gui = Gui::of(OperatingSystem::default(), setup);
+    gui.harness.state_mut().report(problems);
+    gui.run();
+    gui
+}
+
+/// Checks that the rows of just the dictionaries that cannot be read tell so, in windows of any
+/// width, from the start or once they are read again, and until they can be read.
+#[proptest(cases = 16)]
+fn dictionaries_that_cannot_be_read_are_marked(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy([prop::option::of(any::<bool>()), prop::option::of(any::<bool>())])] states: [Option<bool>;
+        2],
+    restarts: bool,
+) {
+    let dir = directory();
+    let names = ["user.json", "main.json"];
+    let mut gui = Gui::new(dir.path());
+    for (name, state) in names.iter().zip(states) {
+        match state {
+            Some(true) => fs::write(dir.path().join(name), "{").unwrap(),
+            Some(false) => fs::remove_file(dir.path().join(name)).unwrap(),
+            None => {}
+        }
+    }
+    if restarts {
+        gui = start_with_problems(dir.path());
+    } else {
+        gui.harness.state_mut().reload_config();
+    }
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    gui.click("Dictionaries");
+    for (name, state) in names.iter().zip(states) {
+        let row = row(&gui, name).rect();
+        for (label, marked) in [("not loaded", true), ("not found", false)] {
+            let mut marks = gui.harness.query_all_by_label(label);
+            let is_marked = marks.any(|m| row.contains_rect(m.rect()));
+            prop_assert_eq!(is_marked, state == Some(marked), "{} {}", name, label);
+        }
+    }
+    for name in names {
+        fs::write(dir.path().join(name), "{}").unwrap();
+    }
+    gui.harness.state_mut().reload_config();
+    gui.run();
+    prop_assert!(!gui.shows("not loaded") && !gui.shows("not found"));
+}
+
+#[test]
+fn a_system_that_cannot_be_read_is_marked() {
+    for (text, status) in [(None, "not found"), (Some("keys = 1"), "not loaded")] {
+        let dir = directory();
+        let config = "[profiles.default]\nsystem = \"mine\"\ndictionaries = [\"main.json\"]\n";
+        fs::write(dir.path().join("config.toml"), config).unwrap();
+        let system = dir.path().join("systems/mine");
+        if let Some(text) = text {
+            fs::create_dir(&system).unwrap();
+            fs::write(system.join("system.toml"), text).unwrap();
+        }
+        let mut gui = start_with_problems(dir.path());
+        assert!(gui.shows(&format!("mine ({status})")));
+        gui.click("Dictionaries");
+        assert!(gui.harness.query_by_label(status).is_some());
+        gui.open_settings();
+        gui.click("System");
+        assert!(gui.harness.query_all_by_label(status).next().is_some());
+        gui.click_page(SettingsPage::Keymaps);
+        gui.harness
+            .get_by_role_and_label(Role::ComboBox, "System")
+            .click();
+        gui.run();
+        assert!(gui.shows(&format!("mine (in use, {status})")));
+        gui.press(Key::Escape);
+
+        let _ = fs::remove_dir_all(&system);
+        fs::rename(dir.path().join("systems/english"), &system).unwrap();
+        gui.harness.state_mut().reload_config();
+        gui.run();
+        assert!(!gui.shows(status));
+    }
+}
+
 /// Returns the texts that are underlined, with their colors.
 fn underlined(harness: &Harness<'_>) -> Vec<(String, eframe::egui::Color32)> {
     let shapes = harness.output().shapes.iter();

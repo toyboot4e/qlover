@@ -376,8 +376,8 @@ fn draw_dictionary_contents(
     toggled.or(asked)
 }
 
-/// Draws the name of a dictionary in the row with an [`Id`](egui::Id), with a lock if it is read-only, and
-/// the folder of a file. Returns the name.
+/// Draws the name of a dictionary in the row with an [`Id`](egui::Id), with a lock if it is read-only, what
+/// is wrong if it could not be read, and the folder of a file. Returns the name.
 fn draw_dictionary_name(
     app: &App,
     ui: &mut Ui,
@@ -396,9 +396,13 @@ fn draw_dictionary_name(
     } else {
         0.0
     };
+    let problem = app.dictionary_problem(source);
+    let status = problem.as_ref().map_or(0.0, |(status, _)| {
+        button_text_width(ui, status) + ui.spacing().item_spacing.x
+    });
     // Clicks and drags are for the row.
     let name = LongText {
-        width: ui.available_width() - lock,
+        width: ui.available_width() - lock - status,
         selectable: false,
         group: Some("dictionaries"),
         hint: file_hint(app, source),
@@ -407,6 +411,11 @@ fn draw_dictionary_name(
     let name = name.show(ui);
     if is_read_only {
         draw_lock(ui);
+    }
+    if let Some((status, why)) = problem {
+        let status = RichText::new(status).color(palette(ui).bad);
+        ui.add(egui::Label::new(status).selectable(false))
+            .on_hover_text(why);
     }
     // The name of a file elsewhere is its path.
     if let DictionarySource::File(path) = source

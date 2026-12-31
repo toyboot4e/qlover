@@ -61,12 +61,15 @@ fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
     });
 }
 
-/// Returns the name of a system in the list, which tells the one of the profile.
+/// Returns the name of a system in the list, which tells the one of the profile and whether it
+/// could not be read.
 fn keymap_system_name(app: &App, system: &SystemSource) -> String {
-    if system == app.session.system_name() {
-        format!("{system} (in use)")
-    } else {
-        system.to_string()
+    if system != app.session.system_name() {
+        return system.to_string();
+    }
+    match app.system_problem() {
+        Some((status, _)) => format!("{system} (in use, {status})"),
+        None => format!("{system} (in use)"),
     }
 }
 

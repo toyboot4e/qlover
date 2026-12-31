@@ -444,7 +444,19 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
         for value in choices {
             let selected = *value == setting;
             let name = choice_name(value_label(value), defaults.contains(value));
-            let mut choice = choice_row(ui, selected, name);
+            let is_system = matches!(value, Setting::System(_));
+            let problem = app.system_problem().filter(|_| selected && is_system);
+            let mut choice = match problem {
+                Some((status, why)) => {
+                    ui.horizontal(|ui| {
+                        let choice = choice_row(ui, selected, name);
+                        ui.colored_label(palette(ui).bad, status).on_hover_text(why);
+                        choice
+                    })
+                    .inner
+                }
+                None => choice_row(ui, selected, name),
+            };
             if let Setting::ChordMode(mode) = value {
                 choice = choice.on_hover_text(chord_mode_hint(*mode));
             }

@@ -46,6 +46,31 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "dictionaries-broken",
+        differs: None,
+        start: |dir| {
+            fs::write(dir.join("user.json"), "{").unwrap();
+            fs::remove_file(dir.join("main.json")).unwrap();
+            start_with_problems(dir)
+        },
+        open: |gui| gui.click("Dictionaries"),
+    },
+    Screen {
+        name: "system-broken",
+        differs: None,
+        start: |dir| {
+            let config = "[profiles.default]\nsystem = \"mine\"\ndictionaries = [\"main.json\"]\n";
+            fs::write(dir.join("config.toml"), config).unwrap();
+            start_with_problems(dir)
+        },
+        open: |gui| {
+            gui.harness.state_mut().dismiss_welcome();
+            gui.run();
+            gui.click("Settings");
+            gui.click("System");
+        },
+    },
+    Screen {
         name: "dictionaries-add",
         differs: None,
         start: Gui::new,
