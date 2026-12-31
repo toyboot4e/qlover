@@ -221,6 +221,21 @@ impl Gui {
         self.click_page(SettingsPage::Plugins);
     }
 
+    /// Clicks at a place in the window.
+    fn click_at(&mut self, at: eframe::egui::Pos2) {
+        self.harness.hover_at(at);
+        self.run();
+        for pressed in [true, false] {
+            self.harness.event(eframe::egui::Event::PointerButton {
+                pos: at,
+                button: eframe::egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+        }
+        self.run();
+    }
+
     /// Clicks an item of an open menu, which `behind` is not one of.
     fn click_item(&mut self, label: &str, behind: Option<Rect>) {
         let items = self.harness.get_all_by_label(label);
@@ -4080,7 +4095,7 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
     prop_assert!(!system.intersects(device), "{system} {device}");
     let apart = device.center().y - system.center().y;
     prop_assert!(
-        apart.abs() < 0.5 || apart.abs() >= system.height(),
+        apart.abs() < 1.0 || apart.abs() >= system.height(),
         "{system} {device}"
     );
     let right = settings_right(width);
@@ -4090,6 +4105,9 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
     }
     prop_assert!(device.right() <= system.left() || device.bottom() <= system.top());
     let reset = gui.harness.get_by_label("Reset keymap…").rect();
+    let heading = gui.harness.get_by_label_contains("Keys of").rect();
+    prop_assert!((heading.left() - 37.0).abs() < 1.0, "{heading}");
+    prop_assert!((device.left() - 27.0).abs() < 1.0, "{device}");
     // The edges of the card and of the button are each rounded to a pixel.
     prop_assert!((width - 37.0 - reset.right()).abs() < 1.0, "{reset}");
     prop_assert!(
@@ -4194,6 +4212,38 @@ fn the_list_of_keyboards_is_as_tall_as_the_window_allows(
     if height >= 800.0 {
         prop_assert_eq!(shown, BoardShape::ALL.len());
     }
+}
+
+/// Checks that a click anywhere in a list picks the item of the row there, and that a click on the
+/// name of a list opens it.
+#[proptest(cases = 24)]
+fn the_whole_row_of_an_item_is_clickable(
+    #[strategy(0.02..0.98f32)] x: f32,
+    #[strategy(0.02..0.98f32)] y: f32,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Keymaps);
+    let field = gui
+        .harness
+        .get_by_role_and_label(Role::ComboBox, "Protocol")
+        .rect();
+    gui.click_at(field.left_center() + vec2(14.0, 0.0));
+    let rows = Machine::ALL.map(|machine| {
+        let items = gui.harness.get_all_by_label(machine.label());
+        let mut rows = items.map(|item| item.rect());
+        rows.find(|row| row.top() >= field.bottom()).unwrap()
+    });
+    for (row, next) in rows.iter().zip(&rows[1..]) {
+        prop_assert!((next.top() - row.bottom()).abs() < 0.5, "{row} {next}");
+        prop_assert!(row.height() >= 27.5, "{row}");
+        prop_assert_eq!(row.x_range(), next.x_range());
+    }
+    let list = rows.iter().fold(rows[0], |list, row| list.union(*row));
+    let at = list.lerp_inside(vec2(x, y));
+    let row = rows.iter().position(|row| row.contains(at)).unwrap();
+    gui.click_at(at);
+    prop_assert_eq!(gui.app().keymap_machine, Some(Machine::ALL[row]));
 }
 
 /// Checks that typing the name of an item moves the focus to it, and that only Enter picks it.

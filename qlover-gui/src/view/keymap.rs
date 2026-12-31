@@ -16,7 +16,7 @@ use super::{
     board::paint_key,
     widgets::{
         ActionButton, MAX_KEY, ROW, button_text_width, confirm, draw_items, draw_section_line,
-        drop_down, drop_down_width, from_right, palette, section_title, show_frames,
+        from_right, named_drop_down, named_drop_down_width, palette, section_title, show_frames,
     },
 };
 use crate::app::App;
@@ -51,8 +51,7 @@ pub(super) fn choice<'a>(
 
 /// Draws the list of the protocols whose keymap shows, which changes nothing by itself.
 fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
-    let label = ui.label("Protocol");
-    drop_down(ui, "keymap protocol", shown.label().to_owned(), |ui| {
+    named_drop_down(ui, "Protocol", 0.0, shown.label().to_owned(), |ui| {
         draw_items(ui, |ui, items| {
             for machine in Machine::ALL {
                 if items.draw(ui, machine == shown, machine.label()) {
@@ -60,8 +59,7 @@ fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
                 }
             }
         });
-    })
-    .labelled_by(label.id);
+    });
 }
 
 /// Returns the name of a system in the list, which tells the one of the profile.
@@ -77,9 +75,8 @@ fn keymap_system_name(app: &App, system: &SystemSource) -> String {
 fn draw_keymap_system(app: &mut App, ui: &mut Ui, name_width: f32) {
     let shown = app.shown_keymaps().system().clone();
     let mut picked = None;
-    let label = ui.label("System");
-    ui.add_space((name_width - label.rect.width()).max(0.0));
-    drop_down(ui, "keymap system", keymap_system_name(app, &shown), |ui| {
+    let selected = keymap_system_name(app, &shown);
+    named_drop_down(ui, "System", name_width, selected, |ui| {
         draw_items(ui, |ui, items| {
             for system in app.session.systems() {
                 if items.draw(ui, system == shown, keymap_system_name(app, &system)) {
@@ -87,8 +84,7 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui, name_width: f32) {
                 }
             }
         });
-    })
-    .labelled_by(label.id);
+    });
     if let Some(system) = picked.filter(|system| *system != shown) {
         app.show_keymaps_of(&system);
     }
@@ -112,8 +108,7 @@ fn draw_keymap_lists(app: &mut App, ui: &mut Ui, machine: Machine, has_reset: bo
     let gap = ui.spacing().item_spacing.x;
     let shown = keymap_system_name(app, app.shown_keymaps().system());
     let list = |name: &str, selected: &str| {
-        let field = drop_down_width(ui, selected).min(ui.spacing().combo_width);
-        button_text_width(ui, name) + gap + field
+        named_drop_down_width(ui, button_text_width(ui, name), selected)
     };
     let reset = if has_reset {
         LISTS_GAP + button_text_width(ui, RESET) + 2.0 * ui.spacing().button_padding.x

@@ -1,8 +1,8 @@
 //! Lists that drop down, whose items the user finds by typing.
 
-use eframe::egui::{self, Key, Modifiers, RichText, Ui};
+use eframe::egui::{self, Key, Modifiers, RichText, Ui, vec2};
 
-use super::{ROW, button_text_width, hide_frames, palette, soft_control};
+use super::{ROW, button_text_width, hide_frames, palette, set_label, soft_control};
 use crate::type_ahead::TypeAhead;
 
 /// Largest height of a list that drops down, which holds the keyboards to display without
@@ -13,8 +13,14 @@ const LIST_HEIGHT: f32 = 420.0;
 /// and to the edge of the window.
 const LIST_GAP: f32 = 24.0;
 
+/// Space at the sides of the text of an item.
+const ITEM_PADDING: f32 = 8.0;
+
 /// Widest field that a list drops down from.
 pub(crate) const DROP_DOWN_WIDTH: f32 = 320.0;
+
+/// Space between the name of a list and what is selected, in its field.
+const NAME_GAP: f32 = 12.0;
 
 /// Narrowest that a list drops down.
 pub(in crate::view) const LIST_WIDTH: f32 = 128.0;
@@ -48,6 +54,67 @@ pub(in crate::view) fn drop_down_over(
     opacity: f32,
     items: impl FnOnce(&mut Ui),
 ) -> egui::Response {
+    let full = drop_down_width(ui, &selected);
+    show_list(
+        ui,
+        id,
+        (selected.clone().into(), full),
+        selected,
+        opacity,
+        items,
+    )
+}
+
+/// Draws a list as [`drop_down`] does, whose field starts with its name, so that a click on either
+/// opens it. What is selected starts after a width at least, which aligns it with that of others.
+/// The name is where the text of a label would be.
+pub(in crate::view) fn named_drop_down(
+    ui: &mut Ui,
+    name: &str,
+    name_width: f32,
+    selected: String,
+    items: impl FnOnce(&mut Ui),
+) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let own = button_text_width(ui, name);
+    let mut text = egui::text::LayoutJob::default();
+    let weak = palette(ui).weak;
+    text.append(name, 0.0, egui::TextFormat::simple(font.clone(), weak));
+    let color = egui::Color32::PLACEHOLDER;
+    let gap = name_width.max(own) - own + NAME_GAP;
+    text.append(&selected, gap, egui::TextFormat::simple(font, color));
+    let full = name_width.max(own) + NAME_GAP + drop_down_width(ui, &selected);
+    let padding = ui.spacing().button_padding.x;
+    let mut area = ui.available_rect_before_wrap();
+    area.set_left(area.left() - padding);
+    let row = egui::Layout::left_to_right(egui::Align::Center);
+    // Its padding is beside the row, which would get wider if it held it.
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(row));
+    child.spacing_mut().combo_width += name_width.max(own) + NAME_GAP;
+    let field = show_list(&mut child, name, (text.into(), full), selected, 1.0, items);
+    let mut taken = field.rect;
+    taken.set_left(taken.left() + padding);
+    ui.advance_cursor_after_rect(taken);
+    set_label(ui, &field, name);
+    field
+}
+
+/// Returns the width that a [`named_drop_down`] takes in a row that has the space.
+pub(in crate::view) fn named_drop_down_width(ui: &Ui, name_width: f32, selected: &str) -> f32 {
+    let selected = drop_down_width(ui, selected).min(ui.spacing().combo_width);
+    name_width + NAME_GAP + selected - ui.spacing().button_padding.x
+}
+
+/// Draws the field of a list, with its text and the width that shows all of it, and the list. What
+/// is selected shows under the pointer if it is cut.
+fn show_list(
+    ui: &mut Ui,
+    id: &str,
+    (text, full): (egui::WidgetText, f32),
+    selected: String,
+    opacity: f32,
+    items: impl FnOnce(&mut Ui),
+) -> egui::Response {
     let list = egui::style::StyleModifier::new(move |style: &mut egui::Style| {
         egui::containers::menu::menu_style(style);
         if opacity < 1.0 {
@@ -57,14 +124,13 @@ pub(in crate::view) fn drop_down_over(
             visuals.popup_shadow = egui::Shadow::NONE;
         }
     });
-    let full = drop_down_width(ui, &selected);
     let field = ui.scope(|ui| {
         ui.set_max_width(ui.available_width().min(ui.spacing().combo_width));
         ui.spacing_mut().combo_width = 0.0;
         hide_frames(ui);
         soft_control(ui, false, |ui| {
             egui::ComboBox::from_id_salt(id)
-                .selected_text(selected.clone())
+                .selected_text(text)
                 .truncate()
                 .height(list_height(ui))
                 .popup_style(list)
@@ -150,10 +216,11 @@ impl Items {
         let item = match note {
             Some(note) => {
                 let note = RichText::new(note).color(palette(ui).weak);
-                ui.selectable_label(current, (name.as_str(), note))
+                egui::Button::selectable(current, (name.as_str(), note))
             }
-            None => ui.selectable_label(current, &name),
+            None => egui::Button::selectable(current, name.as_str()),
         };
+        let item = ui.add(item.min_size(vec2(ui.available_width(), ROW)));
         if item.hovered() {
             self.hovered = Some(self.ids.len());
         }
@@ -177,8 +244,11 @@ impl Items {
     }
 }
 
-/// Draws the items of a list that drops down, and moves the keyboard focus to what the user types.
+/// Draws the items of a list that drops down, as rows without gaps between them, and moves the
+/// keyboard focus to what the user types.
 pub(in crate::view) fn draw_items(ui: &mut Ui, draw: impl FnOnce(&mut Ui, &mut Items)) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ui.spacing_mut().button_padding.x = ITEM_PADDING;
     let mut items = Items {
         opened: just_opened(ui),
         names: Vec::new(),

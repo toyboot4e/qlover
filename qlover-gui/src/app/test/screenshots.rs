@@ -153,6 +153,19 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "keymap-protocols",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Settings");
+            gui.click("Keymaps");
+            gui.harness
+                .get_by_role_and_label(Role::ComboBox, "Protocol")
+                .click();
+            gui.run();
+        },
+    },
+    Screen {
         name: "add-translation",
         differs: None,
         start: Gui::new,
