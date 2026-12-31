@@ -111,6 +111,7 @@ impl Gui {
                 },
                 App::new(session, rx, tx),
             );
+        harness.state_mut().pick_files = |_| Vec::new();
         harness.state_mut().pick_file = |_| None;
         harness.state_mut().pick_folder = |_| None;
         harness.state_mut().show_folder = |_| Ok(());
@@ -4335,6 +4336,42 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
     );
     let add = gui.harness.get_by_label("Add translation…").rect();
     assert!(add.height() >= 24.0);
+}
+
+#[test]
+fn picked_files_become_dictionaries() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
+    for name in ["a.json", "b.json"] {
+        fs::write(dir.path().join(name), "{}").unwrap();
+    }
+    // The dialog starts in the configuration directory.
+    gui.harness.state_mut().pick_files = |dir| vec![dir.join("a.json"), dir.join("b.json")];
+    gui.click("Add…");
+    let expected = ["b.json", "a.json", "user.json", "main.json"];
+    assert_eq!(order(&gui), expected);
+}
+
+/// Checks that the buttons that add dictionaries stay in the window, and that the list to insert
+/// one is only as wide as its names.
+#[proptest(cases = 12)]
+fn adding_a_dictionary_takes_little_room(#[strategy(420.0..1400.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    gui.click("Dictionaries");
+    for label in ["Add…", "Available dictionaries", "Open folder"] {
+        let button = gui.harness.get_by_label(label).rect();
+        prop_assert!(button.right() <= width - 36.0, "{label}: {button}");
+    }
+    row(&gui, "main.json").click_secondary();
+    gui.run();
+    gui.harness.get_by_label_contains("Insert below").click();
+    gui.run();
+    let item = gui.harness.get_by_label("builtin:numbers").rect();
+    prop_assert!(item.width() < 180.0, "{item}");
 }
 
 /// Checks that the menu of a dictionary inserts another one next to it.

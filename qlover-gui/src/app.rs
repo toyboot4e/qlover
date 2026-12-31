@@ -305,9 +305,11 @@ pub(crate) struct App {
     undone_next: Vec<Edit>,
     /// Undone changes to do again, the last undone one last.
     redone_next: Vec<Edit>,
-    /// Asks the user for a dictionary file, starting from a directory. Tests replace the dialog.
+    /// Asks the user for dictionary files, starting from a directory. Tests replace the dialog.
+    pub pick_files: fn(&Path) -> Vec<PathBuf>,
+    /// Asks the user for one dictionary file, as `pick_files` does for any number.
     pub pick_file: fn(&Path) -> Option<PathBuf>,
-    /// Asks the user for a configuration directory, as `pick_file` does for a dictionary.
+    /// Asks the user for a configuration directory, as `pick_files` does for dictionary files.
     pub pick_folder: fn(&Path) -> Option<PathBuf>,
     /// Shows a directory in the file manager. Tests replace it.
     pub show_folder: fn(&Path) -> io::Result<()>,
@@ -419,6 +421,12 @@ fn dictionary_dialog(title: &str, dir: &Path) -> rfd::FileDialog {
         .set_title(title)
         .add_filter("Dictionaries", &["json", "modal"])
         .set_directory(dir)
+}
+
+/// Asks the user for dictionary files to add.
+fn pick_files(dir: &Path) -> Vec<PathBuf> {
+    let dialog = dictionary_dialog("Add dictionaries", dir);
+    dialog.pick_files().unwrap_or_default()
 }
 
 /// Asks the user for one dictionary file, for a place among the others.
@@ -637,6 +645,7 @@ impl App {
             selected_dictionary: None,
             undone_next: Vec::new(),
             redone_next: Vec::new(),
+            pick_files,
             pick_file,
             pick_folder,
             show_folder,
@@ -1871,6 +1880,13 @@ impl App {
             &mut self.redone_next
         };
         to.push(edit);
+    }
+
+    /// Adds the dictionary files that the user picks.
+    pub(crate) fn open_dictionaries(&mut self) {
+        for file in (self.pick_files)(&self.first_dir()) {
+            self.add_dictionary(&file.display().to_string());
+        }
     }
 
     /// Creates an empty dictionary in the folder of those of the user, and adds it before the

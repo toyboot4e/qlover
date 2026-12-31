@@ -46,6 +46,18 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "dictionaries-insert",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Dictionaries");
+            row(gui, "main.json").click_secondary();
+            gui.run();
+            gui.harness.get_by_label_contains("Insert below").click();
+            gui.run();
+        },
+    },
+    Screen {
         name: "lookup",
         differs: Some("room for the buttons of the window in the top bar"),
         start: Gui::new,

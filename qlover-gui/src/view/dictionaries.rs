@@ -8,8 +8,8 @@ use qlover::config::{DictionarySource, shorten_home};
 use super::{
     height_left,
     widgets::{
-        ActionButton, LongText, ROW, ROW_GAP, check_row, draw_items, fixed_area, focus_came,
-        palette, show_frames, split_row,
+        ActionButton, LongText, ROW, ROW_GAP, button_text_width, check_row, draw_items, fixed_area,
+        focus_came, palette, show_frames, split_row,
     },
 };
 use crate::app::{App, DictionaryAction, EMPTY, LogTab, Reading};
@@ -427,17 +427,28 @@ fn draw_dictionary_name(
 fn draw_candidates(app: &App, ui: &mut Ui) -> Option<Option<String>> {
     let mut picked = None;
     draw_items(ui, |ui, items| {
-        let unused = app.session.unused_dictionaries();
+        let unused = app.session.unused_dictionaries().into_iter();
+        let unused = unused
+            .map(|name| (app.short_name(&name), name))
+            .collect::<Vec<_>>();
+        let open = "Open…";
+        let names = unused.iter().map(|(short, _)| short.as_str());
+        let widest = names
+            .chain([open])
+            .map(|name| button_text_width(ui, name))
+            .fold(0.0, f32::max);
+        // The items fill the menu, which would be as wide as the window has room for.
+        ui.set_max_width(widest + 2.0 * ui.spacing().button_padding.x);
         let any = !unused.is_empty();
-        for name in unused {
-            if items.draw(ui, false, app.short_name(&name)) {
+        for (short, name) in unused {
+            if items.draw(ui, false, short) {
                 picked = Some(Some(name));
             }
         }
         if any {
             ui.separator();
         }
-        if items.draw(ui, false, "Open…") {
+        if items.draw(ui, false, open) {
             picked = Some(None);
         }
     });
@@ -518,9 +529,17 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
 /// entries or undo a change.
 fn draw_controls(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
+        let add =
+            ActionButton::new("Add…").hint("Pick dictionary files, or drop them on the window");
+        if add.clicked(ui) {
+            app.open_dictionaries();
+        }
         draw_available_dictionaries(app, ui);
         draw_folder_button(app, ui);
-        ui.add(egui::Label::new(RichText::new("or drop files").weak()).truncate());
+        let hint = "or drop files";
+        if button_text_width(ui, hint) <= ui.available_width() {
+            ui.weak(hint);
+        }
     });
     ui.horizontal(|ui| {
         if ui.button("Add translation…").clicked() {
