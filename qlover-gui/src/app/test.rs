@@ -3851,6 +3851,11 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
     };
     let (system, device) = (list("System keymap"), list("Device"));
     prop_assert!(!system.intersects(device), "{system} {device}");
+    let apart = device.center().y - system.center().y;
+    prop_assert!(
+        apart.abs() < 0.5 || apart >= system.height(),
+        "{system} {device}"
+    );
     let right = settings_right(width);
     for list in [system, device] {
         prop_assert!(list.right() <= right + 0.5, "{list} {right}");

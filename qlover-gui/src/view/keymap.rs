@@ -14,7 +14,10 @@ use qlover::{
 
 use super::{
     board::paint_key,
-    widgets::{MAX_KEY, ROW, confirm, draw_group, draw_items, drop_down, palette, show_frames},
+    widgets::{
+        MAX_KEY, ROW, confirm, draw_items, draw_section_line, drop_down, palette, section_title,
+        show_frames,
+    },
 };
 use crate::app::App;
 
@@ -51,7 +54,7 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
         }
     };
     let mut picked = None;
-    let label = ui.label("System keymap");
+    let label = ui.label(section_title(ui, "System keymap"));
     drop_down(ui, "keymap system", name(&shown), |ui| {
         draw_items(ui, |ui, items| {
             for system in app.session.systems() {
@@ -70,7 +73,7 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
 
 /// Draws the list of the devices whose keymap shows, which changes nothing by itself.
 fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
-    let label = ui.label("Device");
+    let label = ui.label(section_title(ui, "Device"));
     drop_down(ui, "keymap device", shown.label().to_owned(), |ui| {
         draw_items(ui, |ui, items| {
             for machine in Machine::ALL {
@@ -92,7 +95,7 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
         .unwrap_or_default();
     let labels = ["System keymap", "Device"].map(|label| {
         let wrap = Some(egui::TextWrapMode::Extend);
-        let label = egui::WidgetText::from(label);
+        let label = egui::WidgetText::from(section_title(ui, label));
         let label = label.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Body);
         label.size().x.ceil()
     });
@@ -109,6 +112,7 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
         let width = ui.available_width() - other;
         ui.horizontal(|ui| {
             ui.set_max_width(width);
+            ui.set_min_height(ROW);
             draw_keymap_system(app, ui);
         });
         if fits {
@@ -121,17 +125,19 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
             draw_keymap_machine(app, ui, machine);
         });
     }
+    draw_section_line(ui);
     if app.other_keymaps.is_none() && !app.session.has_system() {
         ui.weak("Needs the system of the profile");
         return;
     }
     let keymaps = app.shown_keymaps().clone();
-    let shared = format!("Applies to every profile that uses {}", keymaps.system());
-    draw_group(ui, "Keys", &shared);
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
         ui.horizontal_wrapped(|ui| {
-            ui.weak("Click a key to change what it presses");
+            ui.weak(format!(
+                "Click a key to change what it presses in every profile that uses {}",
+                keymaps.system()
+            ));
             let changed = keymaps.is_changed(machine);
             let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
             let reset = reset
