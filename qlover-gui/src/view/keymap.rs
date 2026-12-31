@@ -96,14 +96,12 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
         return;
     }
     let keymaps = app.shown_keymaps().clone();
-    draw_group(ui, "Keys", "Profiles with this system share them");
+    let shared = format!("Applies to every profile that uses {}", keymaps.system());
+    draw_group(ui, "Keys", &shared);
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
         ui.horizontal_wrapped(|ui| {
-            ui.weak(
-                "Click a key to pick the steno key that it presses. The last stroke is lit, and a \
-                 dot marks the keys that you changed.",
-            );
+            ui.weak("Click a key to change what it presses");
             let changed = keymaps.is_changed(machine);
             let reset = ui.add_enabled(changed, egui::Button::new("Reset keymap…"));
             let reset = reset
