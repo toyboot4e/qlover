@@ -285,7 +285,11 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
                 ("Rows", WindowLayout::Rows),
             ] {
                 let name = choice_name(name.to_owned(), choice == WindowLayout::default());
-                if layout_row(ui, choice == layout, &name, choice).clicked() && choice != layout {
+                let mut row = layout_row(ui, choice == layout, &name, choice);
+                if choice == WindowLayout::Columns && !fits_columns(ui.ctx()) {
+                    row = row.on_hover_text(NEEDS_WIDTH);
+                }
+                if row.clicked() && choice != layout {
                     app.set_app(AppSetting::Layout(choice));
                 }
             }
@@ -316,11 +320,7 @@ pub(super) fn layout_row(
     };
     let shift = if is_auto { AUTO_SHIFT } else { 0.0 };
     paint_layout(ui, center + vec2(shift, 0.0), columns, is_auto);
-    if layout == WindowLayout::Columns && !fits_columns(ui.ctx()) {
-        row.on_hover_text(NEEDS_WIDTH)
-    } else {
-        row
-    }
+    row
 }
 
 /// Paints a window that is divided into columns or rows.
