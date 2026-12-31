@@ -15,7 +15,8 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        MAX_KEY, ROW, button_text_width, confirm, draw_items, drop_down, palette, show_frames,
+        MAX_KEY, ROW, button_text_width, confirm, draw_items, drop_down_button, palette,
+        show_frames,
     },
 };
 use crate::app::App;
@@ -62,7 +63,7 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui, name_width: f32) {
     let mut picked = None;
     let label = ui.label("System");
     ui.add_space((name_width - label.rect.width()).max(0.0));
-    drop_down(ui, "keymap system", name(&shown), |ui| {
+    drop_down_button(ui, "keymap system", name(&shown), |ui| {
         draw_items(ui, |ui, items| {
             for system in app.session.systems() {
                 if items.draw(ui, system == shown, name(&system)) {
@@ -71,8 +72,7 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui, name_width: f32) {
             }
         });
     })
-    .labelled_by(label.id)
-    .on_hover_text(name(&shown));
+    .labelled_by(label.id);
     if let Some(system) = picked.filter(|system| *system != shown) {
         app.show_keymaps_of(&system);
     }
@@ -81,7 +81,7 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui, name_width: f32) {
 /// Draws the list of the protocols whose keymap shows, which changes nothing by itself.
 fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
     let label = ui.label("Protocol");
-    drop_down(ui, "keymap protocol", shown.label().to_owned(), |ui| {
+    drop_down_button(ui, "keymap protocol", shown.label().to_owned(), |ui| {
         draw_items(ui, |ui, items| {
             for machine in Machine::ALL {
                 if items.draw(ui, machine == shown, machine.label()) {
@@ -90,8 +90,7 @@ fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
             }
         });
     })
-    .labelled_by(label.id)
-    .on_hover_text("Protocol of the devices whose keys show below");
+    .labelled_by(label.id);
 }
 
 /// Draws the button to go back to the keys of the system.
@@ -156,7 +155,7 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
             ui.weak("Needs the system of the profile");
             return;
         }
-        ui.weak("Top: key on the device. Center: steno key it presses. Click to change it.")
+        ui.weak("The small name is the key on your device. Click it to pick its steno key.")
             .on_hover_text("Profiles with the same system share its keymaps");
         if !has_reset {
             draw_reset_button(app, ui, machine);

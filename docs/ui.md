@@ -46,11 +46,11 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 ## Controls
 
-- The row of a checkbox, a radio button or a profile that has it alone can be clicked anywhere, and lights up under the pointer (`check_row`, `choice_row`). It is as high as a button. (`the_whole_row_of_a_checkbox_is_clickable`, `the_whole_row_of_a_profile_is_clickable`)
+- The row of a checkbox, a radio button or a profile that has it alone can be clicked anywhere, and lights up under the pointer (`check_row`, `choice_row`). So can that of an optional source of a plugin, and of the title that opens their list (`collapsing_row`). It is as high as a button. (`the_whole_row_of_a_checkbox_is_clickable`, `the_whole_row_of_a_profile_is_clickable`)
 - A click in the row of a number starts to type it (`light_row`). (`the_whole_row_of_a_number_is_clickable`)
 - What can be clicked looks so: a button has a frame, also in a popup, where egui leaves it out (`show_frames`). Tabs, links and the items of a list that drops down have none. Neither does what is in the bar, which has a soft color behind it while it is open or under the pointer (`soft`).
 - A link has the color of links and is underlined before the pointer is on it (`draw_link`). (`links_look_like_links`)
-- One of a few choices is picked by radio buttons, each in its own row (`choice_row`), where the settings mark the default, and one of many from a list that drops down (`drop_down`). It looks like a text field and not like a button, as it holds a value. A list opens on its current item, and typing finds others. (`a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
+- One of a few choices is picked by radio buttons, each in its own row (`choice_row`), where the settings mark the default, and one of many from a list that drops down (`drop_down`). It looks like a text field and not like a button, as it holds a value. Those of the keymaps look like buttons, as they only pick what to look at (`drop_down_button`). A list opens on its current item, and typing finds others. (`a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
 - A disabled button tells why under the pointer (`on_disabled_hover_text`), unless its label does, as "Installing…".
 - What cannot be changed says so where it is listed, before the user tries: a read-only dictionary has a lock next to its name. (`read_only_dictionaries_are_marked`)
 - A symbol replaces a label only where space is short, as the gear of the settings does in a narrow bar. It then tells what it does under the pointer, and has a name for screen readers (`set_label`).

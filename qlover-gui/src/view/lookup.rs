@@ -449,7 +449,6 @@ fn draw_target(app: &App, ui: &mut Ui, target: &mut Option<usize>) {
                 }
             });
         })
-        .labelled_by(label.id)
-        .on_hover_text(name(*selected));
+        .labelled_by(label.id);
     });
 }

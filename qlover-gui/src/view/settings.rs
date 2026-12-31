@@ -459,19 +459,23 @@ pub(super) fn draw_board_list(app: &mut App, ui: &mut Ui, shape: BoardShape) -> 
     let label = card_title(ui, setting.label());
     let label = ui.label(label);
     let (mut picked, mut pointed) = (shape, None);
-    let name = value_label(&setting);
-    drop_down_over(ui, setting.key(), name.clone(), BOARDS_OPACITY, |ui| {
-        draw_items(ui, |ui, items| {
-            for choice in BoardShape::ALL {
-                if items.draw(ui, choice == shape, value_label(&Setting::Board(choice))) {
-                    picked = choice;
+    drop_down_over(
+        ui,
+        setting.key(),
+        value_label(&setting),
+        BOARDS_OPACITY,
+        |ui| {
+            draw_items(ui, |ui, items| {
+                for choice in BoardShape::ALL {
+                    if items.draw(ui, choice == shape, value_label(&Setting::Board(choice))) {
+                        picked = choice;
+                    }
                 }
-            }
-            pointed = items.hovered.or(items.focused);
-        });
-    })
-    .labelled_by(label.id)
-    .on_hover_text(name);
+                pointed = items.hovered.or(items.focused);
+            });
+        },
+    )
+    .labelled_by(label.id);
     if picked != shape {
         app.set(Setting::Board(picked));
         return None;
@@ -502,8 +506,7 @@ fn draw_list(
             }
         });
     })
-    .labelled_by(label.id)
-    .on_hover_text(value_label(setting));
+    .labelled_by(label.id);
     if picked != *setting {
         app.set(picked);
     }

@@ -469,16 +469,54 @@ pub(super) fn drop_down_over(
         ] {
             widget.weak_bg_fill = fill;
         }
-        egui::ComboBox::from_id_salt(id)
-            .selected_text(selected)
-            .truncate()
-            .height(list_height(ui))
-            .popup_style(list)
-            .icon(|ui, area, _, _| paint_chevron(ui, area.center()))
-            .show_ui(ui, items)
-            .response
+        show_list(ui, id, selected, list, items)
     })
     .inner
+}
+
+/// Draws a list as [`drop_down`] does, but like a button, as it holds no setting and only picks
+/// what to look at.
+pub(super) fn drop_down_button(
+    ui: &mut Ui,
+    id: &str,
+    selected: String,
+    items: impl FnOnce(&mut Ui),
+) -> egui::Response {
+    let list = egui::containers::menu::menu_style;
+    show_list(
+        ui,
+        id,
+        selected,
+        egui::style::StyleModifier::new(list),
+        items,
+    )
+}
+
+/// Draws a list that drops down in the style of the [`Ui`], and of its own once it is open. What is
+/// selected shows in full under the pointer if it is cut.
+fn show_list(
+    ui: &mut Ui,
+    id: &str,
+    selected: String,
+    list: egui::style::StyleModifier,
+    items: impl FnOnce(&mut Ui),
+) -> egui::Response {
+    let spacing = ui.spacing();
+    let around = 2.0 * spacing.button_padding.x + spacing.icon_spacing + spacing.icon_width;
+    let full = button_text_width(ui, &selected) + around;
+    let field = egui::ComboBox::from_id_salt(id)
+        .selected_text(selected.clone())
+        .truncate()
+        .height(list_height(ui))
+        .popup_style(list)
+        .icon(|ui, area, _, _| paint_chevron(ui, area.center()))
+        .show_ui(ui, items)
+        .response;
+    if full > field.rect.width() {
+        field.on_hover_text(selected)
+    } else {
+        field
+    }
 }
 
 /// Paints the sign of a list that drops down.
@@ -567,7 +605,12 @@ pub(super) fn light_row(ui: &Ui, id: Id) -> egui::Response {
 }
 
 /// Lets a control be clicked up to the end of its row, and sets the color `behind` it.
-fn fill_row(ui: &Ui, behind: egui::layers::ShapeIdx, control: &egui::Response, selected: bool) {
+pub(super) fn fill_row(
+    ui: &Ui,
+    behind: egui::layers::ShapeIdx,
+    control: &egui::Response,
+    selected: bool,
+) {
     let mut row = control.rect;
     row.set_right(ui.max_rect().right());
     row.set_left(row.left() - CHOICE_MARGIN);

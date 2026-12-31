@@ -1287,12 +1287,13 @@ fn the_plugins_of_the_user_update_and_uninstall(
 }
 
 /// Checks that the optional sources of a plugin show with a checkbox, in a list to open anywhere in
-/// its row if they are many, that each asks to fetch or remove its source, and that only those of
-/// the user do.
+/// its row if they are many, that each asks to fetch or remove its source anywhere in its row, and
+/// that only those of the user do.
 #[proptest(cases = 24)]
 fn optional_sources_are_fetched_and_removed(
     #[strategy(prop::collection::vec(any::<bool>(), 1..12))] fetched: Vec<bool>,
     #[strategy(0..#fetched.len())] clicked: usize,
+    #[strategy(0.0..1.0f32)] across: f32,
     is_of_user: bool,
     installing: bool,
 ) {
@@ -1354,7 +1355,15 @@ fn optional_sources_are_fetched_and_removed(
     }
     let description = format!("about {clicked}");
     prop_assert!(harness.query_by_label(&description).is_some());
-    harness.get_by_label(&name).click();
+    let check = harness.get_by_label(&name).rect();
+    let at = pos2(
+        check.left() + across * (780.0 - check.left()),
+        check.center().y,
+    );
+    harness.hover_at(at);
+    harness.run();
+    harness.drag_at(at);
+    harness.drop_at(at);
     harness.run();
     let expected = (is_of_user && !installing).then(|| (name, !fetched[clicked]));
     prop_assert_eq!(harness.state(), &Vec::from_iter(expected));
@@ -3944,6 +3953,33 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
     for list in [system, device] {
         prop_assert!(list.right() <= right + 0.5, "{list} {right}");
         prop_assert!(list.width() >= 60.0, "{list}");
+    }
+}
+
+/// Checks that what is selected in a list shows under the pointer only if it is cut.
+#[test]
+fn a_list_tells_what_is_selected_only_if_it_is_cut() {
+    for (length, is_cut) in [(1, false), (60, true)] {
+        let dir = directory();
+        let systems = dir.path().join("systems");
+        let toml = fs::read_to_string(systems.join("english/system.toml")).unwrap();
+        let name = "z".repeat(length);
+        fs::write(systems.join(format!("{name}.toml")), toml).unwrap();
+        let mut gui = Gui::new(dir.path());
+        gui.open_page(SettingsPage::Keymaps);
+        let app = gui.harness.state_mut();
+        app.show_keymaps_of(&SystemSource(name.clone().into()));
+        gui.harness.set_size(vec2(420.0, 960.0));
+        gui.run();
+        let labels = |gui: &Gui| gui.harness.query_all_by_label(&name).count();
+        assert_eq!(labels(&gui), 0);
+        let list = gui
+            .harness
+            .get_by_role_and_label(Role::ComboBox, "System")
+            .rect();
+        gui.harness.hover_at(list.center());
+        gui.harness.run_steps(64);
+        assert_eq!(labels(&gui), usize::from(is_cut), "{name}");
     }
 }
 

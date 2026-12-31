@@ -15,8 +15,8 @@ use qlover::config::{
 
 use super::widgets::{
     DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row, collapsing_row, confirm,
-    draw_error, draw_field_row, draw_group, draw_link, draw_section, draw_section_line, palette,
-    section_title, set_label,
+    draw_error, draw_field_row, draw_group, draw_link, draw_section, draw_section_line, fill_row,
+    palette, section_title, set_label,
 };
 use crate::app::{App, GitMissing, InstallFailure, Installed};
 
@@ -411,8 +411,10 @@ fn draw_source<'a>(
         .is_some_and(|(dir, name)| dir == plugin && name == source.name);
     let is_of_user = is_of_user(plugin, list.dirs);
     let mut on = source.fetched != is_changing;
+    let behind = ui.painter().add(egui::Shape::Noop);
     let row = ui.horizontal(|ui| {
         ui.set_min_height(ROW);
+        ui.spacing_mut().interact_size.y = ROW;
         let enabled = is_of_user && !list.installing;
         let check = ui
             .add_enabled(enabled, egui::Checkbox::new(&mut on, source.name))
@@ -426,13 +428,22 @@ fn draw_source<'a>(
             } else {
                 "Only plugins in the default folder can change"
             });
+        // The description comes later, so that it still shows in full under the pointer.
+        if enabled {
+            fill_row(ui, behind, &check, false);
+        }
         let text = match (is_changing, source.fetched) {
             (true, false) => "Downloading…",
             (true, true) => "Removing…",
             _ => source.description.unwrap_or_default(),
         };
         let id = ("source", plugin, source.name);
-        LongText::new(ui, id, RichText::new(text).weak()).show(ui);
+        let text = LongText::new(ui, id, RichText::new(text).weak());
+        LongText {
+            selectable: false,
+            ..text
+        }
+        .show(ui);
         check.changed()
     });
     row.inner.then_some(PluginsAction::SetSource {
