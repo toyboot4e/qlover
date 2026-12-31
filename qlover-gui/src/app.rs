@@ -23,7 +23,7 @@ use qlover::{
         app::{AppSetting, AppSettings, Appearance},
         plugin::{
             PluginCommand,
-            child::{self, CommandError},
+            child::{self, CommandError, RunCommand},
         },
         portable,
     },
@@ -292,7 +292,7 @@ pub(crate) struct App {
     /// Why the last installation or update failed, if it did.
     pub install_error: Option<InstallFailure>,
     /// Installs or updates plugins, passing on each line that it prints. Tests replace it.
-    pub install_plugin: InstallPlugin,
+    pub install_plugin: RunCommand,
     /// Returns the folder for the plugin of a URL if something is there. Tests replace it.
     pub taken_dir: fn(&str) -> Option<PathBuf>,
     /// Plugin that the user is asked whether to replace, if any.
@@ -460,14 +460,9 @@ fn show_folder(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Function that runs a command, `install`, `reinstall`, `update` or `uninstall`, on the URL or the
-/// name of a plugin, or `fetch` or `unfetch` on its folder and a source, passing on each line that
-/// it prints. An empty name is that of all plugins.
-type InstallPlugin = fn(&str, &str, Option<&str>, &dyn Fn(String)) -> Result<(), CommandError>;
-
 /// Command on plugins that runs in another thread.
 struct Installing {
-    /// Command, as in [`InstallPlugin`].
+    /// Command, as in [`RunCommand`].
     command: &'static str,
     /// URL, name or folder that the command is run on.
     target: String,
@@ -2069,13 +2064,7 @@ impl App {
         };
         let is_update = command == "update";
         let plugin = source.is_some().then(|| PathBuf::from(&target));
-        let done = match command {
-            "update" => "updated",
-            "uninstall" => "uninstalled",
-            "fetch" => "downloaded",
-            "unfetch" => "removed",
-            _ => "installed",
-        };
+        let done = child::done(command);
         match installed {
             Ok(()) => {
                 if done == "installed" && self.plugin_url.trim() == target {

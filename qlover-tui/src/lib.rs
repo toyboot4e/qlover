@@ -78,6 +78,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
         app.restore(AppState::load(&path));
     }
     app.report(problems);
+    app.welcome();
     app.check_permission();
     if let Some(permission) = app.permissions.missing() {
         permission.prompt();

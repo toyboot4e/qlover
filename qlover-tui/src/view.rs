@@ -6,7 +6,9 @@ mod test;
 use jiff::civil::Time;
 use qlover::{
     EntryField,
-    config::{DEFAULT_PROFILE, DictionaryConfig, Setting, SystemSource},
+    config::{
+        DEFAULT_PLUGIN, DEFAULT_PROFILE, DictionaryConfig, Setting, SystemSource, shorten_home,
+    },
     input::{self, DeviceRow, DeviceState, Health},
     model::{
         board::{BoardKey, KEY},
@@ -26,7 +28,8 @@ use ratatui::{
 };
 
 use crate::app::{
-    App, ENTRIES_SHOWN, Entry, EntryList, Input, KeyList, LogTab, Target, Window, pressed_name,
+    App, ENTRIES_SHOWN, Entry, EntryList, Input, KeyList, LogTab, PluginRow, Target, Window,
+    folder_name, pressed_name,
 };
 
 /// Longest line of a note on a setting.
@@ -96,6 +99,11 @@ const KEYS: &[(char, &str, &str)] = &[
         'k',
         "Keymap",
         "change the steno keys that the keys of a device press",
+    ),
+    (
+        'u',
+        "Plugins",
+        "install, update and uninstall plugins, such as systems",
     ),
     ('e', "Settings", "change the settings of the profile"),
     ('s', "Suggestions", "show the outlines of the last words"),
@@ -268,7 +276,7 @@ fn permission_lines(app: &App, width: usize) -> Vec<Item> {
 /// Splits a text into lines of at most a number of characters, between words.
 fn words(text: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::<String>::new();
-    for word in text.split(' ').filter(|word| !word.is_empty()) {
+    for word in text.split_whitespace() {
         match lines.last_mut() {
             Some(line) if line.chars().count() + 1 + word.chars().count() <= width => {
                 line.push(' ');
@@ -753,6 +761,60 @@ fn entry_lines(app: &App, list: &EntryList) -> Vec<Item> {
     lines
 }
 
+/// Returns the lines of the plugins, with more on the selected one and what runs below them.
+fn plugin_lines(app: &App, selected: usize) -> Vec<Item> {
+    let rows = app.plugin_rows();
+    let reason = |row: &PluginRow| match row {
+        PluginRow::Broken { error, .. } => words(error, NOTE_WIDTH),
+        PluginRow::Plugin { dir, .. } => words(&shorten_home(dir), NOTE_WIDTH),
+        PluginRow::Source { description, .. } => words(description, NOTE_WIDTH),
+    };
+    let mut reasons = rows.iter().map(reason).collect::<Vec<_>>();
+    // They keep their place, so that the window does not move.
+    let height = reasons.iter().map(Vec::len).max().unwrap_or(0);
+    let line = |(i, row): (usize, PluginRow)| {
+        let line = match row {
+            PluginRow::Broken { dir, error } => {
+                let name = dir.as_deref().map_or(error, folder_name);
+                Line::from(vec![name.bold(), "  not loaded".red()])
+            }
+            PluginRow::Plugin { dir, has } => {
+                Line::from(vec![folder_name(&dir).bold(), format!("  {has}").dim()])
+            }
+            PluginRow::Source {
+                name,
+                description,
+                fetched,
+                ..
+            } => {
+                let mut line = switch(fetched, &name);
+                line.spans.insert(0, "  ".into());
+                line.push_span(format!("  {description}").dim());
+                line
+            }
+        };
+        (highlight(line, i == selected), Some(Target::Row(i)))
+    };
+    let mut lines = rows.into_iter().enumerate().map(line).collect::<Vec<_>>();
+    if lines.is_empty() {
+        lines.push(text_line("no plugins"));
+    } else {
+        let mut reason = if selected < reasons.len() {
+            reasons.swap_remove(selected)
+        } else {
+            Vec::new()
+        };
+        reason.resize(height, String::new());
+        lines.push(text_line(""));
+        lines.extend(reason.iter().map(|line| text_line(line)));
+    }
+    if let Some((command, name)) = app.plugin_command() {
+        let line = Line::from(format!("running: {command} {name}…")).yellow();
+        lines.push((line, None));
+    }
+    lines
+}
+
 /// Returns the lines of the keys of a kind of device, with what they press.
 fn key_lines(app: &App, list: &KeyList) -> Vec<Item> {
     let KeyList {
@@ -863,14 +925,17 @@ fn window_content(app: &App, window: &Window) -> Content {
             };
             // The help tells the others only, to fit on a small terminal.
             let keys = KEYS.iter().filter(|key| key.0 != '?');
-            let mut lines = keys.map(line).collect::<Vec<_>>();
+            let mut lines = Vec::new();
             if app.session.inputs().keyboard {
                 let hint = "Hold shift for these, as other letters are strokes until ctrl+o.";
                 lines.push((Line::from(hint).yellow(), None));
-            } else {
-                lines.push(text_line("tab and the arrows select, enter acts"));
             }
-            let title = concat!("Keys of Qlover ", env!("CARGO_PKG_VERSION"));
+            lines.extend(keys.map(line));
+            let title = concat!(
+                "Keys of Qlover ",
+                env!("CARGO_PKG_VERSION"),
+                ", also tab, arrows and enter"
+            );
             (title, lines, vec![("any key", "close", CLOSE.2)])
         }
         Window::Lookup {
@@ -994,6 +1059,63 @@ fn window_content(app: &App, window: &Window) -> Content {
             }
             hints.push(CLOSE);
             ("Keymap", key_lines(app, list), hints)
+        }
+        Window::Plugins { selected } => {
+            let hints = vec![
+                letter("a", 'a', "install"),
+                letter("u", 'u', "update"),
+                letter("U", 'U', "update all"),
+                letter("r", 'r', "reinstall"),
+                letter("x", 'x', "uninstall"),
+                letter("space", ' ', "source on/off"),
+                letter("l", 'l', "reload"),
+                CLOSE,
+            ];
+            ("Plugins", plugin_lines(app, *selected), hints)
+        }
+        Window::InstallPlugin(url) => {
+            let lines = vec![
+                (input_line("URL", url, true), None),
+                text_line("of the git repository of the plugin"),
+            ];
+            ("Install plugin", lines, vec![enter("install"), BACK])
+        }
+        Window::ReplacePlugin { dir, .. } => {
+            let name = folder_name(dir);
+            let lines = vec![
+                (Line::from(format!("Replace {name} with a new copy?")), None),
+                text_line("Changes in its folder are lost:"),
+                text_line(&shorten_home(dir)),
+            ];
+            ("Reinstall plugin", lines, vec![enter("replace"), BACK])
+        }
+        Window::UninstallPlugin(dir) => {
+            let mut lines = vec![(Line::from(format!("Uninstall {}?", folder_name(dir))), None)];
+            if app.session.has_system_in(dir) {
+                let system = app.session.system_name();
+                let line = format!("The system in use, {system}, comes from it.");
+                lines.push((Line::from(line).yellow(), None));
+            }
+            lines.push(text_line(
+                "Its folder is deleted, and changes in it are lost:",
+            ));
+            lines.push(text_line(&shorten_home(dir)));
+            ("Uninstall plugin", lines, vec![enter("uninstall"), BACK])
+        }
+        Window::Welcome => {
+            let lines = vec![
+                (
+                    Line::from("Qlover needs a steno system to translate strokes."),
+                    None,
+                ),
+                (
+                    Line::from(format!("{DEFAULT_PLUGIN} has some to get started.")),
+                    None,
+                ),
+                text_line("u can install it later"),
+            ];
+            let hints = vec![enter("install it"), ("esc", "dismiss", CLOSE.2)];
+            ("Welcome to Qlover", lines, hints)
         }
         Window::PickKey { list, selected } => {
             let (bit, name) = &list.keys()[list.selected];

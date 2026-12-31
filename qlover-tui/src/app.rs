@@ -6,7 +6,9 @@ pub(crate) mod test;
 use std::{
     collections::VecDeque,
     num::NonZeroUsize,
-    sync::Arc,
+    path::{Path, PathBuf},
+    sync::{Arc, mpsc},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -15,8 +17,12 @@ use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
     cli::Args,
     config::{
-        ConfigError, DictionaryConfig, DictionarySource, Setting, Setup, SpacePlacement,
-        SystemSource,
+        ConfigError, DEFAULT_PLUGIN_URL, DictionaryConfig, DictionarySource, Setting, Setup,
+        SpacePlacement, SystemSource,
+        plugin::{
+            PluginCommand,
+            child::{self, CommandError, RunCommand},
+        },
     },
     hidapi::HidApi,
     input::{
@@ -215,6 +221,70 @@ impl EntryList {
     }
 }
 
+/// Row of the list of plugins.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PluginRow {
+    /// Plugin that is not valid, or a folder of plugins that cannot be read.
+    Broken {
+        /// Folder of the plugin, if it is one.
+        dir: Option<PathBuf>,
+        /// What is wrong with it.
+        error: String,
+    },
+    /// Valid plugin.
+    Plugin {
+        /// Folder of the plugin.
+        dir: PathBuf,
+        /// Names of its systems and dictionaries.
+        has: String,
+    },
+    /// Optional source of the plugin above.
+    Source {
+        /// Folder of the plugin.
+        dir: PathBuf,
+        /// Name of the source.
+        name: String,
+        /// What it is for, if the plugin tells.
+        description: String,
+        /// Whether it is there.
+        fetched: bool,
+    },
+}
+
+impl PluginRow {
+    /// Returns the folder of the plugin.
+    pub(crate) fn dir(&self) -> Option<&Path> {
+        match self {
+            Self::Broken { dir, .. } => dir.as_deref(),
+            Self::Plugin { dir, .. } | Self::Source { dir, .. } => Some(dir),
+        }
+    }
+}
+
+/// Returns the name of a folder, which is that of the plugin in it.
+pub(crate) fn folder_name(dir: &Path) -> String {
+    let name = dir.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
+/// What a command on plugins tells.
+enum Told {
+    /// It printed a line.
+    Line(String),
+    /// It ended.
+    Done(Result<(), CommandError>),
+}
+
+/// Command on plugins that runs in another thread.
+struct Running {
+    /// Command, as [`child::run_command`] takes it.
+    command: &'static str,
+    /// Name of the plugin or source that it is on, or `all plugins`.
+    name: String,
+    /// Receives what it tells.
+    told: mpsc::Receiver<Told>,
+}
+
 /// Keys of a kind of device, with the steno keys that they press in a system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct KeyList {
@@ -342,6 +412,24 @@ pub(crate) enum Window {
     },
     /// Asks to confirm giving up the changes of a keymap.
     ResetKeymap(KeyList),
+    /// Lists the plugins to change them.
+    Plugins {
+        /// Position of the selected row of [`App::plugin_rows`].
+        selected: usize,
+    },
+    /// Asks for the URL of a plugin to install.
+    InstallPlugin(Input),
+    /// Asks to confirm replacing a plugin with a new copy.
+    ReplacePlugin {
+        /// Folder of the plugin.
+        dir: PathBuf,
+        /// URL to install from, or the name of the plugin to clone it from where it came from.
+        target: String,
+    },
+    /// Asks to confirm uninstalling the plugin of a folder.
+    UninstallPlugin(PathBuf),
+    /// Offers a new user to install the first system.
+    Welcome,
     /// Asks for a dictionary to add.
     AddDictionary {
         /// Path or name typed so far.
@@ -485,6 +573,12 @@ pub(crate) struct App {
     pub targets: Vec<(Rect, Target)>,
     /// What the keys selected while no window is open, if anything.
     pub focus: Option<Target>,
+    /// Command on plugins that runs, if any.
+    running: Option<Running>,
+    /// Runs a command on plugins. Tests replace it.
+    pub run_plugin_command: RunCommand,
+    /// Returns the folder for the plugin of a URL if something is there. Tests replace it.
+    pub taken_dir: fn(&str) -> Option<PathBuf>,
     /// Whether the user quit.
     pub quit: bool,
 }
@@ -519,6 +613,9 @@ impl App {
             history: History::default(),
             targets: Vec::new(),
             focus: None,
+            running: None,
+            run_plugin_command: child::run_command,
+            taken_dir: PluginCommand::taken_dir,
             quit: false,
         }
     }
@@ -617,6 +714,7 @@ impl App {
             Window::Keymap(list) => Some(list.selected),
             Window::Dictionaries { selected }
             | Window::PickKey { selected, .. }
+            | Window::Plugins { selected }
             | Window::Settings { selected }
             | Window::Choices { selected, .. }
             | Window::Profiles { selected }
@@ -642,6 +740,7 @@ impl App {
             Some(
                 Window::Dictionaries { selected }
                 | Window::PickKey { selected, .. }
+                | Window::Plugins { selected }
                 | Window::Settings { selected }
                 | Window::Choices { selected, .. }
                 | Window::Profiles { selected }
@@ -755,6 +854,7 @@ impl App {
             KeyCode::Char('e') => self.open(Window::Settings { selected: 0 }),
             KeyCode::Char('p') => self.open_profiles(),
             KeyCode::Char('k') => self.open_keymap(),
+            KeyCode::Char('u') => self.open(Window::Plugins { selected: 0 }),
             KeyCode::Char('i') => self.open(Window::Devices { selected: 0 }),
             KeyCode::Char('c') => self.open_config_dir(),
             KeyCode::Char('g') => self.toggle_permissions(),
@@ -915,6 +1015,12 @@ impl App {
         if code == KeyCode::Esc {
             match self.window.take() {
                 Some(Window::EditEntry { list, .. }) => self.list_entries(list),
+                Some(
+                    Window::InstallPlugin(_)
+                    | Window::ReplacePlugin { .. }
+                    | Window::UninstallPlugin(_),
+                ) => self.open(Window::Plugins { selected: 0 }),
+                Some(Window::Welcome) => self.dismiss_welcome(),
                 Some(Window::PickKey { list, .. } | Window::ResetKeymap(list)) => {
                     self.open(Window::Keymap(list));
                 }
@@ -954,6 +1060,32 @@ impl App {
             Window::Entries(_) => self.entries_key(code),
             Window::EditEntry { .. } => self.edit_entry_key(code),
             Window::Keymap(_) => self.keymap_key(code),
+            Window::Plugins { selected } => {
+                let selected = *selected;
+                self.plugins_key(code, selected);
+            }
+            Window::InstallPlugin(url) if code == KeyCode::Enter => {
+                let target = url.text.trim().to_owned();
+                if target.is_empty() {
+                    self.open(Window::Plugins { selected: 0 });
+                } else if let Some(dir) = (self.taken_dir)(&target) {
+                    self.open(Window::ReplacePlugin { dir, target });
+                } else {
+                    self.run_on_plugins("install", target, None);
+                }
+            }
+            Window::ReplacePlugin { target, .. } if code == KeyCode::Enter => {
+                let target = target.clone();
+                self.run_on_plugins("reinstall", target, None);
+            }
+            Window::UninstallPlugin(dir) if code == KeyCode::Enter => {
+                let name = folder_name(dir);
+                self.run_on_plugins("uninstall", name, None);
+            }
+            Window::Welcome if code == KeyCode::Enter => {
+                self.run_on_plugins("install", DEFAULT_PLUGIN_URL.to_owned(), None);
+            }
+            Window::ReplacePlugin { .. } | Window::UninstallPlugin(_) | Window::Welcome => {}
             Window::PickKey { list, selected } => {
                 let choices = list.choices();
                 match code {
@@ -1129,6 +1261,7 @@ impl App {
             }
             Window::AddDictionary { source: input, .. }
             | Window::RenameDictionary { name: input, .. }
+            | Window::InstallPlugin(input)
             | Window::ConfigDir(input)
             | Window::NewProfile { name: input, .. }
             | Window::RenameProfile { name: input, .. } => {
@@ -1158,6 +1291,199 @@ impl App {
                     EntryField::Text => text.key(code),
                 },
             },
+        }
+    }
+
+    /// Offers to install the first system if there is none, unless the user dismissed that.
+    pub(crate) fn welcome(&mut self) {
+        let is_dismissed = self.state.as_ref().is_some_and(AppState::welcome_dismissed);
+        if !is_dismissed && self.session.needs_default_plugin() {
+            self.open(Window::Welcome);
+        }
+    }
+
+    /// Closes the welcome, also in later runs.
+    fn dismiss_welcome(&mut self) {
+        self.close();
+        if let Some(Err(e)) = self.state.as_mut().map(AppState::dismiss_welcome) {
+            self.fail("state not saved", e);
+        }
+    }
+
+    /// Returns the plugins that are not valid and then the others, each with its optional sources
+    /// below it.
+    pub(crate) fn plugin_rows(&self) -> Vec<PluginRow> {
+        let errors = self.session.plugin_errors().iter();
+        let mut rows = errors
+            .map(|e| PluginRow::Broken {
+                dir: e.plugin_dir().map(Path::to_owned),
+                error: e.describe(),
+            })
+            .collect::<Vec<_>>();
+        let systems = self.session.systems();
+        for plugin in self.session.plugins() {
+            let is_ready = |name: &&str| {
+                let name = format!("{}/{name}", plugin.name());
+                systems.iter().any(|system| system.0 == Path::new(&name))
+            };
+            let ready = plugin.system_names().filter(is_ready);
+            let has = ready.chain(plugin.dictionary_names()).collect::<Vec<_>>();
+            rows.push(PluginRow::Plugin {
+                dir: plugin.dir().to_owned(),
+                has: has.join(", "),
+            });
+            rows.extend(plugin.optional_sources().map(|source| PluginRow::Source {
+                dir: plugin.dir().to_owned(),
+                name: source.name.to_owned(),
+                description: source.description.unwrap_or_default().to_owned(),
+                fetched: source.fetched,
+            }));
+        }
+        rows
+    }
+
+    /// Returns the command that runs on plugins with what it is on, if any.
+    pub(crate) fn plugin_command(&self) -> Option<(&'static str, &str)> {
+        self.running.as_ref().map(|r| (r.command, r.name.as_str()))
+    }
+
+    /// Changes the plugins by a key, given the position of the selected row.
+    fn plugins_key(&mut self, code: KeyCode, selected: usize) {
+        let mut rows = self.plugin_rows();
+        let select = |selected| Some(Window::Plugins { selected });
+        match code {
+            KeyCode::Up | KeyCode::Char('k') => self.window = select(selected.saturating_sub(1)),
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.window = select((selected + 1).min(rows.len().saturating_sub(1)));
+            }
+            KeyCode::Char('a') => {
+                // Most users start with it.
+                let url = if self.session.has_default_plugin() {
+                    String::new()
+                } else {
+                    DEFAULT_PLUGIN_URL.to_owned()
+                };
+                self.open(Window::InstallPlugin(Input::selected(url)));
+            }
+            KeyCode::Char('U') => self.run_on_plugins("update", String::new(), None),
+            KeyCode::Char('l') => {
+                let update = self.session.reload_plugins();
+                self.reload_in_plugins(update);
+            }
+            KeyCode::Char('q') => self.close(),
+            KeyCode::Char('u' | 'r' | 'x' | ' ') | KeyCode::Delete | KeyCode::Enter
+                if selected < rows.len() =>
+            {
+                let row = rows.swap_remove(selected);
+                self.plugin_key(code, row);
+            }
+            _ => {}
+        }
+    }
+
+    /// Changes the plugin or the source of a row by a key.
+    fn plugin_key(&mut self, code: KeyCode, row: PluginRow) {
+        let Some(dir) = row.dir().map(Path::to_owned) else {
+            return;
+        };
+        let name = folder_name(&dir);
+        let dirs = self.session.config().plugins_dirs();
+        if !dirs.iter().any(|d| d.can_change(&dir)) {
+            let message = format!("not changed, {name}: only plugins in the default folder can");
+            self.problem = Some(message);
+            return;
+        }
+        match (code, row) {
+            (KeyCode::Char('u'), _) => self.run_on_plugins("update", name, None),
+            (KeyCode::Char('r'), _) => self.open(Window::ReplacePlugin { dir, target: name }),
+            (KeyCode::Char('x') | KeyCode::Delete, _) => self.open(Window::UninstallPlugin(dir)),
+            (_, PluginRow::Source { name, fetched, .. }) => {
+                let command = if fetched { "unfetch" } else { "fetch" };
+                self.run_on_plugins(command, dir.to_string_lossy().into_owned(), Some(name));
+            }
+            _ => {}
+        }
+    }
+
+    /// Runs a command on plugins in another thread, as they are downloaded, and shows the plugins.
+    /// One runs at a time.
+    fn run_on_plugins(&mut self, command: &'static str, target: String, source: Option<String>) {
+        let selected = match self.window {
+            Some(Window::Plugins { selected }) => selected,
+            _ => 0,
+        };
+        self.open(Window::Plugins { selected });
+        if self.running.is_some() {
+            self.problem = Some("busy with a plugin".to_owned());
+            return;
+        }
+        let of_source = source.as_deref().unwrap_or_default();
+        let line = format!("qlover plugin {command} {target} {of_source}");
+        self.push(Entry::Message(line.trim_end().to_owned()));
+        let name = match &source {
+            Some(source) => source,
+            None if target.is_empty() => "all plugins",
+            None => PluginCommand::plugin_name(&target).unwrap_or(&target),
+        };
+        let name = name.to_owned();
+        let (tell, told) = mpsc::channel();
+        let run = self.run_plugin_command;
+        thread::spawn(move || {
+            // The user may have quit by now.
+            let result = run(command, &target, source.as_deref(), &|line| {
+                let _ = tell.send(Told::Line(line));
+            });
+            let _ = tell.send(Told::Done(result));
+        });
+        self.running = Some(Running {
+            command,
+            name,
+            told,
+        });
+    }
+
+    /// Logs what the command on plugins tells. Once it ends, reads the plugins again, or tells why
+    /// it failed.
+    pub(crate) fn follow_plugins(&mut self) {
+        let result = loop {
+            let Some(told) = self.running.as_ref().map(|r| r.told.try_recv()) else {
+                return;
+            };
+            match told {
+                Ok(Told::Line(line)) => self.push(Entry::Message(line)),
+                Ok(Told::Done(result)) => break result,
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(e) => break Err(CommandError::Failed(e.to_string())),
+            }
+        };
+        let Some(Running { command, name, .. }) = self.running.take() else {
+            return;
+        };
+        let done = child::done(command);
+        let failed = result.is_err();
+        // Others may be updated, or a part of this one.
+        if !failed || command == "update" {
+            let update = self.session.reload_plugins();
+            self.reload_in_plugins(update);
+        }
+        match result {
+            Ok(()) => self.push(Entry::Message(format!("{done} {name}"))),
+            Err(e) => self.fail(&format!("{name} not {done}"), e),
+        }
+    }
+
+    /// Takes in the plugins that were read again, and shows them if they were on the screen.
+    fn reload_in_plugins(&mut self, update: Result<Update, ConfigError>) {
+        let selected = match self.window {
+            Some(Window::Plugins { selected }) => Some(selected),
+            _ => None,
+        };
+        self.reload(update, "plugins");
+        if let Some(selected) = selected {
+            let last = self.plugin_rows().len().saturating_sub(1);
+            self.open(Window::Plugins {
+                selected: selected.min(last),
+            });
         }
     }
 
@@ -1824,6 +2150,7 @@ impl App {
     /// Takes in the commands of the engine, and makes it look for devices every now and then.
     pub(crate) fn update(&mut self, hid: &mut HidApi) {
         self.run_remote_commands();
+        self.follow_plugins();
         self.check_permission();
         for command in self.engine.poll() {
             self.command(command);
@@ -1937,7 +2264,8 @@ impl App {
     /// Logs an error with its sources, and shows it in the open window.
     fn fail(&mut self, message: &str, e: impl Into<anyhow::Error>) {
         let message = format!("{message}: {:#}", e.into());
-        self.problem = Some(message.clone());
+        // A window that opens later has nothing to do with it.
+        self.problem = self.window.is_some().then(|| message.clone());
         self.error(message);
     }
 

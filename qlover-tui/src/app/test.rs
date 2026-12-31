@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    fs,
+    fs, io,
     path::Path,
     time::{Duration, Instant},
 };
@@ -1545,4 +1545,128 @@ fn a_key_presses_the_steno_key_picked_for_it() {
     press(&mut app, KeyCode::Enter);
     let keys = app.session.device_keys(Machine::PloverHid);
     assert_eq!(keys.get(bit), Some(steno_key));
+}
+
+/// Adds a plugin with an optional source, which is there or not, and one that is not valid.
+pub(crate) fn write_plugins(dir: &Path, fetched: bool) {
+    let mine = dir.join("plugins/mine");
+    let files = mine.join("sources/words");
+    fs::create_dir_all(if fetched { &files } else { &mine }).unwrap();
+    let rev = "0".repeat(40);
+    let toml = format!(
+        "[sources.words]\ngit = \"url\"\nrev = {rev:?}\noptional = true\ndescription = \"More words\"\n"
+    );
+    fs::write(mine.join("plugin.toml"), toml).unwrap();
+    fs::create_dir_all(dir.join("plugins/typo")).unwrap();
+    fs::write(dir.join("plugins/typo/plugin.toml"), "system = 1\n").unwrap();
+}
+
+/// Waits for the command on plugins to end.
+fn wait_for_plugins(app: &mut App) {
+    let start = Instant::now();
+    while app.plugin_command().is_some() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        app.follow_plugins();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Checks that each key runs its command on the plugin of the selected row, and that the list stays
+/// open and tells of a failure only.
+#[proptest(cases = 32)]
+fn a_key_runs_its_command_on_the_selected_plugin(
+    #[strategy(0..3usize)] row: usize,
+    #[strategy(prop::sample::select("uUrx ".chars().collect::<Vec<_>>()))] key: char,
+    fetched: bool,
+    fails: bool,
+) {
+    let dir = directory();
+    write_plugins(dir.path(), fetched);
+    let mut app = app(dir.path());
+    app.run_plugin_command = if fails {
+        |_, _, _, _| Err(io::Error::other("offline").into())
+    } else {
+        |_, _, _, print| {
+            print("a line".to_owned());
+            Ok(())
+        }
+    };
+    press(&mut app, KeyCode::Char('u'));
+    (0..row).for_each(|_| press(&mut app, KeyCode::Down));
+    press(&mut app, KeyCode::Char(key));
+    if key == 'r' || key == 'x' {
+        prop_assert_eq!(app.plugin_command(), None);
+        press(&mut app, KeyCode::Enter);
+    }
+    let name = if row == 0 { "typo" } else { "mine" };
+    let source = if fetched { "unfetch" } else { "fetch" };
+    let expected = match key {
+        'u' => Some(("update", name)),
+        'U' => Some(("update", "all plugins")),
+        'r' => Some(("reinstall", name)),
+        'x' => Some(("uninstall", name)),
+        _ => (row == 2).then_some((source, "words")),
+    };
+    prop_assert_eq!(app.plugin_command(), expected);
+    wait_for_plugins(&mut app);
+    prop_assert!(
+        matches!(app.window, Some(Window::Plugins { .. })),
+        "{:?}",
+        app.window
+    );
+    prop_assert_eq!(app.problem.is_some(), fails && expected.is_some());
+    let line = Entry::Message("a line".to_owned());
+    prop_assert_eq!(
+        messages(&app).contains(&&line),
+        !fails && expected.is_some()
+    );
+}
+
+#[test]
+fn a_plugin_that_is_there_is_replaced_only_if_the_user_agrees() {
+    let dir = directory();
+    let mut app = app(dir.path());
+    app.run_plugin_command = |_, _, _, _| Ok(());
+    app.taken_dir = |url| (url == "host/taken").then(|| "plugins/taken".into());
+    for (url, command) in [("host/taken", "reinstall"), ("host/new", "install")] {
+        press(&mut app, KeyCode::Char('u'));
+        press(&mut app, KeyCode::Char('a'));
+        // The default URL is selected, so that typing replaces it.
+        type_text(&mut app, url);
+        press(&mut app, KeyCode::Enter);
+        if command == "reinstall" {
+            assert!(matches!(app.window, Some(Window::ReplacePlugin { .. })));
+            press(&mut app, KeyCode::Enter);
+        }
+        assert_eq!(app.plugin_command().unwrap().0, command);
+        wait_for_plugins(&mut app);
+        press(&mut app, KeyCode::Esc);
+    }
+}
+
+#[test]
+fn the_welcome_installs_the_first_system_until_it_is_dismissed() {
+    let dir = directory();
+    let config = "[profiles.default]\nsystem = \"qlover-defaults/lapwing\"\n";
+    fs::write(dir.path().join("config.toml"), config).unwrap();
+    let start = || {
+        let config = Config::load_dir(dir.path()).unwrap();
+        let mut app = App::new(Setup::start(config, None).unwrap().0);
+        app.restore(AppState::load(&dir.path().join("state.toml")));
+        app.fail("profile not fully loaded", io::Error::other("no system"));
+        app.welcome();
+        assert_eq!(app.problem, None);
+        app
+    };
+    let mut app = start();
+    assert_eq!(app.window, Some(Window::Welcome));
+    app.run_plugin_command = |_, _, _, _| Ok(());
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.plugin_command(), Some(("install", "qlover-defaults")));
+    wait_for_plugins(&mut app);
+
+    let mut app = start();
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.window, None);
+    assert_eq!(start().window, None);
 }

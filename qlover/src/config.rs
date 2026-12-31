@@ -1591,6 +1591,12 @@ impl PluginsDir {
             Self::Variable(path) | Self::User(path) | Self::Program(path) => path,
         }
     }
+
+    /// Returns whether the plugin of a folder is in the folder that `qlover plugin install`
+    /// installs into, which are the plugins that Qlover can update and uninstall.
+    pub fn can_change(&self, plugin: &Path) -> bool {
+        matches!(self, Self::User(path) if plugin.parent() == Some(path.as_path()))
+    }
 }
 
 impl Config {

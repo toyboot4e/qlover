@@ -24,4 +24,4 @@ source: qlover-tui/src/view/test.rs
 "│           │  H-       H-                                                             │           │"
 "╰───────────╰─ enter: pick  x: default  tab: protocol  s: system  r: reset  esc: close ╯───────────╯"
 "l Lookup  f Edit entries  a Add translation  d Dictionaries  p Profiles  i Devices  k Keymap        "
-"e Settings  s Suggestions  o Enable steno  ? Keys  q Quit                                           "
+"u Plugins  e Settings  s Suggestions  o Enable steno  ? Keys  q Quit                                "

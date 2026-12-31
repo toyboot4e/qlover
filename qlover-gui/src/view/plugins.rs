@@ -291,8 +291,7 @@ fn folder_name(dir: &Path) -> String {
 /// Returns whether the plugin of a folder is in that of the user, which qlover can uninstall. It
 /// can update it too if it is a git checkout.
 fn is_of_user(plugin: &Path, dirs: &[PluginsDir]) -> bool {
-    dirs.iter()
-        .any(|dir| matches!(dir, PluginsDir::User(path) if plugin.parent() == Some(path.as_path())))
+    dirs.iter().any(|dir| dir.can_change(plugin))
 }
 
 /// Draws the name of the plugin of a folder with its systems, and on the right the buttons to

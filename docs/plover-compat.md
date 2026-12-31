@@ -59,6 +59,8 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Dictionaries can be enabled, added at any place, created, renamed, removed and moved in the TUI and the GUI, which save
   them to the profile, tell which ones could not be read or have entries that do not fit the system, and list the
   entries of each.
+- Plugins, which bring systems and dictionaries, can be installed, updated and uninstalled in the TUI (`u`) and the GUI,
+  which offer a new user the first one.
 - Profiles, which Plover lacks, can be switched, added, copied, renamed, moved and removed in the TUI (`p`) and the
   GUI, which also list the devices.
 - `{PLOVER:suggestions}` shows the suggestions, `{PLOVER:configure}` opens the settings of the profile, and `{PLOVER:focus}` brings the
@@ -93,9 +95,8 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
   match Plover's; all three go through the Plover HID keymap of the system. The keyboard is captured only as long as
   typing is on, and keys held with a modifier pass. `chord_mode = "arpeggiate"` strokes the keys pressed one after
   another once the space bar follows.
-- The TUI (`k`) and the GUI change the steno key that each key of a device presses, for every profile with the system.
 - Keymap: the table `keymap` changes which device keys press a steno key, for each system and machine as in Plover, and
-  so does the GUI.
+  so do the TUI (`k`) and the GUI.
 - Application: `start_minimized` in the table `app`, for the GUI, and a tray icon. On Linux, the desktop needs
   a host for `StatusNotifierItem`, which GNOME has as an extension, and closing the window on Wayland quits.
 - Plugins that Lapwing needs: `=repeat_last_translation:<n>` of `plover-last-translation`, `{:stitch:…}` and

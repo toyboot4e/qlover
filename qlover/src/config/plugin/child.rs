@@ -22,6 +22,20 @@ pub enum CommandError {
     Io(#[from] io::Error),
 }
 
+/// Function that runs a command as [`run_command`] does, which tests replace.
+pub type RunCommand = fn(&str, &str, Option<&str>, &dyn Fn(String)) -> Result<(), CommandError>;
+
+/// Returns what a command of [`run_command`] has done to a plugin or a source once it ends.
+pub fn done(command: &str) -> &'static str {
+    match command {
+        "update" => "updated",
+        "uninstall" => "uninstalled",
+        "fetch" => "downloaded",
+        "unfetch" => "removed",
+        _ => "installed",
+    }
+}
+
 /// Returns whether `git` runs. On macOS, a program that offers to install it may be in its place.
 fn has_git() -> bool {
     let mut git = Command::new("git");
@@ -50,6 +64,8 @@ pub fn run_command(
         .args(source)
         // The user does not see a terminal that git would ask for a password in.
         .env("GIT_TERMINAL_PROMPT", "0")
+        // Nor one that ssh would ask for a passphrase in, which the TUI reads keys from.
+        .env("SSH_ASKPASS_REQUIRE", "force")
         // A download that stalls would go on forever: these are bytes per second, and seconds.
         .env("GIT_HTTP_LOW_SPEED_LIMIT", "1")
         .env("GIT_HTTP_LOW_SPEED_TIME", "30")

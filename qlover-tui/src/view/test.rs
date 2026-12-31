@@ -20,7 +20,7 @@ use test_strategy::proptest;
 use super::draw;
 use crate::app::{
     App, Entry, Target, Window,
-    test::{app, devices, directory, press, stroke, type_text},
+    test::{app, devices, directory, press, stroke, type_text, write_plugins},
 };
 
 /// Draws the screen.
@@ -199,26 +199,40 @@ fn screens_match_their_golden_files() {
 }
 
 #[test]
+fn plugins_match_their_golden_files() {
+    let dir = directory();
+    write_plugins(dir.path(), true);
+    // Its error has the path of the directory, which is not as long everywhere.
+    std::fs::remove_dir_all(dir.path().join("plugins/typo")).unwrap();
+    let mut app = app(dir.path());
+    press(&mut app, KeyCode::Char('u'));
+    press(&mut app, KeyCode::Down);
+    assert_screen!("plugins", &app, 100, 24);
+    press(&mut app, KeyCode::Char('a'));
+    assert_screen!("install_plugin", &app, 100, 24);
+    app.window = Some(Window::Welcome);
+    assert_screen!("welcome", &app, 100, 24);
+}
+
+#[test]
 fn problems_of_dictionaries_and_the_system_show() {
     let dir = directory();
     std::fs::write(dir.path().join("user.json"), r#"{"KAT": "cat", "?": "no"}"#).unwrap();
-    std::fs::remove_file(dir.path().join("main.json")).unwrap();
-    let start = || {
+    let path = dir.path().join("config.toml");
+    // The error of a missing file would have its path, which is not as long everywhere.
+    let start = |system: &str| {
+        let config = format!(
+            "[profiles.default]\nsystem = {system:?}\ndictionaries = [\"user.json\", \"plugin:mine/none\"]\n"
+        );
+        std::fs::write(&path, config).unwrap();
         let config = Config::load_dir(dir.path()).unwrap();
         App::new(Setup::start(config, None).unwrap().0)
     };
-    let mut app = start();
+    let mut app = start("english");
     press(&mut app, KeyCode::Char('d'));
     assert_screen!("dictionary_problems", &app, 110, 26);
 
-    let path = dir.path().join("config.toml");
-    let config = std::fs::read_to_string(&path).unwrap();
-    let config = config.replace(
-        "[profiles.default]\n",
-        "[profiles.default]\nsystem = \"none\"\n",
-    );
-    std::fs::write(path, config).unwrap();
-    let mut app = start();
+    let mut app = start("none");
     press(&mut app, KeyCode::Char('e'));
     assert_screen!("system_problem", &app, 110, 26);
 }
@@ -276,7 +290,7 @@ fn the_keys_do_not_depend_on_the_theme() {
 fn any_size_draws(
     #[strategy(1..140u16)] width: u16,
     #[strategy(1..50u16)] height: u16,
-    #[strategy(prop::option::of(prop::sample::select("?lafdcepik".chars().collect::<Vec<_>>())))]
+    #[strategy(prop::option::of(prop::sample::select("?lafdcepiku".chars().collect::<Vec<_>>())))]
     window: Option<char>,
     paper_tape: bool,
     show_suggestions: bool,
@@ -297,10 +311,11 @@ fn any_size_draws(
 /// Checks that one line of a list stands out, in colors that do not depend on the terminal's own.
 #[proptest(cases = 48)]
 fn the_selected_line_stands_out(
-    #[strategy(prop::sample::select("epdfk".chars().collect::<Vec<_>>()))] list: char,
+    #[strategy(prop::sample::select("epdfku".chars().collect::<Vec<_>>()))] list: char,
     #[strategy(0..20usize)] down: usize,
 ) {
     let dir = directory();
+    write_plugins(dir.path(), true);
     let mut app = app(dir.path());
     press(&mut app, KeyCode::Char(list));
     if list == 'f' {
