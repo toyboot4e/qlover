@@ -2,6 +2,6 @@
 disable = ["MD013"]
 
 [MD060]
-# As the tables of `markdown-mode` in Emacs.
 enabled = true
+# As `markdown-mode` in Emacs aligns tables.
 style = "aligned-no-space"

@@ -262,7 +262,7 @@ metrics:
 outdated:
     @scripts/update.ts report
 
-# Updates them in the working tree, and reports what is left. Breaking updates are included, so the code may need fixes.
+# Updates crates, flake inputs, GitHub Actions and npm packages in the working tree, and reports what is left. Breaking updates are included, so the code may need fixes.
 update:
     @scripts/update.ts update
     git diff --stat

@@ -2,7 +2,7 @@ amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
 steps {
-    // Formats as `treefmt.toml` tells. It has no check, as treefmt cannot check without formatting.
+    // This has no `check`, as treefmt cannot check without formatting.
     ["treefmt"] {
         glob = List("**/*.rs", "**/*.nix", "**/*.md", "treefmt.toml", "tombi.toml", "qlover/testdata/**/*.toml")
         fix = "treefmt --quiet {{files}}"

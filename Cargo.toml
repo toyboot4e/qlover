@@ -23,8 +23,8 @@ codegen-units = 1
 strip = true
 
 [profile.firmware]
-# The flash of keyboards is small.
 inherits = "release"
+# The flash of keyboards is small.
 opt-level = "s"
 lto = true
 codegen-units = 1

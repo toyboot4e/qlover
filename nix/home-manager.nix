@@ -9,7 +9,7 @@ let
   cfg = config.programs.qlover;
   toml = pkgs.formats.toml { };
   file.source = toml.generate "qlover-config.toml" cfg.settings;
-  # Without `XDG_CONFIG_HOME`, qlover reads its configuration from here on macOS.
+  # Without `XDG_CONFIG_HOME`, qlover reads its configuration from `~/Library/Application Support` on macOS.
   inLibrary = pkgs.stdenv.hostPlatform.isDarwin && !config.xdg.enable;
 in
 {
