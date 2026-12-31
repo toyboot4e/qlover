@@ -47,8 +47,8 @@ use qlover::{
 use test_strategy::proptest;
 
 use super::{
-    App, DictionaryAction, Entry, GitMissing, LOG_CAPACITY, LogTab, Reading, SettingsPage,
-    TrayAction, Window,
+    App, DictionaryAction, Entry, GitMissing, InstallFailure, Installed, LOG_CAPACITY, LogTab,
+    Reading, SettingsPage, TrayAction, Window,
 };
 use crate::{
     theme,
@@ -991,6 +991,8 @@ fn the_name_of_a_cloned_plugin_links_to_its_page() {
                     systems: &systems,
                     installing: false,
                     changing: None,
+                    installed: None,
+                    failure: None,
                 },
             );
         });
@@ -1020,6 +1022,8 @@ fn the_plugins_show_with_their_systems() {
                     systems: &systems,
                     installing: false,
                     changing: None,
+                    installed: None,
+                    failure: None,
                 },
             );
         });
@@ -1243,6 +1247,8 @@ fn the_plugins_of_the_user_update_and_uninstall(
                 systems: &[],
                 installing,
                 changing: None,
+                installed: None,
+                failure: None,
             },
         ) {
             Some(PluginsAction::Update(Some(dir))) => {
@@ -1320,6 +1326,8 @@ fn optional_sources_are_fetched_and_removed(
             systems: &[],
             installing,
             changing: None,
+            installed: None,
+            failure: None,
         };
         if let Some(PluginsAction::SetSource {
             source, fetched, ..
@@ -1378,6 +1386,67 @@ fn an_optional_source_tells_how_its_download_ends() {
         gui.wait_for_plugin();
         assert!(gui.shows(notice));
     }
+}
+
+/// Checks that how a fetch or a removal ends shows below the sources of its plugin, above the next
+/// plugin.
+#[proptest(cases = 12)]
+fn the_end_of_a_download_shows_below_its_plugin(
+    #[strategy(1..12usize)] sources: usize,
+    #[strategy(0..2usize)] changed: usize,
+    fails: bool,
+) {
+    let root = directory();
+    let plugins_dir = root.path().join("plugins");
+    let plugins = ["one", "two"].map(|name| {
+        let folder = plugins_dir.join(name);
+        let mut toml = "format = 1\n".to_owned();
+        for i in 0..sources {
+            let rev = "0".repeat(40);
+            toml += &format!("[sources.s{i}]\ngit = \"url\"\nrev = {rev:?}\noptional = true\n");
+        }
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("plugin.toml"), toml).unwrap();
+        Arc::new(Plugin::read(name.to_owned(), folder).unwrap())
+    });
+    let plugin = Some(plugins[changed].dir().to_owned());
+    let failure = fails.then(|| InstallFailure {
+        done: "downloaded",
+        plugin: plugin.clone(),
+        error: io::Error::other("offline").into(),
+    });
+    let installed = (!fails).then(|| Installed {
+        name: "s0".to_owned(),
+        done: "downloaded",
+        plugin,
+        from_welcome: false,
+        problem: None,
+    });
+    let dirs = [PluginsDir::User(plugins_dir)];
+    let mut harness = Harness::new_ui(|ui| {
+        let list = PluginList {
+            plugins: &plugins,
+            errors: &[],
+            dirs: &dirs,
+            systems: &[],
+            installing: false,
+            changing: None,
+            installed: installed.as_ref(),
+            failure: failure.as_ref(),
+        };
+        view::plugins::draw_plugins(ui, &list);
+    });
+    harness.set_size(vec2(800.0, 1200.0));
+    harness.run();
+    let notice = if fails {
+        "Not downloaded: offline"
+    } else {
+        "Downloaded s0"
+    };
+    let notice = harness.get_by_label(notice).rect();
+    let [one, two] = ["one", "two"].map(|name| harness.get_by_label(name).rect());
+    prop_assert!(notice.top() > [one, two][changed].bottom());
+    prop_assert_eq!(notice.bottom() < two.top(), changed == 0);
 }
 
 /// Checks that updates and reinstallations run by name, tell how they end, and leave the URL that
@@ -4707,6 +4776,8 @@ fn links_look_like_links() {
             systems: &[],
             installing: false,
             changing: None,
+            installed: None,
+            failure: None,
         };
         view::plugins::draw_plugins(ui, &list);
     });

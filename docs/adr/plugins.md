@@ -188,7 +188,7 @@ All but `uninstall` run `git`, which has to be installed:
 
 The GUI installs, reinstalls, updates and uninstalls plugins with these commands, and asks before it replaces or removes
 one. Below each plugin are its optional sources, with a checkbox to fetch or remove each. More than eight are in a list to
-open.
+open. How a fetch or removal ended shows below them.
 
 After a `git pull` by hand, `qlover plugin fetch` brings the sources up to date.
 

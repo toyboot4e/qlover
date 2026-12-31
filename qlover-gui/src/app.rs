@@ -491,6 +491,8 @@ struct Installing {
 pub(crate) struct InstallFailure {
     /// What the command was to do, as `installed`.
     pub done: &'static str,
+    /// Folder of the plugin, if it was only a source of it.
+    pub plugin: Option<PathBuf>,
     /// Reason.
     pub error: anyhow::Error,
 }
@@ -511,6 +513,8 @@ pub(crate) struct Installed {
     pub name: String,
     /// What was done to it, as `installed`.
     pub done: &'static str,
+    /// Folder of the plugin, if it was only a source of it.
+    pub plugin: Option<PathBuf>,
     /// Whether it was installed from the welcome.
     pub from_welcome: bool,
     /// Why the system in use does not load with it, if it does not.
@@ -2034,6 +2038,7 @@ impl App {
             return;
         };
         let is_update = command == "update";
+        let plugin = source.is_some().then(|| PathBuf::from(&target));
         let done = match command {
             "update" => "updated",
             "uninstall" => "uninstalled",
@@ -2056,6 +2061,7 @@ impl App {
                 let mut installed = Installed {
                     name: name.to_owned(),
                     done,
+                    plugin,
                     from_welcome: done == "installed" && self.shows_welcome(),
                     problem: None,
                 };
@@ -2076,7 +2082,11 @@ impl App {
                     None => "plugin",
                 };
                 self.push(Entry::Error(format!("{what} not {done}: {e:#}")));
-                self.install_error = Some(InstallFailure { done, error: e });
+                self.install_error = Some(InstallFailure {
+                    done,
+                    plugin,
+                    error: e,
+                });
                 // Others may be updated, or a part of this one.
                 if is_update {
                     self.reload_plugins();

@@ -18,7 +18,7 @@ use super::widgets::{
     draw_error, draw_field_row, draw_group, draw_link, draw_section, draw_section_line, palette,
     section_title, set_label,
 };
-use crate::app::{App, GitMissing, InstallFailure};
+use crate::app::{App, GitMissing, InstallFailure, Installed};
 
 /// Why the buttons of the plugins are disabled while one is installed or updated.
 const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
@@ -26,15 +26,22 @@ const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
 /// Most optional sources of a plugin that show without opening their list.
 const OPEN_SOURCES: usize = 8;
 
-/// Draws why the last installation or update of plugins failed, if it did.
-fn draw_install_error(app: &App, ui: &mut Ui) {
-    match &app.install_error {
-        Some(failure) if failure.error.is::<GitMissing>() => draw_git_advice(ui),
-        Some(failure) => {
-            let InstallFailure { done, error } = failure;
-            draw_error(ui, &format!("Not {done}: {error:#}"));
-        }
-        None => {}
+/// Draws why the last command on plugins failed.
+fn draw_failure(ui: &mut Ui, failure: &InstallFailure) {
+    let InstallFailure { done, error, .. } = failure;
+    if error.is::<GitMissing>() {
+        draw_git_advice(ui);
+    } else {
+        draw_error(ui, &format!("Not {done}: {error:#}"));
+    }
+}
+
+/// Draws what the last command on plugins did.
+fn draw_installed(ui: &mut Ui, installed: &Installed) {
+    let what = capitalized(installed.done);
+    ui.colored_label(palette(ui).good, format!("{what} {}", installed.name));
+    if let Some(problem) = &installed.problem {
+        draw_error(ui, problem);
     }
 }
 
@@ -95,7 +102,11 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
             }
             ui.weak(format!("from {DEFAULT_PLUGIN_URL}"));
         });
-        draw_install_error(app, ui);
+        // The settings tell of a source.
+        let failure = app.install_error.as_ref();
+        if let Some(failure) = failure.filter(|failure| failure.plugin.is_none()) {
+            draw_failure(ui, failure);
+        }
     });
 }
 
@@ -179,7 +190,7 @@ pub(crate) enum PluginsAction<'a> {
 }
 
 /// What the list of plugins shows.
-pub(crate) struct PluginList<'a> {
+pub(crate) struct PluginList<'a, 'b> {
     /// Valid plugins.
     pub(crate) plugins: &'a [Arc<Plugin>],
     /// Errors of the others.
@@ -192,6 +203,10 @@ pub(crate) struct PluginList<'a> {
     pub(crate) installing: bool,
     /// Folder of the plugin and name of the source that the command is on, if it is on one.
     pub(crate) changing: Option<(PathBuf, String)>,
+    /// What the last command did, which shows here if it was on a source.
+    pub(crate) installed: Option<&'b Installed>,
+    /// Why the last command failed, which shows here if it was on a source.
+    pub(crate) failure: Option<&'b InstallFailure>,
 }
 
 /// Draws the plugins with the controls to install one, and their folders.
@@ -210,19 +225,27 @@ pub(super) fn draw_plugins_page(app: &mut App, ui: &mut Ui) {
         systems: &systems,
         installing,
         changing,
+        installed: app.installed.as_ref(),
+        failure: app.install_error.as_ref(),
     };
     let action = draw_plugins(ui, &list);
     let install = draw_plugin_install(ui, &mut app.plugin_url, command);
-    // The welcome tells it already.
-    if !app.shows_welcome() {
-        draw_install_error(app, ui);
+    // A plugin that is not valid any more has no list of sources to tell it below.
+    let is_listed = |dir: &Option<PathBuf>| {
+        let dir = dir.as_deref();
+        dir.is_some_and(|dir| plugins.iter().any(|plugin| plugin.dir() == dir))
+    };
+    if let Some(failure) = &app.install_error
+        && !is_listed(&failure.plugin)
+        // The welcome tells it already.
+        && (failure.plugin.is_some() || !app.shows_welcome())
+    {
+        draw_failure(ui, failure);
     }
-    if let Some(installed) = &app.installed {
-        let what = capitalized(installed.done);
-        ui.colored_label(palette(ui).good, format!("{what} {}", installed.name));
-        if let Some(problem) = &installed.problem {
-            draw_error(ui, problem);
-        }
+    if let Some(installed) = &app.installed
+        && !is_listed(&installed.plugin)
+    {
+        draw_installed(ui, installed);
     }
     if !installing && !app.session.has_default_plugin() {
         draw_defaults_url(ui, &mut app.plugin_url);
@@ -329,13 +352,13 @@ fn draw_plugin_row<'a>(
 }
 
 /// Draws the optional sources of a plugin with checkboxes that fetch and remove them, which only
-/// those of the user do. Many are in a list to open.
+/// those of the user do. Many are in a list to open. Below is how the last fetch or removal ended.
 ///
 /// Returns what the user asks for, if anything.
 fn draw_sources<'a>(
     ui: &mut Ui,
     plugin: &'a Plugin,
-    list: &PluginList<'_>,
+    list: &PluginList<'_, '_>,
 ) -> Option<PluginsAction<'a>> {
     let sources = plugin.optional_sources().collect::<Vec<_>>();
     let fetched = sources.iter().filter(|source| source.fetched).count();
@@ -347,14 +370,30 @@ fn draw_sources<'a>(
         }
         action
     };
-    match count {
+    let action = match count {
         0 => None,
         1..=OPEN_SOURCES => ui.indent(("sources", plugin.dir()), draw).inner,
         _ => {
             let title = format!("{count} optional, {fetched} downloaded");
             collapsing_row(ui, ("sources", plugin.dir()), title, draw).flatten()
         }
+    };
+    let is_here = |dir: &Option<PathBuf>| dir.as_deref() == Some(plugin.dir());
+    let installed = list
+        .installed
+        .filter(|installed| is_here(&installed.plugin));
+    let failure = list.failure.filter(|failure| is_here(&failure.plugin));
+    if installed.is_some() || failure.is_some() {
+        ui.indent(("source notice", plugin.dir()), |ui| {
+            if let Some(installed) = installed {
+                draw_installed(ui, installed);
+            }
+            if let Some(failure) = failure {
+                draw_failure(ui, failure);
+            }
+        });
     }
+    action
 }
 
 /// Draws an optional source of the plugin of a folder with its checkbox.
@@ -364,7 +403,7 @@ fn draw_source<'a>(
     ui: &mut Ui,
     plugin: &'a Path,
     source: &OptionalSource<'a>,
-    list: &PluginList<'_>,
+    list: &PluginList<'_, '_>,
 ) -> Option<PluginsAction<'a>> {
     let is_changing = list
         .changing
@@ -408,7 +447,10 @@ fn draw_source<'a>(
 /// some.
 ///
 /// Returns what the user asks for, if anything.
-pub(crate) fn draw_plugins<'a>(ui: &mut Ui, list: &PluginList<'a>) -> Option<PluginsAction<'a>> {
+pub(crate) fn draw_plugins<'a>(
+    ui: &mut Ui,
+    list: &PluginList<'a, '_>,
+) -> Option<PluginsAction<'a>> {
     let PluginList {
         plugins,
         errors,
