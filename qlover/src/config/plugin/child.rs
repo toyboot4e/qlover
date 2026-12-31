@@ -1,0 +1,80 @@
+//! Commands on plugins that a frontend runs in another process, as `git` prints to the terminal.
+
+use std::{
+    io::{self, BufRead, BufReader, Read},
+    process::{Command, Stdio},
+    thread,
+};
+
+use thiserror::Error;
+
+/// Error of [`run_command`].
+#[derive(Debug, Error)]
+pub enum CommandError {
+    /// `git` is not there, which the user has to install.
+    #[error("git is not installed")]
+    NoGit,
+    /// The command failed, with what it printed.
+    #[error("{0}")]
+    Failed(String),
+    /// The command cannot run.
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+/// Returns whether `git` runs. On macOS, a program that offers to install it may be in its place.
+fn has_git() -> bool {
+    let mut git = Command::new("git");
+    git.arg("--version").stdin(Stdio::null());
+    git.output().is_ok_and(|output| output.status.success())
+}
+
+/// Runs a command of `qlover plugin` with this program, passing on each line that it prints.
+///
+/// It is `install`, `reinstall`, `update` or `uninstall`, on the URL or the name of a plugin, or
+/// `fetch` or `unfetch` on its folder and a source. An empty name is that of all plugins. It
+/// returns once the command is done, which can take minutes.
+///
+/// # Errors
+///
+/// Returns a [`CommandError`] if the command cannot run or fails.
+pub fn run_command(
+    command: &str,
+    target: &str,
+    source: Option<&str>,
+    print: &dyn Fn(String),
+) -> Result<(), CommandError> {
+    let mut child = Command::new(std::env::current_exe()?)
+        .args(["plugin", command])
+        .args(Some(target).filter(|target| !target.is_empty()))
+        .args(source)
+        // The user does not see a terminal that git would ask for a password in.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        // A download that stalls would go on forever: these are bytes per second, and seconds.
+        .env("GIT_HTTP_LOW_SPEED_LIMIT", "1")
+        .env("GIT_HTTP_LOW_SPEED_TIME", "30")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    // Read next to the other one, as the command waits while either is full.
+    let errors = thread::spawn(move || {
+        let mut errors = Vec::new();
+        stderr.map(|mut stderr| stderr.read_to_end(&mut errors));
+        String::from_utf8_lossy(&errors).trim().to_owned()
+    });
+    for line in stdout.into_iter().flat_map(|s| BufReader::new(s).lines()) {
+        print(line?);
+    }
+    let errors = errors.join().unwrap_or_default();
+    if !child.wait()?.success() {
+        return Err(if has_git() {
+            CommandError::Failed(errors)
+        } else {
+            CommandError::NoGit
+        });
+    }
+    errors.lines().for_each(|line| print(line.to_owned()));
+    Ok(())
+}

@@ -74,7 +74,8 @@ pub(crate) mod test;
 
 use std::{
     ffi::OsString,
-    fmt, fs, io,
+    fmt, fs,
+    io::{self, Write},
     num::NonZeroUsize,
     panic,
     path::{Path, PathBuf},
@@ -402,6 +403,25 @@ impl ConfigError {
             }
             _ => None,
         }
+    }
+
+    /// Returns the text of the error with its sources, for a frontend that installs plugins itself:
+    /// it leaves out the command for the terminal.
+    pub fn describe(&self) -> String {
+        let mut text = match self {
+            Self::UnknownSystem { name, .. } => Self::UnknownSystem {
+                name: name.clone(),
+                install: false,
+            }
+            .to_string(),
+            _ => self.to_string(),
+        };
+        let mut source = std::error::Error::source(self);
+        while let Some(e) = source {
+            text = format!("{text}: {e}");
+            source = e.source();
+        }
+        text
     }
 }
 
@@ -2489,6 +2509,27 @@ impl Config {
         })?;
         self.profile_mut(profile).dictionaries = Some(dictionaries.to_vec());
         Ok(())
+    }
+
+    /// Creates an empty dictionary in the folder of those of the user, by a name that no file there
+    /// has, and returns its path.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`io::Error`] if the folder or the file cannot be created.
+    pub fn create_dictionary(&self) -> io::Result<PathBuf> {
+        let dir = self.dictionaries_dir();
+        fs::create_dir_all(&dir)?;
+        let others = (2..).map(|n| format!("user-{n}.json"));
+        for name in std::iter::once("user.json".to_owned()).chain(others) {
+            let path = dir.join(name);
+            match fs::File::create_new(&path) {
+                Ok(mut file) => return file.write_all(b"{}\n").map(|()| path),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        }
+        unreachable!("the names do not end")
     }
 
     /// Returns whether a dictionary is a file in the directory of the configuration file, which

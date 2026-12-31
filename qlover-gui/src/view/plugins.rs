@@ -8,7 +8,7 @@ use std::{
 use eframe::egui::{self, RichText, TextEdit, Ui};
 use qlover::config::{
     ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, SystemSource,
-    plugin::{OptionalSource, Plugin},
+    plugin::{OptionalSource, Plugin, child::CommandError},
     portable::PORTABLE_DIR,
     shorten_home,
 };
@@ -18,7 +18,7 @@ use super::widgets::{
     collapsing_row, confirm, draw_error, draw_field_row, draw_group, draw_link, draw_section,
     draw_section_line, fill_row, from_right, palette, section_title, split_row,
 };
-use crate::app::{App, GitMissing, InstallFailure, Installed, SourceChange};
+use crate::app::{App, InstallFailure, Installed, SourceChange};
 
 /// Why the buttons of the plugins are disabled while one is installed or updated.
 const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
@@ -34,7 +34,7 @@ fn draw_failure(ui: &mut Ui, failure: &InstallFailure) {
         error,
         ..
     } = failure;
-    if error.is::<GitMissing>() {
+    if matches!(error, CommandError::NoGit) {
         draw_git_advice(ui);
     } else {
         let what = match source {

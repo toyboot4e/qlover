@@ -291,7 +291,7 @@ const SCREENS: &[Screen] = &[
         differs: Some("advice to install git"),
         start: Gui::new,
         open: |gui| {
-            gui.harness.state_mut().install_plugin = |_, _, _, _| Err(GitMissing.into());
+            gui.harness.state_mut().install_plugin = |_, _, _, _| Err(CommandError::NoGit);
             install_defaults(gui);
         },
     },

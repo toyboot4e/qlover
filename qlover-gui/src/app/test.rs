@@ -48,7 +48,7 @@ use qlover::{
 use test_strategy::proptest;
 
 use super::{
-    App, DictionaryAction, Entry, GitMissing, InstallFailure, Installed, LOG_CAPACITY, LogTab,
+    App, CommandError, DictionaryAction, Entry, InstallFailure, Installed, LOG_CAPACITY, LogTab,
     Reading, SettingsPage, SourceChange, TrayAction, Window,
 };
 use crate::{
@@ -1675,7 +1675,7 @@ fn an_installation_without_git_tells_how_to_get_it() {
             gui.harness.state_mut().install_plugin = if has_git {
                 |_, _, _, _| Err(io::Error::other("offline").into())
             } else {
-                |_, _, _, _| Err(GitMissing.into())
+                |_, _, _, _| Err(CommandError::NoGit)
             };
             gui.harness.state_mut().plugin_url = "url".to_owned();
             gui.run();

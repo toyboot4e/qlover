@@ -470,7 +470,7 @@ fn draw_dictionary_name(
         0.0
     };
     let left = ui.available_width() - lock;
-    let problem = app.dictionary_problem(source).map(|problem| {
+    let problem = app.session.dictionary_problem(source).map(|problem| {
         let width = |text| button_text_width(ui, text) + ui.spacing().item_spacing.x;
         let full = width(&problem.text);
         let (text, width) = if own_width + full <= left {

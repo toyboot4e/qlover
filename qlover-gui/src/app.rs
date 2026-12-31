@@ -7,10 +7,9 @@ use std::{
     cell::Cell,
     collections::VecDeque,
     ffi::OsStr,
-    fmt, fs,
-    io::{self, BufRead, BufReader, Read, Write},
+    fmt, fs, io,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
     sync::{Arc, mpsc},
     thread,
 };
@@ -23,20 +22,26 @@ use qlover::{
     config::{
         Config, ConfigError, DictionaryConfig, DictionarySource, PluginsDir, Setting, SystemSource,
         app::{AppSetting, AppSettings, Appearance},
-        plugin::PluginCommand,
+        plugin::{
+            PluginCommand,
+            child::{self, CommandError},
+        },
         portable,
     },
     input::{self, ConnectError, DeviceStatus, Health, Machine},
     model::{
         board::Board,
-        dictionary::{Builtin, Skipped},
+        dictionary::Builtin,
         entries::{EntryFilter, FoundEntry},
         keys::LetterWithSide,
         suggestions::Suggestion,
     },
     output,
     permission::Permission,
-    session::{Change, EntryError, Session, SystemKeymaps, Update},
+    session::{
+        Change, EntryError, Session, SystemKeymaps, Update,
+        history::{History, Step},
+    },
     state::AppState,
 };
 
@@ -224,18 +229,6 @@ pub(crate) enum NamingEnd {
     Cancel,
 }
 
-/// What is wrong with a dictionary, for its row.
-pub(crate) struct RowProblem {
-    /// What the row tells.
-    pub text: String,
-    /// What it tells where there is little room.
-    pub short: String,
-    /// Reason, for under the pointer.
-    pub why: String,
-    /// Whether nothing of the dictionary is in use.
-    pub is_whole: bool,
-}
-
 /// Dictionary without entries, for a profile that is to have none of the system.
 pub(crate) const EMPTY: DictionarySource = DictionarySource::Builtin(Builtin::Empty);
 
@@ -256,36 +249,6 @@ pub(crate) enum DictionaryAction {
     Rename(usize),
     /// Add a file that the user picks at an index.
     InsertFile(usize),
-}
-
-/// Change that can be undone and done again.
-#[derive(Debug, Clone)]
-struct Edit {
-    /// What the log called it.
-    message: String,
-    /// What it changed.
-    of: Edited,
-}
-
-/// What an [`Edit`] changed.
-#[derive(Debug, Clone)]
-enum Edited {
-    /// List of the dictionaries.
-    Dictionaries {
-        /// Dictionaries before it.
-        before: Vec<DictionaryConfig>,
-        /// Dictionaries after it.
-        after: Vec<DictionaryConfig>,
-    },
-    /// Name of a dictionary file.
-    Name {
-        /// Dictionary before it.
-        before: DictionarySource,
-        /// Dictionary after it.
-        after: DictionarySource,
-    },
-    /// Entry in a dictionary file, whose change the [`Session`] keeps in the same order.
-    Entry,
 }
 
 /// What the user picks in the menu of the tray icon.
@@ -341,10 +304,8 @@ pub(crate) struct App {
     pub selected_dictionary: Option<DictionarySource>,
     /// Dictionary that the user renames, if any.
     pub named_dictionary: Option<NamedDictionary>,
-    /// Changes of the dictionaries and their entries to undo, the last one last.
-    undone_next: Vec<Edit>,
-    /// Undone changes to do again, the last undone one last.
-    redone_next: Vec<Edit>,
+    /// Changes of the dictionaries to undo and to do again.
+    history: History,
     /// Asks the user for dictionary files, starting from a directory. Tests replace the dialog.
     pub pick_files: fn(&Path) -> Vec<PathBuf>,
     /// Asks the user for one dictionary file, as `pick_files` does for any number.
@@ -477,22 +438,6 @@ fn pick_file(dir: &Path) -> Option<PathBuf> {
     dictionary_dialog("Pick a dictionary", dir).pick_file()
 }
 
-/// Creates an empty dictionary in a directory, by a name that no file there has, and returns its
-/// path.
-fn create_dictionary(dir: &Path) -> io::Result<PathBuf> {
-    fs::create_dir_all(dir)?;
-    let others = (2..).map(|n| format!("user-{n}.json"));
-    for name in std::iter::once("user.json".to_owned()).chain(others) {
-        let path = dir.join(name);
-        match fs::File::create_new(&path) {
-            Ok(mut file) => return file.write_all(b"{}\n").map(|()| path),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e),
-        }
-    }
-    unreachable!("the names do not end")
-}
-
 /// Asks the user for a configuration directory.
 fn pick_folder(dir: &Path) -> Option<PathBuf> {
     rfd::FileDialog::new()
@@ -516,29 +461,10 @@ fn show_folder(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Error of an installation without `git`, which the window tells how to get.
-#[derive(Debug)]
-pub(crate) struct GitMissing;
-
-impl fmt::Display for GitMissing {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("git is not installed")
-    }
-}
-
-impl std::error::Error for GitMissing {}
-
-/// Returns whether `git` runs. On macOS, a program that offers to install it may be in its place.
-fn has_git() -> bool {
-    let mut git = Command::new("git");
-    git.arg("--version").stdin(Stdio::null());
-    git.output().is_ok_and(|output| output.status.success())
-}
-
 /// Function that runs a command, `install`, `reinstall`, `update` or `uninstall`, on the URL or the
 /// name of a plugin, or `fetch` or `unfetch` on its folder and a source, passing on each line that
 /// it prints. An empty name is that of all plugins.
-type InstallPlugin = fn(&str, &str, Option<&str>, &dyn Fn(String)) -> anyhow::Result<()>;
+type InstallPlugin = fn(&str, &str, Option<&str>, &dyn Fn(String)) -> Result<(), CommandError>;
 
 /// Command on plugins that runs in another thread.
 struct Installing {
@@ -573,7 +499,7 @@ pub(crate) struct InstallFailure {
     /// Name of the source, if it was only that.
     pub source: Option<String>,
     /// Reason.
-    pub error: anyhow::Error,
+    pub error: CommandError,
 }
 
 /// Plugin to replace with a new copy.
@@ -606,48 +532,7 @@ enum Installation {
     /// It printed a line.
     Line(String),
     /// It ended.
-    Done(anyhow::Result<()>),
-}
-
-/// Runs a command of `qlover plugin` as [`InstallPlugin`] tells, and returns once it is done.
-fn install_plugin(
-    command: &str,
-    target: &str,
-    source: Option<&str>,
-    print: &dyn Fn(String),
-) -> anyhow::Result<()> {
-    let mut child = Command::new(std::env::current_exe()?)
-        .args(["plugin", command])
-        .args(Some(target).filter(|target| !target.is_empty()))
-        .args(source)
-        // The user does not see a terminal that git would ask for a password in.
-        .env("GIT_TERMINAL_PROMPT", "0")
-        // A download that stalls would go on forever: these are bytes per second, and seconds.
-        .env("GIT_HTTP_LOW_SPEED_LIMIT", "1")
-        .env("GIT_HTTP_LOW_SPEED_TIME", "30")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
-    // Read next to the other one, as the command waits while either is full.
-    let errors = thread::spawn(move || {
-        let mut errors = Vec::new();
-        stderr.map(|mut stderr| stderr.read_to_end(&mut errors));
-        String::from_utf8_lossy(&errors).trim().to_owned()
-    });
-    for line in stdout.into_iter().flat_map(|s| BufReader::new(s).lines()) {
-        print(line?);
-    }
-    let errors = errors.join().unwrap_or_default();
-    if !child.wait()?.success() {
-        if !has_git() {
-            return Err(GitMissing.into());
-        }
-        anyhow::bail!("{errors}");
-    }
-    errors.lines().for_each(|line| print(line.to_owned()));
-    Ok(())
+    Done(Result<(), CommandError>),
 }
 
 /// Opens the settings that grant a permission, with qlover listed in them.
@@ -681,14 +566,13 @@ impl App {
             source_change: None,
             installed: None,
             install_error: None,
-            install_plugin,
+            install_plugin: child::run_command,
             taken_dir: PluginCommand::taken_dir,
             replaced_plugin: None,
             uninstalled_plugin: None,
             selected_dictionary: None,
             named_dictionary: None,
-            undone_next: Vec::new(),
-            redone_next: Vec::new(),
+            history: History::default(),
             pick_files,
             pick_file,
             pick_folder,
@@ -1265,11 +1149,7 @@ impl App {
     /// Logs a change of an entry, and remembers it to undo.
     fn entry_edited(&mut self, message: String) {
         self.push(Entry::Message(message.clone()));
-        self.redone_next.clear();
-        self.undone_next.push(Edit {
-            message,
-            of: Edited::Entry,
-        });
+        self.history.entry_changed(message);
     }
 
     /// Makes the lookup and the open window follow the dictionaries, as an index may name another
@@ -1558,15 +1438,8 @@ impl App {
             self.set_focus(None);
             self.paper.clear();
             self.suggestions.clear();
-            self.undone_next.clear();
-            self.redone_next.clear();
         }
-        // A session that was read again no longer has them.
-        if !self.session.can_undo_entry() && !self.session.can_redo_entry() {
-            let is_kept = |edit: &Edit| !matches!(edit.of, Edited::Entry);
-            self.undone_next.retain(is_kept);
-            self.redone_next.retain(is_kept);
-        }
+        self.history.follow(&self.session, update);
         self.board = self.session.board();
     }
 
@@ -1861,11 +1734,7 @@ impl App {
                 let message = format!("renamed {old_name} to {}", self.session.short_name(&after));
                 self.renamed(&before, &after);
                 self.push(Entry::Message(message.clone()));
-                self.redone_next.clear();
-                self.undone_next.push(Edit {
-                    message,
-                    of: Edited::Name { before, after },
-                });
+                self.history.renamed(message, before, after);
             }
             Err(e) => {
                 self.fail(&format!("not renamed {old_name}"), e);
@@ -1929,46 +1798,17 @@ impl App {
     fn apply_edit(&mut self, change: Change, message: String, before: Vec<DictionaryConfig>) {
         self.apply(change, &message);
         self.follow_dictionaries();
-        let after = self.session.dictionaries().to_vec();
-        if before != after {
-            self.redone_next.clear();
-            self.undone_next.push(Edit {
-                message,
-                of: Edited::Dictionaries { before, after },
-            });
-        }
+        self.history.list_changed(&self.session, message, before);
     }
 
     /// Returns what the log called the change that is undone next, or done again next, if any can
     /// be.
-    ///
-    /// A change of the list of the dictionaries cannot once something else changed them, such as
-    /// another profile.
     pub(crate) fn next_edit(&self, redo: bool) -> Option<&str> {
         // The dictionaries are about to be others.
         if self.loading.is_some() {
             return None;
         }
-        let edits = if redo {
-            &self.redone_next
-        } else {
-            &self.undone_next
-        };
-        let edit = edits.last()?;
-        let can = match &edit.of {
-            Edited::Dictionaries { before, after } => {
-                let expected = if redo { before } else { after };
-                expected == self.session.dictionaries()
-            }
-            Edited::Name { before, after } => {
-                let expected = if redo { before } else { after };
-                let mut dictionaries = self.session.dictionaries().iter();
-                dictionaries.any(|d| d.source == *expected)
-            }
-            Edited::Entry if redo => self.session.can_redo_entry(),
-            Edited::Entry => self.session.can_undo_entry(),
-        };
-        can.then_some(&edit.message)
+        self.history.next(&self.session, redo)
     }
 
     /// Undoes the last change of the dictionaries or their entries, or does the last undone one
@@ -1977,68 +1817,27 @@ impl App {
         if self.next_edit(redo).is_none() {
             return;
         }
-        let (from, what) = if redo {
-            (&mut self.redone_next, "redone")
-        } else {
-            (&mut self.undone_next, "undone")
-        };
-        let Some(edit) = from.pop() else {
+        let Some((message, result)) = self.history.step(&mut self.session, redo) else {
             return;
         };
-        let message = format!("{what}: {}", edit.message);
-        let result = match &edit.of {
-            Edited::Dictionaries { before, after } => {
-                let target = if redo { after } else { before };
-                let change = self.session.set_dictionaries(target.clone());
-                change.map_err(anyhow::Error::from).map(|change| {
-                    self.apply(change, &message);
-                    self.follow_dictionaries();
-                })
+        match result {
+            Ok(Step::List(change)) => {
+                self.apply(change, &message);
+                self.follow_dictionaries();
             }
-            Edited::Name { before, after } => {
-                let (from, to) = if redo {
-                    (before, after)
-                } else {
-                    (after, before)
-                };
-                let name = match to {
-                    DictionarySource::File(path) => path.file_name().unwrap_or_default(),
-                    _ => OsStr::new(""),
-                };
-                let renamed = self
-                    .session
-                    .rename_dictionary(from, &name.to_string_lossy());
-                renamed.map_err(anyhow::Error::from).map(|to| {
-                    self.renamed(from, &to);
-                    self.push(Entry::Message(message));
-                })
+            Ok(Step::Name { from, to }) => {
+                self.renamed(&from, &to);
+                self.push(Entry::Message(message));
             }
-            Edited::Entry => {
-                let change = if redo {
-                    self.session.redo_entry()
-                } else {
-                    self.session.undo_entry()
-                };
-                change.map_err(anyhow::Error::from).map(|(_, update)| {
-                    self.send(Control::Update(update));
-                    self.edited = None;
-                    self.entry_error = None;
-                    self.find_entries();
-                    self.push(Entry::Message(message));
-                })
+            Ok(Step::Entry(update)) => {
+                self.send(Control::Update(update));
+                self.edited = None;
+                self.entry_error = None;
+                self.find_entries();
+                self.push(Entry::Message(message));
             }
-        };
-        let is_done = result.is_ok();
-        if let Err(e) = result {
-            self.fail(&format!("not {what}: {}", edit.message), e);
+            Err(e) => self.fail(&message, e),
         }
-        // One that failed stays where it was.
-        let to = if redo == is_done {
-            &mut self.undone_next
-        } else {
-            &mut self.redone_next
-        };
-        to.push(edit);
     }
 
     /// Adds the dictionary files that the user picks.
@@ -2051,7 +1850,7 @@ impl App {
     /// Creates an empty dictionary in the folder of those of the user, and adds it before the
     /// others, so that it takes the new entries.
     pub(crate) fn create_dictionary(&mut self) {
-        match create_dictionary(&self.session.config().dictionaries_dir()) {
+        match self.session.config().create_dictionary() {
             Ok(path) => _ = self.add_dictionary(&path.display().to_string()),
             Err(e) => self.fail("dictionary not created", e),
         }
@@ -2266,7 +2065,7 @@ impl App {
                 Ok(Installation::Line(line)) => self.push(Entry::Message(line)),
                 Ok(Installation::Done(installed)) => break installed,
                 Err(mpsc::TryRecvError::Empty) => return,
-                Err(e) => break Err(e.into()),
+                Err(e) => break Err(CommandError::Failed(e.to_string())),
             }
         };
         let Some(Installing {
@@ -2388,77 +2187,12 @@ impl App {
         }
     }
 
-    /// Returns what the row of a dictionary tells if not all of it could be read.
-    pub(crate) fn dictionary_problem(&self, source: &DictionarySource) -> Option<RowProblem> {
-        if let Some(e) = self.session.dictionary_error(source) {
-            let (status, why) = Self::problem(e);
-            return Some(RowProblem {
-                text: status.to_owned(),
-                short: status.to_owned(),
-                why,
-                is_whole: true,
-            });
-        }
-        let skipped = self.session.skipped_entries(source)?;
-        let Skipped {
-            count,
-            total,
-            example,
-        } = skipped;
-        let system = self.session.system_name();
-        let is_whole = count == total;
-        Some(RowProblem {
-            text: if is_whole {
-                format!("all {total} skipped")
-            } else {
-                format!("{count} of {total} skipped")
-            },
-            short: format!("{count} skipped"),
-            why: if is_whole {
-                format!(
-                    "No entry fits the keys of {system}, such as {example}. The dictionary may be for another system."
-                )
-            } else {
-                format!(
-                    "Entries that do not fit the keys of {system} are left out, such as {example}"
-                )
-            },
-            is_whole,
-        })
-    }
-
-    /// Returns what the name of the system in use tells if it could not be read, and why.
-    pub(crate) fn system_problem(&self) -> Option<(&'static str, String)> {
-        self.session.system_error().map(Self::problem)
-    }
-
-    /// Returns in short how something could not be read, and why.
-    fn problem(e: &Arc<ConfigError>) -> (&'static str, String) {
-        let status = match &**e {
-            ConfigError::Read { source, .. } if source.kind() == io::ErrorKind::NotFound => {
-                "not found"
-            }
-            ConfigError::UnknownDictionary(_) | ConfigError::UnknownSystem { .. } => "not found",
-            _ => "not loaded",
-        };
-        (status, Self::describe(e.clone()))
-    }
-
     /// Returns the text of an error with its sources.
     fn describe(e: impl Into<anyhow::Error>) -> String {
         let e = e.into();
         let config = e.downcast_ref::<ConfigError>();
         let config = config.or_else(|| e.downcast_ref::<Arc<ConfigError>>().map(|e| &**e));
-        // The command that it tells is for the terminal, and the settings install plugins here.
-        let e = match config {
-            Some(ConfigError::UnknownSystem { name, .. }) => ConfigError::UnknownSystem {
-                name: name.clone(),
-                install: false,
-            }
-            .into(),
-            _ => e,
-        };
-        format!("{e:#}")
+        config.map_or_else(|| format!("{e:#}"), ConfigError::describe)
     }
 
     /// Logs an error with its sources.

@@ -3,8 +3,12 @@
 //! A [`Session`] holds the configuration. Each change returns an [`Update`] for the [`Engine`],
 //! which may live on another thread.
 
+pub mod history;
+mod problem;
 #[cfg(test)]
 mod test;
+
+pub use problem::DictionaryProblem;
 
 use std::{
     io,

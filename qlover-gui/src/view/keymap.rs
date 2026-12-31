@@ -67,7 +67,7 @@ fn keymap_system_name(app: &App, system: &SystemSource) -> String {
     if system != app.session.system_name() {
         return system.to_string();
     }
-    match app.system_problem() {
+    match app.session.system_problem() {
         Some((status, _)) => format!("{system} (in use, {status})"),
         None => format!("{system} (in use)"),
     }

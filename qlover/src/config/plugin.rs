@@ -32,6 +32,8 @@ mod test;
 mod git;
 #[cfg(not(target_family = "wasm"))]
 pub use git::InstallError;
+#[cfg(not(target_family = "wasm"))]
+pub mod child;
 
 use std::{
     collections::{BTreeMap, HashSet},

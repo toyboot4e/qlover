@@ -121,7 +121,7 @@ fn draw_system_name(app: &App, ui: &mut Ui) {
     let system = app.session.system_name();
     let name = short_system(system);
     let hint = format!("System of the profile: {system}");
-    let (name, hint) = match app.system_problem() {
+    let (name, hint) = match app.session.system_problem() {
         Some((status, why)) => (
             RichText::new(format!("{name} ({status})")).color(palette(ui).bad),
             format!("{hint}\n{why}"),

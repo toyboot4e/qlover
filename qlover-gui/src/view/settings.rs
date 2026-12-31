@@ -454,7 +454,10 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
             let selected = *value == setting;
             let name = choice_name(value_label(value), defaults.contains(value));
             let is_system = matches!(value, Setting::System(_));
-            let problem = app.system_problem().filter(|_| selected && is_system);
+            let problem = app
+                .session
+                .system_problem()
+                .filter(|_| selected && is_system);
             let mut choice = match problem {
                 Some((status, why)) => {
                     ui.horizontal(|ui| {
