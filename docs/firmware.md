@@ -92,7 +92,9 @@ bindings = <&stn STN_S1 &stn STN_TL &stn STN_PL>;
 
 ## RMK
 
-`qlover-firmware/rmk` is a crate with a processor for RMK 0.9, which reads the `steno!` keys of the keymap. The engine needs an allocator:
+`qlover-firmware/rmk` is a crate with a processor for RMK 0.9, which reads the `steno!` keys of the keymap. It does not build with RMK 0.9.0 at the moment, as it uses a function that is private there.
+
+The engine needs an allocator:
 
 ```rust
 #[global_allocator]
