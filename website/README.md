@@ -1,6 +1,6 @@
 # website
 
-The qlover website: static pages rendered with React at build time, by Bun.
+The Qlover website: static pages rendered with React at build time, by Bun.
 
 ```sh
 just dev    # builds, serves http://localhost:4321 and rebuilds on change

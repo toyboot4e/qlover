@@ -2,13 +2,13 @@
 
 ## Permissions
 
-qlover detects the permissions that it lacks and tells how to grant them: the GUI and the TUI above everything else, `qlover` in its log. It checks again every second, so most take effect without a restart. Hiding the advice, with its button or `g` in the TUI, leaves a short notice that brings it back.
+Qlover detects the permissions that it lacks and tells how to grant them: the GUI and the TUI above everything else, `qlover` in its log. It checks again every second, so most take effect without a restart. Hiding the advice, with its button or `g` in the TUI, leaves a short notice that brings it back.
 
 | Platform                  | Permission                         | For                | Detected | Granted by                                                                |
 |---------------------------|------------------------------------|--------------------|----------|---------------------------------------------------------------------------|
 | macOS                     | Accessibility                      | output, `keyboard` | yes      | System Settings → Privacy & Security → Accessibility, which the GUI opens |
 | Windows                   | none                               |                    |          |                                                                           |
-| Windows                   | same rights as the focused window  | output, `keyboard` | no       | running qlover as administrator too                                       |
+| Windows                   | same rights as the focused window  | output, `keyboard` | no       | running Qlover as administrator too                                       |
 | Linux, X11                | none                               | output             |          |                                                                           |
 | Linux, Wayland or console | write access to `/dev/uinput`      | output             | yes      | udev rule                                                                 |
 | Linux                     | write access to `/dev/uinput`      | `keyboard`         | yes      | udev rule                                                                 |
@@ -18,13 +18,13 @@ qlover detects the permissions that it lacks and tells how to grant them: the GU
 
 ### Permissions on macOS
 
-macOS lets an application type into others and read the keyboard only with the Accessibility permission. To undo it, turn qlover off in System Settings → Privacy & Security → Accessibility.
+macOS lets an application type into others and read the keyboard only with the Accessibility permission. To undo it, turn Qlover off in System Settings → Privacy & Security → Accessibility.
 
-The permission belongs to the application that started qlover. With `cargo run` that is usually the terminal, so another terminal needs it again.
+The permission belongs to the application that started Qlover. With `cargo run` that is usually the terminal, so another terminal needs it again.
 
 ### Permissions on Linux
 
-qlover suggests a command, but never runs it. It is a possible solution, not the only one: your distribution may have its own way to grant the access, which is better then. The command uses `sudo` because it changes the system, while qlover itself needs no root.
+Qlover suggests a command, but never runs it. It is a possible solution, not the only one: your distribution may have its own way to grant the access, which is better then. The command uses `sudo` because it changes the system, while Qlover itself needs no root.
 
 For `/dev/uinput`, through which a program acts as a keyboard, and for a HID device, the command adds a udev rule:
 
@@ -44,7 +44,7 @@ KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinpu
 KERNEL=="hidraw*", ATTRS{idVendor}=="<vendor>", ATTRS{idProduct}=="<product>", TAG+="uaccess"
 ```
 
-`uaccess` gives access to the user who is logged in at the computer. Every program of that user can then type through `/dev/uinput`, not only qlover. To undo it, remove the files and restart:
+`uaccess` gives access to the user who is logged in at the computer. Every program of that user can then type through `/dev/uinput`, not only Qlover. To undo it, remove the files and restart:
 
 ```sh
 sudo rm /etc/udev/rules.d/70-qlover-*.rules

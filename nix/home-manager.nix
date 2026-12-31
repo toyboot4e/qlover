@@ -14,13 +14,13 @@ let
 in
 {
   options.programs.qlover = {
-    enable = lib.mkEnableOption "qlover, a stenography engine";
+    enable = lib.mkEnableOption "Qlover, a stenography engine";
 
     package = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
       defaultText = lib.literalExpression "qlover.packages.\${system}.default";
-      description = "Package of qlover, without plugins.";
+      description = "Package of Qlover, without plugins.";
     };
 
     plugins = lib.mkOption {

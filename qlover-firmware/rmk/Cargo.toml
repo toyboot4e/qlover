@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "CC0-1.0"
 publish = false
-description = "Steno engine of qlover for keyboards with RMK"
+description = "Steno engine of Qlover for keyboards with RMK"
 
 # RMK needs patches of Embassy that only the workspace of a firmware can have.
 [workspace]

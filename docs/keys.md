@@ -86,4 +86,4 @@ A report has the keys held at the time in eight bytes, after the report ID `0x50
 | 7    | `X11` | `X12` | `X13` | `X14` | `X15` | `X16` | `X17` | `X18` |
 | 8    | `X19` | `X20` | `X21` | `X22` | `X23` | `X24` | `X25` | `X26` |
 
-qlover reads the bytes as one 64-bit number, the first byte highest, so `S1-` is bit 63 and `X26` is bit 0. `X1` to `X26` are for the keys that a device has beyond those of a steno machine. Only a Plover HID device can send them.
+Qlover reads the bytes as one 64-bit number, the first byte highest, so `S1-` is bit 63 and `X26` is bit 0. `X1` to `X26` are for the keys that a device has beyond those of a steno machine. Only a Plover HID device can send them.

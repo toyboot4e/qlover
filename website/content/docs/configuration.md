@@ -5,7 +5,7 @@ description: Profiles, dictionaries and chord modes in config.toml.
 order: 2
 ---
 
-qlover reads `<config dir>/qlover/config.toml`, where the config directory is `$XDG_CONFIG_HOME` if it is set to an absolute path on Linux or macOS, or else:
+Qlover reads `<config dir>/qlover/config.toml`, where the config directory is `$XDG_CONFIG_HOME` if it is set to an absolute path on Linux or macOS, or else:
 
 | Platform | Config directory                |
 |----------|---------------------------------|
@@ -41,7 +41,7 @@ are used.
 
 ## Systems
 
-qlover comes without systems. They come in plugins, such as
+Qlover comes without systems. They come in plugins, such as
 [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing, Pinchord
 and Mejiro. Install it with `qlover`, which needs `git` for it:
 
@@ -69,7 +69,7 @@ to the configuration file.
 
 ## Machines
 
-qlover reads several devices at once. Every keyboard that speaks the Plover HID protocol is read once it is
+Qlover reads several devices at once. Every keyboard that speaks the Plover HID protocol is read once it is
 plugged in, unless `plover_hid = false`. `gemini_pr = true` reads keyboards that speak Gemini PR, by opening
 every USB serial port, which can restart another device there, such as an Arduino.
 `keyboard = true` turns every ordinary keyboard into a steno machine too, also an external one, with Plover's default keymap.
@@ -91,10 +91,10 @@ profile.
 | `--config <FILE>`  | The configuration file |
 | `--profile <NAME>` | The default profile    |
 
-`qlover config-dir` and `qlover config-file` print the directory and the file that qlover uses, also with these options.
+`qlover config-dir` and `qlover config-file` print the directory and the file that Qlover uses, also with these options.
 
 ## Checking the configuration
 
-qlover starts even if the system or a dictionary of the profile is missing or invalid. It runs with the rest and shows the errors in its messages.
+Qlover starts even if the system or a dictionary of the profile is missing or invalid. It runs with the rest and shows the errors in its messages.
 
 `qlover doctor` reads the configuration, loads every dictionary of every profile and prints the problems it finds, exiting with status 1 if there are any. It takes `--config` and `--profile` too.

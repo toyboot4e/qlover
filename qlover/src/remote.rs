@@ -95,7 +95,7 @@ impl Remote {
             Ok(remote) => Some(remote),
             // A directory that does not exist yet has no configuration either.
             Err(e) if matches!(e.kind(), io::ErrorKind::AddrInUse | io::ErrorKind::NotFound) => {
-                log::info!("send-command does not reach this qlover: {e}");
+                log::info!("send-command does not reach this Qlover: {e}");
                 None
             }
             Err(e) => {

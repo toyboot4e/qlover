@@ -34,7 +34,7 @@ pub enum InstallError {
     #[error("{0:?} does not tell where it is from: reinstall it by its URL")]
     NoOrigin(String),
     /// The plugin is not valid.
-    #[error("not a plugin that qlover can read")]
+    #[error("not a plugin that Qlover can read")]
     Plugin(#[source] Box<ConfigError>),
     /// `git` cannot run.
     #[error("cannot run git, which has to be installed")]

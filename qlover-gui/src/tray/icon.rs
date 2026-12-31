@@ -25,9 +25,9 @@ static SHAPE: LazyLock<Vec<u8>> = LazyLock::new(|| {
 /// Returns the text that shows over the icon.
 pub(super) fn tooltip(typing: bool) -> &'static str {
     if typing {
-        "qlover: typing"
+        "Qlover: typing"
     } else {
-        "qlover: steno disabled"
+        "Qlover: steno disabled"
     }
 }
 

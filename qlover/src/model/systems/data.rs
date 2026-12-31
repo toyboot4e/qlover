@@ -70,7 +70,7 @@ pub enum SystemError {
     #[error("invalid system file")]
     Parse(#[from] toml::de::Error),
     /// The file is in a format that qlover does not read.
-    #[error("system format {found} is not supported; qlover reads formats 1 to {FORMAT}")]
+    #[error("system format {found} is not supported; Qlover reads formats 1 to {FORMAT}")]
     Format {
         /// Format that the file declares.
         found: u32,

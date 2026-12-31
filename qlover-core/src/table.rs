@@ -60,7 +60,7 @@ pub mod flags {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum TableError {
     /// The bytes do not start with [`MAGIC`].
-    #[error("not a table of qlover")]
+    #[error("not a table of Qlover")]
     Magic,
     /// The table has another version than [`VERSION`].
     #[error("table version {0} is not supported")]

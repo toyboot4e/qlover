@@ -85,7 +85,7 @@ fn send_command_fails_without_a_running_qlover() {
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
     let text = String::from_utf8(output.stderr).unwrap();
-    assert!(text.contains("no running qlover"), "{text}");
+    assert!(text.contains("no running Qlover"), "{text}");
 }
 
 #[test]

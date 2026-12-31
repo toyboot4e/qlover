@@ -1,12 +1,12 @@
-# qlover
+# Qlover
 
-![Icon of qlover: a white bird made of clover leaves, on a green steno key](qlover-gui/icons/app.png)
+![Icon of Qlover: a white bird made of clover leaves, on a green steno key](qlover-gui/icons/app.png)
 
 WIP stenography engine in Rust, compatible with [Plover](https://github.com/openstenoproject/plover) dictionaries.
 
 ## Platforms
 
-qlover runs on macOS, Windows and Linux, with X11 or Wayland. It reads strokes from a Plover HID device, a Gemini PR device or the keyboard of the computer. See [docs/platforms.md](docs/platforms.md) for the permissions that these need.
+Qlover runs on macOS, Windows and Linux, with X11 or Wayland. It reads strokes from a Plover HID device, a Gemini PR device or the keyboard of the computer. See [docs/platforms.md](docs/platforms.md) for the permissions that these need.
 
 It can also translate on the keyboard itself, with QMK, ZMK or RMK, though no real keyboard has run it yet. See [docs/firmware.md](docs/firmware.md).
 
@@ -25,11 +25,11 @@ nix run github:toyboot4e/qlover#with-defaults        # GUI
 nix run github:toyboot4e/qlover#with-defaults -- tui # TUI
 ```
 
-`with-defaults` has the steno systems of [qlover-defaults](https://github.com/toyboot4e/qlover-defaults). See [docs/nix.md](docs/nix.md) to install qlover with other plugins, also with Home Manager.
+`with-defaults` has the steno systems of [qlover-defaults](https://github.com/toyboot4e/qlover-defaults). See [docs/nix.md](docs/nix.md) to install Qlover with other plugins, also with Home Manager.
 
 ## Configuration
 
-qlover comes without steno systems. Install [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing, Pinchord and Mejiro, with `qlover`, which needs `git` for it:
+Qlover comes without steno systems. Install [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing, Pinchord and Mejiro, with `qlover`, which needs `git` for it:
 
 ```sh
 qlover plugin install https://github.com/toyboot4e/qlover-defaults
@@ -45,7 +45,7 @@ The GUI and the TUI change the settings and save them to `config.toml`, where ev
 
 `{PLOVER:lookup}`, `{PLOVER:add_translation}`, `{PLOVER:suggestions}`, `{PLOVER:configure}`, `{PLOVER:focus}`, `{PLOVER:reload_dictionaries}`, `{PLOVER:reload_config}` and `{PLOVER:reconnect_machine}` work as in Plover, but a terminal cannot focus itself.
 
-`qlover send-command lookup` has the running qlover do `{PLOVER:lookup}`, and any other of those commands, as `plover_send_command` does. It finds the qlover that started with the same configuration directory.
+`qlover send-command lookup` has the running Qlover do `{PLOVER:lookup}`, and any other of those commands, as `plover_send_command` does. It finds the Qlover that started with the same configuration directory.
 
 ## Development
 
@@ -53,11 +53,11 @@ The GUI and the TUI change the settings and save them to `config.toml`, where ev
 
 In the Nix shell, `cargo` goes through [mbx](https://github.com/jdx/mr-boxington), which shares builds between worktrees. It moves `target` to its cache and links to it, unless `MBX_TARGET_VIEWS=0`.
 
-Debug builds link the large dependencies of the GUI dynamically, except on Windows, so that rebuilds are faster. `--no-default-features --features gui` links them statically, and `--no-default-features` alone builds qlover without the GUI.
+Debug builds link the large dependencies of the GUI dynamically, except on Windows, so that rebuilds are faster. `--no-default-features --features gui` links them statically, and `--no-default-features` alone builds Qlover without the GUI.
 
 ### Tests
 
-`just run-test` runs the GUI with the test configuration and dictionaries in `qlover/testdata`. `just run-as windows` runs it with its window as on Windows, or on `linux` or `macos`: only what qlover draws changes, not the frame of the window, the tray, the dialogs or typing. `just run-new` runs it as for a new user, without configuration or plugins, and `just run-without-git` does so without `git` too.
+`just run-test` runs the GUI with the test configuration and dictionaries in `qlover/testdata`. `just run-as windows` runs it with its window as on Windows, or on `linux` or `macos`: only what Qlover draws changes, not the frame of the window, the tray, the dialogs or typing. `just run-new` runs it as for a new user, without configuration or plugins, and `just run-without-git` does so without `git` too.
 
 `just screenshots` saves pictures of every screen of the GUI to `screenshots`, wide and narrow, dark and light, without opening a window. `just screenshots-ci` takes those that differ by platform on GitHub, from the pushed `main`, and downloads them to `screenshots/ci`.
 

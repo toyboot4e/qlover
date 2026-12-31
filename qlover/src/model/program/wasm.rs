@@ -55,7 +55,7 @@ pub enum ProgramError {
     #[error("invalid program")]
     Module(#[from] wasmi::Error),
     /// The program is for another version of the interface.
-    #[error("program interface {found} is not supported; qlover has version {ABI}")]
+    #[error("program interface {found} is not supported; Qlover has version {ABI}")]
     Abi {
         /// Version that the program declares.
         found: i32,

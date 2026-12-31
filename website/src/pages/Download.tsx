@@ -6,7 +6,7 @@ import { site } from "../site.ts";
 
 export function Download(): ReactElement {
   return (
-    <Layout title="Download" description="Install qlover." path="/download/">
+    <Layout title="Download" description="Install Qlover." path="/download/">
       <Prose>
         <h1>Download</h1>
         <p>

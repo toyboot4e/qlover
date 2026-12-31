@@ -1,6 +1,6 @@
 # Configuration
 
-qlover reads `config.toml` in the default configuration directory:
+Qlover reads `config.toml` in the default configuration directory:
 
 - Linux: `$XDG_CONFIG_HOME/qlover` or `~/.config/qlover`
 - macOS: `$XDG_CONFIG_HOME/qlover` or `~/Library/Application Support/qlover`
@@ -47,7 +47,7 @@ start_minimized = false
 keep_running = true # in the menu bar or the system tray once the window closes, not on Wayland
 ```
 
-The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. qlover writes it into a new file. A tag in place of `release`, such as `v0.1.0`, picks the fields of that version.
+The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. Qlover writes it into a new file. A tag in place of `release`, such as `v0.1.0`, picks the fields of that version.
 
 Every Plover HID keyboard is read, so there is nothing to set for one. See [platforms.md](platforms.md#machines) for the others.
 
@@ -57,7 +57,7 @@ Every Plover HID keyboard is read, so there is nothing to set for one. See [plat
 
 ## Systems and plugins
 
-`system` defaults to `english`. qlover comes without systems. They come in plugins, such as [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing, Pinchord and Mejiro. Install it with `qlover`, which needs `git` for it:
+`system` defaults to `english`. Qlover comes without systems. They come in plugins, such as [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing, Pinchord and Mejiro. Install it with `qlover`, which needs `git` for it:
 
 ```sh
 qlover plugin install https://github.com/toyboot4e/qlover-defaults
@@ -82,16 +82,16 @@ Copy Plover's `american_english_words.txt` into the configuration directory to s
 
 ## Other configurations
 
-Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. `qlover config-dir` and `qlover config-file` print the directory and the file that qlover uses, also with these options. `--version` prints the version, which also shows in the settings of the GUI and the help of the TUI.
+Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. `qlover config-dir` and `qlover config-file` print the directory and the file that Qlover uses, also with these options. `--version` prints the version, which also shows in the settings of the GUI and the help of the TUI.
 
 ## Changes and problems
 
 `{PLOVER:set_config:'chord_mode':'arpeggiate','undo_levels':10}` changes settings of the profile and saves them, by their names above or by Plover's.
 
-Problems do not keep qlover from starting. It runs with the rest and shows the errors in its messages:
+Problems do not keep Qlover from starting. It runs with the rest and shows the errors in its messages:
 
 - An unknown field or an invalid value is ignored, and so is an invalid entry of a list, such as one dictionary, or a steno key of a keymap that does not fit the system. Its line stays in the file until you fix it, except that a change to a list or a keymap in the app writes the whole of it without the invalid entries.
-- A file that is not TOML starts qlover with the default settings, and is not written to until it is fixed. If qlover runs already, it keeps the settings it has.
+- A file that is not TOML starts Qlover with the default settings, and is not written to until it is fixed. If Qlover runs already, it keeps the settings it has.
 - A missing or invalid system or dictionary is left out.
 
 `qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any.

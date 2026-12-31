@@ -1,6 +1,6 @@
 # Nix
 
-qlover comes without steno systems. The packages of its flake take plugins that have them, such as [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), by the names of the plugins:
+Qlover comes without steno systems. The packages of its flake take plugins that have them, such as [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), by the names of the plugins:
 
 ```nix
 {
@@ -12,7 +12,7 @@ qlover comes without steno systems. The packages of its flake take plugins that 
 }
 ```
 
-`nix run github:toyboot4e/qlover#with-defaults` runs qlover with that plugin, without any setup. The package `tui-with-defaults` leaves out the GUI. Both have the version of the plugin in the `flake.lock` of qlover.
+`nix run github:toyboot4e/qlover#with-defaults` runs Qlover with that plugin, without any setup. The package `tui-with-defaults` leaves out the GUI. Both have the version of the plugin in the `flake.lock` of Qlover.
 
 ## Package
 

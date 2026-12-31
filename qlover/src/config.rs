@@ -2699,8 +2699,11 @@ pub struct Args {
 }
 
 impl Args {
-    /// Name of qlover with its version.
+    /// Name of the command with its version.
     pub const VERSION: &str = concat!("qlover ", env!("CARGO_PKG_VERSION"));
+
+    /// Name of the application with its version, as the frontends show it.
+    pub const TITLE: &str = concat!("Qlover ", env!("CARGO_PKG_VERSION"));
 
     /// Help text of the commands and options.
     pub const USAGE: &str = "\
@@ -2710,7 +2713,7 @@ Commands:
   doctor              Check the configuration and its dictionaries, then exit
   config-dir          Print the directory of the configuration, then exit
   config-file         Print the path of the configuration file, then exit
-  send-command <CMD>  Have the running qlover do {PLOVER:<CMD>}, such as lookup
+  send-command <CMD>  Have the running Qlover do {PLOVER:<CMD>}, such as lookup
   export <FILE>       Write the system and dictionaries for the firmware of a keyboard
   plugin install <URL>    Clone a plugin and fetch its sources, with git
   plugin reinstall <URL>  Install a plugin in place of the one there, with its changes lost;
@@ -2867,7 +2870,7 @@ Options:
                 let path = self.config_path().unwrap_or_default();
                 let dir = dir_of(&path);
                 if let Err(e) = crate::remote::send(dir, command) {
-                    eprintln!("error: no running qlover found for {}: {e}", dir.display());
+                    eprintln!("error: no running Qlover found for {}: {e}", dir.display());
                     process::exit(1);
                 }
                 process::exit(0);

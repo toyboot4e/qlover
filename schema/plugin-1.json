@@ -51,6 +51,6 @@
   "required": [
     "format"
   ],
-  "title": "qlover plugin",
+  "title": "Qlover plugin",
   "type": "object"
 }

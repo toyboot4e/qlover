@@ -846,7 +846,7 @@ fn draw_git_advice(ui: &mut Ui) {
             }
         }
         egui::os::OperatingSystem::Windows => {
-            ui.label("Get it here, then start qlover again:");
+            ui.label("Get it here, then start Qlover again:");
             ui.hyperlink("https://git-scm.com/downloads/win");
         }
         _ => {
@@ -859,7 +859,7 @@ fn draw_git_advice(ui: &mut Ui) {
 fn draw_welcome(app: &mut App, ui: &mut Ui) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(card_title(ui, "Welcome to qlover"));
+            ui.label(card_title(ui, "Welcome to Qlover"));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let dismiss = ui.button("Dismiss");
                 let hint = "The Plugins tab can install it later";
@@ -910,7 +910,7 @@ fn draw_welcome_end(app: &mut App, ui: &mut Ui) {
         match &installed.problem {
             Some(problem) => draw_error(ui, problem),
             None => {
-                ui.label("qlover is ready for your strokes. The settings have the other systems.");
+                ui.label("Qlover is ready for your strokes. The settings have the other systems.");
             }
         }
     });
@@ -1834,7 +1834,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         });
     });
     ui.add_space(6.0);
-    ui.weak(Args::VERSION);
+    ui.weak(Args::TITLE);
 }
 
 /// Draws the heading of the keymap with a list of the systems, which tells the one of the profile.
@@ -2222,7 +2222,7 @@ pub(crate) fn draw_plugin_folders<'a>(
             PluginsDir::Variable(_) => ("QLOVER_PLUGINS", "Set by the environment variable"),
             PluginsDir::User(_) => ("Default", "`qlover plugin install` puts plugins here"),
             PluginsDir::Program(_) if !exists => continue,
-            PluginsDir::Program(_) => ("Built in", "Comes with qlover"),
+            PluginsDir::Program(_) => ("Built in", "Comes with Qlover"),
         };
         // Opening the one of the user creates it.
         let can_open = exists || matches!(dir, PluginsDir::User(_));
@@ -2472,7 +2472,7 @@ fn draw_profiles(app: &mut App, ui: &mut Ui) {
                 .clicked();
             save = ui
                 .add_enabled(shown != default, egui::Button::new(text("Make default")))
-                .on_hover_text(format!("Start qlover with {shown}"))
+                .on_hover_text(format!("Start Qlover with {shown}"))
                 .on_disabled_hover_text(format!("Already the default: {shown}"))
                 .clicked();
         });

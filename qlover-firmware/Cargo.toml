@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "Steno engine of qlover for the firmware of keyboards, as a C library"
+description = "Steno engine of Qlover for the firmware of keyboards, as a C library"
 
 [lib]
 name = "qlover_firmware"

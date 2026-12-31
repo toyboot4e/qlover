@@ -85,15 +85,15 @@ impl Kind {
         let generator = SchemaSettings::draft07().into_generator();
         let (title, schema) = match self {
             Self::Config => (
-                "qlover configuration",
+                "Qlover configuration",
                 generator.into_root_schema_for::<ConfigFile>(),
             ),
             Self::Plugin => (
-                "qlover plugin",
+                "Qlover plugin",
                 generator.into_root_schema_for::<PluginFile>(),
             ),
             Self::System(_) => (
-                "qlover steno system",
+                "Qlover steno system",
                 generator.into_root_schema_for::<SystemFile>(),
             ),
         };

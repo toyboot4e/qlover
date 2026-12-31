@@ -1,6 +1,6 @@
 # Survey of steno systems and extension options
 
-What qlover would need to run the systems that Plover runs through plugins, and the options for the logic that
+What Qlover would need to run the systems that Plover runs through plugins, and the options for the logic that
 data cannot express. It informs [systems.md](systems.md). Surveyed in December 2026.
 
 ## Systems
@@ -47,7 +47,7 @@ Measured on macOS, in release builds, with a Pinchord-style lookup of three tabl
 - Deno was dropped: its team joined Cloudflare, and the standalone runtime has about a year of fixes left.
 - Python in the user's environment moves Plover's interpreter version mismatches to the user's machine.
 - Committing built `.wasm` files to system repositories was rejected.
-- Embedded JS can declare qlover's types with `import type` or JSDoc for the author's tools, but qlover cannot check
+- Embedded JS can declare Qlover's types with `import type` or JSDoc for the author's tools, but Qlover cannot check
   them at load.
 - [Pkl] could be the typed source of rules: typed, with constraints and versioned packages imported from https URLs,
   evaluating to plain data. It needs the `pkl` binary at load or a generated output, and it does not run in the

@@ -23,7 +23,7 @@
         },
         "keep_running": {
           "default": true,
-          "description": "Whether closing the window leaves qlover running in the menu bar or the system tray.",
+          "description": "Whether closing the window leaves Qlover running in the menu bar or the system tray.",
           "type": "boolean"
         },
         "start_minimized": {
@@ -358,6 +358,6 @@
       "type": "object"
     }
   },
-  "title": "qlover configuration",
+  "title": "Qlover configuration",
   "type": "object"
 }

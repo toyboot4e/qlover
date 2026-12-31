@@ -37,10 +37,10 @@ impl Tray {
 
     /// Adds the icon.
     fn build(ctx: &egui::Context) -> anyhow::Result<Self> {
-        let show = MenuItem::new("Show qlover", true, None);
+        let show = MenuItem::new("Show Qlover", true, None);
         let typing = CheckMenuItem::new("Enable steno", true, true, None);
         let reconnect = MenuItem::new("Reconnect", true, None);
-        let quit = MenuItem::new("Quit qlover", true, None);
+        let quit = MenuItem::new("Quit Qlover", true, None);
         let menu = Menu::with_items(&[
             &show,
             &typing,

@@ -1,11 +1,11 @@
 ---
 
 title: Getting started
-description: Connect a steno machine and write with qlover.
+description: Connect a steno machine and write with Qlover.
 order: 1
 ---
 
-qlover is a work in progress. It reads strokes from a steno machine, translates them with Plover
+Qlover is a work in progress. It reads strokes from a steno machine, translates them with Plover
 dictionaries and types the result into the focused window.
 
 ## What you need
@@ -23,11 +23,11 @@ dictionaries and types the result into the focused window.
 
 On Linux, reading `/dev/hidraw*` may need a udev rule granting your user access to the device.
 
-qlover detects the permissions that it lacks and tells how to grant them.
+Qlover detects the permissions that it lacks and tells how to grant them.
 
-## Run qlover
+## Run Qlover
 
-qlover comes with a terminal frontend and a GUI. See [Download](/download/) for ways to install
+Qlover comes with a terminal frontend and a GUI. See [Download](/download/) for ways to install
 them, or run them with Nix, with the systems of
 [qlover-defaults](https://github.com/toyboot4e/qlover-defaults):
 
@@ -42,5 +42,5 @@ frontend. There, `e` opens the settings, `m` switches the chord mode and `q` qui
 
 ## Next
 
-Without a configuration file, qlover uses the system `english` with the dictionaries of Plover. Read
+Without a configuration file, Qlover uses the system `english` with the dictionaries of Plover. Read
 [Configuration](/docs/configuration/) to add your own.

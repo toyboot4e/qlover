@@ -316,7 +316,7 @@ fn header_items(app: &App) -> Vec<Item> {
         Line::from(vec![label.dim(), " ".into(), value.to_owned().bold()])
     };
     let mut items = vec![
-        (badge("qlover", ACCENT).into(), None),
+        (badge("Qlover", ACCENT).into(), None),
         (
             named("Profile", app.session.profile_name()),
             Some(Target::Profile),
@@ -765,7 +765,7 @@ fn window_content(app: &App, window: &Window) -> Content {
                 let hint = "Hold shift for these, as other letters are strokes until ctrl+o.";
                 lines.push((Line::from(hint).yellow(), None));
             }
-            let title = concat!("Keys of qlover ", env!("CARGO_PKG_VERSION"));
+            let title = concat!("Keys of Qlover ", env!("CARGO_PKG_VERSION"));
             (title, lines, vec![("any key", "close", CLOSE.2)])
         }
         Window::Lookup {

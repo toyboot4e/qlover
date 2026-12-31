@@ -42,10 +42,10 @@ fn the_menu_does_what_it_says(typing: bool, hides_window: bool) {
         }
     }
     let all = [
-        ("Show qlover", TrayAction::Show),
+        ("Show Qlover", TrayAction::Show),
         ("Enable steno", TrayAction::ToggleOutput),
         ("Reconnect", TrayAction::Reconnect),
-        ("Quit qlover", TrayAction::Quit),
+        ("Quit Qlover", TrayAction::Quit),
     ];
     let expected = &all[usize::from(!hides_window)..];
     let found = labels.iter().map(String::as_str).zip(sent.try_iter());

@@ -26,7 +26,7 @@ export function Home(): ReactElement {
         <img src="/favicon.svg" alt="" width="144" height="144" />
         <h1>{site.name}</h1>
         <p className={styles.tagline}>{site.tagline}</p>
-        <p className={styles.notice}>qlover is a work in progress.</p>
+        <p className={styles.notice}>Qlover is a work in progress.</p>
         <p className={styles.actions}>
           <a className={`${styles.button} ${styles.primary}`} href="/download/">
             Download

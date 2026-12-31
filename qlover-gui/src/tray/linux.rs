@@ -88,7 +88,7 @@ impl ksni::Tray for Item {
     }
 
     fn title(&self) -> String {
-        "qlover".to_owned()
+        "Qlover".to_owned()
     }
 
     fn tool_tip(&self) -> ksni::ToolTip {
@@ -119,7 +119,7 @@ impl ksni::Tray for Item {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let show = self
             .hides_window
-            .then(|| item("Show qlover", TrayAction::Show));
+            .then(|| item("Show Qlover", TrayAction::Show));
         let typing = CheckmarkItem {
             label: "Enable steno".to_owned(),
             checked: self.typing,
@@ -131,7 +131,7 @@ impl ksni::Tray for Item {
                 typing.into(),
                 item("Reconnect", TrayAction::Reconnect),
                 MenuItem::Separator,
-                item("Quit qlover", TrayAction::Quit),
+                item("Quit Qlover", TrayAction::Quit),
             ])
             .collect()
     }

@@ -1310,13 +1310,13 @@ fn a_dismissed_welcome_stays_away() {
         return;
     }
     gui.click("Dismiss");
-    assert!(!gui.shows("Welcome to qlover"));
+    assert!(!gui.shows("Welcome to Qlover"));
     assert_eq!(gui.app().unread_errors, 0);
     gui.click("Plugins");
     assert!(gui.shows("Fill in qlover-defaults"));
 
     let gui = start();
-    assert!(!gui.shows("Welcome to qlover"));
+    assert!(!gui.shows("Welcome to Qlover"));
     let is_error = |m: &Entry| matches!(m, Entry::Error(e) if e.contains("no system none"));
     assert!(gui.app().messages.iter().any(|m| is_error(&m.1)));
 }
@@ -1326,7 +1326,7 @@ fn a_dismissed_welcome_stays_away() {
 #[test]
 fn a_start_without_a_system_offers_the_default_plugin() {
     let dir = directory();
-    assert!(!Gui::new(dir.path()).shows("Welcome to qlover"));
+    assert!(!Gui::new(dir.path()).shows("Welcome to Qlover"));
     let config = "[profiles.default]\nsystem = \"none\"\n";
     fs::write(dir.path().join("config.toml"), config).unwrap();
     let setup = Setup::start(Config::load_dir(dir.path()).unwrap(), None);
@@ -1336,7 +1336,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     gui.harness.state_mut().report(problems);
     gui.run();
     let installed = gui.app().session.has_default_plugin();
-    assert_eq!(gui.shows("Welcome to qlover"), !installed);
+    assert_eq!(gui.shows("Welcome to Qlover"), !installed);
     assert_eq!(gui.app().messages.is_empty(), !installed);
     if installed {
         return;
@@ -1363,7 +1363,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     assert!(gui.shows("Replace qlover-defaults?"));
     gui.click("Replace");
     gui.wait_for_plugin();
-    assert!(!gui.shows("Welcome to qlover"));
+    assert!(!gui.shows("Welcome to Qlover"));
     assert!(gui.shows("qlover-defaults is installed"));
     gui.click("Close");
     assert!(!gui.shows("qlover-defaults is installed"));
@@ -1722,7 +1722,7 @@ fn the_messages_start_with_the_version() {
     let mut gui = Gui::new(dir.path());
     gui.harness.state_mut().greet();
     gui.click("Messages");
-    assert!(gui.shows(concat!("qlover ", env!("CARGO_PKG_VERSION"), " started")));
+    assert!(gui.shows(concat!("Qlover ", env!("CARGO_PKG_VERSION"), " started")));
 }
 
 #[test]
@@ -2239,7 +2239,7 @@ fn the_settings_tell_the_version() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Application);
-    assert!(gui.shows(concat!("qlover ", env!("CARGO_PKG_VERSION"))));
+    assert!(gui.shows(concat!("Qlover ", env!("CARGO_PKG_VERSION"))));
 }
 
 #[test]

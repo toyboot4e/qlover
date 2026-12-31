@@ -115,12 +115,12 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     let config = args.start_config()?;
     let other_guis = match listen_or_show(config.dir()) {
         Ok(None) => {
-            log::info!("qlover runs already, and shows its window");
+            log::info!("Qlover runs already, and shows its window");
             return Ok(());
         }
         Ok(remote) => remote,
         Err(e) => {
-            log::warn!("another qlover may start next to this one: {e}");
+            log::warn!("another Qlover may start next to this one: {e}");
             None
         }
     };
@@ -134,6 +134,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     macos::stay_awake();
     let viewport = egui::ViewportBuilder::default()
+        .with_title("Qlover")
         .with_icon(eframe::icon_data::from_png_bytes(ICON)?)
         .with_inner_size([1000.0, 640.0])
         .with_min_inner_size([420.0, 320.0]);

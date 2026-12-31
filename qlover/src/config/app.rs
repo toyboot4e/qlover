@@ -43,7 +43,7 @@ pub struct AppSettings {
     pub always_on_top: bool,
     /// Whether the window starts minimized.
     pub start_minimized: bool,
-    /// Whether closing the window leaves qlover running in the menu bar or the system tray.
+    /// Whether closing the window leaves Qlover running in the menu bar or the system tray.
     pub keep_running: bool,
 }
 
@@ -67,7 +67,7 @@ pub enum AppSetting {
     AlwaysOnTop(bool),
     /// Whether the window starts minimized.
     StartMinimized(bool),
-    /// Whether closing the window leaves qlover running in the menu bar or the system tray.
+    /// Whether closing the window leaves Qlover running in the menu bar or the system tray.
     KeepRunning(bool),
 }
 

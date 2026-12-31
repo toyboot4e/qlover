@@ -1,6 +1,6 @@
 # Plugins
 
-Design of how qlover finds and reads plugins: folders that add steno systems, and their programs, to it.
+Design of how Qlover finds and reads plugins: folders that add steno systems, and their programs, to it.
 
 Built so far: plugins with systems, their [sources](#sources) and their [programs](#programs).
 
@@ -43,8 +43,8 @@ pinchord = "pinchord/system.toml"
   own.
 - Paths in `plugin.toml` are relative to it. Paths in a system file, and `system:<file>` in a profile, are relative to
   the folder of the system file, so systems in one folder share files. No path in these files may leave the plugin.
-- qlover reads only what is listed, so sources, scripts and tests can lie next to it.
-- `format` is the version of the file format, apart from that of system files. qlover refuses a format it does not
+- Qlover reads only what is listed, so sources, scripts and tests can lie next to it.
+- `format` is the version of the file format, apart from that of system files. Qlover refuses a format it does not
   know, naming the format it supports.
 
 The first line is optional, and has editors complete and check the fields. The one of a system file is
@@ -56,7 +56,7 @@ configuration file. Having both is an error.
 
 ## Where plugins live
 
-qlover looks for plugins in these folders, in order:
+Qlover looks for plugins in these folders, in order:
 
 1. `$QLOVER_PLUGINS`
 2. `<data>/qlover/plugins`
@@ -98,7 +98,7 @@ A profile can leave out the plugin. `system = "english"` is, in order:
 2. the only system `english` among all plugins
 3. a system with that name in its system file, such as `English Stenotype`, as Plover names systems
 
-If several plugins have an `english`, qlover picks none and the error lists their full names. The GUI and the TUI show
+If several plugins have an `english`, Qlover picks none and the error lists their full names. The GUI and the TUI show
 and save full names, so installing another plugin does not change a profile set there.
 
 ## Sources
@@ -126,11 +126,11 @@ default = ["lapwing-aio:plover_lapwing/dictionaries/lapwing-base.json"]
 
 - `rev` is a full commit hash, so everyone gets the same files, and a new version of a source is a change to the plugin.
 - The name of a source has letters, digits, `-`, `_` and `.`. `builtin` and `system` are taken by dictionaries.
-- qlover fetches sources into `sources/<name>` in the folder of the plugin, and only when told to. A system whose
+- Qlover fetches sources into `sources/<name>` in the folder of the plugin, and only when told to. A system whose
   source is missing is an error with the command to run.
 - A package, such as one of Nix, puts the files in `sources/<name>` itself.
 
-qlover does not run Python, so tables generated from the Python dictionaries of a project stay in the plugin.
+Qlover does not run Python, so tables generated from the Python dictionaries of a project stay in the plugin.
 
 ## Commands
 
@@ -170,18 +170,18 @@ program = "mejiro.wasm"
 program_options = { output = "romaji" }
 ```
 
-A system with a program needs format 2 of system files, so that an older qlover refuses it with a clear error. qlover
+A system with a program needs format 2 of system files, so that an older Qlover refuses it with a clear error. Qlover
 builds nothing: a plugin ships its compiled module. `program_options` has any values, which the program gets with each
 request.
 
 ### Interface
 
-qlover asks the program to translate a stroke when no dictionary has a translation, so that users can override it. The
+Qlover asks the program to translate a stroke when no dictionary has a translation, so that users can override it. The
 answer has:
 
 - `output`, in the syntax of dictionaries. `{:erase:<n>}` rewrites the text before, and `=undo` and
   `=repeat_last_translation` run as from a dictionary. Without an output, the stroke only changes the mode.
-- `state`, which qlover keeps with the translation, so that undo restores the one before.
+- `state`, which Qlover keeps with the translation, so that undo restores the one before.
 - `mode`, which undo leaves alone, such as whether to type romaji.
 
 The program also learns whether its own text is right before the cursor. It keeps nothing itself, and the same request

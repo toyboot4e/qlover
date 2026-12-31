@@ -70,7 +70,7 @@ impl Permission {
     pub fn advice(&self) -> &'static str {
         match self {
             Self::Accessibility => {
-                "allow qlover, or the terminal it runs in, in System Settings → Privacy & Security → Accessibility"
+                "allow Qlover, or the terminal it runs in, in System Settings → Privacy & Security → Accessibility"
             }
             Self::Uinput | Self::Hidraw { .. } => {
                 "a possible solution, which may not suit your system, is to add a udev rule:"

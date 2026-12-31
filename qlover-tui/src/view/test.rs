@@ -185,6 +185,8 @@ fn the_keys_of_the_last_stroke_are_lit() {
         .buffer()
         .content()
         .iter()
+        // The header has the name of the application on the same color.
+        .skip(110)
         .filter(|cell| cell.bg == Color::Cyan)
         .flat_map(|cell| cell.symbol().chars())
         .filter(char::is_ascii_uppercase)

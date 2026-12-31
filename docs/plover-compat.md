@@ -1,6 +1,6 @@
 # Plover compatibility
 
-What qlover keeps from Plover's English system (`plover/system/english_stenotype.py`, `plover_stroke`,
+What Qlover keeps from Plover's English system (`plover/system/english_stenotype.py`, `plover_stroke`,
 `plover/translation.py` and `plover/formatting.py`), and what it drops.
 
 ## Kept
@@ -65,15 +65,15 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
   of the configuration file, and Plover's `space_placement`, `time_between_key_presses`, `enable_stroke_logging`,
   `enable_translation_logging`, `machine_type` and `system_name` with their values. Other options of Plover are errors.
   The `machine_type` `Keyboard` turns the keyboard on, and any other turns it off, as the rest is read either way.
-- `qlover send-command <command>` runs an engine command in the running qlover, as `plover_send_command` does. Plover
-  runs once per user; qlover listens once per configuration directory.
+- `qlover send-command <command>` runs an engine command in the running Qlover, as `plover_send_command` does. Plover
+  runs once per user; Qlover listens once per configuration directory.
 - Orthography: suffixes such as `{^ing}` join the previous word by the rules of the system, as in `cat` to
   `catting`. The English rules live in its `system.toml`. With Plover's `american_english_words.txt` in the
   configuration directory, candidates and the `able`/`ible` aliases are checked against it as in Plover; without it,
   the first rule that matches wins. Both match Plover's `add_suffix` with the same rules.
 - Paper tape: the TUI (`t`) and the GUI show strokes as Plover's paper tape, each key in its column under the keys
   of the system, or in steno notation as Plover's raw style. Plover sizes the columns by the display width of the
-  keys; qlover gives each key one column.
+  keys; Qlover gives each key one column.
 - Saving the paper tape: the TUI (`w`) and the GUI write the strokes shown to `paper-tapes/steno-notes-<time>.txt` next to the
   configuration file, where Plover asks for a file.
 - Stroke log: `log_strokes` and `log_translations` in a profile append to `log_file`, `strokes.log` by default, in
@@ -81,7 +81,7 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 - Double-tap repeat: `double_tap_repeat`, `repeat_delay_ms` and `repeat_interval_ms` in a profile, as Plover HID's
   machine options. A chord stroked, then pressed again and held past the delay, repeats at each interval, and chords
   and repeats match Plover's machine loop on random key reports in both chord modes. One difference: in all-keys-up
-  mode Plover strokes a repeated chord once more when it is released, against its own comment; qlover does not. The
+  mode Plover strokes a repeated chord once more when it is released, against its own comment; Qlover does not. The
   keyboard repeats too, and Gemini PR does not.
 - Output settings: `space_placement = "before"` or `"after"`, `start_capitalized` and `start_attached` in a profile,
   as Plover's output settings.
@@ -113,12 +113,12 @@ What qlover keeps from Plover's English system (`plover/system/english_stenotype
 | Other machines       | Passport, ProCAT, Stentura, TX Bolt, Treal                         | Devices made today speak Gemini PR or Plover HID.                                                              |
 | Digit rendering      | `#S` rendered as `1`                                               | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries.      |
 | Feral number key     | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE                | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
-| RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software               | qlover reads Plover JSON dictionaries only.                                                                    |
+| RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software               | Qlover reads Plover JSON dictionaries only.                                                                    |
 | Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Undo does nothing when there is nothing to take back.                                                          |
 
 ## Not yet
 
-Plover features that qlover lacks but does not drop:
+Plover features that Qlover lacks but does not drop:
 
 - Dictionaries: Plover's word list is not built in.
 - Application: translated messages.

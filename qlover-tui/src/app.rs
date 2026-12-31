@@ -452,7 +452,7 @@ impl App {
 
     /// Tells which version of qlover started, in the messages.
     pub(crate) fn greet(&mut self) {
-        self.push(Entry::Message(format!("{} started", Args::VERSION)));
+        self.push(Entry::Message(format!("{} started", Args::TITLE)));
     }
 
     /// Shows the problems of what qlover starts with or reads again, if any.

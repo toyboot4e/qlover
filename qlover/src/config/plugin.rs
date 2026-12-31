@@ -56,7 +56,7 @@ pub enum PluginError {
     #[error("invalid plugin file")]
     Parse(#[from] toml::de::Error),
     /// The file is in a format that qlover does not read.
-    #[error("plugin format {found} is not supported; qlover reads format {FORMAT}")]
+    #[error("plugin format {found} is not supported; Qlover reads format {FORMAT}")]
     Format {
         /// Format that the file declares.
         found: u32,

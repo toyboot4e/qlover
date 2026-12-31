@@ -1,6 +1,6 @@
 # qlover-firmware
 
-The steno engine of qlover for the firmware of keyboards. [docs/firmware.md](../docs/firmware.md) tells how to set it up.
+The steno engine of Qlover for the firmware of keyboards. [docs/firmware.md](../docs/firmware.md) tells how to set it up.
 
 | Path                                   | Content                                                                 |
 |----------------------------------------|-------------------------------------------------------------------------|

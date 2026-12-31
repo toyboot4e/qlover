@@ -605,7 +605,7 @@ impl App {
 
     /// Tells which version of qlover started, in the messages.
     pub(crate) fn greet(&mut self) {
-        self.push(Entry::Message(format!("{} started", Args::VERSION)));
+        self.push(Entry::Message(format!("{} started", Args::TITLE)));
     }
 
     /// Shows the problems of the profile that qlover starts with, if any, in a window that does not

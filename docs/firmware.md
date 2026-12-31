@@ -1,6 +1,6 @@
 # Keyboards
 
-qlover can translate on the keyboard itself, so that it types on any computer without software there. The firmware takes the same engine as the desktop, and the dictionaries of a profile in one file. None of this has run on a real keyboard yet: the engine is tested in an emulator, and the adapters only build.
+Qlover can translate on the keyboard itself, so that it types on any computer without software there. The firmware takes the same engine as the desktop, and the dictionaries of a profile in one file. None of this has run on a real keyboard yet: the engine is tested in an emulator, and the adapters only build.
 
 ## The table
 
@@ -18,7 +18,7 @@ qlover --profile main export qlover.bin
 
 - `american_english_words.txt` adds 1.4 MB if it is there, and `--no-word-list` leaves it out. The table finds a word by a hash, so it takes another word for a listed one in about one of a million cases.
 - `undo_levels` of the profile decides how much memory the engine takes: about 20 KB with 10 levels, 31 KB with 30 and 100 KB with 100. The engine also needs 3.5 KB of stack, and 170 KB of flash.
-- Export again after changing the dictionaries, and update the firmware with qlover: a table of another version does not load.
+- Export again after changing the dictionaries, and update the firmware with Qlover: a table of another version does not load.
 
 ## Differences from the desktop
 
@@ -48,7 +48,7 @@ The keymap uses the steno keys of QMK, `STN_S1` and so on, which work without `S
 - In `config.h`, `QLOVER_HEAP_SIZE` is the memory of the engine, 128 KB by default.
 - `qlover.h` declares the functions to define for other characters and for commands.
 
-QMK is under the GPL, and so is a firmware built from it, but not qlover.
+QMK is under the GPL, and so is a firmware built from it, but not Qlover.
 
 ## ZMK
 
@@ -109,7 +109,7 @@ steno.toggle = Some(31); // `user!(31)`
 run_all!(matrix, storage, usb_transport, steno, keyboard).await;
 ```
 
-Set the size of the flash in `memory.x`, and turn on the feature `ble` for Bluetooth. RMK also sends the steno keys to the computer, so turn the processor off by the toggle key while qlover or Plover reads the keyboard there.
+Set the size of the flash in `memory.x`, and turn on the feature `ble` for Bluetooth. RMK also sends the steno keys to the computer, so turn the processor off by the toggle key while Qlover or Plover reads the keyboard there.
 
 ## Other firmware
 

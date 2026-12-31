@@ -1,20 +1,20 @@
 # Steno systems
 
-Design of how qlover defines steno systems such as English Stenotype, Lapwing, StenoBee and Pinchord, where
+Design of how Qlover defines steno systems such as English Stenotype, Lapwing, StenoBee and Pinchord, where
 they live, and how a user picks one.
 
 Built so far: `system.toml` with keys, the Plover HID keymap, the undo stroke, suffix keys, affix keys, orthography
 and default dictionaries, read by `DataSystem`. Profiles pick a system and fall back to its default dictionaries.
-[Plugins](plugins.md) bring systems and their programs. No system is part of qlover: English Stenotype, Lapwing,
+[Plugins](plugins.md) bring systems and their programs. No system is part of Qlover: English Stenotype, Lapwing,
 Pinchord and Mejiro live in [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), and the tests use small ones in
 `qlover/testdata/plugins/test`.
 
 ## Goals
 
-- A new system needs no rebuild of qlover, and users need no Rust toolchain to install one.
-- Systems are versioned apart from qlover, and an incompatible one fails to load with a clear error instead of
+- A new system needs no rebuild of Qlover, and users need no Rust toolchain to install one.
+- Systems are versioned apart from Qlover, and an incompatible one fails to load with a clear error instead of
   misbehaving.
-- English Stenotype works with no setup once the systems are installed with qlover.
+- English Stenotype works with no setup once the systems are installed with Qlover.
 - Writing a system stays simple: most of a system is tables, not code.
 
 ## Three layers
@@ -22,14 +22,14 @@ Pinchord and Mejiro live in [qlover-defaults](https://github.com/toyboot4e/qlove
 | Layer            | Holds                                                                      | Written as                          |
 |------------------|----------------------------------------------------------------------------|-------------------------------------|
 | Data             | Keys, keymaps, undo stroke, orthography rules, default dictionaries        | `system.toml` and dictionary files  |
-| Generic features | Logic that several systems share, such as bank dictionaries and affix keys | Rust in qlover, switched on by data |
+| Generic features | Logic that several systems share, such as bank dictionaries and affix keys | Rust in Qlover, switched on by data |
 | Programs         | Logic that only one system needs                                           | WebAssembly modules                 |
 
 A system starts as data. Logic that a second system also needs becomes a generic feature. Logic that stays
 unique to one system goes to a program, instead of growing the data format into a programming language.
 
 Systems as Rust crates that implement `StenoSystem` are rejected: each new or updated system would mean a rebuild
-of qlover.
+of Qlover.
 
 ## Data: `system.toml`
 
@@ -64,7 +64,7 @@ word_list = "american_english_words.txt"  # optional
 default = ["commands.json", "main.json", "builtin:numbers"]
 ```
 
-- `format` is the version of the file format, 1 or, for a system with a [program](#programs), 2. qlover refuses a format
+- `format` is the version of the file format, 1 or, for a system with a [program](#programs), 2. Qlover refuses a format
   it does not know, naming the formats it supports. `version` is the version of the system itself, for users and package tools.
 - Paths are relative to the folder of the system file. A profile names a dictionary there as `system:main.json`. It
   takes no new entries, so that a new version of the system replaces it safely.
@@ -78,7 +78,7 @@ default = ["commands.json", "main.json", "builtin:numbers"]
 
 ## Generic features
 
-Each is a Rust feature of qlover that data switches on. Pinchord uses both.
+Each is a Rust feature of Qlover that data switches on. Pinchord uses both.
 
 ### Bank dictionaries
 
@@ -118,9 +118,9 @@ A program is a WebAssembly module that a system file names, for logic such as th
 ## Where systems live
 
 - Systems live in their own repositories, or in one shared repository of systems, and are released apart from
-  qlover. The `format` field, not the crate version, decides whether qlover can load them.
-- [qlover-defaults](https://github.com/toyboot4e/qlover-defaults) is data that qlover reads at run time, under
-  licenses of its own. Of qlover, only the packages of the flake that end with `with-defaults` contain it.
+  Qlover. The `format` field, not the crate version, decides whether Qlover can load them.
+- [qlover-defaults](https://github.com/toyboot4e/qlover-defaults) is data that Qlover reads at run time, under
+  licenses of its own. Of Qlover, only the packages of the flake that end with `with-defaults` contain it.
 
 ## Setting up a system
 
