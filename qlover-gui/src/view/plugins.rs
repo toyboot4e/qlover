@@ -329,7 +329,7 @@ fn draw_plugin_row<'a>(
 }
 
 /// Draws the optional sources of a plugin with checkboxes that fetch and remove them, which only
-/// those of the user do. Many are in a list to open, with those that are there first.
+/// those of the user do. Many are in a list to open.
 ///
 /// Returns what the user asks for, if anything.
 fn draw_sources<'a>(
@@ -337,10 +337,9 @@ fn draw_sources<'a>(
     plugin: &'a Plugin,
     list: &PluginList<'_>,
 ) -> Option<PluginsAction<'a>> {
-    let mut sources = plugin.optional_sources().collect::<Vec<_>>();
+    let sources = plugin.optional_sources().collect::<Vec<_>>();
     let fetched = sources.iter().filter(|source| source.fetched).count();
     let count = sources.len();
-    sources.sort_by_key(|source| !source.fetched);
     let draw = |ui: &mut Ui| {
         let mut action = None;
         for source in &sources {
