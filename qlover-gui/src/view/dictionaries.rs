@@ -9,7 +9,7 @@ use super::{
     height_left,
     widgets::{
         ActionButton, LongText, ROW, ROW_GAP, button_text_width, check_row, draw_items, fixed_area,
-        focus_came, palette, show_frames, split_row,
+        focus_came, from_right, palette, show_frames, split_row,
     },
 };
 use crate::app::{App, DictionaryAction, EMPTY, LogTab, Reading};
@@ -528,18 +528,15 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
     }
 }
 
-/// Draws the button that leads to the files of the user, and below it the buttons that change the
-/// entries or undo a change.
+/// Draws the buttons that change the entries or undo a change, and at their right the one that
+/// shows the folder of the user.
 fn draw_controls(app: &mut App, ui: &mut Ui) {
-    ui.horizontal(|ui| {
-        draw_folder_button(app, ui);
-        ui.weak("or drop files");
-    });
     ui.horizontal(|ui| {
         if ui.button("Add translation…").clicked() {
             app.ask_add_translation();
         }
         draw_undo_buttons(app, ui, false);
+        from_right(ui, |ui| draw_folder_button(app, ui));
     });
 }
 
@@ -552,9 +549,18 @@ pub(super) fn draw_create_button(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws the button that shows the folder of the dictionaries of the user.
+/// Draws the button that shows the folder of the dictionaries of the user, with a shorter text if
+/// there is little room.
 fn draw_folder_button(app: &mut App, ui: &mut Ui) {
-    let open = ActionButton::new("Open folder")
+    let label = "Open dictionary folder";
+    let width = button_text_width(ui, label) + 2.0 * ui.spacing().button_padding.x;
+    let text = if width <= ui.available_width() {
+        label
+    } else {
+        "Folder"
+    };
+    let open = ActionButton::new(text)
+        .label(label)
         .hint("Show the folder of your dictionaries in the file manager");
     if open.clicked(ui) {
         app.show_dictionaries_dir();

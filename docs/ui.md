@@ -78,7 +78,7 @@ A state has the same color wherever it shows. The dot of a device and that of th
 - Names stay as they are: profiles, systems, files, keyboard layouts and keys. So does the log in the Messages tab, which the TUI shares.
 - "…" at the end of a button means that it asks for more before it acts, by a dialog or a field. "Add translation…" has it, and "Undo" does not. "Installing…" and "Reading…" tell that something is under way instead.
 - A number agrees with what it counts: "1 stroke", "2 strokes" (`counted`).
-- The same action has the same label everywhere, such as "Open folder".
+- The same action has the same label everywhere, such as "Open folder" beside a path. Without a path, the label names the folder, as in "Open dictionary folder".
 - The application is Qlover, and its command is `qlover`.
 
 ## Known exceptions

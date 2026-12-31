@@ -977,7 +977,7 @@ fn the_folder_of_the_dictionaries_opens_from_their_list(
     gui.click("Dictionaries");
     gui.harness.set_size(vec2(width, 900.0));
     gui.run();
-    let open = gui.harness.get_by_label("Open folder").rect();
+    let open = gui.harness.get_by_label("Open dictionary folder").rect();
     prop_assert!(
         open.left() >= 14.0 && open.right() <= width - 14.0,
         "{open}"
@@ -987,7 +987,7 @@ fn the_folder_of_the_dictionaries_opens_from_their_list(
         fs::create_dir(&folder).unwrap();
     }
     gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
-    gui.click("Open folder");
+    gui.click("Open dictionary folder");
     prop_assert!(folder.join("shown").exists());
 }
 
@@ -4327,7 +4327,13 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
         assert!(pair[0].bottom() <= pair[1].top());
     }
     let last = rows.last().unwrap().bottom();
-    assert!(last <= gui.harness.get_by_label("Open folder").rect().top());
+    assert!(
+        last <= gui
+            .harness
+            .get_by_label("Open dictionary folder")
+            .rect()
+            .top()
+    );
     let add = gui.harness.get_by_label("Add translation…").rect();
     assert!(add.height() >= 24.0);
 }
@@ -4358,9 +4364,15 @@ fn adding_a_dictionary_takes_little_room(#[strategy(420.0..1400.0f32)] width: f3
     gui.harness.set_size(vec2(width, 1100.0));
     gui.run();
     gui.click("Dictionaries");
-    for label in ["Add", "New user dictionary", "Open folder"] {
+    for label in ["Add", "New user dictionary", "Open dictionary folder"] {
         let button = gui.harness.get_by_label(label).rect();
         prop_assert!(button.right() <= width - 36.0, "{label}: {button}");
+    }
+    let folder = gui.harness.get_by_label("Open dictionary folder").rect();
+    for label in ["Add translation…", "Undo", "Redo"] {
+        let button = gui.harness.get_by_label(label).rect();
+        prop_assert!((button.center().y - folder.center().y).abs() < 1.0);
+        prop_assert!(button.right() < folder.left(), "{label}: {button}");
     }
     row(&gui, "main.json").click_secondary();
     gui.run();
@@ -4573,7 +4585,7 @@ fn a_dictionary_is_dragged_to_its_place(
     let start = row(&gui, &names[from]).rect().center();
     let pitch = row(&gui, &names[1]).rect().top() - row(&gui, &names[0]).rect().top();
     let end = start + vec2(0.0, pitch * (to - from as i32) as f32);
-    let below = |gui: &Gui| gui.harness.get_by_label("Open folder").rect();
+    let below = |gui: &Gui| gui.harness.get_by_label("Open dictionary folder").rect();
     let place = below(&gui);
     gui.harness.drag_at(start);
     gui.run();
@@ -4634,7 +4646,7 @@ fn the_dictionaries_scroll_to_their_end() {
     let dir = directory();
     let (mut gui, _) = with_dictionaries(dir.path());
     let bottom = |gui: &Gui| {
-        let last = gui.harness.get_by_label("Open folder");
+        let last = gui.harness.get_by_label("Open dictionary folder");
         last.rect().bottom()
     };
     let before = bottom(&gui);
@@ -4643,8 +4655,7 @@ fn the_dictionaries_scroll_to_their_end() {
     gui.harness.set_size(vec2(1000.0, 300.0));
     gui.run();
     gui.scroll(5000.0);
-    // The row to add a translation is below the button.
-    assert!((220.0..260.0).contains(&bottom(&gui)), "{}", bottom(&gui));
+    assert!((255.0..295.0).contains(&bottom(&gui)), "{}", bottom(&gui));
 }
 
 /// Checks that nothing scrolls when the user grabs a dictionary, even one that shows in part.
@@ -4667,7 +4678,11 @@ fn grabbing_a_dictionary_does_not_scroll(
     let title = gui.harness.query_by_label("Dictionaries of default");
     let top = title.map_or(60.0, |title| title.rect().bottom());
     prop_assume!((top + 16.0..height - 30.0).contains(&start.y));
-    let end = gui.harness.get_by_label("Open folder").rect().top();
+    let end = gui
+        .harness
+        .get_by_label("Open dictionary folder")
+        .rect()
+        .top();
     prop_assume!(start.y < end - 50.0);
     let other = names_of_rows[(index + 1) % names_of_rows.len()].clone();
     let below = |gui: &Gui| row(gui, &other).rect();
@@ -5850,7 +5865,7 @@ fn the_controls_of_the_dictionaries_stay(
     gui.run();
     gui.click("Dictionaries");
     let places = |gui: &Gui| {
-        ["Open folder", "Add", "Add translation…"]
+        ["Open dictionary folder", "Add", "Add translation…"]
             .map(|label| gui.harness.get_by_label(label).rect())
     };
     let before = places(&gui);
