@@ -79,7 +79,10 @@ use std::{
     panic,
     path::{Path, PathBuf},
     process,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::Duration,
 };
@@ -125,6 +128,9 @@ pub const DEFAULT_SYSTEM: &str = "english";
 
 /// Environment variable with a folder of plugins to look in before the others.
 pub const PLUGINS_VAR: &str = "QLOVER_PLUGINS";
+
+/// Whether [`Config::take_plugins_beside`] was called.
+static PLUGINS_BESIDE: AtomicBool = AtomicBool::new(false);
 
 /// Name of the folders that hold a folder for each plugin.
 const PLUGINS_DIR: &str = "plugins";
@@ -1678,9 +1684,16 @@ impl Config {
         }
     }
 
+    /// Has every configuration take the plugins of the user from beside its file, so that the tests
+    /// of a frontend do not depend on those installed on the computer.
+    #[doc(hidden)]
+    pub fn take_plugins_beside() {
+        PLUGINS_BESIDE.store(true, Ordering::Relaxed);
+    }
+
     /// Returns the folder that the user puts plugins into.
     fn user_plugins_dir(&self) -> Option<PathBuf> {
-        if cfg!(test) {
+        if cfg!(test) || PLUGINS_BESIDE.load(Ordering::Relaxed) {
             return Some(self.dir().join(PLUGINS_DIR));
         }
         Self::default_plugins_dir()

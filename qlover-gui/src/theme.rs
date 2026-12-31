@@ -44,8 +44,9 @@ pub(crate) struct Palette {
     pub bad: Color32,
 }
 
-/// Seconds that the pointer rests on something before its hint shows.
-const HINT_DELAY: f32 = 0.05;
+/// Seconds that the pointer rests on something before its hint shows. Any would start again as long
+/// as the pointer moves, and feel longer than it is.
+const HINT_DELAY: f32 = 0.0;
 
 /// Seconds that hints, lists and windows take to fade in.
 const FADE: f32 = 0.06;

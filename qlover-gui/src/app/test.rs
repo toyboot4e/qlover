@@ -316,6 +316,7 @@ fn write_systems(dir: &Path) {
 
 /// Creates a directory with a profile of two dictionaries.
 fn directory() -> tempfile::TempDir {
+    Config::take_plugins_beside();
     let dir = tempfile::tempdir().unwrap();
     let config = "[profiles.default]\ndictionaries = [\"user.json\", \"main.json\"]\n\n[profiles.quiet]\ndictionaries = [\"user.json\"]\n";
     let main = r##"{
@@ -5606,4 +5607,27 @@ fn the_system_shows_outside_the_settings() {
     assert!(gui.shows("english") && notes(&mut gui));
     gui.pick("Profile", "my-Other");
     assert!(gui.shows("other") && !gui.shows("english"));
+}
+
+/// Checks that a hint shows while the pointer still moves over what it is about, and goes with it.
+#[test]
+fn a_hint_shows_as_the_pointer_comes() {
+    let dir = directory();
+    let setup = Setup::load(Config::load_dir(dir.path()).unwrap(), None).unwrap();
+    let mut gui = Gui::with_steps(OperatingSystem::default(), setup, 1.0 / 60.0);
+    let button = gui.harness.get_by_label("Settings").rect();
+    let hint = |gui: &Gui| {
+        gui.harness
+            .query_by_label_contains("Show the settings")
+            .is_some()
+    };
+    for i in 0..4 {
+        let at = button.left_center() + vec2(4.0 + 2.0 * i as f32, 0.0);
+        gui.harness.hover_at(at);
+        gui.harness.step();
+    }
+    assert!(hint(&gui));
+    gui.harness.hover_at(eframe::egui::pos2(500.0, 1000.0));
+    gui.harness.run_steps(8);
+    assert!(!hint(&gui));
 }

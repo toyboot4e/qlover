@@ -44,6 +44,7 @@ fn write_systems(dir: &Path) {
 
 /// Creates a directory with a profile of two dictionaries.
 pub(crate) fn directory() -> tempfile::TempDir {
+    Config::take_plugins_beside();
     let dir = tempfile::tempdir().unwrap();
     let config = "[profiles.default]\ndictionaries = [\"user.json\", \"main.json\"]\n\n[profiles.quiet]\ndictionaries = [\"user.json\"]\n";
     let main = r##"{
