@@ -24,12 +24,12 @@ fn engine(outline: &str, text: &str) -> Engine {
     engine
 }
 
-// The expected lines are those of Plover's `Stroke` and `Translation`.
 #[test]
 fn lines_are_those_of_plover() {
     let system = english();
     let layout = system.keyboard();
     let line = |steno| stroke_line(layout, layout.parse_stroke(steno).unwrap());
+    // The expected lines are those of Plover's `Stroke` and `Translation`.
     assert_eq!(line("KAT"), "Stroke(KAT : ['K-', 'A-', '-T'])");
     assert_eq!(line("*"), "*Stroke(* : ['*'])");
 

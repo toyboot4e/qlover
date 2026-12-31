@@ -332,7 +332,7 @@ pub enum ConfigError {
         source: OrthographyError,
     },
 
-    /// A key that holds profiles is not a table, found while editing the file.
+    /// A key that should hold a table holds something else, found while editing the file.
     #[error("{key} in {} is not a table", path.display())]
     NotATable {
         /// Configuration file.
@@ -478,7 +478,9 @@ pub struct Profile {
     /// Milliseconds to wait after each key typed.
     pub key_delay_ms: u64,
     /// Keyboard layout of the session, such as `de` or `de(neo)`, or `None` for that of
-    /// `XKB_DEFAULT_LAYOUT`. Only output through uinput on Linux depends on it.
+    /// `XKB_DEFAULT_LAYOUT`.
+    ///
+    /// Only output through uinput on Linux depends on it.
     #[cfg_attr(
         test,
         schemars(
@@ -961,9 +963,7 @@ impl Profile {
     }
 }
 
-/// Steno system of a [`Profile`], as the profile names it.
-///
-/// [`Config::load_system`] tells how it is found.
+/// Steno system as a [`Profile`] names it, which [`Config::load_system`] finds.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema, serde::Serialize))]
 #[serde(transparent)]
@@ -1008,8 +1008,9 @@ impl FoundSystem {
         })
     }
 
-    /// Returns whether the system needs no optional source that is not fetched. One that is not
-    /// valid is ready too, so that its error shows.
+    /// Returns whether the system needs no optional source that is not fetched.
+    ///
+    /// One that is not valid is ready too, so that its error shows.
     fn is_ready(&self) -> bool {
         let lacks_some = |plugin: &Arc<Plugin>| plugin.optional_sources().any(|s| !s.fetched);
         // Most plugins have all, and need no reading.
@@ -1339,7 +1340,9 @@ impl DictionaryConfig {
     }
 
     /// Reads or generates dictionaries as [`load`](Self::load) does, all at the same time, as each
-    /// can take long. The results are in the order of the dictionaries.
+    /// can take long.
+    ///
+    /// The results are in the order of the dictionaries.
     pub(crate) fn load_all(
         dictionaries: &[Self],
         layout: &StenoKeyboardLayout,
@@ -1479,7 +1482,7 @@ pub fn shorten_home(path: &Path) -> String {
 /// Returns the value of an XDG variable if it is an absolute path outside Windows, or else the
 /// directory of the platform.
 fn xdg_dir(value: Option<OsString>, platform: Option<PathBuf>) -> Option<PathBuf> {
-    // The XDG spec says to ignore relative paths; `dirs` honors the variables only on Linux.
+    // The XDG spec says to ignore relative paths. `dirs` reads the variables only on Linux.
     value
         .map(PathBuf::from)
         .filter(|dir| !cfg!(windows) && dir.is_absolute())
@@ -1570,8 +1573,9 @@ impl Config {
         }
     }
 
-    /// Reads the [`CONFIG_FILE`] of a directory as [`Config::load`] does. A missing one reads as an
-    /// empty configuration.
+    /// Reads the [`CONFIG_FILE`] of a directory as [`Config::load`] does.
+    ///
+    /// A missing one reads as an empty configuration.
     ///
     /// # Errors
     ///
@@ -1714,8 +1718,9 @@ impl Config {
         Self::default_plugins_dir()
     }
 
-    /// Returns the folders that hold a folder for each plugin, the first taking precedence. They
-    /// may not exist.
+    /// Returns the folders that hold a folder for each plugin, the first taking precedence.
+    ///
+    /// They may not exist.
     pub fn plugins_dirs(&self) -> Vec<PluginsDir> {
         let user = self.user_plugins_dir().map(PluginsDir::User);
         if cfg!(test) {
@@ -2065,9 +2070,10 @@ impl Config {
     }
 
     /// Writes the [`Keymap`] of a kind of device in a system to the file, keeping the rest of it as
-    /// written. An empty one is left out.
+    /// written.
     ///
-    /// Creates the file if it does not exist. The keymap holds even if it cannot be written.
+    /// An empty one is left out. Creates the file if it does not exist. The keymap holds even if it
+    /// cannot be written.
     ///
     /// # Errors
     ///
@@ -2904,9 +2910,10 @@ instead of the folders of the user.";
         }
     }
 
-    /// Reads the configuration that the options pick, to start with. A file that is not TOML reads
-    /// as an empty one, with its error among the [problems](Config::take_problems), and is not written
-    /// to until it is fixed.
+    /// Reads the configuration that the options pick, to start with.
+    ///
+    /// A file that is not TOML reads as an empty one, with its error among the
+    /// [problems](Config::take_problems), and is not written to until it is fixed.
     ///
     /// # Errors
     ///

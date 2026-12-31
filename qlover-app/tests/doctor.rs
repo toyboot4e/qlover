@@ -11,8 +11,6 @@ use qlover::config::{
 
 #[test]
 fn doctor_reports_an_invalid_file_and_fails() {
-    // The only configuration in reach is invalid, so that the binary cannot go on to open a device
-    // and type, even if it ignores its arguments.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("qlover").join("config.toml");
     fs::create_dir(path.parent().unwrap()).unwrap();
@@ -22,6 +20,8 @@ fn doctor_reports_an_invalid_file_and_fails() {
         .arg("doctor")
         .arg("--config")
         .arg(&path)
+        // The only configuration in reach is invalid, so that the binary cannot go on to open a
+        // device and type, even if it ignores its arguments.
         .env("XDG_CONFIG_HOME", dir.path())
         // The default system is one of the plugins, whatever the computer has installed.
         .env("XDG_DATA_HOME", dir.path())

@@ -105,7 +105,8 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
     if code == HC_ACTION as i32 {
         // SAFETY: Windows passes a pointer to this structure with the code.
         let key = unsafe { &*(lparam as *const KBDLLHOOKSTRUCT) };
-        // Keys that programs type, such as qlover, are marked as injected.
+        // Keys typed by programs such as qlover are injected. Extended keys share the scan codes of
+        // others, as the slash of the numeric keypad does.
         if key.flags & (LLKHF_INJECTED | LLKHF_EXTENDED) == 0 && !handle(key) {
             return 1;
         }

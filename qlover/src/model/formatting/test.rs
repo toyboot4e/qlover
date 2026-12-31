@@ -426,10 +426,10 @@ fn a_word_attached_at_the_start_is_not_finished() {
     }
 }
 
-// Plover fails an assertion here, so this is qlover's own behavior.
 #[test]
 fn retro_case_after_a_suffix_replaces_the_whole_word() {
     let mut engine = engine(&[("KAT", "try"), ("-S", "{^ed}{*-|}")]);
+    // Plover fails an assertion here, so this is qlover's own behavior.
     assert_eq!(
         type_strokes(&mut engine, &["KAT", "-S", "KAT"]),
         " Tried try"
