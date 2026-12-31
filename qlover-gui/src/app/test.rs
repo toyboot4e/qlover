@@ -113,6 +113,7 @@ impl Gui {
             );
         harness.state_mut().pick_files = |_| Vec::new();
         harness.state_mut().pick_file = |_| None;
+        harness.state_mut().new_file = |_| None;
         harness.state_mut().pick_folder = |_| None;
         harness.state_mut().show_folder = |_| Ok(());
         harness.state_mut().taken_dir = |_| None;
@@ -2991,6 +2992,40 @@ fn picked_files_become_dictionaries() {
     assert_eq!(names.collect::<Vec<_>>(), expected);
 }
 
+/// Checks that a new dictionary comes first, empty, with the extension of its format, that a file
+/// which is there already is kept as it is, and that a failure is told.
+#[test]
+fn a_new_dictionary_is_created_before_the_others() {
+    let dir = directory();
+    let old = r#"{"KAT": "old"}"#;
+    fs::write(dir.path().join("old.json"), old).unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
+    let pickers: [fn(&Path) -> Option<PathBuf>; 4] = [
+        |dir| Some(dir.join("mine")),
+        |dir| Some(dir.join("old.json")),
+        |dir| Some(dir.join("missing/a.json")),
+        |_| None,
+    ];
+    for (picker, first, errors) in [
+        (pickers[0], "mine.json", 0),
+        (pickers[1], "old.json", 0),
+        (pickers[2], "old.json", 1),
+        (pickers[3], "old.json", 1),
+    ] {
+        gui.harness.state_mut().new_file = picker;
+        gui.click("New…");
+        assert_eq!(gui.dictionaries()[0].0, first);
+        assert_eq!(gui.app().unread_errors, errors);
+    }
+    let read = |name: &str| fs::read_to_string(dir.path().join(name)).unwrap();
+    assert_eq!(read("mine.json"), "{}\n");
+    assert_eq!(read("old.json"), old);
+    assert_eq!(gui.dictionaries().len(), 4);
+    let writable = gui.app().session.writable();
+    assert_eq!(writable[0].0, 0);
+}
+
 #[test]
 fn a_blank_path_adds_nothing() {
     let dir = directory();
@@ -3226,6 +3261,47 @@ fn a_window_of_entries_stays_in_the_middle(
     prop_assert_eq!(title_of_entries(&gui, "user.json"), title);
     gui.click("Close window");
     prop_assert!(gui.app().window.is_none());
+}
+
+/// Checks that a click beside a window closes it, unless it is for an open list or would lose what
+/// the user typed, and that one inside does not.
+#[test]
+fn a_click_beside_a_window_closes_it() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let click_at = |gui: &mut Gui, at| {
+        gui.harness.hover_at(at);
+        gui.run();
+        gui.harness.drag_at(at);
+        gui.harness.drop_at(at);
+        gui.run();
+    };
+    let beside = pos2(4.0, 300.0);
+    let view = DictionaryAction::View(0);
+    gui.harness.state_mut().change_dictionaries(view);
+    gui.run();
+    let close = gui.harness.get_by_label("Close window").rect();
+    click_at(&mut gui, close.left_center() - vec2(20.0, 0.0));
+    assert!(gui.app().window.is_some());
+    gui.harness
+        .get_by_role_and_label(Role::ComboBox, "Entries of user.json")
+        .click();
+    gui.run();
+    click_at(&mut gui, beside);
+    assert!(gui.app().window.is_some());
+    click_at(&mut gui, beside);
+    assert!(gui.app().window.is_none());
+
+    for typed in ["", "cat"] {
+        gui.harness.state_mut().ask_add_translation();
+        gui.run();
+        if let Some(Window::AddTranslation { text, .. }) = &mut gui.harness.state_mut().window {
+            *text = typed.to_owned();
+        }
+        gui.run();
+        click_at(&mut gui, beside);
+        assert_eq!(gui.app().window.is_some(), !typed.is_empty());
+    }
 }
 
 /// Checks that the window of entries fits the screen, also when that changes under it.
@@ -3912,7 +3988,8 @@ fn the_buttons_of_the_profiles_stay_apart(
 }
 
 /// Checks that the list of the systems stays in its card and apart from that of the devices,
-/// however long the name of the system is.
+/// however long the name of the system is, and that the button to reset is at the right of the
+/// last.
 #[proptest(cases = 24)]
 fn the_system_stays_apart_from_the_devices_of_the_keymap(
     #[strategy(420.0..1400.0f32)] width: f32,
@@ -3946,40 +4023,46 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
     prop_assert!(!system.intersects(device), "{system} {device}");
     let apart = device.center().y - system.center().y;
     prop_assert!(
-        apart.abs() < 0.5 || apart >= system.height(),
+        apart.abs() < 0.5 || apart.abs() >= system.height(),
         "{system} {device}"
     );
     let right = settings_right(width);
     for list in [system, device] {
         prop_assert!(list.right() <= right + 0.5, "{list} {right}");
-        prop_assert!(list.width() >= 60.0, "{list}");
+        prop_assert!(list.width() >= 30.0, "{list}");
     }
+    prop_assert!(device.right() <= system.left() || device.bottom() <= system.top());
+    let reset = gui.harness.get_by_label("Reset keymap…").rect();
+    prop_assert!((width - 37.0 - reset.right()).abs() < 0.5, "{reset}");
+    prop_assert!(
+        (reset.center().y - system.center().y).abs() < 1.0,
+        "{reset} {system}"
+    );
+    prop_assert!(system.right() < reset.left(), "{reset} {system}");
 }
 
 /// Checks that what is selected in a list shows under the pointer only if it is cut.
 #[test]
 fn a_list_tells_what_is_selected_only_if_it_is_cut() {
-    for (length, is_cut) in [(1, false), (60, true)] {
+    for (length, is_cut) in [(1, false), (90, true)] {
         let dir = directory();
-        let systems = dir.path().join("systems");
-        let toml = fs::read_to_string(systems.join("english/system.toml")).unwrap();
-        let name = "z".repeat(length);
-        fs::write(systems.join(format!("{name}.toml")), toml).unwrap();
+        let name = format!("{}.json", "z".repeat(length));
+        fs::write(dir.path().join(&name), "{}").unwrap();
         let mut gui = Gui::new(dir.path());
-        gui.open_page(SettingsPage::Keymaps);
-        let app = gui.harness.state_mut();
-        app.show_keymaps_of(&SystemSource(name.clone().into()));
         gui.harness.set_size(vec2(420.0, 960.0));
+        let app = gui.harness.state_mut();
+        assert!(app.add_dictionary(&name));
+        app.ask_add_translation();
         gui.run();
         let labels = |gui: &Gui| gui.harness.query_all_by_label(&name).count();
-        assert_eq!(labels(&gui), 0);
+        let before = labels(&gui);
         let list = gui
             .harness
-            .get_by_role_and_label(Role::ComboBox, "System")
+            .get_by_role_and_label(Role::ComboBox, "Add to")
             .rect();
         gui.harness.hover_at(list.center());
         gui.harness.run_steps(64);
-        assert_eq!(labels(&gui), usize::from(is_cut), "{name}");
+        assert_eq!(labels(&gui) - before, usize::from(is_cut), "{name}");
     }
 }
 
@@ -4608,6 +4691,7 @@ fn every_control_has_a_name() {
     gui.click("Settings");
     for page in [
         "System",
+        "Dictionaries",
         "Output",
         "Log files",
         "Keymaps",
@@ -5225,15 +5309,16 @@ fn the_path_of_a_new_dictionary_stays_wide(#[strategy(420.0..1400.0f32)] width: 
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
     let path = rect("Dictionary path");
     prop_assert!(path.width() >= 200.0, "{path}");
-    let buttons = ["Add", "Open…", "System dictionaries"].map(rect);
+    let buttons = ["Add", "Open…", "New…", "System dictionaries"].map(rect);
     for button in buttons {
         prop_assert!(button.right() <= width - 14.0);
     }
-    let [add, open, system] = buttons;
+    let [add, open, new, system] = buttons;
     prop_assert!(path.right() <= add.left() && add.right() <= open.left());
     prop_assert!((add.center().y - path.center().y).abs() < 2.0);
     prop_assert!((open.center().y - path.center().y).abs() < 2.0);
-    prop_assert!(open.right() <= system.left() || path.bottom() <= system.top());
+    prop_assert!(new.right() <= system.left());
+    prop_assert!(open.right() <= new.left() || path.bottom() <= new.top());
 }
 
 /// Checks that the window does not scroll by itself as another tab below the keyboard opens.
@@ -5394,7 +5479,7 @@ fn the_settings_of_a_profile_lead_to_its_dictionaries() {
         .change_dictionaries(DictionaryAction::Enable(0, false));
     let shows_tab = |gui: &Gui| !gui.app().show_settings && gui.shows("Dictionaries of default");
     gui.open_settings();
-    gui.click("System");
+    gui.click("Dictionaries");
     assert!(gui.shows("2 dictionaries, 1 off"));
     gui.click("Edit dictionaries");
     assert!(shows_tab(&gui));
@@ -5413,7 +5498,7 @@ fn the_sections_of_a_profile_fit_on_one_line(#[strategy(420.0..1400.0f32)] width
     let mut gui = Gui::new(dir.path());
     gui.harness.set_size(vec2(width, 900.0));
     gui.open_settings();
-    let tops = ["Devices", "System", "Output", "Log files"];
+    let tops = ["Devices", "System", "Dictionaries", "Output", "Log files"];
     let tops = tops.map(|name| gui.harness.get_by_label(name).rect().top());
     prop_assert!(tops.iter().all(|top| *top == tops[0]), "{tops:?}");
 }

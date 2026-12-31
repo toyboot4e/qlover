@@ -160,6 +160,9 @@ fn draw_section_names(app: &mut App, ui: &mut Ui) -> &'static str {
     settings.retain(|setting| !is_elsewhere(setting));
     let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
     sections.dedup();
+    // The system brings dictionaries, so they come after it.
+    let system = sections.iter().position(|section| *section == "System");
+    sections.insert(system.map_or(sections.len(), |at| at + 1), DICTIONARIES);
     let shown = app.settings_section.unwrap_or(sections[0]);
     draw_tab_row(ui, 0.0, sections.len(), |ui| {
         for section in sections {
@@ -184,9 +187,11 @@ fn group_title(setting: &Setting) -> Option<&'static str> {
     }
 }
 
+/// Section of a profile with its dictionaries, which are no [`Setting`].
+const DICTIONARIES: &str = "Dictionaries";
+
 /// Draws how many dictionaries the profile in use has, and the button that shows them in their tab.
 fn draw_dictionary_summary(app: &mut App, ui: &mut Ui) {
-    draw_group(ui, "Dictionaries", "");
     let dictionaries = app.session.dictionaries();
     let mut summary = counted(dictionaries.len(), "dictionar", "y", "ies");
     let off = dictionaries.iter().filter(|d| !d.enabled).count();
@@ -208,14 +213,13 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
     settings.retain(|setting| !is_elsewhere(setting) && setting.section() == section);
     ui.spacing_mut().interact_size.y = ROW;
     ui.spacing_mut().item_spacing.y = DENSE_GAP;
+    if section == DICTIONARIES {
+        draw_dictionary_summary(app, ui);
+    }
     if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
         draw_log_path(app, ui);
     }
     for setting in settings {
-        // The system brings dictionaries, so they come after it.
-        if matches!(setting, Setting::ChordMode(_)) {
-            draw_dictionary_summary(app, ui);
-        }
         if let Some(title) = group_title(&setting) {
             // The user reads it before trying them, unlike a note below them.
             let note = setting.note().map_or("", |_| NOT_FOR_GEMINI_PR);

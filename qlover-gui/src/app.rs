@@ -7,7 +7,7 @@ use std::{
     cell::Cell,
     collections::VecDeque,
     fmt, fs,
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Arc, mpsc},
@@ -302,6 +302,8 @@ pub(crate) struct App {
     pub pick_files: fn(&Path) -> Vec<PathBuf>,
     /// Asks the user for one dictionary file, as `pick_files` does for any number.
     pub pick_file: fn(&Path) -> Option<PathBuf>,
+    /// Asks the user where to create a dictionary file, as `pick_files` does for existing ones.
+    pub new_file: fn(&Path) -> Option<PathBuf>,
     /// Asks the user for a configuration directory, as `pick_files` does for dictionary files.
     pub pick_folder: fn(&Path) -> Option<PathBuf>,
     /// Shows a directory in the file manager. Tests replace it.
@@ -425,6 +427,26 @@ fn pick_files(dir: &Path) -> Vec<PathBuf> {
 /// Asks the user for one dictionary file, for a place among the others.
 fn pick_file(dir: &Path) -> Option<PathBuf> {
     dictionary_dialog("Pick a dictionary", dir).pick_file()
+}
+
+/// Asks the user where to create a dictionary file.
+fn new_file(dir: &Path) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("New dictionary")
+        .add_filter("Dictionaries", &["json"])
+        .set_directory(dir)
+        .set_file_name("user.json")
+        .save_file()
+}
+
+/// Creates a file with an empty dictionary, unless there is a file already, which stays as it is
+/// even if the user agreed to replace it in the dialog.
+fn create_dictionary(path: &Path) -> io::Result<()> {
+    match fs::File::create_new(path) {
+        Ok(mut file) => file.write_all(b"{}\n"),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Asks the user for a configuration directory.
@@ -610,6 +632,7 @@ impl App {
             redone_next: Vec::new(),
             pick_files,
             pick_file,
+            new_file,
             pick_folder,
             show_folder,
             named_profile: None,
@@ -1831,6 +1854,24 @@ impl App {
     pub(crate) fn open_dictionaries(&mut self) {
         for file in (self.pick_files)(self.session.config().dir()) {
             self.add_dictionary(&file.display().to_string());
+        }
+    }
+
+    /// Creates an empty dictionary where the user picks, and adds it before the others, so that it
+    /// takes the new entries.
+    pub(crate) fn create_dictionary(&mut self) {
+        let Some(mut path) = (self.new_file)(self.session.config().dir()) else {
+            return;
+        };
+        if path
+            .extension()
+            .is_none_or(|e| !e.eq_ignore_ascii_case("json"))
+        {
+            path.as_mut_os_string().push(".json");
+        }
+        match create_dictionary(&path) {
+            Ok(()) => _ = self.add_dictionary(&path.display().to_string()),
+            Err(e) => self.fail(&format!("not created {}", path.display()), e),
         }
     }
 

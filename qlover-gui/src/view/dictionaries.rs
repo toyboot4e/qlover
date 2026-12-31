@@ -38,7 +38,7 @@ pub(super) const WHILE_READING: &str = "Wait until the files are read";
 const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
 
 /// Narrowest inside of a card with the path of a new dictionary beside all buttons.
-const WIDE_PATH: f32 = 490.0;
+const WIDE_PATH: f32 = 550.0;
 
 /// Space around the list of the dictionaries of the system.
 const MENU_MARGIN: i8 = 8;
@@ -498,11 +498,12 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
             .on_disabled_hover_text("Enter a path first")
             .clicked()
     };
-    // The button of the system gets a row of its own before the path gets too short.
+    // Some buttons get a row of their own before the path gets too short.
     let narrow = ui.available_width() < WIDE_PATH;
     let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
         if !narrow {
             draw_system_dictionaries(app, ui);
+            draw_create_button(app, ui);
         }
         let open = ui.button("Open…");
         if open.on_hover_text("Pick dictionary files").clicked() {
@@ -511,7 +512,10 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
         add(ui)
     });
     if narrow {
-        draw_system_dictionaries(app, ui);
+        ui.horizontal(|ui| {
+            draw_create_button(app, ui);
+            draw_system_dictionaries(app, ui);
+        });
     }
     let adds = asked.button || (named && asked.enter);
     if !adds || !app.add_dictionary(&path) {
@@ -523,6 +527,15 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
         }
         draw_undo_buttons(app, ui, false);
     });
+}
+
+/// Draws the button that creates a dictionary.
+fn draw_create_button(app: &mut App, ui: &mut Ui) {
+    let create = ui.button("New…");
+    let hint = "Create an empty dictionary for your own translations";
+    if create.on_hover_text(hint).clicked() {
+        app.create_dictionary();
+    }
 }
 
 /// Draws the button with the dictionaries of the system, and those built in, which stays open while
