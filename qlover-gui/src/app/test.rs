@@ -967,8 +967,8 @@ fn the_settings_hang_from_their_button(#[strategy(420.0..2400.0f32)] width: f32)
     prop_assert!(left < button.left());
 }
 
-/// Checks that the folder where new dictionaries are opens from their list at any width, which
-/// creates it for a new user.
+/// Checks that the folder of the dictionaries of the user opens from their list at any width, which
+/// creates it if it is missing.
 #[proptest(cases = 8)]
 fn the_folder_of_the_dictionaries_opens_from_their_list(
     #[strategy(420.0..1400.0f32)] width: f32,
@@ -984,12 +984,13 @@ fn the_folder_of_the_dictionaries_opens_from_their_list(
         open.left() >= 14.0 && open.right() <= width - 14.0,
         "{open}"
     );
-    if !exists {
-        fs::remove_dir_all(dir.path()).unwrap();
+    let folder = dir.path().join("dict");
+    if exists {
+        fs::create_dir(&folder).unwrap();
     }
     gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
     gui.click("Open folder");
-    prop_assert!(dir.path().join("shown").exists());
+    prop_assert!(folder.join("shown").exists());
 }
 
 #[test]
@@ -3090,7 +3091,6 @@ fn a_translation_without_a_dictionary_creates_one() {
     let dir = directory();
     let config = "[profiles.default]\ndictionaries = [\"builtin:numbers\"]\n";
     fs::write(dir.path().join("config.toml"), config).unwrap();
-    fs::remove_file(dir.path().join("user.json")).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.harness.state_mut().open(Window::AddTranslation {
         outline: "KAT".to_owned(),
@@ -3104,7 +3104,7 @@ fn a_translation_without_a_dictionary_creates_one() {
         panic!("the window closed");
     };
     assert_eq!((*target, text.as_str()), (Some(0), "cat"));
-    assert_eq!(gui.dictionaries()[0].0, "user.json");
+    assert_eq!(gui.dictionaries()[0].0, "dict/user.json");
 }
 
 /// Checks that each new dictionary is an empty file that comes first, and that the files there keep
@@ -3116,8 +3116,10 @@ fn a_new_dictionary_is_created_before_the_others(
 ) {
     let dir = directory();
     let old = r#"{"KAT": "old"}"#;
-    let path = |n: usize| dir.path().join(format!("user-{n}.json"));
-    fs::write(dir.path().join("user.json"), old).unwrap();
+    let folder = dir.path().join("dict");
+    let path = |n: usize| folder.join(format!("user-{n}.json"));
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("user.json"), old).unwrap();
     for &n in &taken {
         fs::write(path(n), old).unwrap();
     }
@@ -3127,14 +3129,14 @@ fn a_new_dictionary_is_created_before_the_others(
     for (i, n) in (2..).filter(|n| !taken.contains(n)).take(count).enumerate() {
         gui.click("New user dictionary");
         let dictionaries = gui.dictionaries();
-        prop_assert_eq!(&dictionaries[0].0, &format!("user-{n}.json"));
+        prop_assert_eq!(&dictionaries[0].0, &format!("dict/user-{n}.json"));
         prop_assert_eq!(dictionaries.len(), before + i + 1);
         prop_assert_eq!(gui.app().session.writable()[0].0, 0);
         prop_assert_eq!(fs::read_to_string(path(n)).unwrap(), "{}\n");
     }
     prop_assert_eq!(gui.app().unread_errors, 0);
     let kept = taken.iter().map(|&n| path(n));
-    for path in kept.chain([dir.path().join("user.json")]) {
+    for path in kept.chain([folder.join("user.json")]) {
         prop_assert_eq!(fs::read_to_string(path).unwrap(), old);
     }
 }

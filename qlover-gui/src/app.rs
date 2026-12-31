@@ -1771,9 +1771,20 @@ impl App {
         )
     }
 
+    /// Returns the directory where the user starts to pick dictionary files.
+    fn first_dir(&self) -> PathBuf {
+        let config = self.session.config();
+        let dir = config.dictionaries_dir();
+        if dir.is_dir() {
+            dir
+        } else {
+            config.dir().to_owned()
+        }
+    }
+
     /// Returns the path of a dictionary file that the user picks, if any.
     fn ask_file(&self) -> Option<String> {
-        let file = (self.pick_file)(self.session.config().dir())?;
+        let file = (self.pick_file)(&self.first_dir())?;
         Some(file.display().to_string())
     }
 
@@ -1907,15 +1918,15 @@ impl App {
 
     /// Adds the dictionary files that the user picks.
     pub(crate) fn open_dictionaries(&mut self) {
-        for file in (self.pick_files)(self.session.config().dir()) {
+        for file in (self.pick_files)(&self.first_dir()) {
             self.add_dictionary(&file.display().to_string());
         }
     }
 
-    /// Creates an empty dictionary beside the configuration, and adds it before the others, so that
-    /// it takes the new entries.
+    /// Creates an empty dictionary in the folder of those of the user, and adds it before the
+    /// others, so that it takes the new entries.
     pub(crate) fn create_dictionary(&mut self) {
-        match create_dictionary(self.session.config().dir()) {
+        match create_dictionary(&self.session.config().dictionaries_dir()) {
             Ok(path) => _ = self.add_dictionary(&path.display().to_string()),
             Err(e) => self.fail("dictionary not created", e),
         }
@@ -1968,13 +1979,18 @@ impl App {
         }
     }
 
-    /// Shows the configuration directory in the file manager. It is created if it does not exist,
-    /// for the user to put dictionaries into.
+    /// Shows the directory of the dictionaries of the user in the file manager. It is created if
+    /// it does not exist, for the user to put dictionaries into.
+    pub(crate) fn show_dictionaries_dir(&mut self) {
+        let dir = self.session.config().dictionaries_dir();
+        if let Err(e) = fs::create_dir_all(&dir).and_then(|()| (self.show_folder)(&dir)) {
+            self.fail("dictionary folder not opened", e);
+        }
+    }
+
+    /// Shows the configuration directory in the file manager.
     pub(crate) fn show_config_dir(&mut self) {
         let path = self.session.config().path().to_owned();
-        if let Err(e) = fs::create_dir_all(self.session.config().dir()) {
-            return self.fail("configuration folder not created", e);
-        }
         self.show_folder_of(&path, "configuration");
     }
 

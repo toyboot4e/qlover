@@ -588,18 +588,18 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
 /// Draws the button that creates a dictionary.
 pub(super) fn draw_create_button(app: &mut App, ui: &mut Ui) {
     let create = ActionButton::new("New user dictionary")
-        .hint("Create an empty dictionary for your own translations, in the configuration folder");
+        .hint("Create an empty dictionary for your own translations");
     if create.clicked(ui) {
         app.create_dictionary();
     }
 }
 
-/// Draws the button that shows the configuration folder, where the dictionaries of the user are.
+/// Draws the button that shows the folder of the dictionaries of the user.
 fn draw_folder_button(app: &mut App, ui: &mut Ui) {
     let open = ActionButton::new("Open folder")
-        .hint("Show your configuration folder, where new dictionaries are, in the file manager");
+        .hint("Show the folder of your dictionaries in the file manager");
     if open.clicked(ui) {
-        app.show_config_dir();
+        app.show_dictionaries_dir();
     }
 }
 
@@ -642,7 +642,7 @@ fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
         });
     });
     button.on_hover_text(
-        "Dictionaries in your configuration folder, of the system and of plugins, and digits for the number key",
+        "Dictionaries in your folder, of the system and of plugins, and digits for the number key",
     );
 }
 

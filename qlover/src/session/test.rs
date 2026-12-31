@@ -557,21 +557,23 @@ fn a_system_that_cannot_be_read_changes_nothing() {
 
 #[test]
 fn unused_dictionaries_are_those_to_add() {
-    let dir = directory(
-        "[profiles.default]\ndictionaries = [\"system:words.json\", \"d1.json\"]\n",
-        3,
-    );
-    // Only files right in the folder are for the user to find there.
-    fs::create_dir(dir.path().join("deep")).unwrap();
-    fs::write(dir.path().join("deep/d.json"), "{}").unwrap();
+    let config = "[profiles.default]\ndictionaries = [\"system:words.json\", \"dict/d1.json\"]\n";
+    // Those beside the configuration file are not in the folder of the dictionaries.
+    let dir = directory(config, 1);
+    let folder = dir.path().join("dict");
+    fs::create_dir_all(folder.join("deep")).unwrap();
+    for i in 0..3 {
+        write_dictionary(&folder, i, "mine");
+    }
+    write_dictionary(&folder.join("deep"), 3, "deep");
     let (mut session, mut engine) = start(dir.path());
     let unused = session.unused_dictionaries();
     // The empty one is not to add but to hold a place.
     assert_eq!(
         unused,
         [
-            "d0.json",
-            "d2.json",
+            "dict/d0.json",
+            "dict/d2.json",
             "builtin:numbers",
             "system:commands.json",
             "system:extra.json"
@@ -582,6 +584,20 @@ fn unused_dictionaries_are_those_to_add() {
         apply(change, &mut engine);
         assert_eq!(session.unused_dictionaries(), unused[i + 1..]);
     }
+}
+
+#[test]
+fn a_dictionary_of_the_user_shows_without_its_folder_unless_another_has_its_name() {
+    let config = "[profiles.default]\ndictionaries = [\"dict/d0.json\"]\n";
+    let dir = directory(config, 1);
+    let folder = dir.path().join("dict");
+    fs::create_dir(&folder).unwrap();
+    write_dictionary(&folder, 0, "mine");
+    let (mut session, mut engine) = start(dir.path());
+    let source = session.dictionaries()[0].source.clone();
+    assert_eq!(session.short_name(&source), "d0.json");
+    apply(session.add_dictionary("d0.json").unwrap(), &mut engine);
+    assert_eq!(session.short_name(&source), "dict/d0.json");
 }
 
 #[test]

@@ -138,6 +138,9 @@ const PLUGINS_DIR: &str = "plugins";
 /// Name of the file of the [`AppState`](crate::state::AppState).
 const STATE_FILE: &str = "state.toml";
 
+/// Name of the folder with the dictionaries of the user, next to the configuration file.
+const DICTIONARIES_DIR: &str = "dict";
+
 /// Name of the folder with the systems of the user, next to the configuration file.
 const SYSTEMS_DIR: &str = "systems";
 
@@ -1665,6 +1668,11 @@ impl Config {
     /// Returns the directory of the file, which system and dictionary paths are relative to.
     pub fn dir(&self) -> &Path {
         dir_of(&self.path)
+    }
+
+    /// Returns the directory with the dictionaries of the user, which may not exist.
+    pub fn dictionaries_dir(&self) -> PathBuf {
+        self.dir().join(DICTIONARIES_DIR)
     }
 
     /// Returns the name of the profile to use: the given one, or else the default one.

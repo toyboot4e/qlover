@@ -507,17 +507,17 @@ impl Session {
         unused.map(|(name, _)| name).collect()
     }
 
-    /// Returns the dictionary files right beside the configuration file, the builtin dictionaries
+    /// Returns the files in the folder of the dictionaries of the user, the builtin dictionaries
     /// with entries, and those of the system and of plugins, as
     /// [`add_dictionary`](Self::add_dictionary) takes them, each with its index among those of the
     /// profile, if it is there.
     ///
-    /// It reads the folder of the configuration file, as the user can put files there any time.
+    /// It reads the folder, as the user can put files there any time.
     pub fn available_dictionaries(&self) -> Vec<(String, Option<usize>)> {
-        let dir = self.config.dir();
+        let dir = self.config.dictionaries_dir();
         let builtins = Builtin::ALL.into_iter();
         let builtins = builtins.filter(|builtin| *builtin != Builtin::Empty);
-        DictionarySource::names_in(dir)
+        DictionarySource::names_in(&dir)
             .into_iter()
             .map(|name| DictionarySource::File(dir.join(name)))
             .chain(builtins.map(DictionarySource::Builtin))
@@ -558,9 +558,18 @@ impl Session {
     }
 
     /// Returns a [`DictionarySource`] as short as tells it from the others of the profile and of
-    /// the system: a file of the system by the end of its path, and others as the configuration
-    /// file names them.
+    /// the system: a file of the system by the end of its path, one in the folder of the
+    /// dictionaries of the user by its path there, and others as the configuration file names them.
     pub fn short_name(&self, source: &DictionarySource) -> String {
+        let source = &self.config.resolve_source(source.clone());
+        if let DictionarySource::File(path) = source
+            && let Ok(name) = path.strip_prefix(self.config.dictionaries_dir())
+        {
+            let beside = DictionarySource::File(self.config.dir().join(name));
+            if self.position_of(&beside).is_none() {
+                return name.display().to_string();
+            }
+        }
         let name = self.config.source_name(source);
         if !matches!(
             source,
