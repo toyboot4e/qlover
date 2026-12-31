@@ -13,6 +13,25 @@ Output works on:
 | Linux, X11     | XTEST         |                                                                                               |
 | Linux, Wayland | uinput        | [write access to `/dev/uinput`](trouble_shooting.md#permissions), `keyboard_layout` if not US |
 
+### Keyboard layouts
+
+Strokes do not depend on the keyboard layout of the computer, but output does wherever it is sent as key presses: a press names a key, and the system turns it into a character by its layout. Shortcuts and input methods need key presses on every platform, and on Linux all text is sent so.
+
+| Platform       | Plain text                 | Shortcuts, and text for an input method | Layout used for key presses                   |
+|----------------|----------------------------|-----------------------------------------|-----------------------------------------------|
+| macOS          | Unicode, any layout        | key presses                             | always US                                     |
+| Windows        | Unicode, any layout        | key presses                             | the current one                               |
+| Linux, X11     | key presses                | key presses                             | that of the X server when Qlover starts       |
+| Linux, Wayland | key presses                | key presses                             | `keyboard_layout`, else `XKB_DEFAULT_LAYOUT`  |
+
+Known problems:
+
+- On macOS with another layout, shortcuts and text for an input method press the wrong keys. On AZERTY, `Cmd-A` arrives as `Cmd-Q`.
+- On Wayland, all text comes out wrong if `keyboard_layout` differs from the layout of the session, such as `z` for `y` between US and German. Qlover does not detect the layout.
+- On Linux, characters without a key in the layout are dropped, with a warning in the log. On US, these are `é`, `—`, emoji, kana and kanji among others.
+- On Linux, characters that need AltGr are dropped too, such as `@` on German.
+- On X11, Qlover does not follow a change of the layout while it runs.
+
 ## Machines
 
 Strokes come from all of these machines at once, each with its own chords and [keymap](keys.md):
