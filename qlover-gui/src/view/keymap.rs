@@ -15,8 +15,8 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        MAX_KEY, ROW, card_title, confirm, draw_heading, draw_items, draw_tab_row, palette,
-        show_frames, tab_name,
+        MAX_KEY, ROW, card_title, confirm, draw_heading, draw_items, draw_tab_row, drop_down,
+        palette, show_frames, tab_name,
     },
 };
 use crate::app::App;
@@ -56,21 +56,17 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
     let mut picked = None;
     draw_heading(ui, |ui| {
         let label = ui.label(card_title(ui, "System keymap"));
-        egui::ComboBox::from_id_salt("keymap system")
-            .selected_text(name(&shown))
-            .truncate()
-            .show_ui(ui, |ui| {
-                draw_items(ui, |ui, items| {
-                    for system in app.session.systems() {
-                        if items.draw(ui, system == shown, name(&system)) {
-                            picked = Some(system);
-                        }
+        drop_down(ui, "keymap system", name(&shown), |ui| {
+            draw_items(ui, |ui, items| {
+                for system in app.session.systems() {
+                    if items.draw(ui, system == shown, name(&system)) {
+                        picked = Some(system);
                     }
-                });
-            })
-            .response
-            .labelled_by(label.id)
-            .on_hover_text(name(&shown));
+                }
+            });
+        })
+        .labelled_by(label.id)
+        .on_hover_text(name(&shown));
     });
     if let Some(system) = picked.filter(|system| *system != shown) {
         app.show_keymaps_of(&system);

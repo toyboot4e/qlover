@@ -27,7 +27,10 @@ pub(super) const DENSE_ROW: f32 = 22.0;
 pub(super) const DENSE_GAP: f32 = 2.0;
 
 /// Width of a list that drops down, whatever is selected.
-pub(crate) const LIST_WIDTH: f32 = 128.0;
+pub(crate) const DROP_DOWN_WIDTH: f32 = 176.0;
+
+/// Narrowest that the list of the profiles in the bar drops down.
+pub(super) const LIST_WIDTH: f32 = 128.0;
 
 /// Widest that the text of a suggestion gets in its row, which leaves the rest to the outlines.
 pub(super) const SUGGESTION_TEXT: f32 = 0.6;
@@ -342,6 +345,42 @@ pub(super) fn framed_field(
     ui.painter()
         .rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
     response
+}
+
+/// Draws a list that drops down from what is selected, which looks like a text field as it holds a
+/// value, where a button would act.
+pub(super) fn drop_down(
+    ui: &mut Ui,
+    id: &str,
+    selected: String,
+    items: impl FnOnce(&mut Ui),
+) -> egui::Response {
+    ui.scope(|ui| {
+        let fill = ui.visuals().text_edit_bg_color();
+        let widgets = &mut ui.visuals_mut().widgets;
+        for widget in [
+            &mut widgets.inactive,
+            &mut widgets.hovered,
+            &mut widgets.active,
+            &mut widgets.open,
+        ] {
+            widget.weak_bg_fill = fill;
+        }
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(selected)
+            .truncate()
+            .icon(|ui, area, _, _| paint_chevron(ui, area.center()))
+            .show_ui(ui, items)
+            .response
+    })
+    .inner
+}
+
+/// Paints the sign of a list that drops down.
+fn paint_chevron(ui: &Ui, center: egui::Pos2) {
+    let points = [vec2(-4.0, -2.0), vec2(0.0, 2.0), vec2(4.0, -2.0)].map(|point| center + point);
+    let stroke = egui::Stroke::new(1.5, palette(ui).weak);
+    ui.painter().line(points.to_vec(), stroke);
 }
 
 /// Returns the outline of what has the keyboard focus.

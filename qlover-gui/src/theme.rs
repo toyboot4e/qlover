@@ -147,7 +147,7 @@ pub(crate) fn apply(ctx: &Context) {
     ctx.set_visuals_of(Theme::Light, LIGHT.visuals(Visuals::light()));
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = vec2(8.0, 8.0);
-        style.spacing.combo_width = crate::view::widgets::LIST_WIDTH;
+        style.spacing.combo_width = crate::view::widgets::DROP_DOWN_WIDTH;
         style.spacing.window_margin = Margin::same(14);
         // Buttons and text fields are as high as a row, `view::ROW`.
         style.spacing.button_padding = vec2(10.0, 6.0);

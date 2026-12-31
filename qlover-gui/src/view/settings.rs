@@ -20,7 +20,7 @@ use super::{
     widgets::{
         CARD_MARGIN, DENSE_GAP, DENSE_ROW, LongText, ROW, Radio, capitalized, card_title,
         card_with_margin, draw_card_line, draw_field_row, draw_heading, draw_items, draw_section,
-        draw_tab_row, focus_stroke, palette, section_title, tab_name,
+        draw_tab_row, drop_down, focus_stroke, palette, section_title, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -337,21 +337,17 @@ fn draw_list(
 ) {
     let label = ui.label(label);
     let mut picked = setting.clone();
-    egui::ComboBox::from_id_salt(setting.key())
-        .selected_text(value_label(setting))
-        .truncate()
-        .show_ui(ui, |ui| {
-            draw_items(ui, |ui, items| {
-                for choice in choices() {
-                    if items.draw(ui, choice == *setting, value_label(&choice)) {
-                        picked = choice;
-                    }
+    drop_down(ui, setting.key(), value_label(setting), |ui| {
+        draw_items(ui, |ui, items| {
+            for choice in choices() {
+                if items.draw(ui, choice == *setting, value_label(&choice)) {
+                    picked = choice;
                 }
-            });
-        })
-        .response
-        .labelled_by(label.id)
-        .on_hover_text(value_label(setting));
+            }
+        });
+    })
+    .labelled_by(label.id)
+    .on_hover_text(value_label(setting));
     if picked != *setting {
         app.set(picked);
     }

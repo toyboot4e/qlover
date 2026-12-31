@@ -40,7 +40,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 - What can be clicked looks so: a button has a frame, also in a popup, where egui leaves it out (`show_frames`). Tabs, links and the items of a list that drops down have none. Neither does what is in the bar, which has a soft color behind it while it is open or under the pointer (`soft`).
 - A link has the color of links and is underlined before the pointer is on it (`draw_link`). (`links_look_like_links`)
-- One of a few choices is picked by radio buttons (`Radio`), and one of many from a list that drops down. A list opens on its current item, and typing finds others. (`a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
+- One of a few choices is picked by radio buttons (`Radio`), and one of many from a list that drops down (`drop_down`). It looks like a text field and not like a button, as it holds a value. A list opens on its current item, and typing finds others. (`a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
 - A disabled button tells why under the pointer (`on_disabled_hover_text`), unless its label does, as "Installing…".
 - What cannot be changed says so where it is listed, before the user tries: a read-only dictionary has a lock next to its name. (`read_only_dictionaries_are_marked`)
 - A symbol replaces a label only where space is short, as the gear of the settings does in a narrow bar. It then tells what it does under the pointer, and has a name for screen readers (`set_label`).

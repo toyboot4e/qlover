@@ -13,8 +13,8 @@ use super::{
     height_left,
     widgets::{
         LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, counted, draw_answers, draw_items,
-        draw_window_heading, entered, field_margin, fixed_area, focus_field, framed_field, palette,
-        set_label,
+        draw_window_heading, drop_down, entered, field_margin, fixed_area, focus_field,
+        framed_field, palette, set_label,
     },
 };
 use crate::app::{App, EditedEntry, LogTab, Window};
@@ -379,20 +379,16 @@ fn draw_target(app: &App, ui: &mut Ui, target: &mut Option<usize>) {
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
         let label = ui.label("Add to");
-        egui::ComboBox::from_id_salt("target")
-            .selected_text(name(*selected))
-            .truncate()
-            .show_ui(ui, |ui| {
-                draw_items(ui, |ui, items| {
-                    for (index, _) in app.session.writable() {
-                        if items.draw(ui, index == *selected, name(index)) {
-                            *selected = index;
-                        }
+        drop_down(ui, "target", name(*selected), |ui| {
+            draw_items(ui, |ui, items| {
+                for (index, _) in app.session.writable() {
+                    if items.draw(ui, index == *selected, name(index)) {
+                        *selected = index;
                     }
-                });
-            })
-            .response
-            .labelled_by(label.id)
-            .on_hover_text(name(*selected));
+                }
+            });
+        })
+        .labelled_by(label.id)
+        .on_hover_text(name(*selected));
     });
 }
