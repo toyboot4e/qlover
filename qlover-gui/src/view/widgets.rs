@@ -997,7 +997,9 @@ pub(super) fn confirm(
     let modal = egui::Modal::new(Id::unique(id)).frame(frame);
     let modal = modal.show(ctx, |ui| {
         ui.set_width(CONFIRM_WIDTH);
-        let closes = draw_window_heading(ui, title);
+        let closes = draw_window_heading(ui, |ui| {
+            ui.add(egui::Label::new(card_title(ui, title)).truncate());
+        });
         contents(ui);
         ui.label("This cannot be undone.");
         let (acts, cancels) = draw_answers(ui, "Cancel", |ui| {
@@ -1073,16 +1075,14 @@ pub(super) fn focus_field(ui: &Ui, field: &egui::Response, text: &str) {
 }
 
 /// Draws the heading of a window as that of a card, and returns whether the user closes the window.
-pub(super) fn draw_window_heading(ui: &mut Ui, title: &str) -> bool {
+pub(super) fn draw_window_heading(ui: &mut Ui, title: impl FnOnce(&mut Ui)) -> bool {
     let mut closes = false;
     draw_heading(ui, |ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let close = ui.button("×");
             set_label(ui, &close, "Close window");
             closes = close.on_hover_text("Close (Esc)").clicked();
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(egui::Label::new(card_title(ui, title)).truncate());
-            });
+            ui.with_layout(Layout::left_to_right(Align::Center), title);
         });
     });
     closes

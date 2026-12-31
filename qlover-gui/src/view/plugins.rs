@@ -5,7 +5,7 @@ use std::{path::Path, sync::Arc};
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, TextEdit, Ui};
 use qlover::config::{
     ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, plugin::Plugin,
-    portable::PORTABLE_DIR,
+    portable::PORTABLE_DIR, shorten_home,
 };
 
 use super::{
@@ -287,7 +287,7 @@ fn draw_plugin_row<'a>(
             });
         });
     });
-    let dir = plugin.display();
+    let dir = shorten_home(plugin);
     row.response.on_hover_text(format!("Loaded from {dir}"));
     action
 }
@@ -384,7 +384,7 @@ pub(crate) fn draw_plugin_folders<'a>(
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.label(origin).on_hover_text(hint);
-                    let path = RichText::new(dir.path().display().to_string()).weak();
+                    let path = RichText::new(shorten_home(dir.path())).weak();
                     LongText::new(ui, ("plugin folder", i), path).show(ui);
                 });
             });
@@ -446,7 +446,7 @@ pub(super) fn draw_plugin_replacement(app: &mut App, ctx: &egui::Context) {
     let title = format!("Replace {}?", folder_name(dir));
     let answer = confirm(ctx, "replace plugin", &title, "Replace", |ui| {
         ui.label("A new copy replaces the one there, and changes in its folder are lost:");
-        ui.weak(dir.display().to_string());
+        ui.weak(shorten_home(dir));
     });
     match answer {
         Some(true) => app.replace_plugin(),
@@ -467,7 +467,7 @@ pub(super) fn draw_plugin_removal(app: &mut App, ctx: &egui::Context) {
             ui.label(format!("The system in use, {system}, comes from it."));
         }
         ui.label("Its folder is deleted, and changes in it are lost:");
-        ui.weak(dir.display().to_string());
+        ui.weak(shorten_home(dir));
     });
     match answer {
         Some(true) => app.uninstall_plugin(),

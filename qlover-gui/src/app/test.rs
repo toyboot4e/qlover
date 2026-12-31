@@ -2783,9 +2783,9 @@ fn a_dictionary_shows_its_own_entries_to_read() {
 /// Returns the place of the title in the window of the entries of a dictionary, whose name the
 /// window itself has too.
 fn title_of_entries(gui: &Gui, dictionary: &str) -> Rect {
-    let title = format!("Entries of {dictionary}");
+    assert!(gui.shows(&format!("Entries of {dictionary}")));
     gui.harness
-        .get_by_role_and_label(Role::Label, &title)
+        .get_by_role_and_label(Role::Label, "Entries of")
         .rect()
 }
 
@@ -3474,7 +3474,7 @@ fn a_dictionary_next_to_the_configuration_shows_its_folder() {
 }
 
 /// Checks that a dictionary of the system shows without its prefix, unless a file has the same
-/// name, and tells its system and its path under the pointer.
+/// name, and tells its path under the pointer.
 #[test]
 fn a_dictionary_of_the_system_has_a_short_name() {
     let dir = directory();
@@ -3484,10 +3484,11 @@ fn a_dictionary_of_the_system_has_a_short_name() {
     gui.run();
     assert!(gui.shows("words.json") && !gui.shows("system:words.json"));
     let at = row(&gui, "words.json").rect();
-    let system = gui.app().session.system_name().to_string();
+    let source = &gui.app().session.dictionaries()[0].source;
+    let path = gui.app().session.system_path(source).unwrap();
     gui.harness.hover_at(pos2(at.left() + 50.0, at.center().y));
     gui.harness.run_steps(60);
-    assert!(gui.shows(&format!("words.json of {system}")));
+    assert!(gui.shows(&path.display().to_string()));
     fs::write(dir.path().join("words.json"), "{}").unwrap();
     assert!(gui.harness.state_mut().add_dictionary("words.json"));
     gui.run();
@@ -4995,4 +4996,56 @@ fn the_sections_of_a_profile_fit_on_one_line(#[strategy(420.0..1400.0f32)] width
     let tops = ["Devices", "Dictionaries", "System", "Output", "Log files"];
     let tops = tops.map(|name| gui.harness.get_by_label(name).rect().top());
     prop_assert!(tops.iter().all(|top| *top == tops[0]), "{tops:?}");
+}
+
+/// Checks that the window of entries goes to another dictionary with the same filter, and stays
+/// where it is.
+#[test]
+fn the_window_of_entries_goes_to_another_dictionary() {
+    let dir = directory();
+    fs::write(
+        dir.path().join("user.json"),
+        r#"{"KAT": "dog", "TKOG": "cow"}"#,
+    )
+    .unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.harness
+        .state_mut()
+        .change_dictionaries(DictionaryAction::View(0));
+    gui.run();
+    let title = title_of_entries(&gui, "user.json");
+    gui.type_text("dog");
+    assert!(gui.shows("1 entry") && gui.shows("KAT"));
+    gui.pick("Entries of user.json", "main.json");
+    assert_eq!(title_of_entries(&gui, "main.json"), title);
+    assert!(gui.shows("1 entry") && gui.shows("TKOG") && !gui.shows("KAT"));
+}
+
+/// Checks that the lookup marks the entries of read-only dictionaries, and only those.
+#[test]
+fn the_lookup_marks_read_only_entries() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    assert!(gui.harness.state_mut().add_dictionary("system:words.json"));
+    gui.run();
+    let locks = |text: &str| {
+        gui.harness.state_mut().lookup.text = text.to_owned();
+        gui.harness.state_mut().find_entries();
+        gui.run();
+        let found = gui.app().found_entries.0.iter();
+        let dictionaries = gui.app().session.dictionaries();
+        let read_only = found
+            .filter(|e| dictionaries[e.dictionary].source.writable().is_none())
+            .count();
+        (
+            gui.harness.query_all_by_label("Read-only").count(),
+            read_only,
+        )
+    };
+    let all = ["a", "c", "d", "s", "w"].map(locks);
+    assert!(
+        all.iter().all(|(shown, expected)| shown == expected),
+        "{all:?}"
+    );
+    assert!(all.iter().any(|(shown, _)| *shown > 0), "{all:?}");
 }

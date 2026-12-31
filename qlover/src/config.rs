@@ -1383,6 +1383,19 @@ pub fn expand_home(path: &str) -> PathBuf {
     }
 }
 
+/// Returns a path to show to the user, with `~` for the home directory, which [`expand_home`]
+/// reads.
+///
+/// Windows does not know `~`, and gets the path in full.
+pub fn shorten_home(path: &Path) -> String {
+    let home = dirs::home_dir().filter(|_| !cfg!(windows));
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
 /// Returns the value of an XDG variable if it is an absolute path outside Windows, or else the
 /// directory of the platform.
 fn xdg_dir(value: Option<OsString>, platform: Option<PathBuf>) -> Option<PathBuf> {

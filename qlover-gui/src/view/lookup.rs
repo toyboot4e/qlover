@@ -9,11 +9,11 @@ use qlover::{
 };
 
 use super::{
-    dictionaries::{draw_undo_buttons, file_hint, last_edit},
+    dictionaries::{LOCK_WIDTH, draw_lock, draw_undo_buttons, file_hint, last_edit},
     height_left,
     widgets::{
-        LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, counted, draw_answers, draw_items,
-        draw_window_heading, drop_down, entered, field_margin, fixed_area, focus_field,
+        LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, card_title, counted, draw_answers,
+        draw_items, draw_window_heading, drop_down, entered, field_margin, fixed_area, focus_field,
         framed_field, palette, set_label,
     },
 };
@@ -23,6 +23,9 @@ use crate::app::{App, EditedEntry, LogTab, Window};
 ///
 /// The window would otherwise keep the height that it had before they came.
 const VIEW_HEIGHT: f32 = 400.0;
+
+/// Widest list of the dictionaries in the heading of that window.
+const VIEWED_WIDTH: f32 = 320.0;
 
 /// Part of the width of a row in the lookup that the name of the dictionary takes at most.
 const ENTRY_SOURCE: f32 = 0.25;
@@ -197,6 +200,32 @@ fn entry_list_height(ui: &Ui, limit: f32) -> f32 {
     (screen - AROUND_ENTRIES).clamp(0.0, limit)
 }
 
+/// Draws the heading of the window of entries, with the list of the dictionaries to go to another
+/// one. Returns the one that the user picks.
+fn draw_viewed_list(
+    app: &App,
+    ui: &mut Ui,
+    viewed: &DictionarySource,
+    title: &str,
+) -> Option<DictionarySource> {
+    let mut picked = None;
+    ui.add(egui::Label::new(card_title(ui, "Entries of")).selectable(false));
+    ui.spacing_mut().combo_width = ui.available_width().min(VIEWED_WIDTH);
+    let list = drop_down(ui, "viewed", app.session.short_name(viewed), |ui| {
+        draw_items(ui, |ui, items| {
+            for dictionary in app.session.dictionaries() {
+                let source = &dictionary.source;
+                let is_viewed = source == viewed;
+                if items.draw(ui, is_viewed, app.session.short_name(source)) && !is_viewed {
+                    picked = Some(source.clone());
+                }
+            }
+        });
+    });
+    set_label(ui, &list, title);
+    picked
+}
+
 /// Draws the entries of one dictionary, and returns the field with the focus.
 fn draw_view(
     app: &mut App,
@@ -265,6 +294,14 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                 if edits.on_disabled_hover_text(read_only).clicked() {
                     edit = Some(entry.clone());
                 }
+                // The names end at the same place whichever have it.
+                let size = vec2(LOCK_WIDTH, ui.spacing().interact_size.y);
+                ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+                    ui.set_min_size(size);
+                    if !writable {
+                        draw_lock(ui);
+                    }
+                });
                 LongText {
                     width,
                     from_end: true,
@@ -306,13 +343,21 @@ pub(super) fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryFie
         Window::AddTranslation { .. } => 400.0,
     };
     let mut focus = None;
+    let mut picked = None;
     let shown = egui::Window::new(title.as_str())
+        // The title changes as the user picks another dictionary.
+        .id(Id::unique("window"))
         .title_bar(false)
         .resizable(false)
         .default_width(width)
         .anchor(Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
-            close |= draw_window_heading(ui, &title);
+            close |= draw_window_heading(ui, |ui| match &window {
+                Window::AddTranslation { .. } => {
+                    ui.add(egui::Label::new(card_title(ui, &title)).truncate());
+                }
+                Window::View { source, .. } => picked = draw_viewed_list(app, ui, source, &title),
+            });
             match &mut window {
                 Window::AddTranslation {
                     outline,
@@ -333,7 +378,14 @@ pub(super) fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryFie
                     }
                     close |= adds || enter || cancels;
                 }
-                Window::View { source, filter } => focus = draw_view(app, ui, source, filter),
+                Window::View { source, filter } => {
+                    if let Some(picked) = picked.take() {
+                        *source = picked;
+                        app.viewed = None;
+                        app.view_entries(source, filter);
+                    }
+                    focus = draw_view(app, ui, source, filter);
+                }
             }
         });
     if close {

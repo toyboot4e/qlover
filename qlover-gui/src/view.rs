@@ -58,6 +58,10 @@ const ERROR_COUNT: f32 = 10.0;
 /// Shortest that the tabs below the board get before the window scrolls.
 const MIN_TABS: f32 = 300.0;
 
+/// Height that the tabs have below the keyboard where the window has as much, for a list to show
+/// more than a few rows once the user scrolls to it.
+const ROOMY_TABS: f32 = 440.0;
+
 /// Shortest that the log gets.
 const MIN_LOG: f32 = 120.0;
 
@@ -157,7 +161,7 @@ fn draw_main(app: &mut App, ui: &mut Ui) -> Option<EntryField> {
             let bottom = ui.cursor().top() + height;
             draw_board(app, ui);
             // Their height does not depend on what they hold, which would scroll the window.
-            let bottom = bottom.max(ui.cursor().top() + MIN_TABS);
+            let bottom = bottom.max(ui.cursor().top() + height.clamp(MIN_TABS, ROOMY_TABS));
             lookup_focus = draw_tabs(app, ui, bottom);
         });
         return lookup_focus;

@@ -8,6 +8,7 @@ use qlover::{
         Args, Profile, Setting, SpacePlacement,
         app::{AppSetting, Appearance, WindowLayout},
         portable::{self, PORTABLE_DIR},
+        shorten_home,
     },
     input::chord::ChordMode,
     model::board::BoardShape,
@@ -293,7 +294,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     }
     ui.spacing_mut().item_spacing.y = gap;
     draw_section(ui, "Configuration folder");
-    let dir = app.session.config().dir().display().to_string();
+    let dir = shorten_home(app.session.config().dir());
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let open = ui.button("Open folder");
@@ -405,7 +406,7 @@ fn draw_log_path(app: &mut App, ui: &mut Ui) {
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.label("Both go to");
-                let path = app.session.log_path().display().to_string();
+                let path = shorten_home(&app.session.log_path());
                 LongText::new(ui, "log file", RichText::new(path).weak()).show(ui);
             });
         });

@@ -16,7 +16,7 @@ use super::{
     expand_home,
     plugin::PluginCommand,
     schema::split_line,
-    xdg_dir,
+    shorten_home, xdg_dir,
 };
 use crate::input::{
     DeviceInfo, Machine,
@@ -980,6 +980,20 @@ fn expand_home_reads_only_a_leading_tilde_component(#[strategy("[a-z~/]{0,8}")] 
         _ => PathBuf::from(&path),
     };
     prop_assert_eq!(expand_home(&path), expected);
+}
+
+#[cfg(not(windows))]
+#[proptest]
+fn a_shortened_path_is_the_same_path(
+    is_in_home: bool,
+    #[strategy("[a-z~]{0,4}(/[a-z~]{1,4}){0,3}")] rest: String,
+) {
+    let home = dirs::home_dir().unwrap();
+    let base = if is_in_home { home } else { "/".into() };
+    let path = base.join(rest.trim_start_matches('/'));
+    let short = shorten_home(&path);
+    prop_assert_eq!(expand_home(&short), path);
+    prop_assert_eq!(short.starts_with('~'), is_in_home);
 }
 
 #[test]

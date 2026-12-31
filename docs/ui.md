@@ -83,4 +83,6 @@ A state has the same color wherever it shows. The dot of a device and that of th
 
 - The buttons below the profiles have smaller text and padding, to fit on one line.
 - "Install" has no "…", though it asks if the plugin is there already.
+- A path shows `~` for the home directory, and the file of a plugin shows from the name of the plugin on (`shorten_home`, `file_hint`).
+- A lock marks what is read-only wherever its name shows (`draw_lock`). (`the_lookup_marks_read_only_entries`)
 - The lookup, the suggestions and the window of entries have a solid scroll bar beside their rows. Elsewhere, it floats over the contents.

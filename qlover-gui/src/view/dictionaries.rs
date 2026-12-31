@@ -4,7 +4,7 @@ use eframe::egui::{
     self, Align, Frame, Id, Key, KeyboardShortcut, Layout, Modifiers, RichText, ScrollArea, Sense,
     TextEdit, Ui, pos2, vec2,
 };
-use qlover::config::DictionarySource;
+use qlover::config::{DictionarySource, shorten_home};
 
 use super::{
     height_left,
@@ -38,7 +38,7 @@ const WIDE_PATH: f32 = 490.0;
 const MENU_MARGIN: i8 = 8;
 
 /// Room for the lock of a read-only dictionary.
-const LOCK_WIDTH: f32 = 18.0;
+pub(super) const LOCK_WIDTH: f32 = 18.0;
 
 /// Draws the dictionaries down to a height of the window, and the controls to add one, to
 /// which they scroll.
@@ -161,14 +161,30 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Returns what tells where a dictionary of the system in use is, or `None` for others.
+/// Returns where the file of a dictionary is, from the name of its plugin on if it is in one, or
+/// `None` for a dictionary without a file.
 pub(super) fn file_hint(app: &App, source: &DictionarySource) -> Option<String> {
     if let DictionarySource::File(path) = source {
-        return (*source != EMPTY).then(|| path.display().to_string());
+        return (*source != EMPTY).then(|| shorten_home(path));
     }
     let path = app.session.system_path(source)?;
-    let (name, system) = (app.session.short_name(source), app.session.system_name());
-    Some(format!("{name} of {system}\n{}", path.display()))
+    let plugins = app.session.config().plugins_dirs();
+    let inside = plugins
+        .iter()
+        .find_map(|dir| path.strip_prefix(dir.path()).ok());
+    Some(inside.map_or_else(
+        || shorten_home(&path),
+        |inside| inside.display().to_string(),
+    ))
+}
+
+/// Draws the mark of a dictionary that takes no changes of its entries.
+pub(super) fn draw_lock(ui: &mut Ui) {
+    let lock = egui::Label::new(RichText::new("🔒").color(palette(ui).weak));
+    let lock = ui.add(lock.selectable(false));
+    ui.ctx()
+        .accesskit_node_builder(lock.id, |node| node.set_value("Read-only"));
+    lock.on_hover_text(READ_ONLY);
 }
 
 /// Draws the row of a dictionary, which has an [`Id`] among those of the list.
@@ -309,18 +325,14 @@ fn draw_dictionary(
             };
             check.labelled_by(label.show(ui).id);
             if is_read_only {
-                let lock = egui::Label::new(RichText::new("🔒").color(colors.weak));
-                let lock = ui.add(lock.selectable(false));
-                ui.ctx()
-                    .accesskit_node_builder(lock.id, |node| node.set_value("Read-only"));
-                lock.on_hover_text(READ_ONLY);
+                draw_lock(ui);
             }
             // The name of a file elsewhere is its path.
             if let DictionarySource::File(path) = &source
                 && let Some(dir) = path.parent()
                 && dir.starts_with(app.session.config().dir())
             {
-                let dir = RichText::new(dir.display().to_string()).color(colors.weak);
+                let dir = RichText::new(shorten_home(dir)).color(colors.weak);
                 LongText {
                     selectable: false,
                     from_end: true,
