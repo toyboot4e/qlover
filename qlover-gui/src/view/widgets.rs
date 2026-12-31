@@ -34,10 +34,19 @@ const LIST_GAP: f32 = 24.0;
 /// Space between the rows of settings, which are close to each other as they are one list.
 pub(super) const DENSE_GAP: f32 = 2.0;
 
-/// Width of a list that drops down, whatever is selected.
-pub(crate) const DROP_DOWN_WIDTH: f32 = 176.0;
+/// Widest field that a list drops down from.
+pub(crate) const DROP_DOWN_WIDTH: f32 = 320.0;
 
-/// Narrowest that the list of the profiles in the bar drops down.
+/// Opacity of the color behind a control without a frame under the pointer.
+const SOFT_HOVER: f32 = 0.08;
+
+/// Opacity of the color behind such a control that is open.
+const SOFT_OPEN: f32 = 0.2;
+
+/// Rounding of the color behind such a control.
+const SOFT_CORNER: u8 = 8;
+
+/// Narrowest that a list drops down.
 pub(super) const LIST_WIDTH: f32 = 128.0;
 
 /// Widest that the text of a suggestion gets in its row, which leaves the rest to the outlines.
@@ -429,8 +438,53 @@ fn list_height(ui: &Ui) -> f32 {
     (room - LIST_GAP).clamp(ROW, LIST_HEIGHT)
 }
 
-/// Draws a list that drops down from what is selected, which looks like a text field as it holds a
-/// value, where a button would act.
+/// Takes away the frames of the controls, which then show by [`soft_control`].
+pub(super) fn hide_frames(ui: &mut Ui) {
+    let widgets = &mut ui.visuals_mut().widgets;
+    for widget in [
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        widget.weak_bg_fill = egui::Color32::TRANSPARENT;
+        widget.bg_fill = egui::Color32::TRANSPARENT;
+        widget.bg_stroke = egui::Stroke::NONE;
+    }
+}
+
+/// Draws a control without a frame, which has a soft color behind it while it is open or under the
+/// pointer.
+pub(super) fn soft_control(
+    ui: &mut Ui,
+    open: bool,
+    draw: impl FnOnce(&mut Ui) -> egui::Response,
+) -> egui::Response {
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let control = draw(ui);
+    let colors = palette(ui);
+    let fade = |what, on| {
+        let id = control.id.with(what);
+        ui.ctx().animate_bool_with_time(id, on, TAB_FADE)
+    };
+    let hovered = colors
+        .text
+        .gamma_multiply(SOFT_HOVER * fade("hover", control.hovered()));
+    let fill = hovered.lerp_to_gamma(colors.accent.gamma_multiply(SOFT_OPEN), fade("open", open));
+    let painter = ui.painter();
+    painter.set(
+        behind,
+        egui::Shape::rect_filled(control.rect, SOFT_CORNER, fill),
+    );
+    if control.has_focus() {
+        let inside = egui::StrokeKind::Inside;
+        painter.rect_stroke(control.rect, SOFT_CORNER, focus_stroke(ui), inside);
+    }
+    control
+}
+
+/// Draws a list that drops down from what is selected, without a frame as those of the bar. It is
+/// as wide as what is selected, up to the width of a combo box in the [`Ui`].
 pub(super) fn drop_down(
     ui: &mut Ui,
     id: &str,
@@ -441,7 +495,7 @@ pub(super) fn drop_down(
 }
 
 /// Draws a list as [`drop_down`] does, whose background has an opacity, so that what is below it
-/// can be seen.
+/// can be seen. What is selected shows in full under the pointer if it is cut.
 pub(super) fn drop_down_over(
     ui: &mut Ui,
     id: &str,
@@ -458,72 +512,37 @@ pub(super) fn drop_down_over(
             visuals.popup_shadow = egui::Shadow::NONE;
         }
     });
-    ui.scope(|ui| {
-        let fill = ui.visuals().text_edit_bg_color();
-        let widgets = &mut ui.visuals_mut().widgets;
-        for widget in [
-            &mut widgets.inactive,
-            &mut widgets.hovered,
-            &mut widgets.active,
-            &mut widgets.open,
-        ] {
-            widget.weak_bg_fill = fill;
-        }
-        show_list(ui, id, selected, list, items)
-    })
-    .inner
-}
-
-/// Draws a list as [`drop_down`] does, but like a button, as it holds no setting and only picks
-/// what to look at.
-pub(super) fn drop_down_button(
-    ui: &mut Ui,
-    id: &str,
-    selected: String,
-    items: impl FnOnce(&mut Ui),
-) -> egui::Response {
-    let list = egui::containers::menu::menu_style;
-    show_list(
-        ui,
-        id,
-        selected,
-        egui::style::StyleModifier::new(list),
-        items,
-    )
-}
-
-/// Draws a list that drops down in the style of the [`Ui`], and of its own once it is open. What is
-/// selected shows in full under the pointer if it is cut.
-fn show_list(
-    ui: &mut Ui,
-    id: &str,
-    selected: String,
-    list: egui::style::StyleModifier,
-    items: impl FnOnce(&mut Ui),
-) -> egui::Response {
-    let spacing = ui.spacing();
-    let around = 2.0 * spacing.button_padding.x + spacing.icon_spacing + spacing.icon_width;
-    let full = button_text_width(ui, &selected) + around;
-    let field = egui::ComboBox::from_id_salt(id)
-        .selected_text(selected.clone())
-        .truncate()
-        .height(list_height(ui))
-        .popup_style(list)
-        .icon(|ui, area, _, _| paint_chevron(ui, area.center()))
-        .show_ui(ui, items)
-        .response;
-    if full > field.rect.width() {
+    let full = drop_down_width(ui, &selected);
+    let field = ui.scope(|ui| {
+        ui.set_max_width(ui.available_width().min(ui.spacing().combo_width));
+        ui.spacing_mut().combo_width = 0.0;
+        hide_frames(ui);
+        soft_control(ui, false, |ui| {
+            egui::ComboBox::from_id_salt(id)
+                .selected_text(selected.clone())
+                .truncate()
+                .height(list_height(ui))
+                .popup_style(list)
+                .show_ui(ui, |ui| {
+                    ui.set_min_width(LIST_WIDTH);
+                    items(ui);
+                })
+                .response
+        })
+    });
+    let field = field.inner;
+    if full > field.rect.width() + 0.5 {
         field.on_hover_text(selected)
     } else {
         field
     }
 }
 
-/// Paints the sign of a list that drops down.
-fn paint_chevron(ui: &Ui, center: egui::Pos2) {
-    let points = [vec2(-4.0, -2.0), vec2(0.0, 2.0), vec2(4.0, -2.0)].map(|point| center + point);
-    let stroke = egui::Stroke::new(1.5, palette(ui).weak);
-    ui.painter().line(points.to_vec(), stroke);
+/// Returns the width of a [`drop_down`] that shows what is selected in full.
+pub(super) fn drop_down_width(ui: &Ui, selected: &str) -> f32 {
+    let spacing = ui.spacing();
+    let around = 2.0 * spacing.button_padding.x + spacing.icon_spacing + spacing.icon_width;
+    button_text_width(ui, selected) + around
 }
 
 /// Returns the width of the text of a button on one line.

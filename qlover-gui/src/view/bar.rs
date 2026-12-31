@@ -17,8 +17,8 @@ use super::{
     widgets::{
         BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
         button_text_width, capitalized, check_row, choice_name, choice_row_with_space, draw_items,
-        draw_link, focus_stroke, is_macos, paint_card_tab, palette, profile_label, profile_systems,
-        set_label, show_frames, tab_padding,
+        draw_link, hide_frames, is_macos, paint_card_tab, palette, profile_label, profile_systems,
+        set_label, show_frames, soft_control, tab_padding,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -33,15 +33,6 @@ const BAR_ROW: f32 = 36.0;
 
 /// Height of the bar.
 pub(super) const BAR_HEIGHT: f32 = BAR_ROW + 2.0 * BAR_MARGIN;
-
-/// Opacity of the color behind a control under the pointer.
-const SOFT_HOVER: f32 = 0.08;
-
-/// Opacity of the color behind a control that is open.
-const SOFT_OPEN: f32 = 0.2;
-
-/// Rounding of the color behind a control.
-const SOFT_CORNER: u8 = 8;
 
 /// Size of the gear that shows the settings.
 const GEAR: f32 = 18.0;
@@ -162,17 +153,7 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     let widest = (rest - STATUS_WIDTH).max(LIST_WIDTH.min(rest - least));
     let widest = widest.max(MIN_PROFILE);
     // What can be clicked shows by `soft` instead.
-    let widgets = &mut ui.visuals_mut().widgets;
-    for widget in [
-        &mut widgets.inactive,
-        &mut widgets.hovered,
-        &mut widgets.active,
-        &mut widgets.open,
-    ] {
-        widget.weak_bg_fill = Color32::TRANSPARENT;
-        widget.bg_fill = Color32::TRANSPARENT;
-        widget.bg_stroke = egui::Stroke::NONE;
-    }
+    hide_frames(ui);
     // In a narrow bar, the names need the space.
     ui.spacing_mut().button_padding.x = sides;
     ui.horizontal(|ui| {
@@ -218,29 +199,10 @@ fn fill_bar(ui: &Ui, control: &egui::Response) {
     ui.interact(area, control.id, control.sense);
 }
 
-/// Draws a control of the bar, which has no frame but a soft color behind it while it is open or
-/// under the pointer. It can be clicked from the top of the bar to its bottom.
+/// Draws a control of the bar as [`soft_control`] does, which can be clicked from the top of the
+/// bar to its bottom.
 fn soft(ui: &mut Ui, open: bool, draw: impl FnOnce(&mut Ui) -> egui::Response) -> egui::Response {
-    let behind = ui.painter().add(egui::Shape::Noop);
-    let control = draw(ui);
-    let colors = palette(ui);
-    let fade = |what, on| {
-        let id = control.id.with(what);
-        ui.ctx().animate_bool_with_time(id, on, TAB_FADE)
-    };
-    let hovered = colors
-        .text
-        .gamma_multiply(SOFT_HOVER * fade("hover", control.hovered()));
-    let fill = hovered.lerp_to_gamma(colors.accent.gamma_multiply(SOFT_OPEN), fade("open", open));
-    let painter = ui.painter();
-    painter.set(
-        behind,
-        egui::Shape::rect_filled(control.rect, SOFT_CORNER, fill),
-    );
-    if control.has_focus() {
-        let inside = egui::StrokeKind::Inside;
-        painter.rect_stroke(control.rect, SOFT_CORNER, focus_stroke(ui), inside);
-    }
+    let control = soft_control(ui, open, draw);
     fill_bar(ui, &control);
     control
 }
