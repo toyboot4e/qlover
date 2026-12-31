@@ -791,6 +791,12 @@ impl Session {
         self.config.save_app_setting(setting)
     }
 
+    /// Changes a setting of the application without saving it, as while another thread reads the
+    /// configuration.
+    pub fn show_app(&mut self, setting: AppSetting) {
+        self.config.show_app_setting(setting);
+    }
+
     /// Makes the profile in use the one that qlover starts with.
     ///
     /// # Errors

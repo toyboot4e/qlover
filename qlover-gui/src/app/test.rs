@@ -2408,6 +2408,7 @@ fn the_window_can_be_used_while_a_profile_is_read(
                 gui.harness
                     .state_mut()
                     .set_app(AppSetting::Appearance(look));
+                prop_assert_eq!(gui.app().session.config().app().appearance, look);
             }
             Meanwhile::Add => {
                 if !adds[used] {

@@ -110,8 +110,8 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
             0.0
         };
         let width = ui.available_width() - other;
-        ui.horizontal(|ui| {
-            ui.set_max_width(width);
+        let row = egui::Layout::left_to_right(egui::Align::Center);
+        ui.allocate_ui_with_layout(vec2(width, ROW), row, |ui| {
             ui.set_min_height(ROW);
             draw_keymap_system(app, ui);
         });

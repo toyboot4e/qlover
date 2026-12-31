@@ -2105,6 +2105,12 @@ impl Config {
         self.file.app
     }
 
+    /// Changes an [`AppSetting`] without writing it to the file, as while another thread reads
+    /// that.
+    pub fn show_app_setting(&mut self, setting: AppSetting) {
+        setting.apply(&mut self.file.app);
+    }
+
     /// Writes an [`AppSetting`] to the file, keeping the rest of it as written.
     ///
     /// Creates the file if it does not exist. The setting holds even if it cannot be written.
@@ -2113,7 +2119,7 @@ impl Config {
     ///
     /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
     pub fn save_app_setting(&mut self, setting: AppSetting) -> Result<(), ConfigError> {
-        setting.apply(&mut self.file.app);
+        self.show_app_setting(setting);
         self.edit(|doc| {
             let table = doc
                 .entry("app")

@@ -1435,14 +1435,10 @@ impl App {
 
     /// Changes a setting of the application and saves it.
     pub(crate) fn set_app(&mut self, setting: AppSetting) {
-        match self.loading() {
-            // This only reads the file, perhaps before the change of it.
-            Some(Reading::Profile(_)) => {
-                let again = setting;
-                self.when_loaded(move |app| drop(app.session.set_app(again)));
-            }
-            Some(_) => return self.when_loaded(move |app| app.set_app(setting)),
-            None => {}
+        if self.loading.is_some() {
+            // The other thread could read a file that is only written in part.
+            self.session.show_app(setting);
+            return self.when_loaded(move |app| app.set_app(setting));
         }
         let message = format!("{}: {setting}", setting.label());
         match self.session.set_app(setting) {
