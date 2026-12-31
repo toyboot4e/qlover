@@ -9,6 +9,7 @@ Notes for Qlover's developers. User documentation lives in [`website/`](../websi
 - [platforms.md](platforms.md): what works on each platform
 - [plover-compat.md](plover-compat.md): what Qlover keeps from Plover, and what it drops
 - [trouble_shooting.md](trouble_shooting.md): the permissions that Qlover needs, which it links to when it lacks one
+- [ui.md](ui.md): the rules that the window of the GUI follows, and the tests that check them
 - [`adr/`](adr/): designs and surveys behind past decisions, to be dropped later
 
 `just mutants-main` looks for untested code in what changed on `main` since the last run, with [cargo-mutants](https://mutants.rs). `just mutants-fix` also lets Claude Code add the missing tests.

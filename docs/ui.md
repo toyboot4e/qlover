@@ -1,0 +1,73 @@
+# UI
+
+Rules that the window of the GUI follows. A new control follows them too, or this page says why not. The colors and shapes are in [`theme.rs`](../qlover-gui/src/theme.rs), and the drawing is in [`view.rs`](../qlover-gui/src/view.rs).
+
+Names in parentheses are the helpers that apply a rule, or the tests in [`test.rs`](../qlover-gui/src/app/test.rs) that check it. A rule without a test needs a look at `just screenshots`.
+
+## Invariants
+
+These hold in every window from 420 points wide, whatever the names, files and devices are.
+
+- **Nothing moves by itself.** Strokes, devices and errors do not move what the user aims at. What changes its width at any time, such as the connection, fills the space that the rest leaves. (`controls_stay_where_they_are`)
+- **Nothing leaves the window.** A list that drops down has a fixed width and cuts what is selected. (`a_long_dictionary_stays_in_the_window_of_a_translation`)
+- **The bar and the tabs stay on one line.** Without room, the name of the connection becomes a dot, and the pages of the settings replace the profile. (`the_bar_stays_on_one_line`, `the_tabs_fit_on_one_line`)
+- **Text that is cut can be read.** A path, an outline or an entry stays on one line and scrolls sideways (`LongText`). Anything else that is cut shows in full under the pointer. (`long_texts_scroll_sideways`)
+- **Nothing is lost by one click.** What removes data can be undone, or asks first. See [Undo and confirmation](#undo-and-confirmation).
+- **Every control has a name in words**, also if it shows only a symbol. (`every_control_has_a_name`)
+
+## Undo and confirmation
+
+- What can be undone does not ask. This holds for the list of the dictionaries and for their entries.
+- What cannot be undone asks in a dialog (`confirm`): removing a profile, resetting a keymap and replacing a plugin.
+- The changes of the dictionaries and of their entries share one history, and the last change is undone first. (`entries_and_dictionaries_are_undone_in_order`)
+- A shortcut is never the only way. Undo and Redo are buttons wherever such a change is made, and tell under the pointer what they would change (`draw_undo_buttons`).
+- The history forgets the entries once the session is read again, as by another profile. (`reading_the_configuration_again_forgets_the_changes_of_entries`)
+
+## Layout
+
+- A card starts with a heading (`draw_heading`) or with tabs (`draw_tab_row`). Both are equally high and have a line below from edge to edge, so that they line up in cards and columns side by side.
+- A section inside a card has a smaller heading (`draw_section`).
+- What is in a card starts at its margin. Only a device is indented, below its kind.
+- Buttons, text fields and lists that drop down are 28 points high (`ROW`).
+- The buttons of a row are at its right, in the same order in each row.
+- A text field has its buttons at the right, and enter does what the button that takes the text does (`draw_field_row`).
+- A window or dialog has a heading with a cross, and closes by the cross, the button to cancel or escape. (`draw_window_heading`)
+- The button that acts is the last one at the right, after the one that cancels or goes back (`draw_answers`). In a confirmation, it is red. (`dialogs_have_the_button_that_acts_last`)
+
+## Controls
+
+- What can be clicked looks so: a button has a frame, also in a popup, where egui leaves it out (`show_frames`). Tabs, links and the items of a list that drops down have none, nor has the button of the connection.
+- One of a few choices is picked by radio buttons (`Radio`), and one of many from a list that drops down. A list opens on its current item, and typing finds others. (`a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
+- A disabled button tells why under the pointer (`on_disabled_hover_text`), unless its label does, as "Installing…".
+- A symbol replaces a label only where space is short. It then tells what it does under the pointer, and has a name for screen readers (`set_label`).
+- A text field without a label beside it shows its name under the pointer, as its hint goes away once the user types.
+
+## Colors
+
+One color means one thing. All are in `Palette`, in dark and light.
+
+| Color     | Meaning                                                             |
+|-----------|---------------------------------------------------------------------|
+| `accent`  | What is open, selected, pressed or has the keyboard focus; headings |
+| `hover`   | What the pointer is on                                              |
+| `good`    | What works                                                          |
+| `waiting` | What waits, such as a device that is not plugged in                 |
+| `bad`     | What failed, and the button that loses data                         |
+| `weak`    | Hints, notes, paths and what is off                                 |
+
+A state has the same color wherever it shows. The dot of a device and that of the bar both get theirs from `Health` (`health_color`). A device that made no stroke yet is `good`, as it is read.
+
+## Text
+
+- A label, hint, note or error starts with a capital letter. Text that the TUI shares is in lower case, and the GUI changes its first letter (`capitalized`).
+- Names stay as they are: profiles, systems, files, keyboard layouts and keys. So does the log in the Messages tab, which the TUI shares.
+- "…" at the end of a button means that it asks for more before it acts, by a dialog or a field. "Add translation…" has it, and "Undo" does not. "Installing…" and "Reading…" tell that something is under way instead.
+- A number agrees with what it counts: "1 stroke", "2 strokes" (`counted`).
+- The same action has the same label everywhere, such as "Open folder".
+- The application is Qlover, and its command is `qlover`.
+
+## Known exceptions
+
+- The buttons below the profiles have smaller text and padding, to fit on one line.
+- "Install" has no "…", though it asks if the plugin is there already.
+- The lookup, the suggestions and the window of entries have a solid scroll bar beside their rows. Elsewhere, it floats over the contents.
