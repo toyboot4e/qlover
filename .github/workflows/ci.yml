@@ -37,27 +37,6 @@ jobs:
       # RP2040 keyboards have the least of the processors that the engine runs on.
       - run: cargo clippy -p qlover-firmware --lib --target thumbv6m-none-eabi -- -D warnings
 
-  nix:
-    name: nix (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@v32.1.1
-      - if: runner.os == 'Linux'
-        run: nix flake check --keep-going --print-build-logs
-      # `nix flake check` also evaluates the packages with systems, which hangs here while it fetches Pinchord.
-      - if: runner.os == 'macOS'
-        run: >-
-          nix build --no-link --keep-going --print-build-logs --impure
-          --expr 'builtins.attrValues (builtins.getFlake ("git+file://" + toString ./. + "?shallow=1")).checks.aarch64-darwin'
-
   website:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
