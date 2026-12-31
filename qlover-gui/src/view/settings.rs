@@ -22,8 +22,8 @@ use super::{
         ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title,
         card_with_margin, check_row, choice_name, choice_row, counted, draw_card_line,
         draw_field_row, draw_group, draw_items, draw_link, draw_section, draw_tab_row, drop_down,
-        drop_down_over, focus_field, focus_stroke, is_macos, join_card_tab, light_row, palette,
-        set_label, split_row, tab_name,
+        focus_field, focus_stroke, is_macos, join_card_tab, light_row, palette, set_label,
+        split_row, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -455,9 +455,6 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
     });
 }
 
-/// Opacity of the list of the keyboards, which covers a part of the one that it previews.
-const BOARDS_OPACITY: f32 = 0.5;
-
 /// Draws the list of the keyboards to show, and returns the one to preview, which is under the
 /// pointer or has the keyboard focus.
 pub(super) fn draw_board_list(app: &mut App, ui: &mut Ui, shape: BoardShape) -> Option<BoardShape> {
@@ -465,22 +462,16 @@ pub(super) fn draw_board_list(app: &mut App, ui: &mut Ui, shape: BoardShape) -> 
     let label = card_title(ui, setting.label());
     let label = ui.label(label);
     let (mut picked, mut pointed) = (shape, None);
-    drop_down_over(
-        ui,
-        setting.key(),
-        value_label(&setting),
-        BOARDS_OPACITY,
-        |ui| {
-            draw_items(ui, |ui, items| {
-                for choice in BoardShape::ALL {
-                    if items.draw(ui, choice == shape, value_label(&Setting::Board(choice))) {
-                        picked = choice;
-                    }
+    drop_down(ui, setting.key(), value_label(&setting), |ui| {
+        draw_items(ui, |ui, items| {
+            for choice in BoardShape::ALL {
+                if items.draw(ui, choice == shape, value_label(&Setting::Board(choice))) {
+                    picked = choice;
                 }
-                pointed = items.hovered.or(items.focused);
-            });
-        },
-    )
+            }
+            pointed = items.hovered.or(items.focused);
+        });
+    })
     .labelled_by(label.id);
     if picked != shape {
         app.set(Setting::Board(picked));

@@ -35,34 +35,16 @@ fn list_height(ui: &Ui) -> f32 {
 }
 
 /// Draws a list that drops down from what is selected, without a frame as those of the bar. It is
-/// as wide as what is selected, up to the width of a combo box in the [`Ui`].
+/// as wide as what is selected, up to the width of a combo box in the [`Ui`]. What is selected
+/// shows in full under the pointer if it is cut.
 pub(in crate::view) fn drop_down(
     ui: &mut Ui,
     id: &str,
     selected: String,
     items: impl FnOnce(&mut Ui),
 ) -> egui::Response {
-    drop_down_over(ui, id, selected, 1.0, items)
-}
-
-/// Draws a list as [`drop_down`] does, whose background has an opacity, so that what is below it
-/// can be seen. What is selected shows in full under the pointer if it is cut.
-pub(in crate::view) fn drop_down_over(
-    ui: &mut Ui,
-    id: &str,
-    selected: String,
-    opacity: f32,
-    items: impl FnOnce(&mut Ui),
-) -> egui::Response {
     let full = drop_down_width(ui, &selected);
-    show_list(
-        ui,
-        id,
-        (selected.clone().into(), full),
-        selected,
-        opacity,
-        items,
-    )
+    show_list(ui, id, (selected.clone().into(), full), selected, items)
 }
 
 /// Draws a list as [`drop_down`] does, whose field starts with its name, so that a click on either
@@ -91,7 +73,7 @@ pub(in crate::view) fn named_drop_down(
     // Its padding is beside the row, which would get wider if it held it.
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(row));
     child.spacing_mut().combo_width += name_width.max(own) + NAME_GAP;
-    let field = show_list(&mut child, name, (text.into(), full), selected, 1.0, items);
+    let field = show_list(&mut child, name, (text.into(), full), selected, items);
     let mut taken = field.rect;
     taken.set_left(taken.left() + padding);
     ui.advance_cursor_after_rect(taken);
@@ -112,18 +94,9 @@ fn show_list(
     id: &str,
     (text, full): (egui::WidgetText, f32),
     selected: String,
-    opacity: f32,
     items: impl FnOnce(&mut Ui),
 ) -> egui::Response {
-    let list = egui::style::StyleModifier::new(move |style: &mut egui::Style| {
-        egui::containers::menu::menu_style(style);
-        if opacity < 1.0 {
-            let visuals = &mut style.visuals;
-            visuals.window_fill = visuals.window_fill.gamma_multiply(opacity);
-            // It would show through.
-            visuals.popup_shadow = egui::Shadow::NONE;
-        }
-    });
+    let list = egui::style::StyleModifier::new(egui::containers::menu::menu_style);
     let field = ui.scope(|ui| {
         ui.set_max_width(ui.available_width().min(ui.spacing().combo_width));
         ui.spacing_mut().combo_width = 0.0;
