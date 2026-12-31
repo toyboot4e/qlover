@@ -1,6 +1,5 @@
 name: Nix
 
-# Apart from CI, whose next run on main would wait for these slow builds.
 on:
   push:
     branches: [main]
@@ -11,7 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Each commit on main has a group of its own, so that it does not wait for the last one.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -28,11 +28,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v32.1.1
+      # This hangs on macOS while it fetches Pinchord for the packages with systems.
       - if: runner.os == 'Linux'
-        run: nix flake check --keep-going --print-build-logs
-      # `nix flake check` also evaluates the packages with systems, which hangs here while it fetches Pinchord.
-      # The `test` job of CI has clippy and the tests on macOS.
-      - if: runner.os == 'macOS'
-        run: >-
+        run: |
+          nix flake check --no-build
+          nix build --no-link --print-build-logs .#checks.x86_64-linux.treefmt
+      # CI has clippy, the tests and the docs.
+      - run: >-
           nix build --no-link --keep-going --print-build-logs --impure
-          --expr 'with (builtins.getFlake ("git+file://" + toString ./. + "?shallow=1")).checks.aarch64-darwin; [ qlover plugins ]'
+          --expr 'with builtins.getAttr builtins.currentSystem (builtins.getFlake ("git+file://" + toString ./. + "?shallow=1")).checks; [ qlover plugins ]'

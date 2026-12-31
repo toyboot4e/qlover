@@ -243,9 +243,21 @@
             CARGO_PROFILE_RELEASE_LTO = "false";
             CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
           };
-          cargoArtifacts = craneLib.buildDepsOnly (commonArgsFor.${system} // fastProfile);
+          # The packages need neither the checked dependencies nor those of the tests, which take most of the time.
+          packageArtifacts = craneLib.buildDepsOnly (
+            commonArgsFor.${system}
+            // fastProfile
+            // {
+              buildPhaseCargoCommand = "cargoWithProfile build --locked";
+              doCheck = false;
+            }
+          );
+          cargoArtifacts = craneLib.buildDepsOnly (
+            commonArgsFor.${system} // fastProfile // { cargoArtifacts = packageArtifacts; }
+          );
           args = commonArgsFor.${system} // fastProfile // { inherit cargoArtifacts; };
-          withFastProfile = package: package.overrideAttrs (fastProfile // { inherit cargoArtifacts; });
+          withFastProfile =
+            package: package.overrideAttrs (fastProfile // { cargoArtifacts = packageArtifacts; });
           qlover-tui = withFastProfile self.packages.${system}.qlover-tui;
           # Only the tests read these, so that changes of them do not rebuild the packages.
           testSrc = nixpkgs.lib.fileset.toSource {
