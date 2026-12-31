@@ -15,7 +15,7 @@ use std::{
 use super::Config;
 
 /// Name of the folder next to the program.
-pub const PORTABLE_DIR: &str = "qlover-portable";
+pub const PORTABLE_DIR: &str = "qlover-data";
 
 /// Environment variable with the folder that debug builds take for that of the program.
 pub const FAKE_PROGRAM_DIR: &str = "QLOVER_FAKE_PROGRAM_DIR";

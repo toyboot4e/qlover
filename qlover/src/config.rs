@@ -2751,7 +2751,7 @@ Options:
   -h, --help          Print this help
   -V, --version       Print the version
 
-A folder qlover-portable next to the program keeps the configuration and the plugins
+A folder qlover-data next to the program keeps the configuration and the plugins
 instead of the folders of the user.";
 
     /// Reads the configuration that the options pick.
