@@ -97,14 +97,14 @@ impl BoardShape {
     pub const ALL: [Self; 11] = [
         Self::StenoMachine,
         Self::UniV4,
+        Self::Mejiro31,
+        Self::Jarne,
+        Self::Leversteno,
         Self::Polyglot,
         Self::Asterisk,
-        Self::Leversteno,
         Self::Multisteno,
         Self::Ecosteno,
-        Self::Jarne,
         Self::Jaffle,
-        Self::Mejiro31,
         Self::Keyboard,
     ];
 

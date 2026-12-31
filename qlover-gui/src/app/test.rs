@@ -3607,6 +3607,43 @@ fn a_list_opens_on_its_current_item(
     }
 }
 
+/// Checks that all keyboards to display show at once in a window of the default size, and that
+/// their list stays in a smaller one.
+#[proptest(cases = 24)]
+fn the_list_of_keyboards_is_as_tall_as_the_window_allows(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(320.0..1400.0f32)] height: f32,
+    #[strategy(0..BoardShape::ALL.len())] current: usize,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let app = gui.harness.state_mut();
+    app.set(Setting::Board(BoardShape::ALL[current]));
+    gui.harness.set_size(vec2(width, height));
+    gui.run();
+    let field = gui
+        .harness
+        .get_by_role_and_label(Role::ComboBox, "Keyboard display");
+    field.click();
+    gui.run();
+    let window = eframe::egui::Rect::from_min_size(eframe::egui::Pos2::ZERO, vec2(width, height));
+    let list = gui.harness.ctx.memory(|m| {
+        let mut layers = m.areas().visible_layer_ids().into_iter();
+        let list = layers.find(|layer| layer.order == eframe::egui::Order::Foreground);
+        m.area_rect(list.unwrap().id).unwrap()
+    });
+    prop_assert!(window.contains_rect(list), "{list} leaves {window}");
+    let shown = BoardShape::ALL.iter().filter(|shape| {
+        let mut items = gui.harness.query_all_by_label(shape.label());
+        items.any(|item| list.contains_rect(item.rect()))
+    });
+    let shown = shown.count();
+    prop_assert!(shown > 0);
+    if height >= 800.0 {
+        prop_assert_eq!(shown, BoardShape::ALL.len());
+    }
+}
+
 /// Checks that typing the name of an item moves the focus to it, and that only Enter picks it.
 #[proptest(cases = 24)]
 fn an_item_of_a_list_is_found_by_typing(

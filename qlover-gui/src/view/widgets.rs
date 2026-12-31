@@ -23,6 +23,14 @@ pub(super) const BAR_MARGIN: f32 = 8.0;
 /// Space around the heading of a group of settings.
 const GROUP_GAP: f32 = 8.0;
 
+/// Largest height of a list that drops down, which holds the keyboards to display without
+/// scrolling.
+const LIST_HEIGHT: f32 = 420.0;
+
+/// Space that a list that drops down needs besides its items: its frame, and the gaps to its field
+/// and to the edge of the window.
+const LIST_GAP: f32 = 24.0;
+
 /// Space between the rows of settings, which are close to each other as they are one list.
 pub(super) const DENSE_GAP: f32 = 2.0;
 
@@ -412,6 +420,15 @@ pub(super) fn framed_field(
     response
 }
 
+/// Returns the largest height of a list that drops down from a field at the cursor: that of the
+/// larger space above or below the field, up to [`LIST_HEIGHT`].
+fn list_height(ui: &Ui) -> f32 {
+    let window = ui.ctx().content_rect();
+    let top = ui.cursor().top();
+    let room = (top - window.top()).max(window.bottom() - top - ROW);
+    (room - LIST_GAP).clamp(ROW, LIST_HEIGHT)
+}
+
 /// Draws a list that drops down from what is selected, which looks like a text field as it holds a
 /// value, where a button would act.
 pub(super) fn drop_down(
@@ -434,6 +451,7 @@ pub(super) fn drop_down(
         egui::ComboBox::from_id_salt(id)
             .selected_text(selected)
             .truncate()
+            .height(list_height(ui))
             .icon(|ui, area, _, _| paint_chevron(ui, area.center()))
             .show_ui(ui, items)
             .response
