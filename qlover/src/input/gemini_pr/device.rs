@@ -50,6 +50,12 @@ fn describe(port: String, product: Option<String>) -> DeviceInfo {
     device
 }
 
+/// Returns whether the system lists a serial port, on any bus.
+fn is_listed(name: &str) -> bool {
+    let ports = serialport::available_ports().unwrap_or_default();
+    ports.iter().any(|p| p.port_name.eq_ignore_ascii_case(name))
+}
+
 /// Opens the serial port of a device, and spawns a thread that reads it.
 ///
 /// # Errors
@@ -67,8 +73,10 @@ fn open_at(device: &DeviceInfo, baud_rate: u32) -> Result<DeviceLink, ConnectErr
         .open()
         .map_err(|e| match e.kind {
             serialport::ErrorKind::Io(io::ErrorKind::NotFound) => ConnectError::NotFound,
-            // Elsewhere, this means that another program uses the port.
-            serialport::ErrorKind::NoDevice if cfg!(windows) => ConnectError::NotFound,
+            // A port that another program uses fails with the same error.
+            serialport::ErrorKind::NoDevice if cfg!(windows) && !is_listed(name) => {
+                ConnectError::NotFound
+            }
             #[cfg(target_os = "linux")]
             serialport::ErrorKind::Io(io::ErrorKind::PermissionDenied) => {
                 ConnectError::Denied(crate::permission::serial_port(name))
