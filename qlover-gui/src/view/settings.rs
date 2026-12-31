@@ -19,14 +19,17 @@ use super::{
     profiles::draw_profiles,
     widgets::{
         CARD_MARGIN, DENSE_GAP, DENSE_ROW, LongText, ROW, Radio, capitalized, card_title,
-        card_with_margin, check_row, draw_card_line, draw_field_row, draw_items, draw_section,
-        draw_tab_row, drop_down, focus_stroke, palette, set_label, tab_name,
+        card_with_margin, check_row, draw_card_line, draw_field_row, draw_items, draw_link,
+        draw_section, draw_tab_row, drop_down, focus_stroke, palette, set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
 
 /// Heading of the settings that do nothing for Gemini PR, which names the others.
 pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards";
+
+/// Page of the source code.
+const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";
 
 /// Widest that the settings get.
 const MAX_SETTINGS: f32 = 1000.0;
@@ -258,6 +261,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         draw_icon(ui);
         ui.weak(Args::TITLE);
+        draw_link(ui, "GitHub", REPOSITORY);
     });
 }
 

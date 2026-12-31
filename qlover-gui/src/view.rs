@@ -274,6 +274,9 @@ fn draw_strokes(app: &mut App, ui: &mut Ui, bottom: f32) {
         .stick_to_bottom(true)
         .show(&mut child, |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
+            if app.chords.is_empty() {
+                ui.weak("Your strokes show here");
+            }
             for entry in &app.chords {
                 draw_entry(ui, entry, app.paper_tape);
             }
@@ -291,6 +294,9 @@ fn draw_messages(app: &App, ui: &mut Ui, bottom: f32) {
         .show(&mut child, |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            if app.messages.is_empty() {
+                ui.weak("No messages yet");
+            }
             for (time, entry) in &app.messages {
                 ui.horizontal_top(|ui| {
                     let time = time.strftime("%H:%M:%S").to_string();

@@ -441,44 +441,49 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
     }
 }
 
-/// Draws the buttons that add a dictionary or undo a change of them, and the field to add one.
+/// Draws the field and the buttons that add a dictionary, and below them the buttons that change
+/// the entries or undo a change.
 fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
-    ui.horizontal_wrapped(|ui| {
-        if ui.button("Add translation…").clicked() {
-            app.ask_add_translation();
-        }
-        ui.menu_button("Add builtin", |ui| {
-            let unused = app.session.unused_builtins();
-            if unused.is_empty() {
-                ui.weak("The profile has all of them");
-            }
-            draw_items(ui, |ui, items| {
-                for name in unused {
-                    if items.draw(ui, false, app.short_name(&name)) {
-                        app.add_dictionary(&name);
-                    }
-                }
-            });
-        });
+    let named = !app.new_dictionary.trim().is_empty();
+    let mut path = std::mem::take(&mut app.new_dictionary);
+    let edit = TextEdit::singleline(&mut path).hint_text("Path, or drop files here");
+    let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
+        draw_builtins(app, ui);
         let open = ui.button("Open…");
         if open.on_hover_text("Pick dictionary files").clicked() {
             app.open_dictionaries();
         }
-        draw_undo_buttons(app, ui, false);
-    });
-    let named = !app.new_dictionary.trim().is_empty();
-    let edit = TextEdit::singleline(&mut app.new_dictionary).hint_text("Path, or drop files here");
-    let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
         ui.add_enabled(named, egui::Button::new("Add"))
             .on_disabled_hover_text("Enter a path first")
             .clicked()
     });
-    if asked.button || (named && asked.enter) {
-        let path = app.new_dictionary.clone();
-        if app.add_dictionary(&path) {
-            app.new_dictionary.clear();
-        }
+    let adds = asked.button || (named && asked.enter);
+    if !adds || !app.add_dictionary(&path) {
+        app.new_dictionary = path;
     }
+    ui.horizontal(|ui| {
+        if ui.button("Add translation…").clicked() {
+            app.ask_add_translation();
+        }
+        draw_undo_buttons(app, ui, false);
+    });
+}
+
+/// Draws the button with the builtin dictionaries that the profile lacks, which adds one.
+fn draw_builtins(app: &mut App, ui: &mut Ui) {
+    ui.menu_button("Add builtin", |ui| {
+        let unused = app.session.unused_builtins();
+        if unused.is_empty() {
+            ui.weak("The profile has all of them");
+        }
+        draw_items(ui, |ui, items| {
+            for name in unused {
+                if items.draw(ui, false, app.short_name(&name)) {
+                    app.add_dictionary(&name);
+                }
+            }
+        });
+    });
 }
 
 /// Undoes or redoes changes of the dictionaries by the keys, unless they are for a text field or

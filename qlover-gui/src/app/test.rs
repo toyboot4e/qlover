@@ -3814,7 +3814,7 @@ fn the_dictionaries_scroll_to_their_end() {
     gui.harness.set_size(vec2(1000.0, 300.0));
     gui.run();
     gui.scroll(5000.0);
-    // The row to type a path is below the button.
+    // The row to add a translation is below the button.
     assert!((220.0..260.0).contains(&bottom(&gui)), "{}", bottom(&gui));
 }
 
@@ -4355,4 +4355,46 @@ fn the_whole_row_of_a_checkbox_is_clickable() {
         gui.run();
         assert_eq!(gui.app().session.config().app().start_minimized, on);
     }
+}
+
+#[test]
+fn the_whole_row_of_a_protocol_is_clickable_in_the_settings() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let devices = vec![status(DeviceInfo::keyboard(), DeviceState::Off)];
+    gui.events.send(Event::Devices(devices)).unwrap();
+    gui.open_page(SettingsPage::Profiles);
+    gui.click("Protocols and devices");
+    let check = gui
+        .harness
+        .get_by_role_and_label(Role::CheckBox, "Keyboard")
+        .rect();
+    let at = pos2(900.0, check.center().y);
+    for on in [true, false] {
+        gui.harness.hover_at(at);
+        gui.run();
+        gui.harness.drag_at(at);
+        gui.harness.drop_at(at);
+        gui.run();
+        assert_eq!(gui.worker.engine.inputs().keyboard, on);
+    }
+}
+
+#[test]
+fn the_empty_logs_tell_what_shows_there() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Strokes");
+    assert!(gui.shows("Your strokes show here"));
+    gui.stroke("KAT");
+    assert!(!gui.shows("Your strokes show here"));
+}
+
+#[test]
+fn the_settings_link_to_the_source_code() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Application);
+    let link = gui.harness.get_by_label("GitHub");
+    assert_eq!(link.accesskit_node().role(), Role::Link);
 }
