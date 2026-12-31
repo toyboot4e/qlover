@@ -72,6 +72,20 @@ const MIN_PROFILE: f32 = 60.0;
 /// Width of the buttons that macOS draws over the bar to close, minimize and zoom the window.
 const WINDOW_BUTTONS: f32 = 68.0;
 
+/// Space above and below the row of the bar.
+const BAR_MARGIN: f32 = 10.0;
+
+/// Space above that row on macOS, where it centers on the buttons of the window, which are near its
+/// top.
+const MACOS_BAR_TOP: f32 = 4.0;
+
+/// Size of a button that picks the steno key of a key, which has a short text but is to be easy to
+/// click.
+const KEY_CHOICE: egui::Vec2 = vec2(44.0, 36.0);
+
+/// Buttons in a row of the steno keys to pick from.
+const KEY_CHOICES: f32 = 7.0;
+
 /// Height of a row of settings without buttons, which are close to each other as they are one list.
 const DENSE_ROW: f32 = 22.0;
 
@@ -164,6 +178,9 @@ const CLOSE_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAN
 
 /// Why the buttons of the plugins are disabled while one is installed or updated.
 const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
+
+/// Heading of the settings that do nothing for Gemini PR, which names the others.
+pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards";
 
 /// Width of a dialog that asks for a confirmation.
 const CONFIRM_WIDTH: f32 = 360.0;
@@ -560,9 +577,14 @@ fn show_frames(ui: &mut Ui) {
     ui.visuals_mut().widgets = widgets;
 }
 
-/// Draws one of the buttons to choose among, which looks like a button even if it is not selected.
+/// Draws one of the steno keys to choose among, which looks like a button even if it is not
+/// selected.
 fn choice<'a>(ui: &mut Ui, selected: bool, text: impl egui::IntoAtoms<'a>) -> egui::Response {
-    ui.add(egui::Button::selectable(selected, text).frame_when_inactive(true))
+    ui.add(
+        egui::Button::selectable(selected, text)
+            .frame_when_inactive(true)
+            .min_size(KEY_CHOICE),
+    )
 }
 
 /// Returns the padding at each side of the name of a tab, given the width that the tabs have.
@@ -595,15 +617,19 @@ fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui)) {
 
 /// Draws the name of a tab as high as the row of its [`Ui`], which is filled and underlined if the
 /// tab is open and lights up under the pointer. The `first` one is in the corner of the card.
+/// The tab goes on `below` the row, where it can be clicked too.
 fn tab_name<'a>(
     ui: &mut Ui,
     open: bool,
     first: bool,
+    below: f32,
     text: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
     let colors = palette(ui);
     let id = ui.next_auto_id();
-    let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
+    let below_id = id.with("below");
+    let is_hovered = |id| ui.ctx().read_response(id).is_some_and(|r| r.hovered());
+    let hovered = is_hovered(id) || is_hovered(below_id);
     let fade = |what, on| ui.ctx().animate_bool_with_time(id.with(what), on, TAB_FADE);
     let (hover, shown) = (fade("hover", hovered), fade("open", open));
     let color = colors.weak.lerp_to_gamma(colors.text, hover.max(shown));
@@ -615,9 +641,14 @@ fn tab_name<'a>(
         .min_size(vec2(0.0, ui.spacing().interact_size.y))
         .fill(Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE);
-    let name = ui.add(name);
-    let painter = ui.painter();
+    let mut name = ui.add(name);
     let mut area = name.rect;
+    if below > 0.0 {
+        area.max.y += below;
+        let rest = area.with_min_y(name.rect.bottom());
+        name = name.union(ui.interact(rest, below_id, Sense::CLICK));
+    }
+    let painter = ui.painter();
     // Between two pixels, the line would look thinner under some names than under others.
     let pixel = 1.0 / ui.pixels_per_point();
     area.set_bottom(painter.round_to_pixel_center(area.bottom()) - 0.5 * pixel);
@@ -772,11 +803,9 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         .show(ui, |ui| {
             let sense = egui::UiBuilder::new().sense(Sense::click_and_drag());
             let bar = ui.scope_builder(sense, |ui| {
-                // On macOS, the row centers on the buttons of the window, which are near its top.
-                let top = if is_macos(ui.ctx()) { 4 } else { 10 };
                 let margin = Margin {
-                    top,
-                    ..Margin::symmetric(14, 10)
+                    top: bar_top(ui.ctx()) as i8,
+                    ..Margin::symmetric(14, BAR_MARGIN as i8)
                 };
                 Frame::new()
                     .inner_margin(margin)
@@ -976,6 +1005,15 @@ fn act_as_title_bar(ctx: &egui::Context, bar: &egui::Response) {
     }
 }
 
+/// Returns the space above the row of the bar.
+fn bar_top(ctx: &egui::Context) -> f32 {
+    if is_macos(ctx) {
+        MACOS_BAR_TOP
+    } else {
+        BAR_MARGIN
+    }
+}
+
 /// Returns the space that the buttons of the window take at the left of the bar.
 fn window_buttons(ctx: &egui::Context) -> f32 {
     let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
@@ -1018,12 +1056,17 @@ fn draw_bar(app: &mut App, ui: &mut Ui) {
             ui.add_space(buttons);
         }
         let draw_pages = |app: &mut App, ui: &mut Ui| {
-            let layout = Layout::left_to_right(Align::Center);
-            ui.allocate_ui_with_layout(vec2(pages, ROW), layout, |ui| {
-                ui.spacing_mut().button_padding = vec2(padding, 0.0);
-                ui.spacing_mut().item_spacing.x = 0.0;
-                draw_page_tabs(app, ui);
-            });
+            // They fill the bar from its top to its bottom, with their names level with the rest.
+            let (row, _) = ui.allocate_exact_size(vec2(pages, ROW), Sense::hover());
+            let top = bar_top(ui.ctx());
+            let area = egui::UiBuilder::new()
+                .max_rect(row.expand2(vec2(0.0, top)))
+                .layout(Layout::left_to_right(Align::Center));
+            let mut tabs = ui.new_child(area);
+            tabs.spacing_mut().button_padding = vec2(padding, 0.0);
+            tabs.spacing_mut().item_spacing.x = 0.0;
+            tabs.spacing_mut().interact_size.y = ROW + 2.0 * top;
+            draw_page_tabs(app, &mut tabs, BAR_MARGIN - top);
         };
         let only_pages = app.show_settings && !all_fit;
         if only_pages {
@@ -1069,10 +1112,10 @@ fn page_tabs_width(ui: &Ui, padding: f32) -> f32 {
     SettingsPage::ALL.map(width).iter().sum::<f32>().ceil()
 }
 
-/// Draws the names of the pages of the settings.
-fn draw_page_tabs(app: &mut App, ui: &mut Ui) {
+/// Draws the names of the pages of the settings, whose tabs go on `below` their row.
+fn draw_page_tabs(app: &mut App, ui: &mut Ui, below: f32) {
     for page in SettingsPage::ALL {
-        if tab_name(ui, page == app.settings_page, false, page.label()).clicked() {
+        if tab_name(ui, page == app.settings_page, false, below, page.label()).clicked() {
             app.settings_page = page;
         }
     }
@@ -1585,7 +1628,7 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
     }
     let mut tab = |app: &mut App, tab, text: RichText| {
         let first = tab == LogTab::Lookup;
-        let button = tab_name(ui, app.log_tab == tab, first, text);
+        let button = tab_name(ui, app.log_tab == tab, first, 0.0, text);
         if button.clicked() {
             app.log_tab = tab;
             app.focus_lookup = tab == LogTab::Lookup;
@@ -1784,24 +1827,40 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
     let shown = app.settings_section.unwrap_or(sections[0]);
     draw_tab_row(ui, raise, |ui| {
         for section in sections {
-            if tab_name(ui, section == shown, false, section).clicked() {
+            if tab_name(ui, section == shown, false, 0.0, section).clicked() {
                 app.settings_section = Some(section);
             }
         }
     });
     ui.spacing_mut().interact_size.y = DENSE_ROW;
-    ui.spacing_mut().item_spacing.y = DENSE_GAP;
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
     settings.retain(|setting| setting.section() == shown);
     if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
         draw_log_path(app, ui);
     }
-    let notes = settings.iter().map(Setting::note).collect::<Vec<_>>();
-    for (i, setting) in settings.into_iter().enumerate() {
-        ui.horizontal(|ui| draw_setting(app, ui, setting));
-        // Settings in a row share a note, below the last of them.
-        if let Some(note) = notes[i].filter(|_| notes.get(i + 1) != Some(&notes[i])) {
-            ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
+    let mut headed = false;
+    for setting in settings {
+        // A heading tells it before the user tries them, which a note below them would not.
+        if setting.note().is_some() && !headed {
+            headed = true;
+            ui.spacing_mut().item_spacing.y = gap;
+            draw_section(ui, NOT_FOR_GEMINI_PR);
+            ui.spacing_mut().item_spacing.y = DENSE_GAP;
         }
+        ui.horizontal(|ui| {
+            let is_number = matches!(
+                setting,
+                Setting::RepeatDelayMs(_)
+                    | Setting::RepeatIntervalMs(_)
+                    | Setting::KeyDelayMs(_)
+                    | Setting::UndoLevels(_)
+            );
+            if is_number || matches!(setting, Setting::KeyboardLayout(_)) {
+                // The label would center on a lower row than its field.
+                ui.set_min_height(ROW);
+            }
+            draw_setting(app, ui, setting);
+        });
     }
 }
 
@@ -1926,7 +1985,7 @@ fn draw_keymap(app: &mut App, ui: &mut Ui) {
     let raise = ui.spacing().item_spacing.y;
     draw_tab_row(ui, raise, |ui| {
         for other in Machine::ALL {
-            if tab_name(ui, other == machine, false, other.label()).clicked() {
+            if tab_name(ui, other == machine, false, 0.0, other.label()).clicked() {
                 app.keymap_machine = Some(other);
             }
         }
@@ -2047,10 +2106,11 @@ fn draw_mapped_key(
     );
     let mut picked = None;
     egui::Popup::menu(&key).show(|ui| {
-        ui.set_max_width(LIST_WIDTH * 2.0);
+        let gap = 4.0;
+        ui.set_max_width(KEY_CHOICES * (KEY_CHOICE.x + gap) - gap);
         show_frames(ui);
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
-        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
         ui.weak(format!("{name} presses{instead}"));
         ui.horizontal_wrapped(|ui| {
             let steno_keys = keymaps.layout().keys.iter().copied().map(Some);
@@ -2743,6 +2803,7 @@ fn draw_log_path(app: &mut App, ui: &mut Ui) {
 pub(crate) fn value_label(value: &Setting) -> String {
     match value {
         Setting::System(_) | Setting::KeyboardLayout(Some(_)) => value.to_string(),
+        Setting::ChordMode(ChordMode::Arpeggiate) => "Arpeggiate (ordinary keyboards)".to_owned(),
         _ => capitalized(&value.to_string()),
     }
 }
@@ -2753,7 +2814,11 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
     ui.horizontal_wrapped(|ui| {
         for value in choices {
             let selected = *value == setting;
-            if ui.add(Radio::new(selected, value_label(value))).clicked() && !selected {
+            let mut choice = ui.add(Radio::new(selected, value_label(value)));
+            if matches!(value, Setting::ChordMode(ChordMode::Arpeggiate)) {
+                choice = choice.on_hover_text("Press keys one by one, and space to end the stroke");
+            }
+            if choice.clicked() && !selected {
                 app.set(value.clone());
             }
         }

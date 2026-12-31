@@ -1660,19 +1660,22 @@ fn the_settings_show_a_section_at_a_time() {
 }
 
 #[test]
-fn settings_tell_which_devices_they_are_not_for() {
+fn settings_tell_which_devices_they_are_for() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    let settings = gui.app().session.settings().into_iter();
-    let mut notes = settings
-        .filter_map(|s| Some((s.section(), s.note()?)))
-        .collect::<Vec<_>>();
-    notes.dedup();
-    assert_eq!(notes.len(), 2);
-    for (section, note) in notes {
+    let settings = gui.app().session.settings();
+    for section in ["Strokes", "Output", "Log files"] {
         gui.click(section);
-        assert_eq!(gui.harness.query_all_by_label(note).count(), 1, "{note}");
+        let heading = gui.harness.query_by_label(view::NOT_FOR_GEMINI_PR);
+        let heading = heading.map(|h| h.rect());
+        let shown = settings.iter().filter(|s| s.section() == section);
+        for setting in shown {
+            let mut label = gui.harness.query_all_by_label(setting.label());
+            let label = label.next().unwrap().rect();
+            let is_below = heading.is_some_and(|h| h.bottom() < label.top());
+            assert_eq!(is_below, setting.note().is_some(), "{setting:?}");
+        }
     }
 }
 
@@ -3993,4 +3996,59 @@ fn dialogs_have_the_button_that_acts_last() {
             .total_cmp(&(b.top() - cancel.top()).abs())
     });
     assert!(cancel.right() < add.unwrap().left());
+}
+
+/// Checks that a tab of the settings can be clicked from the top of the bar to its bottom.
+#[proptest(cases = 24)]
+fn the_tabs_of_the_settings_fill_the_bar(
+    #[strategy(system())] os: OperatingSystem,
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(0.02..0.98f32)] at: f32,
+) {
+    let dir = directory();
+    let mut gui = Gui::on(os, dir.path());
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    gui.click("Settings");
+    let bar = if os == OperatingSystem::Mac {
+        42.0
+    } else {
+        48.0
+    };
+    for page in [SettingsPage::Application, SettingsPage::Keymaps] {
+        let tab = gui.harness.get_by_label(page.label()).rect();
+        // The harness has a margin around the window.
+        let pos = pos2(tab.center().x, tab.top() + bar * at);
+        gui.harness.hover_at(pos);
+        gui.harness.step();
+        for pressed in [true, false] {
+            gui.harness.event(eframe::egui::Event::PointerButton {
+                pos,
+                button: eframe::egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+            gui.harness.step();
+        }
+        gui.run();
+        prop_assert_eq!(gui.app().settings_page, page);
+    }
+}
+
+/// Checks that the steno keys to pick from are large and stay in the window.
+#[proptest(cases = 12)]
+fn the_steno_keys_to_pick_are_easy_to_click(#[strategy(420.0..1400.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Keymaps);
+    gui.harness.set_size(vec2(width, 640.0));
+    gui.run();
+    gui.click("Keyboard");
+    gui.click("space presses nothing");
+    for key in ["#", "S-", "*", "-Z", "Nothing"] {
+        let key = gui.harness.get_by_role_and_label(Role::Button, key).rect();
+        prop_assert!(key.width() >= 44.0 && key.height() >= 36.0, "{key}");
+        prop_assert!(key.left() >= 0.0 && key.right() <= width, "{key}");
+        prop_assert!(key.top() >= 0.0 && key.bottom() <= 640.0, "{key}");
+    }
 }

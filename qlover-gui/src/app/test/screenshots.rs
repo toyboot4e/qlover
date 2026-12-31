@@ -91,6 +91,15 @@ const SCREENS: &[Screen] = &[
         open: |gui| gui.click("Settings"),
     },
     Screen {
+        name: "strokes-settings",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Settings");
+            gui.click("Strokes");
+        },
+    },
+    Screen {
         name: "application",
         differs: None,
         start: Gui::new,

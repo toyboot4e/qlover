@@ -609,13 +609,11 @@ impl Setting {
     /// if it does not depend on the device.
     pub fn note(&self) -> Option<&'static str> {
         match self {
-            Self::ChordMode(_) => Some(
-                "The chord mode is not for Gemini PR, whose keyboards decide it themselves. \
-                 Arpeggiate, where space ends a stroke of keys pressed one by one, is for ordinary \
-                 keyboards only.",
-            ),
+            Self::ChordMode(_) => {
+                Some("No effect on Gemini PR. Arpeggiate is for ordinary keyboards only.")
+            }
             Self::DoubleTapRepeat(_) | Self::RepeatDelayMs(_) | Self::RepeatIntervalMs(_) => {
-                Some("Repeating is not for Gemini PR, which does not tell when keys are held.")
+                Some("No effect on Gemini PR.")
             }
             _ => None,
         }
