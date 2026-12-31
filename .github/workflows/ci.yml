@@ -178,7 +178,7 @@ jobs:
           path: metrics.json
           retention-days: 7
 
-  # Apart from `measure`, so that no build script runs with permission to write.
+  # Build scripts must not run with permission to write, so this is apart from `measure`.
   metrics:
     needs: measure
     runs-on: ubuntu-24.04

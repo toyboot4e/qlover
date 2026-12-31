@@ -1,4 +1,4 @@
-# Gives CSS modules their class names when the pages are rendered and tested.
+# Without this, Bun imports CSS modules as empty objects at run time.
 preload = ["./src/css-modules.ts"]
 
 [install]

@@ -13,7 +13,7 @@
       url = "github:toyboot4e/qlover-defaults";
       flake = false;
     };
-    # Plover sources, the oracle of the differential tests.
+    # The differential tests compare qlover with these sources.
     plover = {
       url = "github:openstenoproject/plover/d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3";
       flake = false;
@@ -43,7 +43,6 @@
         }
       );
 
-      # `treefmt.toml` works without Nix too. This adds the formatters.
       treefmtFor = forAllSystems (
         system:
         pkgsFor.${system}.treefmt.withConfig {
@@ -61,7 +60,6 @@
         system: pkgsFor.${system}.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml
       );
 
-      # Python with `plover_stroke`, which runs the oracles of the differential tests.
       ploverStrokePythonFor = forAllSystems (
         system: pkgsFor.${system}.python3.withPackages (ps: [ ps.plover-stroke ])
       );
@@ -98,7 +96,6 @@
         system: craneLibFor.${system}.buildDepsOnly commonArgsFor.${system}
       );
 
-      # Libraries that the GUI opens at run time on Linux.
       guiRuntimeLibsFor = forAllSystems (
         system:
         let

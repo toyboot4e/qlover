@@ -39,11 +39,11 @@
           "style": {
             // The site is English only and its copy lives in the JSX.
             "noJsxLiterals": "off",
-            // For Next.js. Here `<head>` is rendered once, by the layout.
+            // This rule is for Next.js. Here `<head>` is rendered once, by the layout.
             "noHeadElement": "off"
           },
           "suspicious": {
-            // For Solid and Qwik, where it rewrites React's `className` into `class`.
+            // This rule is for Solid and Qwik, and rewrites React's `className` into `class`.
             "noReactSpecificProps": "off",
             "noConsole": { "level": "error", "options": { "allow": ["info", "error"] } }
           }
@@ -51,12 +51,12 @@
       }
     },
     {
-      // Build tooling, run by Bun, which has no API of its own to copy, remove or watch directories.
+      // Bun has no API of its own to copy, remove or watch directories.
       "includes": ["src/build.tsx", "src/bin/dev.ts"],
       "linter": { "rules": { "correctness": { "noNodejsModules": "off" } } }
     },
     {
-      // Typings that `bun run css-types` writes for CSS modules, whose classes Bun exports by default.
+      // `bun run css-types` writes these, and Bun exports the classes of CSS modules by default.
       "includes": ["**/*.d.css.ts"],
       "linter": {
         "rules": { "style": { "noDefaultExport": "off", "useFilenamingConvention": "off" } }

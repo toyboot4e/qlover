@@ -16,9 +16,8 @@ workspace = true
 
 [features]
 default = ["gui", "dynamic"]
-# The GUI, without which qlover starts the TUI.
+# Without this, qlover starts the TUI.
 gui = ["dep:qlover-gui"]
-# Links the large dependencies of the GUI dynamically in debug builds.
 dynamic = ["qlover-gui?/dynamic"]
 
 [dependencies]

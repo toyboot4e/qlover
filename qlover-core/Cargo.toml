@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [features]
-# JSON Schemas of the types that configuration files have, which the tests of qlover check.
+# Only the tests of qlover need this, to check the JSON Schemas of the configuration files.
 schema = ["dep:schemars"]
 
 [dependencies]

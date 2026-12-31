@@ -1,6 +1,5 @@
 name: Screenshots
 
-# Takes the pictures that depend on the platform, to look at by hand.
 on:
   workflow_dispatch:
 

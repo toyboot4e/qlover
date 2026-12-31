@@ -1,5 +1,3 @@
-# https://github.com/casey/just
-
 alias b := build
 alias t := test
 alias mt := many-tests
@@ -17,7 +15,6 @@ alias w := watch
 # Recipes of the website, as in `just website dev`.
 mod website
 
-# Lists the recipes.
 [private]
 default:
     @just --list
@@ -29,7 +26,7 @@ serve: website::dev
 build *args:
     cargo build {{ args }}
 
-# Options of cargo with the program that `run-new` starts qlover by.
+# `run-without-git` passes options of cargo to `run-new` by this.
 [private]
 runner := ""
 
@@ -64,7 +61,7 @@ run-new *args:
     home=$(mktemp -d)
     trap 'rm -rf "$home"' EXIT
     export XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state"
-    # A portable folder does not last either.
+    # Otherwise, qlover would use the portable folder next to the built program.
     export QLOVER_FAKE_PROGRAM_DIR="$home/program"
     mkdir "$QLOVER_FAKE_PROGRAM_DIR"
     env -u QLOVER_PLUGINS cargo run -p qlover-app {{ runner }} -- {{ args }}
