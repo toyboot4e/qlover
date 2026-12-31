@@ -411,15 +411,17 @@ impl Session {
 
     /// Returns the keys of the system in use as on the keyboard that the profile shows.
     pub fn board(&self) -> Board {
+        self.board_as(self.profile.board)
+    }
+
+    /// Returns the keys of the system in use as on a keyboard.
+    pub fn board_as(&self, shape: BoardShape) -> Board {
         let keymap = if self.system_missing {
             DeviceKeymap::by_name(self.layout())
         } else {
-            DeviceKeymap::of(
-                self.layout(),
-                &self.device_keys(self.profile.board.machine()),
-            )
+            DeviceKeymap::of(self.layout(), &self.device_keys(shape.machine()))
         };
-        Board::new(self.layout(), &keymap, self.profile.board)
+        Board::new(self.layout(), &keymap, shape)
     }
 
     /// Returns what the keys of a [`Machine`] press in the system in use.

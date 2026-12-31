@@ -630,7 +630,7 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
 const DEVICES_MARGIN: f32 = 6.0;
 
 /// Narrowest that they drop down.
-const DEVICES_WIDTH: f32 = 280.0;
+const DEVICES_WIDTH: f32 = 200.0;
 
 /// Draws each kind of device with a switch, and below it its devices with their states. The user
 /// picks those at serial ports.

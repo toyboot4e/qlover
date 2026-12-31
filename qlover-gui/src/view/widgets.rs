@@ -437,6 +437,27 @@ pub(super) fn drop_down(
     selected: String,
     items: impl FnOnce(&mut Ui),
 ) -> egui::Response {
+    drop_down_over(ui, id, selected, 1.0, items)
+}
+
+/// Draws a list as [`drop_down`] does, whose background has an opacity, so that what is below it
+/// can be seen.
+pub(super) fn drop_down_over(
+    ui: &mut Ui,
+    id: &str,
+    selected: String,
+    opacity: f32,
+    items: impl FnOnce(&mut Ui),
+) -> egui::Response {
+    let list = egui::style::StyleModifier::new(move |style: &mut egui::Style| {
+        egui::containers::menu::menu_style(style);
+        if opacity < 1.0 {
+            let visuals = &mut style.visuals;
+            visuals.window_fill = visuals.window_fill.gamma_multiply(opacity);
+            // It would show through.
+            visuals.popup_shadow = egui::Shadow::NONE;
+        }
+    });
     ui.scope(|ui| {
         let fill = ui.visuals().text_edit_bg_color();
         let widgets = &mut ui.visuals_mut().widgets;
@@ -452,6 +473,7 @@ pub(super) fn drop_down(
             .selected_text(selected)
             .truncate()
             .height(list_height(ui))
+            .popup_style(list)
             .icon(|ui, area, _, _| paint_chevron(ui, area.center()))
             .show_ui(ui, items)
             .response
@@ -829,6 +851,10 @@ pub(super) struct Items {
     pub(super) names: Vec<String>,
     /// Widgets of the items drawn so far.
     pub(super) ids: Vec<egui::Id>,
+    /// Item under the pointer.
+    pub(super) hovered: Option<usize>,
+    /// Item with the keyboard focus.
+    pub(super) focused: Option<usize>,
 }
 
 impl Items {
@@ -837,6 +863,12 @@ impl Items {
     pub(super) fn draw(&mut self, ui: &mut Ui, current: bool, name: impl Into<String>) -> bool {
         let name = name.into();
         let item = ui.selectable_label(current, &name);
+        if item.hovered() {
+            self.hovered = Some(self.ids.len());
+        }
+        if item.has_focus() {
+            self.focused = Some(self.ids.len());
+        }
         self.names.push(name);
         self.ids.push(item.id);
         if self.opened && current {
@@ -860,6 +892,8 @@ pub(super) fn draw_items(ui: &mut Ui, draw: impl FnOnce(&mut Ui, &mut Items)) {
         opened: just_opened(ui),
         names: Vec::new(),
         ids: Vec::new(),
+        hovered: None,
+        focused: None,
     };
     if ui.is_sizing_pass() {
         draw(ui, &mut items);

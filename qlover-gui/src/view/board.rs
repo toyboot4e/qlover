@@ -5,13 +5,13 @@ use eframe::egui::{
     text::{LayoutJob, TextFormat},
     vec2,
 };
-use qlover::{
-    config::Setting,
-    model::{board::KEY, suggestions::Suggestion},
+use qlover::model::{
+    board::{Board, KEY},
+    suggestions::Suggestion,
 };
 
 use super::{
-    settings::draw_setting,
+    settings::draw_board_list,
     widgets::{
         LongText, MAX_KEY, SUGGESTION_TEXT, card, draw_heading, draw_section, fixed_area, palette,
     },
@@ -57,16 +57,26 @@ pub(super) fn paint_key(ui: &Ui, area: egui::Rect, unit: f32, lit: f32) -> egui:
 pub(super) fn draw_board(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
     card(ui, |ui| {
-        let board = Setting::Board(app.session.board_shape());
-        draw_heading(ui, |ui| draw_setting(app, ui, board));
+        let mut previewed = None;
+        draw_heading(ui, |ui| {
+            previewed = draw_board_list(app, ui, app.session.board_shape());
+        });
         let keys = |n: u16| f32::from(n) / f32::from(KEY);
-        let (columns, rows) = (keys(app.board.width), keys(app.board.height));
-        let unit = (ui.available_width() / columns.max(1.0)).min(MAX_KEY);
-        let size = vec2(ui.available_width(), unit * rows);
+        let unit_of = |board: &Board| {
+            let columns = keys(board.width).max(1.0);
+            (ui.available_width() / columns).min(MAX_KEY)
+        };
+        // A preview fits in the place of the keyboard, so that nothing below moves.
+        let height = unit_of(&app.board) * keys(app.board.height);
+        let previewed = previewed.map(|shape| app.session.board_as(shape));
+        let board = previewed.as_ref().unwrap_or(&app.board);
+        let (columns, rows) = (keys(board.width), keys(board.height));
+        let unit = unit_of(board).min(height / rows.max(1.0));
+        let size = vec2(ui.available_width(), height);
         let (area, _) = ui.allocate_exact_size(size, Sense::hover());
         let left = area.center().x - unit * columns / 2.0;
         let pressed = app.paper.chars().map(|c| c != ' ').collect::<Vec<_>>();
-        for (i, key) in app.board.keys.iter().enumerate() {
+        for (i, key) in board.keys.iter().enumerate() {
             let pressed = key.index.and_then(|i| pressed.get(i).copied());
             let place = key.place;
             let lit = ui.ctx().animate_bool_with_time(

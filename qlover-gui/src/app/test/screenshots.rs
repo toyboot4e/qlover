@@ -244,6 +244,20 @@ const SCREENS: &[Screen] = &[
             gui.click("Plover HID, Gemini PR");
         },
     },
+    Screen {
+        name: "keyboards",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.harness
+                .get_by_role_and_label(Role::ComboBox, "Keyboard display")
+                .click();
+            gui.run();
+            let place = gui.harness.get_by_label("Uni v4").rect().center();
+            gui.harness.hover_at(place);
+            gui.run();
+        },
+    },
     // Windows asks for none.
     #[cfg(not(windows))]
     Screen {

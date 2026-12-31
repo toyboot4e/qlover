@@ -5212,3 +5212,65 @@ fn the_controls_of_the_dictionaries_stay(
     gui.run();
     prop_assert_eq!(places(&gui), before);
 }
+
+/// Checks that the keyboard under the pointer or with the keyboard focus shows while the list is
+/// open, without being picked and without moving what is below.
+#[proptest(cases = 24)]
+fn the_list_of_keyboards_previews_them(
+    #[strategy(0..BoardShape::ALL.len())] from: usize,
+    #[strategy(0..BoardShape::ALL.len())] to: usize,
+    by_key: bool,
+    #[strategy(420.0..1400.0f32)] width: f32,
+) {
+    prop_assume!(from != to);
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let app = gui.harness.state_mut();
+    app.set(Setting::Board(BoardShape::ALL[from]));
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    let count = |gui: &Gui| {
+        let shapes = gui.harness.output().shapes.iter();
+        shapes
+            .filter(|s| matches!(s.shape, eframe::egui::Shape::Text(_)))
+            .count()
+    };
+    let suggestions = |gui: &Gui| gui.harness.get_by_label("Suggestions").rect();
+    let below = suggestions(&gui);
+    gui.harness
+        .get_by_role_and_label(Role::ComboBox, "Keyboard display")
+        .click();
+    gui.run();
+    let before = count(&gui);
+    if by_key {
+        let key = if to > from {
+            Key::ArrowDown
+        } else {
+            Key::ArrowUp
+        };
+        for _ in 0..from.abs_diff(to) {
+            gui.press(key);
+        }
+    } else {
+        let item = gui.harness.query_all_by_label(BoardShape::ALL[to].label());
+        let place = item.last().unwrap().rect().center();
+        gui.harness.hover_at(place);
+        gui.run();
+    }
+    let labels = |shape| {
+        let board = gui.app().session.board_as(shape);
+        board
+            .keys
+            .iter()
+            .filter(|k| !k.letter.to_string().is_empty())
+            .count()
+    };
+    let (old, new) = (labels(BoardShape::ALL[from]), labels(BoardShape::ALL[to]));
+    prop_assert_eq!(count(&gui) + old, before + new);
+    prop_assert_eq!(gui.app().session.board_shape(), BoardShape::ALL[from]);
+    prop_assert_eq!(suggestions(&gui), below);
+    gui.press(Key::Escape);
+    if !by_key {
+        prop_assert_eq!(gui.app().session.board_shape(), BoardShape::ALL[from]);
+    }
+}
