@@ -5281,20 +5281,31 @@ fn the_settings_close_at_once() {
     let dir = directory();
     let setup = Setup::load(Config::load_dir(dir.path()).unwrap(), None).unwrap();
     let mut gui = Gui::with_steps(OperatingSystem::default(), setup, 0.02);
-    let fades = |gui: &Gui| {
-        let mut shapes = gui.harness.output().shapes.iter();
-        shapes.any(|s| matches!(&s.shape, eframe::egui::Shape::Text(t) if t.opacity_factor < 1.0))
+    let texts = |gui: &Gui| {
+        let shapes = gui.harness.output().shapes.iter();
+        let texts = shapes.filter_map(|s| match &s.shape {
+            eframe::egui::Shape::Text(text) => Some(text),
+            _ => None,
+        });
+        let texts = texts.map(|text| {
+            let sections = text.galley.job.sections.iter();
+            let colors = sections.map(|s| s.format.color).collect::<Vec<_>>();
+            let color = text.override_text_color.unwrap_or(text.fallback_color);
+            (text.galley.text().to_owned(), color, colors)
+        });
+        texts.collect::<Vec<_>>()
     };
     for open in [true, false] {
         gui.harness
             .key_press_modifiers(Modifiers::COMMAND, Key::Comma);
-        let faded = [(); 4].map(|()| {
+        // The first may only take the key.
+        let frames = [(); 4].map(|()| {
             gui.harness.step();
-            fades(&gui)
+            texts(&gui)
         });
         assert_eq!(gui.app().show_settings, open);
-        assert_eq!(faded.contains(&true), open);
         gui.harness.run_steps(30);
-        assert!(!fades(&gui));
+        let settled = texts(&gui);
+        assert_eq!(frames[1..].iter().any(|frame| *frame != settled), open);
     }
 }
