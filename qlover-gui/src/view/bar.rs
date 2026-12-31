@@ -476,7 +476,12 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             ui.painter().circle_filled(center, DOT / 2.0, color);
         }
         set_label(ui, &response, &text);
-        response.on_hover_text(format!("{text}\nShow the devices"));
+        let hint = "Show the devices";
+        response.on_hover_text(if fits {
+            hint.to_owned()
+        } else {
+            format!("{text}\n{hint}")
+        });
     });
 }
 
