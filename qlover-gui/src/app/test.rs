@@ -4078,6 +4078,54 @@ fn the_tabs_of_the_settings_fill_the_bar(
     }
 }
 
+/// Checks that the controls of the bar can be clicked from its top to its bottom, too.
+#[proptest(cases = 24)]
+fn the_controls_of_the_bar_fill_it(
+    #[strategy(system())] os: OperatingSystem,
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(0.02..0.98f32)] at: f32,
+) {
+    let dir = directory();
+    let mut gui = Gui::on(os, dir.path());
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    let bar = if os == OperatingSystem::Mac {
+        42.0
+    } else {
+        48.0
+    };
+    let click = |gui: &mut Gui, label: &str| {
+        let control = gui.harness.get_by_label(label).rect();
+        // The harness has a margin around the window.
+        let pos = pos2(control.center().x, 8.0 + bar * at);
+        gui.harness.hover_at(pos);
+        gui.harness.step();
+        for pressed in [true, false] {
+            gui.harness.event(eframe::egui::Event::PointerButton {
+                pos,
+                button: eframe::egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+            gui.harness.step();
+        }
+        gui.run();
+    };
+    click(&mut gui, "Steno");
+    prop_assert!(!gui.worker.engine.output_enabled());
+    click(&mut gui, "Settings");
+    prop_assert!(gui.app().show_settings);
+    click(&mut gui, "Settings");
+    prop_assert!(!gui.app().show_settings);
+    click(&mut gui, "Profile");
+    prop_assert!(gui.shows("New profile…"));
+    click(&mut gui, "Profile");
+    prop_assert!(!gui.shows("New profile…"));
+    let status = view::capitalized(&gui.app().connection().0);
+    click(&mut gui, &status);
+    prop_assert!(gui.shows("Looking for devices"));
+}
+
 /// Checks that the steno keys to pick from are large and stay in the window.
 #[proptest(cases = 12)]
 fn the_steno_keys_to_pick_are_easy_to_click(#[strategy(420.0..1400.0f32)] width: f32) {

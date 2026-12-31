@@ -183,7 +183,10 @@ const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
 pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards";
 
 /// What a read-only dictionary means for the user.
-const READ_ONLY: &str = "Its entries cannot be added, changed or removed here";
+const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
+
+/// Room for the lock of a read-only dictionary.
+const LOCK_WIDTH: f32 = 18.0;
 
 /// Width of a dialog that asks for a confirmation.
 const CONFIRM_WIDTH: f32 = 360.0;
@@ -630,9 +633,7 @@ fn tab_name<'a>(
 ) -> egui::Response {
     let colors = palette(ui);
     let id = ui.next_auto_id();
-    let below_id = id.with("below");
-    let is_hovered = |id| ui.ctx().read_response(id).is_some_and(|r| r.hovered());
-    let hovered = is_hovered(id) || is_hovered(below_id);
+    let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
     let fade = |what, on| ui.ctx().animate_bool_with_time(id.with(what), on, TAB_FADE);
     let (hover, shown) = (fade("hover", hovered), fade("open", open));
     let color = colors.weak.lerp_to_gamma(colors.text, hover.max(shown));
@@ -644,12 +645,11 @@ fn tab_name<'a>(
         .min_size(vec2(0.0, ui.spacing().interact_size.y))
         .fill(Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE);
-    let mut name = ui.add(name);
+    let name = ui.add(name);
     let mut area = name.rect;
     if below > 0.0 {
         area.max.y += below;
-        let rest = area.with_min_y(name.rect.bottom());
-        name = name.union(ui.interact(rest, below_id, Sense::CLICK));
+        ui.interact(area, name.id, name.sense);
     }
     let painter = ui.painter();
     // Between two pixels, the line would look thinner under some names than under others.
@@ -1113,6 +1113,16 @@ fn page_tabs_width(ui: &Ui, padding: f32) -> f32 {
     SettingsPage::ALL.map(width).iter().sum::<f32>().ceil()
 }
 
+/// Lets a control of the bar be clicked from the top of the bar to its bottom, as the tabs are.
+fn fill_bar(ui: &Ui, control: &egui::Response) {
+    let mut area = control.rect;
+    let row = egui::Rangef::point(area.center().y).expand(ROW / 2.0);
+    area.min.y = row.min - bar_top(ui.ctx());
+    area.max.y = row.max + BAR_MARGIN;
+    // The area that a widget was last given is the one that it is clicked in.
+    ui.interact(area, control.id, control.sense);
+}
+
 /// Draws the names of the pages of the settings, whose tabs go on `below` their row.
 fn draw_page_tabs(app: &mut App, ui: &mut Ui, below: f32) {
     for page in SettingsPage::ALL {
@@ -1139,6 +1149,7 @@ fn draw_settings_button(app: &mut App, ui: &mut Ui) -> egui::Response {
         .frame_when_inactive(true)
         .min_size(vec2(width.ceil(), 0.0));
     let button = ui.add(button);
+    fill_bar(ui, &button);
     set_label(ui, &button, name);
     let shortcut = ui.ctx().format_shortcut(&SETTINGS_SHORTCUT);
     let button = button.on_hover_text(format!("{does} the settings ({shortcut})"));
@@ -1163,9 +1174,10 @@ fn draw_output_switch(app: &mut App, ui: &mut Ui) {
     } else {
         label.color(palette(ui).waiting)
     };
-    let switch = ui
-        .checkbox(&mut output, label)
-        .on_hover_text("On: your strokes type text. Off: they only show in this window.");
+    let switch = ui.checkbox(&mut output, label);
+    fill_bar(ui, &switch);
+    let switch =
+        switch.on_hover_text("On: your strokes type text. Off: they only show in this window.");
     if switch.changed() {
         app.set_output(output);
     }
@@ -1212,6 +1224,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
         let whole = status_width(ui, name) + ui.spacing().item_spacing.x + DOT_BUTTON;
         let fits = whole <= ui.available_width();
         let missing = ui.add(problem(if fits { name } else { "Allow…" }));
+        fill_bar(ui, &missing);
         set_label(ui, &missing, name);
         if missing.on_hover_text("Show how to grant it").clicked() {
             app.toggle_permissions();
@@ -1258,6 +1271,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             }
             ui.painter().circle_filled(center, size / 2.0, color);
         }
+        fill_bar(ui, &response);
         set_label(ui, &response, &text);
         response.on_hover_text(format!("{text}\nShow the devices"));
     });
@@ -1288,7 +1302,7 @@ fn counted(count: usize, word: &str, one: &str, many: &str) -> String {
 }
 
 /// Returns a text with its first letter in upper case, for those that the TUI shows in lower case.
-fn capitalized(text: &str) -> String {
+pub(crate) fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
     let first = chars.next().into_iter().flat_map(char::to_uppercase);
     first.chain(chars.clone()).collect()
@@ -1345,6 +1359,7 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
             });
         })
         .response;
+    fill_bar(ui, &list);
     set_label(ui, &list, "Profile");
     list.on_hover_text("Profile in use");
     if picked != current {
@@ -2945,7 +2960,7 @@ fn entered(ui: &Ui, field: &egui::Response) -> bool {
 fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
     let height = height_left(ui, bottom);
     let draw = |app: &mut App, ui: &mut Ui| {
-        ui.weak("The first one with an outline wins");
+        ui.weak("The first one with the longest outline wins");
         draw_dictionary_list(app, ui);
         draw_new_dictionary(app, ui);
     };
@@ -3179,12 +3194,6 @@ fn draw_dictionary(
         if view.on_hover_text("List its entries").clicked() {
             action = Some(DictionaryAction::View(index));
         }
-        if source.writable().is_none() {
-            // Next to the buttons, as a long name would push it out of sight. It leaves clicks and
-            // drags to the row.
-            let mark = egui::Label::new(RichText::new("Read-only").weak()).selectable(false);
-            ui.add(mark).on_hover_text(READ_ONLY);
-        }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             // A checkbox without a label is as wide as it is high.
             ui.spacing_mut().interact_size.y = height;
@@ -3198,14 +3207,28 @@ fn draw_dictionary(
             } else {
                 RichText::new(&name)
             };
+            let is_read_only = source.writable().is_none();
+            let lock = if is_read_only {
+                LOCK_WIDTH + ui.spacing().item_spacing.x
+            } else {
+                0.0
+            };
             // Clicks and drags are for the row.
             let label = LongText {
+                width: ui.available_width() - lock,
                 selectable: false,
                 group: Some("dictionaries"),
                 hint: file_hint(app, &source),
                 ..LongText::new(ui, ("dictionary", ids[index]), text)
             };
             check.labelled_by(label.show(ui).id);
+            if is_read_only {
+                let lock = egui::Label::new(RichText::new("🔒").color(colors.weak));
+                let lock = ui.add(lock.selectable(false));
+                ui.ctx()
+                    .accesskit_node_builder(lock.id, |node| node.set_value("Read-only"));
+                lock.on_hover_text(READ_ONLY);
+            }
             // The name of a file elsewhere is its path.
             if let DictionarySource::File(path) = &source
                 && let Some(dir) = path.parent()
