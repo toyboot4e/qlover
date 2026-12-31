@@ -23,7 +23,12 @@ const SCREENS: &[Screen] = &[
         name: "welcome",
         differs: None,
         start: start_empty,
-        open: |_| (),
+        open: |gui| {
+            // A new user has no file yet, which hides the choice of its place.
+            fs::remove_file(gui.app().session.config().path()).unwrap();
+            gui.harness.state_mut().portable = Some(false);
+            gui.run();
+        },
     },
     Screen {
         name: "welcome-end",

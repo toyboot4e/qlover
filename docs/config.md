@@ -6,6 +6,21 @@ Qlover reads `config.toml` in the default configuration directory:
 - macOS: `$XDG_CONFIG_HOME/qlover` or `~/Library/Application Support/qlover`
 - Windows: `%APPDATA%\qlover`
 
+## Portable
+
+A folder `qlover-portable` next to the program takes the place of the folders of the user, so that both can be carried on a USB drive or removed together:
+
+```text
+qlover (or qlover.exe)
+qlover-portable/
+  config.toml
+  plugins/
+  systems/
+  state.toml
+```
+
+The GUI offers to create it at the first start, if it can write there. To make Qlover portable later, create the folder and move `config.toml`, the dictionaries, `systems` and `plugins` into it. Dictionaries in the folder are written to `config.toml` by relative paths, so they are found wherever it goes. On macOS, the folder is next to the application if the program is in one. `--config` and `--config-dir` still pick another configuration.
+
 ## Fields
 
 Every field in the config file is optional:
@@ -73,6 +88,7 @@ The folder of plugins is:
 - Linux: `$XDG_DATA_HOME/qlover/plugins` or `~/.local/share/qlover/plugins`
 - macOS: `$XDG_DATA_HOME/qlover/plugins` or `~/Library/Application Support/qlover/plugins`
 - Windows: `%APPDATA%\qlover\plugins`
+- [Portable](#portable): `qlover-portable/plugins` next to the program, instead of the above
 
 `$QLOVER_PLUGINS` names another one to look in first. A system of your own is `my-steno.toml` or `my-steno/system.toml` in `systems` next to the configuration file. See [adr/plugins.md](adr/plugins.md) for plugins, and [adr/systems.md](adr/systems.md) to write a system.
 

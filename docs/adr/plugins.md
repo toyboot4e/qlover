@@ -59,7 +59,7 @@ configuration file. Having both is an error.
 Qlover looks for plugins in these folders, in order:
 
 1. `$QLOVER_PLUGINS`
-2. `<data>/qlover/plugins`
+2. `<data>/qlover/plugins`, or `qlover-portable/plugins` next to the program if `qlover-portable` exists
 3. `plugins` next to the program, or `../share/qlover/plugins` or `../Resources/plugins` from there
 
 If two of them have a plugin of the same name, the first is used.

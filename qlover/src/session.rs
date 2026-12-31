@@ -563,6 +563,20 @@ impl Session {
         Ok(Update::System(start))
     }
 
+    /// Switches to the default profile of a configuration directory, which may not exist, and
+    /// returns its problems, as when qlover starts.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::load_new_dir`] and [`Setup::start`] do, and changes
+    /// nothing.
+    pub fn start_in(&mut self, dir: &Path) -> Result<(Update, Vec<Arc<ConfigError>>), ConfigError> {
+        let (setup, problems) = Setup::start(Config::load_new_dir(dir)?, None)?;
+        let (session, start) = Self::new(setup);
+        *self = session;
+        Ok((Update::System(start), problems))
+    }
+
     /// Returns the errors of what was left out of the configuration file when it was last read,
     /// once.
     pub fn take_problems(&mut self) -> Vec<Arc<ConfigError>> {

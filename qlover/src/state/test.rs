@@ -22,6 +22,16 @@ fn the_last_state_is_read_again(changes: Vec<bool>, dismissed: bool) {
     proptest::prop_assert_eq!(read, state);
 }
 
+#[proptest(cases = 16)]
+fn a_moved_state_is_read_from_its_new_file(steno: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = AppState::load(&dir.path().join("state.toml"));
+    state.set_steno(steno).unwrap();
+    let path = dir.path().join("other/state.toml");
+    state.move_to(path.clone()).unwrap();
+    proptest::prop_assert_eq!(AppState::load(&path), state);
+}
+
 #[test]
 fn a_file_of_an_earlier_version_is_read() {
     let dir = tempfile::tempdir().unwrap();

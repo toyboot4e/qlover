@@ -80,6 +80,16 @@ impl AppState {
         self.save()
     }
 
+    /// Saves the state to another file from now on.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`io::Error`] if the file cannot be written. The next change tries again.
+    pub fn move_to(&mut self, path: PathBuf) -> io::Result<()> {
+        self.path = path;
+        self.save()
+    }
+
     /// Writes the file, creating its folder if missing.
     fn save(&self) -> io::Result<()> {
         if let Some(dir) = self.path.parent() {

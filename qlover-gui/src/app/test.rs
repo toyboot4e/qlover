@@ -1441,6 +1441,50 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     assert!(!gui.shows("qlover-defaults is installed"));
 }
 
+/// Checks that a new user can keep the settings next to the program and go back, unless settings
+/// are saved already. The computer may have the default plugin already.
+#[test]
+fn the_welcome_lets_the_user_choose_where_the_settings_are() {
+    const PORTABLE: &str = "Next to Qlover (portable)";
+    let dir = directory();
+    let path = dir.path().join("config.toml");
+    fs::write(&path, "[profiles.default]\nsystem = \"none\"\n").unwrap();
+    let setup = Setup::start(Config::load_dir(dir.path()).unwrap(), None);
+    let mut gui = Gui::of(OperatingSystem::default(), setup.unwrap().0);
+    if gui.app().session.has_default_plugin() {
+        return;
+    }
+    fs::remove_file(&path).unwrap();
+    gui.run();
+    assert!(!gui.shows(PORTABLE));
+    gui.harness.state_mut().portable = Some(false);
+    gui.run();
+
+    gui.harness.state_mut().switch_portable = |_| Err(io::ErrorKind::PermissionDenied.into());
+    gui.click(PORTABLE);
+    assert_eq!(gui.app().unread_errors, 0, "the messages show");
+    assert_eq!(gui.app().log_tab, LogTab::Messages);
+    assert_eq!(gui.app().portable, Some(false));
+    assert_eq!(gui.app().session.config().dir(), dir.path());
+
+    // Neither folder exists, as for a new user.
+    let place = |portable| std::env::temp_dir().join(format!("qlover-no-such-folder-{portable}"));
+    gui.harness.state_mut().switch_portable =
+        |portable| Ok(std::env::temp_dir().join(format!("qlover-no-such-folder-{portable}")));
+    for (label, portable) in [(PORTABLE, true), ("In my user folder", false)] {
+        gui.click(label);
+        assert_eq!(gui.app().portable, Some(portable));
+        assert_eq!(gui.app().session.config().dir(), place(portable));
+        assert!(gui.shows("Welcome to Qlover"));
+    }
+
+    fs::write(&path, "").unwrap();
+    let dir = dir.path().to_owned();
+    gui.harness.state_mut().session.start_in(&dir).unwrap();
+    gui.run();
+    assert!(!gui.shows(PORTABLE));
+}
+
 #[test]
 fn a_button_fills_in_the_url_of_the_default_plugin() {
     let dir = directory();

@@ -18,9 +18,11 @@ use jiff::{ZonedDateTime, civil::Time};
 use qlover::{
     EngineCommand, EngineRequest, EntryField,
     config::{
-        Args, ConfigError, DictionaryConfig, DictionarySource, PluginsDir, Setting, SystemSource,
+        Args, Config, ConfigError, DictionaryConfig, DictionarySource, PluginsDir, Setting,
+        SystemSource,
         app::{AppSetting, AppSettings, Appearance},
         plugin::PluginCommand,
+        portable,
     },
     input::{self, ConnectError, DeviceStatus, Health, Machine},
     model::{
@@ -319,6 +321,11 @@ pub(crate) struct App {
     hidden_permissions: Vec<Permission>,
     /// Whether the user dismissed the welcome.
     welcome_dismissed: bool,
+    /// Whether qlover is portable, or `None` if a new user cannot choose.
+    pub portable: Option<bool>,
+    /// Makes qlover portable or not, and returns the configuration directory from then on. Tests
+    /// replace it.
+    pub switch_portable: fn(bool) -> io::Result<PathBuf>,
     /// Opens the settings that grant a permission. Tests replace it.
     pub open_settings: fn(&Permission) -> io::Result<()>,
     /// Why the engine thread stopped, if it did.
@@ -581,6 +588,8 @@ impl App {
             output_permission: None,
             hidden_permissions: Vec::new(),
             welcome_dismissed: false,
+            portable: None,
+            switch_portable: portable::switch,
             open_settings,
             failure: None,
             chords: VecDeque::new(),
@@ -1189,6 +1198,43 @@ impl App {
         if let Some(Err(e)) = self.state.as_mut().map(AppState::dismiss_welcome) {
             self.fail("state not saved", e);
         }
+    }
+
+    /// Returns whether qlover is portable, if the welcome lets the user choose. Settings that are
+    /// saved already would stay behind.
+    pub(crate) fn portable_choice(&self) -> Option<bool> {
+        self.portable
+            .filter(|_| !self.session.config().path().exists())
+    }
+
+    /// Keeps the settings and plugins next to the program, or in the folders of the user.
+    pub(crate) fn set_portable(&mut self, portable: bool) {
+        let dir = match (self.switch_portable)(portable) {
+            Ok(dir) => dir,
+            Err(e) => {
+                self.fail("place of the settings not changed", e);
+                self.log_tab = LogTab::Messages;
+                return;
+            }
+        };
+        self.portable = Some(portable);
+        if let (Some(state), Some(path)) = (&mut self.state, Config::default_state_path())
+            && let Err(e) = state.move_to(path)
+        {
+            self.fail("state not saved", e);
+        }
+        self.load(
+            Reading::Other("configuration".to_owned()),
+            move |session| Ok(session.start_in(&dir)?),
+            |app, started: anyhow::Result<_>| {
+                let (update, problems) = started.map_or_else(
+                    |e| (Err(e), Vec::new()),
+                    |(update, problems)| (Ok(update), problems),
+                );
+                app.reloaded(update, "configuration");
+                app.report(problems);
+            },
+        );
     }
 
     /// Goes on with the state of the last run, and saves changes of it.

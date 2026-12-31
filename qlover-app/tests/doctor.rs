@@ -4,7 +4,10 @@
 
 use std::{ffi::OsStr, fs, path::Path, process::Command};
 
-use qlover::config::PLUGINS_VAR;
+use qlover::config::{
+    PLUGINS_VAR,
+    portable::{FAKE_PROGRAM_DIR, PORTABLE_DIR},
+};
 
 #[test]
 fn doctor_reports_an_invalid_file_and_fails() {
@@ -72,6 +75,46 @@ fn the_configuration_commands_print_what_the_doctor_reads() {
     }
     let (relative, _) = run("config-dir", &["--config".as_ref(), "other.toml".as_ref()]);
     assert!(Path::new(relative.trim_end()).is_absolute(), "{relative}");
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn a_portable_folder_comes_before_those_of_the_user() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = dir.path().join("program");
+    let portable = program.join(PORTABLE_DIR);
+    fs::create_dir(&program).unwrap();
+    let run = |args: &[&OsStr]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_qlover"))
+            .args(args)
+            .env("XDG_CONFIG_HOME", dir.path().join("user"))
+            .env("XDG_DATA_HOME", dir.path().join("user"))
+            .env(FAKE_PROGRAM_DIR, &program)
+            .env_remove(PLUGINS_VAR)
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let printed = |dir: &Path| format!("{}\n", dir.display());
+    assert_ne!(run(&["config-dir".as_ref()]), printed(&portable));
+
+    fs::create_dir(&portable).unwrap();
+    assert_eq!(run(&["config-dir".as_ref()]), printed(&portable));
+    let other = [
+        "config-dir".as_ref(),
+        "--config-dir".as_ref(),
+        dir.path().as_ref(),
+    ];
+    assert_eq!(run(&other), printed(dir.path()));
+
+    let missing = run(&["doctor".as_ref()]);
+    assert!(missing.contains("no system english"), "{missing}");
+    let plugin = portable.join("plugins/mine");
+    fs::create_dir_all(&plugin).unwrap();
+    let file = "format = 1\n[systems]\nenglish = \"missing.toml\"\n";
+    fs::write(plugin.join("plugin.toml"), file).unwrap();
+    let found = run(&["doctor".as_ref()]);
+    assert!(!found.contains("no system english"), "{found}");
 }
 
 #[test]

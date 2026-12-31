@@ -3,13 +3,17 @@
 use std::{path::Path, sync::Arc};
 
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, TextEdit, Ui};
-use qlover::config::{ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, plugin::Plugin};
+use qlover::config::{
+    ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, plugin::Plugin,
+    portable::PORTABLE_DIR,
+};
 
 use super::{
     height_left,
     widgets::{
-        LongText, ROW, capitalized, card, card_title, confirm, draw_error, draw_field_row,
-        draw_link, draw_section, draw_section_line, fixed_area, palette, section_title, set_label,
+        DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row, confirm, draw_error,
+        draw_field_row, draw_group, draw_link, draw_section, draw_section_line, fixed_area,
+        palette, section_title, set_label,
     },
 };
 use crate::app::{App, GitMissing, InstallFailure, LogTab};
@@ -69,6 +73,7 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
             "It needs a steno system to translate strokes. {DEFAULT_PLUGIN} has English, Lapwing \
              and Pinchord."
         ));
+        draw_portable_choice(app, ui);
         ui.horizontal_wrapped(|ui| {
             let installing = app.is_installing();
             let text = if installing {
@@ -87,6 +92,35 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
         });
         draw_install_error(app, ui);
     });
+}
+
+/// Draws where to keep the settings and plugins, if the user can choose.
+fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
+    let Some(portable) = app.portable_choice() else {
+        return;
+    };
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
+    draw_group(ui, "Keep settings and plugins", "");
+    let enabled = !app.is_installing();
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.spacing_mut().interact_size.y = ROW;
+        let in_portable = format!("In {PORTABLE_DIR} beside the program, to carry them together");
+        for (choice, text, hint) in [
+            (
+                false,
+                "In my user folder",
+                "Each user of the computer has their own",
+            ),
+            (true, "Next to Qlover (portable)", in_portable.as_str()),
+        ] {
+            let row = choice_row(ui, choice == portable, text).on_hover_text(hint);
+            if row.clicked() && choice != portable {
+                app.set_portable(choice);
+            }
+        }
+    });
+    ui.spacing_mut().item_spacing.y = gap;
+    ui.add_space(gap);
 }
 
 /// Draws that the plugin of the welcome is installed, in the place of the welcome.

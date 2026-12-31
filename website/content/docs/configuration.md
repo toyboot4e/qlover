@@ -13,6 +13,12 @@ Qlover reads `<config dir>/qlover/config.toml`, where the config directory is `$
 | macOS    | `~/Library/Application Support` |
 | Windows  | `%APPDATA%`                     |
 
+## Portable
+
+A folder `qlover-portable` next to the program takes the place of the folders of the user. It has `config.toml`,
+`plugins` and `systems`, so you can carry Qlover with its settings on a USB drive. The GUI offers to create it at
+the first start.
+
 ## Example
 
 Every field is optional:
@@ -62,7 +68,7 @@ It goes into the folder of plugins:
 | Windows | `%APPDATA%\qlover\plugins`                     |
 
 If `$XDG_DATA_HOME` is set to an absolute path on Linux or macOS, the folder is `$XDG_DATA_HOME/qlover/plugins`.
-The environment variable `QLOVER_PLUGINS` names another folder to look in first.
+If Qlover is portable, it is `qlover-portable/plugins`. The environment variable `QLOVER_PLUGINS` names another folder to look in first.
 
 `system` is the name of a system, such as `"english"`, with the plugin if several have it, as in
 `"qlover-defaults/english"`. A system of your own is `my-steno.toml` or `my-steno/system.toml` in `systems` next

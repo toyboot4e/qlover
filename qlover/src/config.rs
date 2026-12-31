@@ -3,7 +3,7 @@
 //! The file is `config.toml` in the qlover directory, which [`Args`] can pick and which defaults to
 //! `<config dir>/qlover`, where the config directory is `$XDG_CONFIG_HOME` if set to an absolute
 //! path on Linux or macOS, or else `~/.config` on Linux, `~/Library/Application Support` on macOS
-//! and `%APPDATA%` on Windows:
+//! and `%APPDATA%` on Windows. A [`portable`] folder next to the program comes before that:
 //!
 //! ```toml
 //! default_profile = "main"
@@ -66,6 +66,7 @@ pub mod app;
 pub mod command;
 mod lenient;
 pub mod plugin;
+pub mod portable;
 mod schema;
 #[cfg(test)]
 pub(crate) mod test;
@@ -126,6 +127,9 @@ pub const PLUGINS_VAR: &str = "QLOVER_PLUGINS";
 
 /// Name of the folders that hold a folder for each plugin.
 const PLUGINS_DIR: &str = "plugins";
+
+/// Name of the file of the [`AppState`](crate::state::AppState).
+const STATE_FILE: &str = "state.toml";
 
 /// Name of the folder with the systems of the user, next to the configuration file.
 const SYSTEMS_DIR: &str = "systems";
@@ -1421,27 +1425,37 @@ impl PluginsDir {
 }
 
 impl Config {
-    /// Returns the qlover directory in the configuration directory of the user.
+    /// Returns the [`portable`] folder if it exists, or else the qlover directory in the
+    /// configuration directory of the user.
     pub fn default_dir() -> Option<PathBuf> {
-        xdg_dir(std::env::var_os("XDG_CONFIG_HOME"), dirs::config_dir())
-            .map(|dir| dir.join("qlover"))
+        portable::dir().or_else(|| {
+            xdg_dir(std::env::var_os("XDG_CONFIG_HOME"), dirs::config_dir())
+                .map(|dir| dir.join("qlover"))
+        })
     }
 
-    /// Returns the folder of plugins in the data directory of the user.
+    /// Returns the folder of plugins in the [`portable`] folder if that exists, or else in the data
+    /// directory of the user.
     pub fn default_plugins_dir() -> Option<PathBuf> {
-        xdg_dir(std::env::var_os("XDG_DATA_HOME"), dirs::data_dir())
-            .map(|dir| dir.join("qlover").join(PLUGINS_DIR))
+        let dir = portable::dir().or_else(|| {
+            xdg_dir(std::env::var_os("XDG_DATA_HOME"), dirs::data_dir())
+                .map(|dir| dir.join("qlover"))
+        });
+        dir.map(|dir| dir.join(PLUGINS_DIR))
     }
 
-    /// Returns the file of the [`AppState`](crate::state::AppState) in the state directory of the
-    /// user, or in the local data directory on platforms without one.
+    /// Returns the file of the [`AppState`](crate::state::AppState) in the [`portable`] folder if
+    /// that exists, or else in the state directory of the user, or in the local data directory on
+    /// platforms without one.
     pub fn default_state_path() -> Option<PathBuf> {
-        let platform = dirs::state_dir().or_else(dirs::data_local_dir);
-        xdg_dir(std::env::var_os("XDG_STATE_HOME"), platform)
-            .map(|dir| dir.join("qlover").join("state.toml"))
+        let dir = portable::dir().or_else(|| {
+            let platform = dirs::state_dir().or_else(dirs::data_local_dir);
+            xdg_dir(std::env::var_os("XDG_STATE_HOME"), platform).map(|dir| dir.join("qlover"))
+        });
+        dir.map(|dir| dir.join(STATE_FILE))
     }
 
-    /// Returns the path of the configuration file in the configuration directory of the user.
+    /// Returns the path of the configuration file in [`Config::default_dir`].
     pub fn default_path() -> Option<PathBuf> {
         Self::default_dir().map(|dir| file_in(&dir))
     }
@@ -1525,6 +1539,16 @@ impl Config {
         Self::read(self.path.clone(), false)
     }
 
+    /// Reads the [`CONFIG_FILE`] of a directory as [`load_dir`](Self::load_dir) does, but reads a
+    /// missing directory as an empty configuration too.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read or is not TOML.
+    pub fn load_new_dir(dir: &Path) -> Result<Self, ConfigError> {
+        Self::read(file_in(dir), false)
+    }
+
     /// Reads the dictionaries of a profile from their files again, as Plover's
     /// `reload_dictionaries`, and returns them with their [`DictionaryConfig`]s.
     ///
@@ -1595,9 +1619,7 @@ impl Config {
         }
         let var = std::env::var_os(PLUGINS_VAR).map(|dir| PluginsDir::Variable(dir.into()));
         let mut dirs = var.into_iter().chain(user).collect::<Vec<_>>();
-        // A package may link to the program from another folder.
-        let program = std::env::current_exe().and_then(fs::canonicalize);
-        if let Some(dir) = program.ok().as_deref().and_then(Path::parent) {
+        if let Some(dir) = portable::program_dir() {
             dirs.push(PluginsDir::Program(dir.join(PLUGINS_DIR)));
             if let Some(prefix) = dir.parent() {
                 for data in ["share/qlover", "Resources"] {
@@ -2727,7 +2749,10 @@ Options:
   --profile <NAME>    Profile to use, instead of the default one
   --no-word-list      Leave the word list out of an export, which takes 4 bytes for each word
   -h, --help          Print this help
-  -V, --version       Print the version";
+  -V, --version       Print the version
+
+A folder qlover-portable next to the program keeps the configuration and the plugins
+instead of the folders of the user.";
 
     /// Reads the configuration that the options pick.
     ///

@@ -18,7 +18,7 @@ use std::{env, io, path::Path};
 
 use eframe::egui::{self, os::OperatingSystem};
 use qlover::{
-    config::{Args, Config, Setup},
+    config::{Args, Config, Setup, portable},
     remote::{self, Remote},
     session::Session,
     state::AppState,
@@ -184,6 +184,9 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
             app.greet();
             if let Some(path) = Config::default_state_path() {
                 app.restore(AppState::load(&path));
+            }
+            if app.shows_welcome() {
+                app.portable = portable::choice(app.session.config());
             }
             app.report(problems);
             Ok(Box::new(Frontend {
