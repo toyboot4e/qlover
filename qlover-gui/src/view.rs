@@ -3,6 +3,7 @@
 mod bar;
 mod board;
 mod dictionaries;
+mod icon;
 mod keymap;
 mod lookup;
 pub(crate) mod plugins;
@@ -20,6 +21,7 @@ use crate::app::{App, Entry, LogTab};
 use bar::{act_as_title_bar, draw_bar, draw_permissions};
 use board::draw_board;
 use dictionaries::{draw_dictionaries, take_undo_keys};
+use icon::paint_mark;
 use keymap::draw_keymap_reset;
 use lookup::{draw_lookup, draw_window};
 use plugins::{
@@ -91,6 +93,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             bottom: 14,
         });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
+        paint_mark(ui);
         if app.show_settings {
             draw_settings(app, ui);
             return;

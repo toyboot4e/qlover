@@ -105,6 +105,8 @@ icons:
     resvg -w 256 qlover-gui/icons/app.svg qlover-gui/icons/app.png
     resvg -w 1024 qlover-gui/icons/app-macos.svg qlover-gui/icons/app-macos.png
     resvg -w 36 qlover-gui/icons/tray.svg qlover-gui/icons/tray.png
+    resvg -w 640 qlover-gui/icons/mark.svg qlover-gui/icons/mark.png
+    resvg -w 96 qlover-gui/icons/app.svg qlover-gui/icons/about.png
     cp qlover-gui/icons/app.svg website/public/favicon.svg
 
 # Runs the tests with nextest, then the doctests, which nextest cannot run.

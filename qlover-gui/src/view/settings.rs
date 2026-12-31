@@ -14,6 +14,7 @@ use qlover::{
 
 use super::{
     bar::draw_devices,
+    icon::draw_icon,
     keymap::draw_keymap,
     profiles::draw_profiles,
     widgets::{
@@ -228,7 +229,10 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         app.switch_config_dir();
     }
     ui.add_space(6.0);
-    ui.weak(Args::TITLE);
+    ui.horizontal(|ui| {
+        draw_icon(ui);
+        ui.weak(Args::TITLE);
+    });
 }
 
 /// Draws a setting with the control to change it.
