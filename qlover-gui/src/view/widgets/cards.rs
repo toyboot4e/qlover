@@ -14,7 +14,7 @@ pub(in crate::view) const CARD_MARGIN: f32 = 14.0;
 pub(in crate::view) const CARD_OUTLINE: f32 = 1.0;
 
 /// Radius of the corners of a card.
-pub(super) const CARD_CORNER: u8 = 12;
+pub(in crate::view) const CARD_CORNER: u8 = 12;
 
 /// Shape of the shadow of a card, whose color is in the [`Palette`](crate::theme::Palette).
 const CARD_SHADOW: egui::Shadow = egui::Shadow {

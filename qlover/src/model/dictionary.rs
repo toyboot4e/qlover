@@ -559,7 +559,7 @@ impl<'de> Deserialize<'de> for OrderedEntries {
 /// Dictionary built into qlover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Builtin {
-    /// No entries, to hold the place of a dictionary that the user picks later.
+    /// No entries.
     Empty,
     /// Strokes of the number key with digit keys, from [`StenoDictionary::numbers`].
     Numbers,

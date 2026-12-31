@@ -207,7 +207,7 @@ pub(crate) enum NamingEnd {
     Cancel,
 }
 
-/// Dictionary that holds the place of one to pick later.
+/// Dictionary without entries, for a profile that is to have none of the system.
 pub(crate) const EMPTY: DictionarySource = DictionarySource::Builtin(Builtin::Empty);
 
 /// What the user asks for in the list of the dictionaries.
@@ -225,10 +225,6 @@ pub(crate) enum DictionaryAction {
     Insert(usize, String),
     /// Add a file that the user picks at an index.
     InsertFile(usize),
-    /// Put a dictionary, by its path or name, in the place of another one.
-    Replace(usize, String),
-    /// Put a file that the user picks in the place of a dictionary.
-    ReplaceWithFile(usize),
 }
 
 /// Change that can be undone and done again.
@@ -303,19 +299,15 @@ pub(crate) struct App {
     pub replaced_plugin: Option<ReplacedPlugin>,
     /// Folder of the plugin that the user is asked whether to uninstall.
     pub uninstalled_plugin: Option<PathBuf>,
-    /// Dictionary to add in its text field.
-    pub new_dictionary: String,
     /// Dictionary selected in the list, which stays selected as it moves.
     pub selected_dictionary: Option<DictionarySource>,
     /// Changes of the dictionaries and their entries to undo, the last one last.
     undone_next: Vec<Edit>,
     /// Undone changes to do again, the last undone one last.
     redone_next: Vec<Edit>,
-    /// Asks the user for dictionary files, starting from a directory. Tests replace the dialog.
-    pub pick_files: fn(&Path) -> Vec<PathBuf>,
-    /// Asks the user for one dictionary file, as `pick_files` does for any number.
+    /// Asks the user for a dictionary file, starting from a directory. Tests replace the dialog.
     pub pick_file: fn(&Path) -> Option<PathBuf>,
-    /// Asks the user for a configuration directory, as `pick_files` does for dictionary files.
+    /// Asks the user for a configuration directory, as `pick_file` does for a dictionary.
     pub pick_folder: fn(&Path) -> Option<PathBuf>,
     /// Shows a directory in the file manager. Tests replace it.
     pub show_folder: fn(&Path) -> io::Result<()>,
@@ -427,12 +419,6 @@ fn dictionary_dialog(title: &str, dir: &Path) -> rfd::FileDialog {
         .set_title(title)
         .add_filter("Dictionaries", &["json", "modal"])
         .set_directory(dir)
-}
-
-/// Asks the user for dictionary files to add.
-fn pick_files(dir: &Path) -> Vec<PathBuf> {
-    let dialog = dictionary_dialog("Add dictionaries", dir);
-    dialog.pick_files().unwrap_or_default()
 }
 
 /// Asks the user for one dictionary file, for a place among the others.
@@ -648,11 +634,9 @@ impl App {
             taken_dir: PluginCommand::taken_dir,
             replaced_plugin: None,
             uninstalled_plugin: None,
-            new_dictionary: String::new(),
             selected_dictionary: None,
             undone_next: Vec::new(),
             redone_next: Vec::new(),
-            pick_files,
             pick_file,
             pick_folder,
             show_folder,
@@ -1729,16 +1713,9 @@ impl App {
             | DictionaryAction::Remove(i)
             | DictionaryAction::Move(i, _) => i,
             DictionaryAction::Insert(i, path) => return self.insert_dictionary(i, &path),
-            DictionaryAction::Replace(i, path) => return self.replace_dictionary(i, &path),
             DictionaryAction::InsertFile(i) => {
                 if let Some(path) = self.ask_file() {
                     self.insert_dictionary(i, &path);
-                }
-                return;
-            }
-            DictionaryAction::ReplaceWithFile(i) => {
-                if let Some(path) = self.ask_file() {
-                    self.replace_dictionary(i, &path);
                 }
                 return;
             }
@@ -1756,9 +1733,7 @@ impl App {
             DictionaryAction::Move(from, to) => (self.session.move_dictionary(from, to), "moved"),
             DictionaryAction::View(_)
             | DictionaryAction::Insert(..)
-            | DictionaryAction::InsertFile(_)
-            | DictionaryAction::Replace(..)
-            | DictionaryAction::ReplaceWithFile(_) => return,
+            | DictionaryAction::InsertFile(_) => return,
         };
         self.apply_edit(change, format!("{what} {name}"), before);
     }
@@ -1797,24 +1772,6 @@ impl App {
                 self.select_dictionary(index);
             }
             Err(e) => self.fail(&format!("not added {path}"), e),
-        }
-    }
-
-    /// Puts a dictionary, by its path or name, in the place of another one, and selects it.
-    fn replace_dictionary(&mut self, index: usize, path: &str) {
-        let name = |app: &Self| {
-            let source = &app.session.dictionaries()[index].source;
-            app.session.short_name(source)
-        };
-        let old_name = name(self);
-        let before = self.session.dictionaries().to_vec();
-        match self.session.replace_dictionary(index, path) {
-            Ok(change) => {
-                let message = format!("changed {old_name} to {}", name(self));
-                self.apply_edit(change, message, before);
-                self.select_dictionary(index);
-            }
-            Err(e) => self.fail(&format!("not changed {old_name} to {path}"), e),
         }
     }
 
@@ -1914,13 +1871,6 @@ impl App {
             &mut self.redone_next
         };
         to.push(edit);
-    }
-
-    /// Adds the dictionary files that the user picks.
-    pub(crate) fn open_dictionaries(&mut self) {
-        for file in (self.pick_files)(&self.first_dir()) {
-            self.add_dictionary(&file.display().to_string());
-        }
     }
 
     /// Creates an empty dictionary in the folder of those of the user, and adds it before the

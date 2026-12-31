@@ -1,16 +1,15 @@
 //! List of the dictionaries, with undoing their changes.
 
 use eframe::egui::{
-    self, Frame, Id, Key, KeyboardShortcut, Modifiers, RichText, ScrollArea, Sense, TextEdit, Ui,
-    pos2, vec2,
+    self, Frame, Id, Key, KeyboardShortcut, Modifiers, RichText, ScrollArea, Sense, Ui, pos2, vec2,
 };
 use qlover::config::{DictionarySource, shorten_home};
 
 use super::{
     height_left,
     widgets::{
-        ActionButton, LongText, ROW, ROW_GAP, check_row, draw_field_row, draw_items, fixed_area,
-        focus_came, palette, show_frames, split_row,
+        ActionButton, LongText, ROW, ROW_GAP, check_row, draw_items, fixed_area, focus_came,
+        palette, show_frames, split_row,
     },
 };
 use crate::app::{App, DictionaryAction, EMPTY, LogTab, Reading};
@@ -37,16 +36,13 @@ pub(super) const WHILE_READING: &str = "Wait until the files are read";
 /// What a read-only dictionary means for the user.
 const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
 
-/// Narrowest inside of a card with the path of a new dictionary beside all buttons.
-const WIDE_PATH: f32 = 510.0;
-
 /// Space around the list of the available dictionaries.
 const MENU_MARGIN: i8 = 8;
 
 /// Room for the lock of a read-only dictionary.
 pub(super) const LOCK_WIDTH: f32 = 18.0;
 
-/// Draws the dictionaries, which scroll, above the controls to add one, which stay at a height of
+/// Draws the dictionaries, which scroll, above the controls, which stay at a height of
 /// the window.
 pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     let mut area = fixed_area(ui, height_left(ui, bottom));
@@ -56,16 +52,10 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     } else {
         format!("Dictionaries of {profile}")
     };
-    let narrow = area.available_width() < WIDE_PATH;
     area.horizontal(|ui| {
         split_row(
             ui,
-            |ui| {
-                draw_create_button(app, ui);
-                if !narrow {
-                    draw_folder_button(app, ui);
-                }
-            },
+            |ui| draw_create_button(app, ui),
             |ui| {
                 ui.add(egui::Label::new(title).truncate())
                     .on_hover_text(DICTIONARY_ORDER);
@@ -83,7 +73,7 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
         .min_scrolled_height(height)
         .auto_shrink(false)
         .show(&mut area, |ui| draw_dictionary_list(app, ui));
-    let drawn = area.scope(|ui| draw_new_dictionary(app, ui));
+    let drawn = area.scope(|ui| draw_controls(app, ui));
     let drawn = drawn.response.rect.height();
     if (drawn - controls).abs() >= 1.0 {
         area.data_mut(|d| d.insert_temp(id, drawn));
@@ -151,6 +141,8 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
         dragged = Some((from, position));
     } else if let Some(drag) = ctx.data_mut(|d| d.remove_temp::<Drag>(list))
         && let Some(from) = held(ctx.drag_stopped_id())
+        // Escape stops the drag too, and the row slides back.
+        && !ctx.input(|i| i.key_pressed(Key::Escape))
     {
         dragged = Some((from, drag.position));
         let to = drag.position.round() as usize;
@@ -360,14 +352,11 @@ fn draw_dictionary_contents(
             ))
             .hint("Remove, keeping the file");
         let removes = remove.clicked(ui);
-        let replaces = draw_replacements(app, ui, index);
         let view = ActionButton::new("View").hint("List its entries");
         if view.clicked(ui) {
             Some(DictionaryAction::View(index))
-        } else if removes {
-            Some(DictionaryAction::Remove(index))
         } else {
-            replaces
+            removes.then_some(DictionaryAction::Remove(index))
         }
     };
     let (toggled, asked) = split_row(ui, buttons, |ui| {
@@ -433,7 +422,7 @@ fn draw_dictionary_name(
     name
 }
 
-/// Draws the dictionaries that can take a place in the list, and returns the one that the user
+/// Draws the dictionaries to insert in the list, and returns the one that the user
 /// picks, or `Some(None)` for a file to ask for.
 fn draw_candidates(app: &App, ui: &mut Ui) -> Option<Option<String>> {
     let mut picked = None;
@@ -455,25 +444,6 @@ fn draw_candidates(app: &App, ui: &mut Ui) -> Option<Option<String>> {
     picked
 }
 
-/// Draws the list that drops down to put another dictionary in the place of one, and returns what
-/// the user asks for.
-fn draw_replacements(app: &App, ui: &mut Ui, index: usize) -> Option<DictionaryAction> {
-    let list = egui::ComboBox::from_id_salt("replacement")
-        .width(0.0)
-        .show_ui(ui, |ui| draw_candidates(app, ui));
-    let hint = "Put another dictionary in its place";
-    list.response.on_hover_text(hint);
-    Some(replacement(index, list.inner??))
-}
-
-/// Returns the action that puts a dictionary, or a file to ask for, in the place of another one.
-fn replacement(index: usize, picked: Option<String>) -> DictionaryAction {
-    match picked {
-        Some(name) => DictionaryAction::Replace(index, name),
-        None => DictionaryAction::ReplaceWithFile(index),
-    }
-}
-
 /// Draws the menu of a dictionary that a right click opens, and returns what the user asks for.
 fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<DictionaryAction> {
     let last = app.session.dictionaries().len() - 1;
@@ -487,10 +457,6 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
                 None => DictionaryAction::InsertFile(at),
             });
         }
-    }
-    let menu = ui.menu_button("Change to", |ui| draw_candidates(app, ui));
-    if let Some(picked) = menu.inner.flatten() {
-        action = Some(replacement(index, picked));
     }
     ui.separator();
     let mut command = |ui: &mut Ui, possible, label, asked| {
@@ -548,35 +514,14 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
     }
 }
 
-/// Draws the field and the buttons that add a dictionary, and below them the buttons that change
-/// the entries or undo a change.
-fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
-    let named = !app.new_dictionary.trim().is_empty();
-    let mut path = std::mem::take(&mut app.new_dictionary);
-    let edit = TextEdit::singleline(&mut path).hint_text("Path, or drop files here");
-    let add = ActionButton::new("Add").enabled(named, "Enter a path first");
-    // Some buttons get a row of their own before the path gets too short.
-    let narrow = ui.available_width() < WIDE_PATH;
-    let asked = draw_field_row(ui, "Dictionary path", edit, |ui| {
-        if !narrow {
-            draw_available_dictionaries(app, ui);
-        }
-        let open = ActionButton::new("Open…").hint("Pick dictionary files");
-        if open.clicked(ui) {
-            app.open_dictionaries();
-        }
-        add.clicked(ui)
+/// Draws the buttons that lead to other dictionaries, and below them the buttons that change the
+/// entries or undo a change.
+fn draw_controls(app: &mut App, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        draw_available_dictionaries(app, ui);
+        draw_folder_button(app, ui);
+        ui.add(egui::Label::new(RichText::new("or drop files").weak()).truncate());
     });
-    if narrow {
-        ui.horizontal(|ui| {
-            draw_available_dictionaries(app, ui);
-            draw_folder_button(app, ui);
-        });
-    }
-    let adds = asked.button || (named && asked.enter);
-    if !adds || !app.add_dictionary(&path) {
-        app.new_dictionary = path;
-    }
     ui.horizontal(|ui| {
         if ui.button("Add translation…").clicked() {
             app.ask_add_translation();

@@ -134,8 +134,6 @@ pub enum Update {
     EnableDictionary(usize, bool),
     /// A new dictionary, with its index.
     InsertDictionary(usize, StenoDictionary),
-    /// A dictionary to put in the place of another one, by its index, with whether it is enabled.
-    ReplaceDictionary(usize, StenoDictionary, bool),
     /// A dictionary to remove, by its index.
     RemoveDictionary(usize),
     /// A dictionary to move from one index to another.
@@ -161,11 +159,6 @@ impl Update {
             Self::Settings(settings) => settings.apply(engine),
             Self::EnableDictionary(index, enabled) => engine.set_dictionary_enabled(index, enabled),
             Self::InsertDictionary(index, dict) => engine.insert_dictionary(index, dict),
-            Self::ReplaceDictionary(index, dict, enabled) => {
-                engine.remove_dictionary(index);
-                engine.insert_dictionary(index, dict);
-                engine.set_dictionary_enabled(index, enabled);
-            }
             Self::RemoveDictionary(index) => engine.remove_dictionary(index),
             Self::MoveDictionary(from, to) => engine.move_dictionary(from, to),
             Self::EditEntries(index, changes) => engine.edit_entries(index, changes),
@@ -977,26 +970,6 @@ impl Session {
         let (source, dict) = self.read_dictionary(text)?;
         self.dictionaries.insert(index, source.into());
         Ok(self.save_dictionaries(Update::InsertDictionary(index, dict)))
-    }
-
-    /// Puts a dictionary typed by the user, as for [`add_dictionary`](Self::add_dictionary), in the
-    /// place of another one, by its index.
-    ///
-    /// It is enabled if the other one was.
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`ConfigError`] as [`add_dictionary`](Self::add_dictionary) does.
-    ///
-    /// # Panics
-    ///
-    /// Panics if there is no dictionary at the index.
-    pub fn replace_dictionary(&mut self, index: usize, text: &str) -> Result<Change, ConfigError> {
-        let (source, dict) = self.read_dictionary(text)?;
-        let dictionary = &mut self.dictionaries[index];
-        dictionary.source = source;
-        let enabled = dictionary.enabled;
-        Ok(self.save_dictionaries(Update::ReplaceDictionary(index, dict, enabled)))
     }
 
     /// Reads a dictionary typed by the user that the profile does not have yet.

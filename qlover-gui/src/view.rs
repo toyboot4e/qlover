@@ -28,8 +28,8 @@ use plugins::{draw_plugin_removal, draw_plugin_replacement, draw_welcome, draw_w
 use profiles::draw_profile_removal;
 use settings::draw_settings;
 use widgets::{
-    ActionButton, BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS, ROW,
-    SETTINGS_SHORTCUT, card, counted, draw_tab_row, fixed_area, is_macos, palette, set_label,
+    ActionButton, BAR_MARGIN, CARD_CORNER, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS,
+    ROW, SETTINGS_SHORTCUT, card, counted, draw_tab_row, fixed_area, is_macos, palette, set_label,
     tab_name,
 };
 
@@ -62,6 +62,9 @@ const SMALL_TAB: f32 = 13.0;
 
 /// Size of the number of unread errors beside the name of their tab.
 const ERROR_COUNT: f32 = 10.0;
+
+/// Size of the text that tells where dropped files go.
+const DROP_TEXT: f32 = 18.0;
 
 /// Shortest that the tabs below the board get before the window scrolls.
 const MIN_TABS: f32 = 300.0;
@@ -103,6 +106,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     draw_plugin_replacement(app, &ui.ctx().clone());
     draw_plugin_removal(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
+    show_drop_target(app, ui.ctx());
     show_loading(app, ui.ctx());
     paint_background(ui);
     egui::Panel::top("bar")
@@ -236,6 +240,34 @@ fn add_dropped_files(app: &mut App, ctx: &egui::Context) {
     for file in dropped {
         app.add_dictionary(&file.path().display().to_string());
     }
+}
+
+/// Shows where files go while the user drags them over the window from another application.
+fn show_drop_target(app: &App, ctx: &egui::Context) {
+    if ctx.input(|i| i.raw.hovered_files.is_empty()) {
+        return;
+    }
+    let window = ctx.content_rect();
+    egui::Area::new(Id::unique("drop target"))
+        .order(egui::Order::Tooltip)
+        .interactable(false)
+        .fixed_pos(window.min)
+        .show(ctx, |ui| {
+            let (area, target) = ui.allocate_exact_size(window.size(), Sense::hover());
+            let text = format!("Drop to add to the dictionaries of {}", app.shown_profile());
+            set_label(ui, &target, &text);
+            let palette = palette(ui);
+            let painter = ui.painter();
+            painter.rect_filled(area, 0.0, palette.background.gamma_multiply(0.9));
+            painter.rect_stroke(
+                area.shrink(BODY_MARGIN),
+                CARD_CORNER,
+                egui::Stroke::new(2.0, palette.accent),
+                egui::StrokeKind::Inside,
+            );
+            let text = egui::Label::new(RichText::new(text).size(DROP_TEXT)).selectable(false);
+            ui.put(area.shrink(2.0 * BODY_MARGIN), text);
+        });
 }
 
 /// Shows that files are read by a line that runs along the top edge of the window, over anything

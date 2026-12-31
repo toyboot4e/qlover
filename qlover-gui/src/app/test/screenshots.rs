@@ -71,6 +71,16 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "drop",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Dictionaries");
+            gui.harness.input_mut().hovered_files = vec![Default::default()];
+            gui.harness.run_steps(2);
+        },
+    },
+    Screen {
         name: "plugins",
         differs: None,
         start: Gui::new,

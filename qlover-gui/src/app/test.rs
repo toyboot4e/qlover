@@ -111,7 +111,6 @@ impl Gui {
                 },
                 App::new(session, rx, tx),
             );
-        harness.state_mut().pick_files = |_| Vec::new();
         harness.state_mut().pick_file = |_| None;
         harness.state_mut().pick_folder = |_| None;
         harness.state_mut().show_folder = |_| Ok(());
@@ -564,17 +563,15 @@ fn dictionaries_change_by_their_buttons() {
     gui.click("Remove user.json");
     assert_eq!(gui.dictionaries(), named(&[("main.json", true)]));
 
-    gui.harness.state_mut().new_dictionary = "builtin:numbers".to_owned();
-    gui.click("Add");
+    assert!(gui.harness.state_mut().add_dictionary("builtin:numbers"));
+    gui.run();
     let expected = named(&[("builtin:numbers", true), ("main.json", true)]);
     assert_eq!(gui.dictionaries(), expected);
-    assert_eq!(gui.app().new_dictionary, "");
     assert_eq!(gui.worker.engine.dictionaries().stack.len(), 2);
     assert_eq!(Gui::new(dir.path()).dictionaries(), expected);
 
-    gui.harness.state_mut().new_dictionary = "none.json".to_owned();
-    gui.click("Add");
-    assert_eq!(gui.app().new_dictionary, "none.json");
+    assert!(!gui.harness.state_mut().add_dictionary("none.json"));
+    gui.run();
     assert!(matches!(
         gui.app().messages.back(),
         Some((_, Entry::Error(_)))
@@ -3069,21 +3066,6 @@ fn a_new_profile_starts_from_the_defaults() {
     );
 }
 
-#[test]
-fn picked_files_become_dictionaries() {
-    let dir = directory();
-    let mut gui = Gui::new(dir.path());
-    gui.click("Dictionaries");
-    fs::write(dir.path().join("a.json"), "{}").unwrap();
-    fs::write(dir.path().join("b.json"), "{}").unwrap();
-    // The dialog starts in the configuration directory.
-    gui.harness.state_mut().pick_files = |dir| vec![dir.join("a.json"), dir.join("b.json")];
-    gui.click("Open…");
-    let names = gui.dictionaries().into_iter().map(|d| d.0);
-    let expected = ["b.json", "a.json", "user.json", "main.json"];
-    assert_eq!(names.collect::<Vec<_>>(), expected);
-}
-
 /// Checks that a translation without a dictionary to take it gets one from its window, which keeps
 /// what the user typed.
 #[test]
@@ -3139,22 +3121,6 @@ fn a_new_dictionary_is_created_before_the_others(
     for path in kept.chain([folder.join("user.json")]) {
         prop_assert_eq!(fs::read_to_string(path).unwrap(), old);
     }
-}
-
-#[test]
-fn a_blank_path_adds_nothing() {
-    let dir = directory();
-    let mut gui = Gui::new(dir.path());
-    gui.click("Dictionaries");
-    gui.harness.state_mut().new_dictionary = " ".to_owned();
-    gui.run();
-    gui.click("Add");
-    let field = gui.harness.get_all_by_role(Role::TextInput).next().unwrap();
-    field.focus();
-    gui.run();
-    gui.press(Key::Enter);
-    assert!(gui.app().messages.is_empty());
-    assert_eq!(gui.dictionaries().len(), 2);
 }
 
 /// Returns the entries of the second dictionary, as the engine has them and as its file does.
@@ -4371,51 +4337,6 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
     assert!(add.height() >= 24.0);
 }
 
-/// Checks that a place is held first and filled later, by a builtin dictionary or a file.
-#[proptest(cases = 24)]
-fn an_empty_dictionary_is_moved_then_changed(
-    #[strategy(0..5usize)] before: usize,
-    #[strategy(0..6usize)] to: usize,
-    enabled: bool,
-    file: bool,
-) {
-    let dir = directory();
-    let (mut gui, mut names) = with_dictionaries(dir.path());
-    fs::write(dir.path().join("z.json"), r#"{"STKPW": "zed"}"#).unwrap();
-    gui.harness.state_mut().pick_file = |dir| Some(dir.join("z.json"));
-    names.insert(before, "builtin:empty".to_owned());
-    let app = gui.harness.state_mut();
-    app.change_dictionaries(DictionaryAction::Insert(before, names[before].clone()));
-    app.change_dictionaries(DictionaryAction::Move(before, to));
-    app.change_dictionaries(DictionaryAction::Enable(to, enabled));
-    gui.run();
-    let button = gui.harness.get_by_label("Open…").rect();
-    let left = row(&gui, "a.json").rect().left();
-    let tabs = gui.harness.get_by_label("Dictionaries").rect();
-    let mut buttons = gui
-        .harness
-        .get_all_by_role(Role::ComboBox)
-        .filter(|b| b.rect().left() > left && b.rect().top() > tabs.bottom())
-        .map(|b| (b.rect().top(), b))
-        .collect::<Vec<_>>();
-    buttons.sort_by(|a, b| a.0.total_cmp(&b.0));
-    buttons[to].1.click();
-    drop(buttons);
-    gui.run();
-    let name = if file { "z.json" } else { "builtin:numbers" };
-    gui.click_item(if file { "Open…" } else { name }, Some(button));
-    names.remove(before);
-    names.insert(to, name.to_owned());
-    prop_assert_eq!(&order(&gui), &names);
-    prop_assert_eq!(gui.dictionaries()[to].1, enabled);
-    prop_assert_eq!(selected(&gui), Some(name.to_owned()));
-    let stack = &gui.worker.engine.dictionaries().stack;
-    prop_assert_eq!(stack.len(), names.len());
-    prop_assert_eq!(stack[to].enabled, enabled);
-    prop_assert!(!stack[to].is_empty());
-    prop_assert_eq!(&order(&Gui::new(dir.path())), &names);
-}
-
 /// Checks that the menu of a dictionary inserts another one next to it.
 #[proptest(cases = 24)]
 fn a_right_click_inserts_above_or_below(
@@ -4427,7 +4348,6 @@ fn a_right_click_inserts_above_or_below(
     let (mut gui, mut names) = with_dictionaries(dir.path());
     fs::write(dir.path().join("z.json"), "{}").unwrap();
     gui.harness.state_mut().pick_file = |dir| Some(dir.join("z.json"));
-    let button = gui.harness.get_by_label("Open…").rect();
     row(&gui, &names[index]).click_secondary();
     gui.run();
     prop_assert_eq!(selected(&gui), Some(names[index].clone()));
@@ -4438,7 +4358,7 @@ fn a_right_click_inserts_above_or_below(
     };
     gui.harness.get_by_label_contains(side).click();
     gui.run();
-    gui.click_item(item, Some(button));
+    gui.click_item(item, None);
     let name = match item {
         "Open…" => "z.json",
         name => name,
@@ -4548,7 +4468,7 @@ fn changes_of_the_dictionaries_are_undone_and_redone(
             3 => DictionaryAction::Remove(a % len),
             4 => DictionaryAction::Move(a % len, b % len),
             5 => DictionaryAction::Enable(a % len, b % 2 == 0),
-            _ => DictionaryAction::Replace(a % len, "builtin:empty".to_owned()),
+            _ => DictionaryAction::Insert(a % len, "builtin:empty".to_owned()),
         };
         gui.harness.state_mut().change_dictionaries(action);
         gui.run();
@@ -4586,12 +4506,12 @@ fn undoing_leaves_text_fields_and_other_profiles_alone() {
 }
 
 #[test]
-fn a_dictionary_stays_if_its_replacement_cannot_be_read() {
+fn a_dictionary_that_cannot_be_read_is_not_inserted() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     let before = gui.dictionaries();
     for path in ["none.json", "main.json"] {
-        let action = DictionaryAction::Replace(0, path.to_owned());
+        let action = DictionaryAction::Insert(1, path.to_owned());
         gui.harness.state_mut().change_dictionaries(action);
         gui.run();
         assert_eq!(gui.dictionaries(), before);
@@ -4642,6 +4562,36 @@ fn a_dictionary_is_dragged_to_its_place(
     if to != from as i32 {
         prop_assert_eq!(selected(&gui), Some(name));
     }
+}
+
+/// Checks that Escape takes a dragged row back to its place, also once the button is released.
+#[proptest(cases = 24)]
+fn escape_takes_a_dragged_dictionary_back(
+    #[strategy(0..5usize)] from: usize,
+    #[strategy(0..5usize)] to: usize,
+) {
+    let dir = directory();
+    let (mut gui, names) = with_dictionaries(dir.path());
+    let places = |gui: &Gui| {
+        let rects = names.iter().map(|name| row(gui, name).rect());
+        rects.collect::<Vec<_>>()
+    };
+    let before = places(&gui);
+    let (start, end) = (before[from].center(), before[to].center());
+    gui.harness.drag_at(start);
+    gui.run();
+    gui.harness.hover_at(start.lerp(end, 0.5));
+    gui.run();
+    gui.harness.hover_at(end);
+    gui.run();
+    gui.press(Key::Escape);
+    gui.run();
+    prop_assert_eq!(&order(&gui), &names);
+    prop_assert_eq!(&places(&gui), &before);
+    gui.harness.drop_at(end);
+    gui.run();
+    prop_assert_eq!(&order(&gui), &names);
+    prop_assert_eq!(&places(&gui), &before);
 }
 
 /// Checks that the dictionaries scroll up to their end and no further, if they do not fit in the
@@ -5460,39 +5410,6 @@ fn a_changed_number_is_set_back(#[strategy(1..1000usize)] levels: usize) {
     prop_assert_eq!(gui.app().session.settings(), default);
 }
 
-/// Checks that the path of a new dictionary keeps a usable width, with the buttons that take a file
-/// beside it, and that of the system below if they leave too little.
-#[proptest(cases = 12)]
-fn the_path_of_a_new_dictionary_stays_wide(#[strategy(420.0..1400.0f32)] width: f32) {
-    let dir = directory();
-    let mut gui = Gui::new(dir.path());
-    gui.click("Dictionaries");
-    gui.harness.set_size(vec2(width, 900.0));
-    gui.run();
-    let rect = |label: &str| gui.harness.get_by_label(label).rect();
-    let path = rect("Dictionary path");
-    prop_assert!(path.width() >= 200.0, "{path}");
-    let buttons = [
-        "Add",
-        "Open…",
-        "New user dictionary",
-        "Available dictionaries",
-    ];
-    let buttons = buttons.map(rect);
-    for button in buttons {
-        prop_assert!(button.right() <= width - 14.0);
-    }
-    let [add, open, new, system] = buttons;
-    prop_assert!(path.right() <= add.left() && add.right() <= open.left());
-    prop_assert!((add.center().y - path.center().y).abs() < 2.0);
-    prop_assert!((open.center().y - path.center().y).abs() < 2.0);
-    prop_assert!(open.right() <= system.left() || path.bottom() <= system.top());
-    // The list, however long, does not hide it.
-    let title = rect("Dictionaries of default");
-    prop_assert!((new.center().y - title.center().y).abs() < 2.0);
-    prop_assert!(title.right() <= new.left());
-}
-
 /// Checks that the window does not scroll by itself as another tab below the keyboard opens.
 #[proptest(cases = 12)]
 fn the_tabs_are_as_high_whichever_is_open(
@@ -5635,6 +5552,55 @@ impl eframe::egui::DroppedFile for Dropped {
 
     fn bytes(&self) -> Result<Vec<u8>, String> {
         fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+/// Checks that the window tells where files dragged from another application go, whatever it shows,
+/// and that they come before the other dictionaries once dropped.
+#[proptest(cases = 12)]
+fn files_dragged_from_another_application_become_dictionaries(
+    #[strategy(1..4usize)] count: usize,
+    settings: bool,
+    drops: bool,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    if settings {
+        gui.click("Settings");
+    }
+    let target = "Drop to add to the dictionaries of default";
+    prop_assert!(!gui.shows(target));
+    let before = order(&gui);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let files = (0..count).map(|i| elsewhere.path().join(format!("{i}.json")));
+    let files = files.collect::<Vec<_>>();
+    let hovered = files.iter().map(|path| {
+        fs::write(path, "{}").unwrap();
+        eframe::egui::HoveredFile {
+            path: Some(path.clone()),
+            ..Default::default()
+        }
+    });
+    gui.harness.input_mut().hovered_files = hovered.collect();
+    // The window draws again for as long as files are over it.
+    gui.harness.run_steps(2);
+    prop_assert!(gui.shows(target));
+    prop_assert_eq!(&order(&gui), &before);
+    gui.harness.input_mut().hovered_files.clear();
+    if drops {
+        let dropped = files
+            .iter()
+            .map(|path| Arc::new(Dropped(path.clone())) as _);
+        gui.harness.input_mut().dropped_files = dropped.collect();
+    }
+    gui.run();
+    prop_assert!(!gui.shows(target));
+    let added = if drops { count } else { 0 };
+    let after = order(&gui);
+    prop_assert_eq!(after.len(), before.len() + added);
+    prop_assert_eq!(&after[added..], &before[..]);
+    for (name, path) in after.iter().zip(files[..added].iter().rev()) {
+        prop_assert!(name.ends_with(path.file_name().unwrap().to_str().unwrap()));
     }
 }
 
@@ -5855,7 +5821,7 @@ fn the_controls_of_the_dictionaries_stay(
     gui.run();
     gui.click("Dictionaries");
     let places = |gui: &Gui| {
-        ["Open…", "Available dictionaries", "Add translation…"]
+        ["Open folder", "Available dictionaries", "Add translation…"]
             .map(|label| gui.harness.get_by_label(label).rect())
     };
     let before = places(&gui);

@@ -115,7 +115,6 @@ fn short_names_go_back_to_the_first_difference() {
 enum Step {
     Enable(usize, bool),
     Insert(usize, usize),
-    Replace(usize, usize),
     Remove(usize),
     Move(usize, usize),
     Focus(Option<EntryField>),
@@ -125,7 +124,6 @@ fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
         (any::<usize>(), any::<bool>()).prop_map(|(i, on)| Step::Enable(i, on)),
         (any::<usize>(), 0..5usize).prop_map(|(at, i)| Step::Insert(at, i)),
-        (any::<usize>(), 0..5usize).prop_map(|(at, i)| Step::Replace(at, i)),
         any::<usize>().prop_map(Step::Remove),
         (any::<usize>(), any::<usize>()).prop_map(|(a, b)| Step::Move(a, b)),
         prop::sample::select(vec![
@@ -148,14 +146,9 @@ fn dictionary_changes_leave_the_engine_as_a_restart_does(
     for step in steps {
         let len = session.dictionaries().len();
         match step {
-            Step::Insert(_, i) | Step::Replace(_, i) => {
+            Step::Insert(at, i) => {
                 let name = format!(" d{i}.json ");
-                let changed = match step {
-                    Step::Replace(at, _) if len > 0 => session.replace_dictionary(at % len, &name),
-                    Step::Insert(at, _) => session.insert_dictionary(at % (len + 1), &name),
-                    _ => session.add_dictionary(&name),
-                };
-                match changed {
+                match session.insert_dictionary(at % (len + 1), &name) {
                     Ok(change) => apply(change, &mut engine),
                     Err(ConfigError::DictionaryTwice(_)) => {}
                     Err(e) => panic!("{e}"),
@@ -568,7 +561,7 @@ fn unused_dictionaries_are_those_to_add() {
     write_dictionary(&folder.join("deep"), 3, "deep");
     let (mut session, mut engine) = start(dir.path());
     let unused = session.unused_dictionaries();
-    // The empty one is not to add but to hold a place.
+    // The empty one has nothing to add.
     assert_eq!(
         unused,
         [
