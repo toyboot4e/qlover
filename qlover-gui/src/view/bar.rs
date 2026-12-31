@@ -17,6 +17,9 @@ use crate::app::{App, SettingsPage};
 /// Space that the connection has at least in a wide bar, which cuts longer ones.
 const STATUS_WIDTH: f32 = 130.0;
 
+/// Strength of the color behind what is wrong.
+const PROBLEM_FILL: f32 = 0.15;
+
 /// Width of the dot that stands for the connection.
 const DOT: f32 = 10.0;
 
@@ -152,14 +155,17 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// Returns the width of the text of a button on one line.
+fn button_text_width(ui: &Ui, text: &str) -> f32 {
+    let wrap = Some(egui::TextWrapMode::Extend);
+    let text = egui::WidgetText::from(text);
+    let text = text.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
+    text.size().x
+}
+
 /// Returns the width of the tabs of the settings, given the padding at each side of a name.
 fn page_tabs_width(ui: &Ui, padding: f32) -> f32 {
-    let width = |page: SettingsPage| {
-        let wrap = Some(egui::TextWrapMode::Extend);
-        let name = egui::WidgetText::from(page.label());
-        let name = name.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
-        name.size().x + 2.0 * padding
-    };
+    let width = |page: SettingsPage| button_text_width(ui, page.label()) + 2.0 * padding;
     SettingsPage::ALL.map(width).iter().sum::<f32>().ceil()
 }
 
@@ -185,11 +191,8 @@ fn draw_page_tabs(app: &mut App, ui: &mut Ui, below: f32) {
 /// Draws the button that shows the settings, and has a cross to close them while they show.
 fn draw_settings_button(app: &mut App, ui: &mut Ui) -> egui::Response {
     let (name, open_name) = ("Settings", "Settings ×");
-    let wrap = Some(egui::TextWrapMode::Extend);
-    let widest = egui::WidgetText::from(open_name);
-    let widest = widest.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
     // It keeps its width, so that nothing moves.
-    let width = widest.size().x + 2.0 * ui.spacing().button_padding.x;
+    let width = button_text_width(ui, open_name) + 2.0 * ui.spacing().button_padding.x;
     let (text, does) = if app.show_settings {
         (open_name, "Close")
     } else {
@@ -234,10 +237,7 @@ fn hides_permission(app: &App) -> bool {
 
 /// Returns the width of a button in the bar with a text after a dot.
 fn status_width(ui: &Ui, text: &str) -> f32 {
-    let wrap = Some(egui::TextWrapMode::Extend);
-    let text = egui::WidgetText::from(text);
-    let text = text.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
-    (DOT + DOT_GAP + text.size().x + 2.0 * ui.spacing().button_padding.x).ceil()
+    (DOT + DOT_GAP + button_text_width(ui, text) + 2.0 * ui.spacing().button_padding.x).ceil()
 }
 
 /// Returns the color of how well devices work, or of one that is not read.
@@ -260,7 +260,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
     let problem = |text: &str| {
         egui::Button::new(RichText::new(text).color(colors.bad))
-            .fill(colors.bad.gamma_multiply(0.15))
+            .fill(colors.bad.gamma_multiply(PROBLEM_FILL))
             .truncate()
     };
     if hides_permission(app) {
@@ -344,7 +344,7 @@ fn draw_permission_list(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
     for permission in app.shown_permissions() {
         Frame::new()
-            .fill(colors.bad.gamma_multiply(0.15))
+            .fill(colors.bad.gamma_multiply(PROBLEM_FILL))
             .corner_radius(10)
             .inner_margin(Margin::symmetric(10, 6))
             .show(ui, |ui| {
