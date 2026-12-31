@@ -26,6 +26,8 @@ what they cannot check:
 These rules are for the comments that are not docstrings, `//` and `/* */`:
 
 - Say only what the code cannot: a reason, a constraint from outside, or a trap. Delete the others.
+- Start with the reason, as a full sentence: "`rustfmt` does not read the edition from `Cargo.toml`.", not "The edition
+  of `Cargo.toml`, which `rustfmt` does not read.".
 - Put a comment next to the line it explains, not at the top of the function.
 - Use plain words and short sentences, without labels, slogans or em dashes, and backticks around code.
 - Say what is true now: no history, no plans, and nothing about the edit that added the comment.

@@ -1,6 +1,6 @@
 [formatter.rust]
 command = "rustfmt"
-# The edition of `Cargo.toml`, which `rustfmt` does not read.
+# `rustfmt` does not read the edition from `Cargo.toml`.
 options = ["--edition", "2024"]
 includes = ["*.rs"]
 
