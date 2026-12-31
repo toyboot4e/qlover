@@ -45,6 +45,28 @@
       "additionalProperties": false,
       "description": "Keymaps of `system.toml`, by device.",
       "properties": {
+        "gemini_pr": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Device keys of the steno keys that differ on a Gemini PR device, by the names of Gemini PR.",
+          "type": "object"
+        },
+        "keyboard": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Keys of the keyboard of the steno keys that differ there, by what they type on a US one, or\n`space`.",
+          "type": "object"
+        },
         "plover_hid": {
           "additionalProperties": {
             "items": {

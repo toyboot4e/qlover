@@ -25,8 +25,9 @@
 //! `[affix_keys]` has the texts that wrap the translation of a stroke without these keys, as
 //! `prefixes = { "" = "", "+" = "{^}" }` and `suffixes = { "-s" = "{^}s" }`.
 //! Keymaps map each steno key to the device keys that press it; device keys left out press
-//! nothing. Default dictionaries are files relative to the folder of the file, `builtin:<name>`, or
-//! `<source>:<path>` for a file in a source of the [`plugin`](crate::config::plugin) of the system.
+//! nothing. `[keymaps.gemini_pr]` and `[keymaps.keyboard]` are optional, and list only the steno
+//! keys that other keys press than those that stand for the Plover HID ones. Default dictionaries
+//! are files relative to the folder of the file, `builtin:<name>`, or `<source>:<path>` for a file in a source of the [`plugin`](crate::config::plugin) of the system.
 
 #[cfg(test)]
 mod test;
@@ -191,6 +192,13 @@ struct OrthographySection {
 struct KeymapsSection {
     /// Device keys of each steno key on a Plover HID device.
     plover_hid: Keymap,
+    /// Device keys of the steno keys that differ on a Gemini PR device, by the names of Gemini PR.
+    #[serde(default)]
+    gemini_pr: Keymap,
+    /// Keys of the keyboard of the steno keys that differ there, by what they type on a US one, or
+    /// `space`.
+    #[serde(default)]
+    keyboard: Keymap,
 }
 
 /// Dictionaries of `system.toml`.
@@ -246,8 +254,8 @@ pub struct DataSystem {
     version: String,
     /// Keys of the system.
     kbd: StenoKeyboardLayout,
-    /// Steno keys of a Plover HID device, as in the file.
-    system_hid: DeviceKeys,
+    /// Steno keys of each kind of device, as in the file.
+    system_keys: [DeviceKeys; Machine::ALL.len()],
     /// Steno keys of a Plover HID device, with the changes of a profile.
     hid: DeviceKeys,
     /// Stroke that undoes the last translation when no dictionary maps it.
@@ -344,6 +352,15 @@ impl DataSystem {
 
         let mut hid = DeviceKeys::from_hid(Machine::PloverHid, |_| None);
         hid.remap(&file.keymaps.plover_hid, &kbd)?;
+        let mut system_keys =
+            Machine::ALL.map(|machine| DeviceKeys::from_hid(machine, |bit| hid.get(bit)));
+        for keys in &mut system_keys {
+            match keys.machine() {
+                Machine::PloverHid => {}
+                Machine::GeminiPr => keys.remap(&file.keymaps.gemini_pr, &kbd)?,
+                Machine::Keyboard => keys.remap(&file.keymaps.keyboard, &kbd)?,
+            }
+        }
 
         if let Some(name) = file
             .dictionaries
@@ -363,7 +380,7 @@ impl DataSystem {
             name: file.name,
             version: file.version,
             kbd,
-            system_hid: hid.clone(),
+            system_keys,
             hid,
             undo,
             orthography: Arc::new(orthography),
@@ -419,7 +436,10 @@ impl DataSystem {
     /// Returns the keys of a [`Machine`] as the file of the system maps them, whatever
     /// [`remap`](Self::remap) changed.
     pub fn system_keys(&self, machine: Machine) -> DeviceKeys {
-        DeviceKeys::from_hid(machine, |bit| self.system_hid.get(bit))
+        let mut keys = self.system_keys.iter();
+        let keys = keys.find(|keys| keys.machine() == machine);
+        keys.unwrap_or_else(|| unreachable!("every machine has keys"))
+            .clone()
     }
 
     /// Returns the [`Orthography`] of the system.

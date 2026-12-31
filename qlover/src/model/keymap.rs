@@ -63,7 +63,9 @@ pub struct DeviceKeys {
 impl DeviceKeys {
     /// Returns the keys of a [`Machine`] as a [`StenoSystem`] maps them.
     ///
-    /// Systems map the keys of Plover HID, which those of the other machines stand for.
+    /// The keys of the other machines stand for those of Plover HID here.
+    /// [`DataSystem::system_keys`](crate::model::systems::data::DataSystem::system_keys) also has the
+    /// keymaps that a system file gives them.
     pub fn of(system: &dyn StenoSystem, machine: Machine) -> Self {
         Self::from_hid(machine, |bit| system.hid_to_keys(1 << bit).first().copied())
     }

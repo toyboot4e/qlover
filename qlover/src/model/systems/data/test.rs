@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use proptest::prelude::*;
 use test_strategy::proptest;
 
@@ -183,4 +185,42 @@ fn a_profile_changes_the_keys_of_each_machine() {
     }
     system.remap(&Keymaps::default()).unwrap();
     assert_eq!(system.hid_to_keys(u64::MAX), own.hid_to_keys(u64::MAX));
+}
+
+/// Checks that a system file changes the keys of a machine as a profile would, and no others.
+#[proptest]
+fn a_system_file_changes_the_keys_of_each_machine(
+    #[strategy(prop::sample::select(&Machine::ALL[..]))] machine: Machine,
+    #[strategy(prop::collection::btree_map(0..23usize, prop::collection::vec(0..64usize, 0..3), 0..5))]
+    listed: BTreeMap<usize, Vec<usize>>,
+) {
+    prop_assume!(machine != Machine::PloverHid);
+    let own = DataSystem::from_toml(ENGLISH_TOML).unwrap();
+    let keymap = listed.iter().map(|(&key, bits)| {
+        let names = bits.iter().filter_map(|&bit| machine.key_name(bit));
+        (own.keyboard().keys[key].to_string(), names.collect())
+    });
+    let keymap = keymap.collect::<Keymap>();
+    let table = match machine {
+        Machine::GeminiPr => "gemini_pr",
+        _ => "keyboard",
+    };
+    let text = toml::to_string(&keymap).unwrap();
+    let system = DataSystem::from_toml(&format!("{ENGLISH_TOML}\n[keymaps.{table}]\n{text}"));
+
+    let mut expected = own.system_keys(machine);
+    match expected.remap(&keymap, own.keyboard()) {
+        Err(e) => prop_assert_eq!(system.unwrap_err().to_string(), e.to_string()),
+        Ok(()) => {
+            let system = system.unwrap();
+            for other in Machine::ALL {
+                let keys = system.system_keys(other);
+                if other == machine {
+                    prop_assert_eq!(&keys, &expected);
+                } else {
+                    prop_assert_eq!(keys, own.system_keys(other));
+                }
+            }
+        }
+    }
 }

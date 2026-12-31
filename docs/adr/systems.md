@@ -73,8 +73,9 @@ default = ["commands.json", "main.json", "builtin:numbers"]
   folder of the system file.
 - A keymap lists the device keys of every steno key. Device keys left out press nothing, as Pinchord's spare
   `X` keys do.
-- Only Plover HID keymaps are read. The other machines report their keys by the same names. The table form leaves room
-  for keymaps of their own.
+- The keys of Gemini PR and the keyboard stand for those of Plover HID. `[keymaps.gemini_pr]` and `[keymaps.keyboard]`
+  list the steno keys that other keys press there, as Palantype needs, and leave the others as they are. The names are
+  those of [keys.md](../keys.md).
 
 ## Generic features
 
