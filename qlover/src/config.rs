@@ -361,6 +361,28 @@ pub enum ConfigError {
     #[error("{0} is in the profile already")]
     DictionaryTwice(DictionarySource),
 
+    /// The new name of a dictionary is no name of a file.
+    #[error("invalid name of a dictionary: {0:?}")]
+    DictionaryName(String),
+
+    /// The dictionary is not a file next to the configuration, so that others may use it.
+    #[error("{0} is not in the configuration folder")]
+    ForeignDictionary(DictionarySource),
+
+    /// Another file has the new name of a dictionary.
+    #[error("{} exists already", .0.display())]
+    FileExists(PathBuf),
+
+    /// Renaming a dictionary failed.
+    #[error("cannot rename {}", path.display())]
+    Rename {
+        /// File to rename.
+        path: PathBuf,
+        /// Error of the system.
+        #[source]
+        source: io::Error,
+    },
+
     /// Writing the configuration file or a dictionary failed.
     #[error("cannot write {}", path.display())]
     Write {
@@ -1421,6 +1443,12 @@ impl Profile {
     }
 }
 
+/// Returns whether two paths are of the same file, as some systems ignore the case of names.
+fn is_same_but_case(a: &Path, b: &Path) -> bool {
+    let is_like = a.as_os_str().eq_ignore_ascii_case(b);
+    is_like && matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
 /// Changes entries of a Plover JSON dictionary file, as
 /// [`edit_plover_json`](crate::model::dictionary::edit_plover_json) does, and returns the changes
 /// that undo these.
@@ -2452,6 +2480,94 @@ impl Config {
         })?;
         self.profile_mut(profile).dictionaries = Some(dictionaries.to_vec());
         Ok(())
+    }
+
+    /// Returns whether a dictionary is a file in the directory of the configuration file, which
+    /// [`rename_dictionary`](Self::rename_dictionary) takes.
+    pub fn can_rename(&self, source: &DictionarySource) -> bool {
+        matches!(source, DictionarySource::File(path) if path.starts_with(self.dir()))
+    }
+
+    /// Renames the file of a dictionary in its folder, also in every profile that has it, and
+    /// returns the dictionary by its new name.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] and changes nothing if the dictionary is not in the directory of
+    /// the configuration file, the name is not valid or taken, or a file cannot be written.
+    pub fn rename_dictionary(
+        &mut self,
+        source: &DictionarySource,
+        name: &str,
+    ) -> Result<DictionarySource, ConfigError> {
+        let from = match source {
+            DictionarySource::File(path) if self.can_rename(source) => path,
+            _ => return Err(ConfigError::ForeignDictionary(source.clone())),
+        };
+        let is_invalid = |c: char| c.is_control() || r#"/\:*?"<>|"#.contains(c);
+        if name.trim() != name
+            || name.starts_with('.')
+            || name.is_empty()
+            || name.contains(is_invalid)
+        {
+            return Err(ConfigError::DictionaryName(name.to_owned()));
+        }
+        let to = from.with_file_name(name);
+        if to == *from {
+            return Ok(source.clone());
+        }
+        if to.symlink_metadata().is_ok() && !is_same_but_case(from, &to) {
+            return Err(ConfigError::FileExists(to));
+        }
+        let rename = |from: &Path, to: &Path| {
+            fs::rename(from, to).map_err(|source| ConfigError::Rename {
+                path: from.to_owned(),
+                source,
+            })
+        };
+        rename(from, &to)?;
+        let new = DictionarySource::File(to.clone());
+        let written = self.source_name(&new);
+        let edited = self.edit(|doc| {
+            for (_, profile) in self.profiles_table(doc)?.iter_mut() {
+                let array = profile.get_mut("dictionaries");
+                let array = array.and_then(toml_edit::Item::as_array_mut);
+                for value in array.into_iter().flat_map(toml_edit::Array::iter_mut) {
+                    self.rename_value(value, source, &written);
+                }
+            }
+            Ok(())
+        });
+        if let Err(e) = edited {
+            rename(&to, from)?;
+            return Err(e);
+        }
+        let dir = self.dir().to_owned();
+        let profiles = self.file.profiles.values_mut();
+        for d in profiles.flat_map(|p| p.dictionaries.iter_mut().flatten()) {
+            if matches!(&d.source, DictionarySource::File(path) if dir.join(path) == *from) {
+                d.source = new.clone();
+            }
+        }
+        Ok(new)
+    }
+
+    /// Changes the path in the TOML value of a dictionary, if it is that of a source.
+    fn rename_value(&self, value: &mut toml_edit::Value, source: &DictionarySource, to: &str) {
+        let path = match value {
+            toml_edit::Value::InlineTable(table) => match table.get_mut("path") {
+                Some(path) => path,
+                None => return,
+            },
+            value => value,
+        };
+        let old = path.as_str().map(str::to_owned);
+        let old = old.and_then(|old| DictionarySource::try_from(old).ok());
+        if old.is_some_and(|old| self.resolve_source(old) == *source) {
+            let decor = path.decor().clone();
+            *path = to.into();
+            *path.decor_mut() = decor;
+        }
     }
 
     /// Resolves the path of a [`DictionarySource`] against the directory of the file.

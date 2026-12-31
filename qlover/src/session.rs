@@ -1082,6 +1082,36 @@ impl Session {
         self.save_dictionaries(Update::RemoveDictionary(index))
     }
 
+    /// Renames the file of a dictionary of the profile, as [`Config::rename_dictionary`] does, and
+    /// returns the dictionary by its new name. The [`Engine`] goes on with it as it is.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::rename_dictionary`] does, and changes nothing.
+    pub fn rename_dictionary(
+        &mut self,
+        source: &DictionarySource,
+        name: &str,
+    ) -> Result<DictionarySource, ConfigError> {
+        let new = self.config.rename_dictionary(source, name)?;
+        let of_list = self.dictionaries.iter_mut().map(|d| &mut d.source);
+        let broken = self.broken.iter_mut().map(|(s, _)| s);
+        let skipped = self.skipped.iter_mut().map(|(s, _)| s);
+        for old in of_list.chain(broken).chain(skipped) {
+            if old == source {
+                *old = new.clone();
+            }
+        }
+        if let (DictionarySource::File(from), DictionarySource::File(to)) = (source, &new) {
+            for edit in self.undo.iter_mut().chain(&mut self.redo) {
+                if edit.path == *from {
+                    edit.path.clone_from(to);
+                }
+            }
+        }
+        Ok(new)
+    }
+
     /// Moves a dictionary from one index to another.
     ///
     /// # Panics

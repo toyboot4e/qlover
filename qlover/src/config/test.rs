@@ -2179,3 +2179,53 @@ fn setup_starts_without_the_default_profile_but_not_without_a_given_one() {
         ));
     }
 }
+
+/// Checks that renaming a dictionary keeps the rest of the file, and that what cannot be renamed
+/// changes nothing.
+#[test]
+fn a_dictionary_is_renamed_in_every_profile() {
+    let text = "[profiles.a]\ndictionaries = [\n  \"x.json\", # mine\n  \"y.json\",\n]\n\n[profiles.b]\ndictionaries = [{ path = \"./x.json\", enabled = false }, \"builtin:numbers\"]\n";
+    let (dir, path) = write_config(text);
+    for name in ["x.json", "y.json"] {
+        fs::write(dir.path().join(name), "{}").unwrap();
+    }
+    let mut config = Config::load(Some(&path)).unwrap();
+    let source = |name: &str| DictionarySource::File(dir.path().join(name));
+    for name in [
+        "",
+        " ",
+        ".json",
+        "a/b.json",
+        "../b.json",
+        "a:b.json",
+        "y.json",
+    ] {
+        assert!(
+            config.rename_dictionary(&source("x.json"), name).is_err(),
+            "{name}"
+        );
+    }
+    let outside = DictionarySource::File(std::env::temp_dir().join("x.json"));
+    for other in [
+        outside,
+        DictionarySource::Builtin(Builtin::Numbers),
+        source("none.json"),
+    ] {
+        assert!(config.rename_dictionary(&other, "z.json").is_err());
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    assert!(dir.path().join("x.json").exists());
+
+    let new = config
+        .rename_dictionary(&source("x.json"), "X.json")
+        .unwrap();
+    let new = config.rename_dictionary(&new, "z.json").unwrap();
+    assert_eq!(new, source("z.json"));
+    assert!(dir.path().join("z.json").exists());
+    let written = fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        written,
+        text.replace("./x.json", "z.json")
+            .replace("x.json", "z.json")
+    );
+}

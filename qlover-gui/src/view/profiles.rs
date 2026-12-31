@@ -3,8 +3,8 @@
 use eframe::egui::{self, Align, Id, Key, Layout, Modifiers, RichText, Sense, TextEdit, Ui, vec2};
 
 use super::widgets::{
-    ActionButton, CARD_MARGIN, DENSE_GAP, ROW, Radio, confirm, entered, field_margin, focus_field,
-    framed_field, next_row, paint_shown_row, palette, profile_label, set_label,
+    ActionButton, CARD_MARGIN, DENSE_GAP, ROW, Radio, confirm, field_margin, focus_field,
+    framed_field, naming_end, next_row, paint_shown_row, palette, profile_label, set_label,
 };
 use crate::app::{App, NamedProfile, NamingEnd, ProfileToName};
 
@@ -266,13 +266,7 @@ fn draw_named_profile(
         focus_field(ui, &field, &profile.typed);
         return (field, None);
     }
-    let end = if entered(ui, &field) {
-        Some(NamingEnd::Enter)
-    } else if field.lost_focus() && !ui.input(|i| i.key_pressed(Key::Escape)) {
-        Some(NamingEnd::Leave)
-    } else {
-        (!field.has_focus()).then_some(NamingEnd::Cancel)
-    };
+    let end = naming_end(ui, &field);
     (field, end)
 }
 

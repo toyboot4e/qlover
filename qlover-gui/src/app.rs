@@ -6,6 +6,7 @@ mod test;
 use std::{
     cell::Cell,
     collections::VecDeque,
+    ffi::OsStr,
     fmt, fs,
     io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
@@ -196,7 +197,20 @@ pub(crate) struct NamedProfile {
     pub is_added: bool,
 }
 
-/// How the user ends naming a profile in the list.
+/// Dictionary whose file the user renames in its row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NamedDictionary {
+    /// The dictionary, by the name that it has.
+    pub source: DictionarySource,
+    /// What the user typed, without the extension.
+    pub typed: String,
+    /// Extension with its dot, which stays.
+    pub extension: String,
+    /// Whether the text field still has to take the keyboard focus.
+    pub takes_focus: bool,
+}
+
+/// How the user ends naming a profile or a dictionary in its list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NamingEnd {
     /// By enter.
@@ -235,6 +249,8 @@ pub(crate) enum DictionaryAction {
     Move(usize, usize),
     /// Add a dictionary, by its path or name, at an index.
     Insert(usize, String),
+    /// Show the text field that renames the file of a dictionary.
+    Rename(usize),
     /// Add a file that the user picks at an index.
     InsertFile(usize),
 }
@@ -257,6 +273,13 @@ enum Edited {
         before: Vec<DictionaryConfig>,
         /// Dictionaries after it.
         after: Vec<DictionaryConfig>,
+    },
+    /// Name of a dictionary file.
+    Name {
+        /// Dictionary before it.
+        before: DictionarySource,
+        /// Dictionary after it.
+        after: DictionarySource,
     },
     /// Entry in a dictionary file, whose change the [`Session`] keeps in the same order.
     Entry,
@@ -313,6 +336,8 @@ pub(crate) struct App {
     pub uninstalled_plugin: Option<PathBuf>,
     /// Dictionary selected in the list, which stays selected as it moves.
     pub selected_dictionary: Option<DictionarySource>,
+    /// Dictionary that the user renames, if any.
+    pub named_dictionary: Option<NamedDictionary>,
     /// Changes of the dictionaries and their entries to undo, the last one last.
     undone_next: Vec<Edit>,
     /// Undone changes to do again, the last undone one last.
@@ -655,6 +680,7 @@ impl App {
             replaced_plugin: None,
             uninstalled_plugin: None,
             selected_dictionary: None,
+            named_dictionary: None,
             undone_next: Vec::new(),
             redone_next: Vec::new(),
             pick_files,
@@ -1730,6 +1756,7 @@ impl App {
     pub(crate) fn change_dictionaries(&mut self, action: DictionaryAction) {
         let index = match action {
             DictionaryAction::View(i) => return self.open_view(i),
+            DictionaryAction::Rename(i) => return self.ask_rename_dictionary(i),
             DictionaryAction::Enable(i, _)
             | DictionaryAction::Remove(i)
             | DictionaryAction::Move(i, _) => i,
@@ -1753,10 +1780,75 @@ impl App {
             DictionaryAction::Remove(i) => (self.session.remove_dictionary(i), "removed"),
             DictionaryAction::Move(from, to) => (self.session.move_dictionary(from, to), "moved"),
             DictionaryAction::View(_)
+            | DictionaryAction::Rename(_)
             | DictionaryAction::Insert(..)
             | DictionaryAction::InsertFile(_) => return,
         };
         self.apply_edit(change, format!("{what} {name}"), before);
+    }
+
+    /// Shows the text field that renames the file of a dictionary in its row.
+    fn ask_rename_dictionary(&mut self, index: usize) {
+        let source = self.session.dictionaries()[index].source.clone();
+        let DictionarySource::File(path) = &source else {
+            return;
+        };
+        let text = |part: Option<&OsStr>| part.unwrap_or_default().to_string_lossy().into_owned();
+        self.named_dictionary = Some(NamedDictionary {
+            typed: text(path.file_stem()),
+            extension: path
+                .extension()
+                .map_or_else(String::new, |e| format!(".{}", text(Some(e)))),
+            source,
+            takes_focus: true,
+        });
+    }
+
+    /// Takes the name that the user typed for a dictionary, unless they cancel. The text field
+    /// stays after enter if the file cannot be renamed.
+    pub(crate) fn end_naming_dictionary(&mut self, end: NamingEnd) {
+        let Some(mut named) = self.named_dictionary.take() else {
+            return;
+        };
+        // A list that is about to be another one takes no names.
+        if end == NamingEnd::Cancel || self.loading.is_some() {
+            return;
+        }
+        let typed = named.typed.trim();
+        let stem = typed.strip_suffix(&named.extension).unwrap_or(typed);
+        let name = if stem.is_empty() {
+            String::new()
+        } else {
+            format!("{stem}{}", named.extension)
+        };
+        let before = named.source.clone();
+        let old_name = self.session.short_name(&before);
+        match self.session.rename_dictionary(&before, &name) {
+            Ok(after) if after == before => {}
+            Ok(after) => {
+                let message = format!("renamed {old_name} to {}", self.session.short_name(&after));
+                self.renamed(&before, &after);
+                self.push(Entry::Message(message.clone()));
+                self.redone_next.clear();
+                self.undone_next.push(Edit {
+                    message,
+                    of: Edited::Name { before, after },
+                });
+            }
+            Err(e) => {
+                self.fail(&format!("not renamed {old_name}"), e);
+                named.takes_focus = true;
+                self.named_dictionary = (end == NamingEnd::Enter).then_some(named);
+            }
+        }
+    }
+
+    /// Follows a dictionary to its new name.
+    fn renamed(&mut self, before: &DictionarySource, after: &DictionarySource) {
+        if self.selected_dictionary.as_ref() == Some(before) {
+            self.selected_dictionary = Some(after.clone());
+        }
+        self.follow_dictionaries();
     }
 
     /// Returns how a dictionary shows, given its path or name as the user adds it.
@@ -1836,6 +1928,11 @@ impl App {
                 let expected = if redo { before } else { after };
                 expected == self.session.dictionaries()
             }
+            Edited::Name { before, after } => {
+                let expected = if redo { before } else { after };
+                let mut dictionaries = self.session.dictionaries().iter();
+                dictionaries.any(|d| d.source == *expected)
+            }
             Edited::Entry if redo => self.session.can_redo_entry(),
             Edited::Entry => self.session.can_undo_entry(),
         };
@@ -1864,6 +1961,24 @@ impl App {
                 change.map_err(anyhow::Error::from).map(|change| {
                     self.apply(change, &message);
                     self.follow_dictionaries();
+                })
+            }
+            Edited::Name { before, after } => {
+                let (from, to) = if redo {
+                    (before, after)
+                } else {
+                    (after, before)
+                };
+                let name = match to {
+                    DictionarySource::File(path) => path.file_name().unwrap_or_default(),
+                    _ => OsStr::new(""),
+                };
+                let renamed = self
+                    .session
+                    .rename_dictionary(from, &name.to_string_lossy());
+                renamed.map_err(anyhow::Error::from).map(|to| {
+                    self.renamed(from, &to);
+                    self.push(Entry::Message(message));
                 })
             }
             Edited::Entry => {

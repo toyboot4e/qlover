@@ -1,18 +1,20 @@
 //! List of the dictionaries, with undoing their changes.
 
 use eframe::egui::{
-    self, Frame, Key, KeyboardShortcut, Modifiers, RichText, ScrollArea, Sense, Ui, pos2, vec2,
+    self, Frame, Key, KeyboardShortcut, Modifiers, RichText, ScrollArea, Sense, TextEdit, Ui, pos2,
+    vec2,
 };
 use qlover::config::{DictionarySource, shorten_home};
 
 use super::{
     height_left,
     widgets::{
-        ActionButton, LongText, ROW, ROW_GAP, button_text_width, check_row, draw_items, fixed_area,
-        focus_came, from_right, palette, show_frames, split_row,
+        ActionButton, LongText, ROW, ROW_GAP, button_text_width, check_row, draw_items,
+        field_margin, fixed_area, focus_came, focus_field, framed_field, from_right, naming_end,
+        palette, set_label, show_frames, split_row,
     },
 };
-use crate::app::{App, DictionaryAction, EMPTY, LogTab, Reading};
+use crate::app::{App, DictionaryAction, EMPTY, LogTab, NamedDictionary, NamingEnd, Reading};
 
 /// Seconds that a dictionary takes to slide to its new place.
 const ROW_SLIDE: f32 = 0.18;
@@ -240,6 +242,10 @@ fn draw_dictionary(
         egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, &name)
     });
     let by_key = take_row_keys(ui, &row, index, ids, enabled);
+    let by_key = by_key.filter(|action| {
+        !matches!(action, DictionaryAction::Rename(_)) || app.session.config().can_rename(&source)
+    });
+    let renames = row.double_clicked() && app.session.config().can_rename(&source);
     paint_row(ui, &row, selected, dragged);
     let cursor = if dragged {
         egui::CursorIcon::Grabbing
@@ -254,14 +260,50 @@ fn draw_dictionary(
             egui::Popup::close_all(ui.ctx());
         }
     });
+    if app
+        .named_dictionary
+        .as_ref()
+        .is_some_and(|named| named.source == source)
+    {
+        let mut named = app.named_dictionary.take();
+        let end = named.as_mut().and_then(|named| {
+            ui.horizontal_centered(|ui| draw_named_dictionary(ui, named))
+                .inner
+        });
+        app.named_dictionary = named;
+        if let Some(end) = end {
+            app.end_naming_dictionary(end);
+        }
+        return by_menu;
+    }
+    let by_click = renames.then_some(DictionaryAction::Rename(index));
     let by_button = draw_dictionary_contents(app, ui, index, ids[index]);
-    by_key.or(by_menu).or(by_button)
+    by_key.or(by_menu).or(by_click).or(by_button)
 }
 
-/// Gives the row that the user grabs the keyboard focus. Returns whether the row is the one that
-/// they go on with, by the pointer or by the keys, which scroll to it.
+/// Draws the text field in the place of the name of a dictionary that the user types. Returns how
+/// the user ends it, if so.
+fn draw_named_dictionary(ui: &mut Ui, named: &mut NamedDictionary) -> Option<NamingEnd> {
+    ui.spacing_mut().interact_size.y = ROW;
+    ui.add_space(4.0);
+    let extension = button_text_width(ui, &named.extension) + ui.spacing().item_spacing.x;
+    let width = ui.available_width() - extension - 4.0;
+    let edit = TextEdit::singleline(&mut named.typed).hint_text("Dictionary name");
+    let field = framed_field(ui, "named dictionary", edit, field_margin(ui), width);
+    set_label(ui, &field, "Dictionary name");
+    ui.add(egui::Label::new(RichText::new(&named.extension).weak()).selectable(false));
+    if std::mem::take(&mut named.takes_focus) {
+        focus_field(ui, &field, &named.typed);
+        return None;
+    }
+    naming_end(ui, &field)
+}
+
+/// Gives the row that the user grabs the keyboard focus. A mere click grabs nothing. Returns
+/// whether the row is the one that they go on with, by the pointer or by the keys, which scroll to
+/// it.
 fn takes_selection(ui: &Ui, list: egui::Id, row: &egui::Response) -> bool {
-    let grabbed = row.clicked() || row.drag_started() || row.secondary_clicked();
+    let grabbed = row.drag_started() || row.secondary_clicked();
     if grabbed {
         row.request_focus();
     }
@@ -314,7 +356,9 @@ fn take_row_keys(
             ui.ctx().request_repaint();
         }
     }
-    if pressed(Modifiers::NONE, Key::Space) {
+    if pressed(Modifiers::NONE, Key::F2) {
+        action = Some(DictionaryAction::Rename(index));
+    } else if pressed(Modifiers::NONE, Key::Space) {
         action = Some(DictionaryAction::Enable(index, !enabled));
     } else if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace) {
         action = Some(DictionaryAction::Remove(index));
@@ -335,6 +379,10 @@ fn paint_row(ui: &Ui, row: &egui::Response, selected: bool, dragged: bool) {
     }
 }
 
+/// Narrowest row with a button to rename the dictionary, which leaves the space to its name in
+/// others.
+const RENAME_ROOM: f32 = 480.0;
+
 /// Draws the buttons of a dictionary at the right of its row, and what it is in the space left.
 ///
 /// Returns the change that the user asks for, if any.
@@ -346,6 +394,7 @@ fn draw_dictionary_contents(
 ) -> Option<DictionaryAction> {
     let dictionary = &app.session.dictionaries()[index];
     let height = std::mem::replace(&mut ui.spacing_mut().interact_size.y, ROW);
+    let has_room = ui.available_width() >= RENAME_ROOM;
     let buttons = |ui: &mut Ui| {
         ui.add_space(4.0);
         let remove = ActionButton::new("×")
@@ -356,8 +405,20 @@ fn draw_dictionary_contents(
             .hint("Remove, keeping the file");
         let removes = remove.clicked(ui);
         let view = ActionButton::new("View").hint("List its entries");
-        if view.clicked(ui) {
+        let views = view.clicked(ui);
+        let renames = has_room
+            && app.session.config().can_rename(&dictionary.source)
+            && ActionButton::new("Rename…")
+                .label(format!(
+                    "Rename {}",
+                    app.session.short_name(&dictionary.source)
+                ))
+                .hint("Rename its file")
+                .clicked(ui);
+        if views {
             Some(DictionaryAction::View(index))
+        } else if renames {
+            Some(DictionaryAction::Rename(index))
         } else {
             removes.then_some(DictionaryAction::Remove(index))
         }
@@ -502,6 +563,13 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
         }
     };
     command(ui, true, "View entries", DictionaryAction::View(index));
+    if app
+        .session
+        .config()
+        .can_rename(&app.session.dictionaries()[index].source)
+    {
+        command(ui, true, "Rename…", DictionaryAction::Rename(index));
+    }
     let toggle = if enabled { "Disable" } else { "Enable" };
     command(ui, true, toggle, DictionaryAction::Enable(index, !enabled));
     let above = DictionaryAction::Move(index, index.saturating_sub(1));

@@ -3,6 +3,7 @@
 use eframe::egui::{self, Margin, TextEdit, Ui, text::CCursorRange};
 
 use super::{focus_stroke, long_field, set_label, split_row};
+use crate::app::NamingEnd;
 
 /// Draws a [`long_field`] with the frame of a text field.
 pub(in crate::view) fn framed_field(
@@ -38,6 +39,17 @@ pub(in crate::view) fn field_margin(ui: &Ui) -> Margin {
 /// Returns whether enter was pressed in a text field.
 pub(in crate::view) fn entered(ui: &Ui, field: &egui::Response) -> bool {
     field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+}
+
+/// Returns how the user ends the text field of a name, if so.
+pub(in crate::view) fn naming_end(ui: &Ui, field: &egui::Response) -> Option<NamingEnd> {
+    if entered(ui, field) {
+        Some(NamingEnd::Enter)
+    } else if field.lost_focus() && !ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        Some(NamingEnd::Leave)
+    } else {
+        (!field.has_focus()).then_some(NamingEnd::Cancel)
+    }
 }
 
 /// How the user answers a text field with a button.

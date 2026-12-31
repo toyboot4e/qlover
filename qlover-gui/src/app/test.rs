@@ -552,7 +552,7 @@ fn dictionaries_change_by_their_buttons() {
         gui.dictionaries(),
         named(&[("user.json", false), ("main.json", true)])
     );
-    row(&gui, "user.json").click();
+    row(&gui, "user.json").focus();
     gui.run();
     gui.harness
         .key_press_modifiers(Modifiers::ALT, Key::ArrowDown);
@@ -4704,6 +4704,98 @@ fn selected(gui: &Gui) -> Option<String> {
     Some(gui.app().session.config().source_name(source))
 }
 
+/// Checks that a dictionary is renamed in its row, in every profile, and back by Undo, and that a
+/// taken name can be corrected.
+#[proptest(cases = 24)]
+fn a_dictionary_is_renamed_in_its_row(
+    #[strategy(0..4usize)] way: usize,
+    #[strategy("[a-z]{1,20}")] new: String,
+    extension: bool,
+    #[strategy(prop::sample::select(vec![Key::Enter, Key::Tab, Key::Escape]))] end: Key,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
+    match way {
+        0 => gui.click("Rename user.json"),
+        1 => {
+            row(&gui, "user.json").click_secondary();
+            gui.run();
+            gui.click("Rename…");
+        }
+        2 => {
+            row(&gui, "user.json").focus();
+            gui.run();
+            gui.press(Key::F2);
+        }
+        _ => {
+            let options =
+                |o: &mut eframe::egui::Options| o.input_options.max_double_click_delay = 0.9;
+            gui.harness.ctx.options_mut(options);
+            for _ in 0..2 {
+                row(&gui, "user.json").click();
+            }
+            gui.run();
+        }
+    }
+    gui.type_text("main");
+    gui.press(Key::Enter);
+    prop_assert_eq!(gui.app().unread_errors, 1);
+    gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    gui.type_text(&if extension {
+        format!("{new}.json")
+    } else {
+        new.clone()
+    });
+    gui.press(end);
+    prop_assert!(gui.app().named_dictionary.is_none());
+    let taken = new == "main";
+    let expected = if end == Key::Escape || taken {
+        "user.json".to_owned()
+    } else {
+        format!("{new}.json")
+    };
+    let check = |gui: &Gui, name: &str| {
+        prop_assert_eq!(order(gui), [name, "main.json"]);
+        prop_assert!(dir.path().join(name).exists());
+        for profile in ["default", "quiet"] {
+            let config = Config::load_dir(dir.path()).unwrap();
+            for config in [&config, gui.app().session.config()] {
+                let first = &config.profile(profile).unwrap().dictionaries.unwrap()[0];
+                prop_assert_eq!(config.source_name(&first.source), name);
+            }
+        }
+        Ok(())
+    };
+    prop_assume!(!(taken && end == Key::Enter));
+    check(&gui, &expected)?;
+    if expected != "user.json" {
+        gui.click("Undo");
+        check(&gui, "user.json")?;
+        gui.click("Redo");
+        check(&gui, &expected)?;
+    }
+}
+
+/// Checks that a change of an entry is still undone and redone after its dictionary was renamed.
+#[test]
+fn a_renamed_dictionary_keeps_the_history_of_its_entries() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let entries = |name: &str| fs::read_to_string(dir.path().join(name)).unwrap();
+    let before = entries("user.json");
+    let session = &mut gui.harness.state_mut().session;
+    session.add_entry(0, "SKWR", "x").unwrap();
+    let after = entries("user.json");
+    assert_ne!(before, after);
+    let source = session.dictionaries()[0].source.clone();
+    session.rename_dictionary(&source, "b.json").unwrap();
+    session.undo_entry().unwrap();
+    assert!(!entries("b.json").contains("SKWR"));
+    session.redo_entry().unwrap();
+    assert_eq!(entries("b.json"), after);
+}
+
 /// Checks the keys of the selected dictionary against a list with a cursor.
 #[proptest(cases = 24)]
 fn the_selected_dictionary_follows_the_keys(
@@ -4716,6 +4808,9 @@ fn the_selected_dictionary_follows_the_keys(
     let dir = directory();
     let (mut gui, mut names) = with_dictionaries(dir.path());
     row(&gui, &names[start]).click();
+    gui.run();
+    prop_assert_eq!(selected(&gui), None);
+    row(&gui, &names[start]).focus();
     gui.run();
     let mut at = start;
     for (down, moves) in keys {
