@@ -610,6 +610,7 @@ fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
             }
         });
     });
+    button.on_hover_text("Add existing dictionaries to this profile");
 }
 
 /// Undoes or redoes changes of the dictionaries by the keys, unless they are for a text field or
