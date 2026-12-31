@@ -165,7 +165,7 @@ impl Mark {
 /// End of the typed text.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Paper {
-    /// Text.
+    /// Typed text that is not forgotten.
     pub(super) text: String,
     /// Whether the start of the text was forgotten.
     pub(super) trimmed: bool,

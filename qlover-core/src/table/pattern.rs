@@ -20,8 +20,9 @@ use crate::table::read::Reader;
 pub mod tags {
     /// The pattern matches.
     pub const MATCH: u8 = 0;
-    /// Reads a byte of one of some ranges, by their number of 16 bits. Each has its first and last
-    /// byte and the state after it.
+    /// Reads a byte of one of some ranges, by their number of 16 bits.
+    ///
+    /// Each range has its first and last byte and the state after it.
     pub const RANGES: u8 = 1;
     /// Goes to one of some states, by their number of 16 bits, the first one that leads to a match.
     pub const UNION: u8 = 2;
@@ -47,7 +48,7 @@ pub struct Pattern<'a> {
     count: usize,
     /// Offsets of the states.
     offsets: &'a [u8],
-    /// States.
+    /// States, each a byte of [`tags`] and then its fields.
     states: &'a [u8],
 }
 

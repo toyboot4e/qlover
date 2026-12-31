@@ -196,8 +196,9 @@ pub struct Engine {
     pub key_delay: std::time::Duration,
     /// Keyboard layout to type by, for [`Output::set_layout`](output::Output::set_layout).
     pub keyboard_layout: Option<String>,
-    /// Turns the key states of [`Engine::update_keys`] into chords. Each device read by the engine
-    /// has its own, with the same settings.
+    /// Turns the key states of [`Engine::update_keys`] into chords.
+    ///
+    /// Each device read by the engine has its own, with the same settings.
     chords: ChordDetector,
     /// Logs strokes and translations to a file.
     pub log: StrokeLog,
@@ -687,7 +688,9 @@ impl Engine {
     }
 
     /// Drops the devices and the chords in progress, which [`Engine::poll`] reports as
-    /// [`EngineCommand::Disconnected`]. [`Engine::connect`] connects to them again.
+    /// [`EngineCommand::Disconnected`].
+    ///
+    /// [`Engine::connect`] connects to them again.
     #[cfg(not(target_family = "wasm"))]
     pub fn disconnect(&mut self) {
         self.chords.reset();
@@ -726,8 +729,7 @@ impl Engine {
         }
     }
 
-    /// Connects to the devices that are plugged in and not connected yet: any of Plover HID, and
-    /// those of [`inputs`](Self::inputs).
+    /// Connects to the devices of [`inputs`](Self::inputs) that are plugged in and not connected yet.
     ///
     /// Returns those that connected, and why others cannot be used, once for each reason. The
     /// translations and the devices already connected stay, so that it can run every now and then.

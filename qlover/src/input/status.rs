@@ -23,7 +23,7 @@ pub enum DeviceState {
 /// Device with whether it is read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceStatus {
-    /// Device.
+    /// Device that the state is of.
     pub device: DeviceInfo,
     /// Whether it is read.
     pub state: DeviceState,

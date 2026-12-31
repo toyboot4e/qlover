@@ -22,7 +22,7 @@ pub struct Map<'a> {
     entries: &'a [u8],
 }
 
-/// Hash by which the entries of outlines are found, FNV-1a of the bits of the strokes.
+/// Returns the hash that the entries of an outline are found by, FNV-1a of the bits of its strokes.
 pub fn hash(outline: &[Stroke]) -> u32 {
     let bytes = outline
         .iter()

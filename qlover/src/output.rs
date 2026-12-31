@@ -134,7 +134,9 @@ pub trait Output {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<()>;
 
     /// Types by the keys of a keyboard layout, such as `de` or `de(neo)`, or `None` for that of the
-    /// environment. Backends that type whatever the layout ignore it.
+    /// environment.
+    ///
+    /// Backends that type whatever the layout ignore it.
     ///
     /// # Errors
     ///

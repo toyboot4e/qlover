@@ -58,8 +58,9 @@ impl EntryFilter {
         self.find_among(dictionaries.stack.iter().enumerate(), layout, limit)
     }
 
-    /// Finds entries of one dictionary, by its index, in the order of [`find`](Self::find). A blank
-    /// filter finds all.
+    /// Finds entries of one dictionary, by its index, in the order of [`find`](Self::find).
+    ///
+    /// A blank filter finds all.
     pub fn find_in(
         &self,
         dictionaries: &Dictionaries,

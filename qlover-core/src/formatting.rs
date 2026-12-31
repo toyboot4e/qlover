@@ -684,7 +684,7 @@ pub fn conditional_patterns(text: &str) -> Vec<String> {
 /// Text to write before the cases and modes apply.
 #[derive(Clone)]
 struct Draft {
-    /// Text.
+    /// Text to write.
     text: String,
     /// Number of characters to erase first.
     erased: usize,

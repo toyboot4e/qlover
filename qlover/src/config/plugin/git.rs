@@ -201,8 +201,9 @@ fn replace_dir(from: &Path, to: &Path, old: &Path) -> Result<(), InstallError> {
     Ok(())
 }
 
-/// Makes a folder with a function that fills it, so that it does not exist unless complete. One
-/// that exists is replaced only then, if it may be.
+/// Makes a folder with a function that fills it, so that it does not exist unless complete.
+///
+/// One that exists is replaced only then, if it may be.
 ///
 /// # Errors
 ///
@@ -381,6 +382,7 @@ fn plugin_dirs(name: Option<&str>, plugins: &Path) -> Vec<PathBuf> {
 }
 
 /// Pulls the git checkouts in a folder of plugins, or the one of a name, and fetches their sources.
+///
 /// One that fails does not keep the others from it.
 ///
 /// # Errors
@@ -417,7 +419,7 @@ fn read_plugin(dir: &Path) -> Result<Plugin, InstallError> {
 }
 
 /// Fetches the sources of the plugin of a folder like [`fetch_sources`], but the optional ones only
-/// if they are in the folder `earlier` of the same plugin.
+/// if an earlier folder of the same plugin, which can be the same one, has them.
 fn fetch_needed(dir: &Path, earlier: &Path) -> Result<(), InstallError> {
     let plugin = read_plugin(dir)?;
     let needed = plugin
@@ -428,8 +430,9 @@ fn fetch_needed(dir: &Path, earlier: &Path) -> Result<(), InstallError> {
     fetch_sources(dir, &needed)
 }
 
-/// Fetches sources of the plugin of a folder, by their names, that are not at their commits. One
-/// that fails does not keep the others from it.
+/// Fetches sources of the plugin of a folder, by their names, that are not at their commits.
+///
+/// One that fails does not keep the others from it.
 ///
 /// # Errors
 ///

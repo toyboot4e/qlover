@@ -33,7 +33,9 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Reads the state from a file. Steno is enabled if the file is missing or not valid.
+    /// Reads the state from a file.
+    ///
+    /// Steno is enabled if the file is missing or not valid.
     pub fn load(path: &Path) -> Self {
         let text = fs::read_to_string(path).unwrap_or_default();
         let file = toml::from_str(&text).unwrap_or(StateFile {

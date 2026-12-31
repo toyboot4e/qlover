@@ -20,12 +20,16 @@
 //!
 //! `program = "logic.wasm"` gives a system a [`Program`], and `program_options` has any values for
 //! it.
+//!
 //! `[affix_keys]` has the texts that wrap the translation of a stroke without these keys, as
 //! `prefixes = { "" = "", "+" = "{^}" }` and `suffixes = { "-s" = "{^}s" }`.
+//!
 //! Keymaps map each steno key to the device keys that press it; device keys left out press
 //! nothing. `[keymaps.gemini_pr]` and `[keymaps.keyboard]` are optional, and list only the steno
-//! keys that other keys press than those that stand for the Plover HID ones. Default dictionaries
-//! are files relative to the folder of the file, `builtin:<name>`, or `<source>:<path>` for a file in a source of the [`plugin`](crate::config::plugin) of the system.
+//! keys that other keys press than those that stand for the Plover HID ones.
+//!
+//! Default dictionaries are files relative to the folder of the file, `builtin:<name>`, or
+//! `<source>:<path>` for a file in a source of the [`plugin`](crate::config::plugin) of the system.
 
 #[cfg(test)]
 mod test;

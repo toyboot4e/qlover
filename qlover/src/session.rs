@@ -489,7 +489,9 @@ impl Session {
     }
 
     /// Changes the steno key that a key of a [`Machine`] presses in a system, by the bit of the
-    /// key, and saves it for every profile with the system. The translations survive.
+    /// key, and saves it for every profile with the system.
+    ///
+    /// The translations survive.
     pub fn set_key(
         &mut self,
         keymaps: &mut SystemKeymaps,
@@ -744,8 +746,8 @@ impl Session {
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if a dictionary, or the missing system, cannot be read or is not
-    /// valid, and changes nothing but the errors of the
-    /// [system](Self::system_error) and the [dictionaries](Self::dictionary_error).
+    /// valid, and changes nothing but the errors of the [system](Self::system_error) and the
+    /// [dictionaries](Self::dictionary_error).
     pub fn reload_dictionaries(&mut self) -> Result<Update, ConfigError> {
         if self.system_missing {
             return self.reload();
@@ -996,8 +998,8 @@ impl Session {
 
     /// Adds a dictionary typed by the user before the others, so that it takes precedence.
     ///
-    /// The text is `builtin:<name>`, `system:<path>`, or the path of a Plover JSON file, relative
-    /// to the directory of the configuration file.
+    /// The text is a [`DictionarySource`] as serialized, where the path of a file is relative to
+    /// the directory of the configuration file.
     ///
     /// # Errors
     ///
@@ -1156,8 +1158,9 @@ impl Session {
         Ok((format!("undid the change of {outlines}"), update))
     }
 
-    /// Returns whether there is an undone change of an entry to do again, which there is none after
-    /// another change.
+    /// Returns whether there is an undone change of an entry to do again.
+    ///
+    /// Another change leaves none.
     pub fn can_redo_entry(&self) -> bool {
         !self.redo.is_empty()
     }
