@@ -10,7 +10,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 - **Nothing moves by itself.** Strokes, devices and errors do not move what the user aims at. What changes its width at any time, such as the connection, fills the space that the rest leaves. (`controls_stay_where_they_are`)
 - **Nothing leaves the window.** A list that drops down has a fixed width and cuts what is selected. (`a_long_dictionary_stays_in_the_window_of_a_translation`)
-- **The bar and the tabs stay on one line.** Without room, the name of the connection becomes a dot, and the pages of the settings replace the profile. (`the_bar_stays_on_one_line`, `the_tabs_fit_on_one_line`)
+- **The bar and the tabs stay on one line.** Without room, the name of the connection becomes a dot. The bar is the same while the settings are open, whose pages are tabs in their card. (`the_bar_stays_on_one_line`, `the_tabs_fit_on_one_line`)
 - **Text that is cut can be read.** A path, an outline or an entry stays on one line and scrolls sideways (`LongText`). Anything else that is cut shows in full under the pointer. (`long_texts_scroll_sideways`)
 - **Nothing is lost by one click.** What removes data can be undone, or asks first. See [Undo and confirmation](#undo-and-confirmation).
 - **Every control has a name in words**, also if it shows only a symbol. (`every_control_has_a_name`)
@@ -30,7 +30,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - What applies to several settings is the heading above them, such as the devices that they are for, not a note below. (`settings_tell_which_devices_they_are_for`)
 - What is in a card starts at its margin. Only a device is indented, below its kind.
 - Buttons, text fields and lists that drop down are 28 points high (`ROW`).
-- What has a short name is larger than its text, to be easy to click. All that is in the bar is 36 points high (`BAR_ROW`) and can be clicked from the top of the bar to its bottom (`fill_bar`), and the steno keys to pick from are 44 by 36 points. (`the_tabs_of_the_settings_fill_the_bar`, `the_controls_of_the_bar_fill_it`, `the_steno_keys_to_pick_are_easy_to_click`)
+- What has a short name is larger than its text, to be easy to click. All that is in the bar is 36 points high (`BAR_ROW`) and can be clicked from the top of the bar to its bottom (`fill_bar`), and the steno keys to pick from are 44 by 36 points. (`the_controls_of_the_bar_fill_it`, `the_steno_keys_to_pick_are_easy_to_click`)
 - The buttons of a row are at its right, in the same order in each row.
 - A text field has its buttons at the right, and enter does what the button that takes the text does (`draw_field_row`).
 - A window or dialog has a heading with a cross, and closes by the cross, the button to cancel or escape. (`draw_window_heading`)
@@ -43,7 +43,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - One of a few choices is picked by radio buttons (`Radio`), and one of many from a list that drops down. A list opens on its current item, and typing finds others. (`a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
 - A disabled button tells why under the pointer (`on_disabled_hover_text`), unless its label does, as "Installing…".
 - What cannot be changed says so where it is listed, before the user tries: a read-only dictionary has a lock next to its name. (`read_only_dictionaries_are_marked`)
-- A symbol replaces a label only where space is short, or if it is as well known as the gear of the settings. It then tells what it does under the pointer, and has a name for screen readers (`set_label`).
+- A symbol replaces a label only where space is short, as the gear of the settings does in a narrow bar. It then tells what it does under the pointer, and has a name for screen readers (`set_label`).
 - A text field without a label beside it shows its name under the pointer, as its hint goes away once the user types.
 
 ## Colors

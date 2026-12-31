@@ -1,6 +1,8 @@
 //! Pages of the settings.
 
-use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, vec2};
+use eframe::egui::{
+    self, Align, Frame, Layout, Margin, RichText, ScrollArea, Sense, TextEdit, Ui, vec2,
+};
 use qlover::{
     config::{
         Args, Setting, SpacePlacement,
@@ -15,9 +17,9 @@ use super::{
     keymap::draw_keymap,
     profiles::draw_profiles,
     widgets::{
-        CARD_MARGIN, DENSE_GAP, DENSE_ROW, LongText, ROW, Radio, capitalized, card, card_title,
-        draw_card_line, draw_field_row, draw_heading, draw_items, draw_section, draw_tab_row,
-        focus_stroke, palette, section_title, tab_name,
+        CARD_MARGIN, DENSE_GAP, DENSE_ROW, LongText, ROW, Radio, capitalized, card_title,
+        card_with_margin, draw_card_line, draw_field_row, draw_heading, draw_items, draw_section,
+        draw_tab_row, focus_stroke, palette, section_title, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -42,23 +44,46 @@ fn is_elsewhere(setting: &Setting) -> bool {
     )
 }
 
-/// Draws the page of the settings that is open in the bar.
+/// Draws the open page of the settings in a card, below the tabs of all, which stay as it scrolls.
 pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
     let area = ui.available_rect_before_wrap();
     let side = (area.width() - MAX_SETTINGS).max(0.0) / 2.0;
     let centered = egui::UiBuilder::new().max_rect(area.shrink2(vec2(side, 0.0)));
     ui.scope_builder(centered, |ui| {
-        ScrollArea::vertical()
-            .id_salt(app.settings_page)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                card(ui, |ui| match app.settings_page {
-                    SettingsPage::Profiles => draw_profiles_page(app, ui),
-                    SettingsPage::Keymaps => draw_keymap(app, ui),
-                    SettingsPage::Application => draw_app_settings(app, ui),
-                });
+        // The margin is that of the contents, as the names of tabs in it start at its edge.
+        card_with_margin(ui, 0.0, |ui| {
+            let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
+            let sides = Margin::symmetric(CARD_MARGIN as i8, 0);
+            Frame::new().inner_margin(sides).show(ui, |ui| {
+                draw_tab_row(ui, 0.0, |ui| draw_page_names(app, ui));
             });
+            ScrollArea::vertical()
+                .id_salt(app.settings_page)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    let margin = Margin::same(CARD_MARGIN as i8);
+                    Frame::new().inner_margin(margin).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = gap;
+                        ui.set_width(ui.available_width());
+                        match app.settings_page {
+                            SettingsPage::Profiles => draw_profiles_page(app, ui),
+                            SettingsPage::Keymaps => draw_keymap(app, ui),
+                            SettingsPage::Application => draw_app_settings(app, ui),
+                        }
+                    });
+                });
+        });
     });
+}
+
+/// Draws the names of the pages of the settings.
+fn draw_page_names(app: &mut App, ui: &mut Ui) {
+    for page in SettingsPage::ALL {
+        let first = page == SettingsPage::Profiles;
+        if tab_name(ui, page == app.settings_page, first, page.label()).clicked() {
+            app.settings_page = page;
+        }
+    }
 }
 
 /// Draws the profiles with the settings of the one in use, which are on the right of the list if

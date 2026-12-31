@@ -2277,18 +2277,7 @@ fn the_bar_stays_on_one_line(
         4 + usize::from(hides_permission && gui.shows("Plover HID"))
     );
     gui.click("Settings");
-    let pages = SettingsPage::ALL.map(SettingsPage::label);
-    let all = [&parts[..4], &pages[..], &parts[4..]].concat();
-    let open = rects(&gui, &all);
-    check(&open)?;
-    prop_assert_eq!(rects(&gui, &["Settings"]), rects(&gui, &all[7..]));
-    prop_assert_eq!(open[open.len() - 1], closed[closed.len() - 1]);
-    if gui.shows("Steno") {
-        prop_assert_eq!(&open[..2], &closed[..2]);
-    } else {
-        prop_assert_eq!(open.len(), 4);
-        prop_assert!(width < 1300.0);
-    }
+    prop_assert_eq!(rects(&gui, &parts), closed);
 }
 
 #[test]
@@ -4044,39 +4033,6 @@ fn dialogs_have_the_button_that_acts_last() {
     assert!(cancel.right() < add.unwrap().left());
 }
 
-/// Checks that a tab of the settings can be clicked from the top of the bar to its bottom.
-#[proptest(cases = 24)]
-fn the_tabs_of_the_settings_fill_the_bar(
-    #[strategy(system())] os: OperatingSystem,
-    #[strategy(420.0..1400.0f32)] width: f32,
-    #[strategy(0.02..0.98f32)] at: f32,
-) {
-    let dir = directory();
-    let mut gui = Gui::on(os, dir.path());
-    gui.harness.set_size(vec2(width, 1100.0));
-    gui.run();
-    gui.click("Settings");
-    let bar = 52.0;
-    for page in [SettingsPage::Application, SettingsPage::Keymaps] {
-        let tab = gui.harness.get_by_label(page.label()).rect();
-        // The harness has a margin around the window.
-        let pos = pos2(tab.center().x, tab.top() + bar * at);
-        gui.harness.hover_at(pos);
-        gui.harness.step();
-        for pressed in [true, false] {
-            gui.harness.event(eframe::egui::Event::PointerButton {
-                pos,
-                button: eframe::egui::PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            });
-            gui.harness.step();
-        }
-        gui.run();
-        prop_assert_eq!(gui.app().settings_page, page);
-    }
-}
-
 /// Checks that the controls of the bar can be clicked from its top to its bottom, too.
 #[proptest(cases = 24)]
 fn the_controls_of_the_bar_fill_it(
@@ -4208,7 +4164,7 @@ fn links_look_like_links() {
     assert_eq!(underlined(&harness), [("linked".to_owned(), color)]);
 }
 
-/// Checks that all that is in the bar is drawn as high as the tabs of the settings.
+/// Checks that all that is in the bar is equally high.
 #[test]
 fn the_controls_of_the_bar_are_equally_high() {
     let dir = directory();
@@ -4223,8 +4179,8 @@ fn the_controls_of_the_bar_are_equally_high() {
     });
     // The window and the bar are wider than any control.
     let controls = heights.filter(|r| r.width() < 400.0).collect::<Vec<_>>();
-    // The list, the switch, the connection, the three tabs and the button.
-    assert!(controls.len() >= 7, "{controls:?}");
+    // The list, the switch, the connection and the button.
+    assert!(controls.len() >= 4, "{controls:?}");
     for control in &controls {
         assert!((control.height() - 36.0).abs() <= 1.5, "{controls:?}");
     }

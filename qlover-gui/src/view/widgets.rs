@@ -80,12 +80,21 @@ pub(super) fn card_title(ui: &Ui, title: &str) -> RichText {
 
 /// Draws a card.
 pub(super) fn card<R>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    card_with_margin(ui, CARD_MARGIN, contents)
+}
+
+/// Draws a card with another margin.
+pub(super) fn card_with_margin<R>(
+    ui: &mut Ui,
+    margin: f32,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
     let colors = palette(ui);
     Frame::new()
         .fill(colors.card)
         .stroke((1.0, colors.border))
         .corner_radius(CARD_CORNER)
-        .inner_margin(Margin::same(CARD_MARGIN as i8))
+        .inner_margin(Margin::same(margin as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             contents(ui)

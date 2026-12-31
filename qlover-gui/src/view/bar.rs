@@ -13,7 +13,7 @@ use super::widgets::{
     draw_items, draw_link, focus_stroke, is_macos, palette, profile_label, set_label, show_frames,
     tab_padding,
 };
-use crate::app::{App, SettingsPage};
+use crate::app::App;
 
 /// Space that the connection has at least in a wide bar, which cuts longer ones.
 const STATUS_WIDTH: f32 = 130.0;
@@ -34,6 +34,9 @@ const SOFT_CORNER: u8 = 8;
 
 /// Size of the gear that shows the settings.
 const GEAR: f32 = 18.0;
+
+/// Narrowest line of the bar with a name beside that gear.
+const NAMED_GEAR: f32 = 480.0;
 
 /// Size of the switch of the output.
 const SWITCH: egui::Vec2 = vec2(28.0, 16.0);
@@ -87,9 +90,6 @@ fn window_buttons(ctx: &egui::Context) -> f32 {
 }
 
 /// Draws what the user most often changes, and the connection, on one line however narrow it is.
-///
-/// While the settings show, their pages are beside the button that closes them. If there is no room
-/// for all, they replace the rest, most of which the settings have too.
 pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = BAR_ROW;
     let id = ui.scope_id().with("widths");
@@ -110,7 +110,6 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     // A long name takes what the others leave, but does not hide the connection.
     let widest = (rest - STATUS_WIDTH).max(LIST_WIDTH.min(rest - least));
     let widest = widest.max(MIN_PROFILE);
-    let padding = tab_padding(line);
     // What can be clicked shows by `soft` instead.
     let widgets = &mut ui.visuals_mut().widgets;
     for widget in [
@@ -124,49 +123,23 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
         widget.bg_stroke = egui::Stroke::NONE;
     }
     // In a narrow bar, the names need the space.
-    let sides = ui.spacing().button_padding.x.min(padding);
+    let sides = ui.spacing().button_padding.x.min(tab_padding(line));
     ui.spacing_mut().button_padding.x = sides;
-    let pages = page_tabs_width(ui, padding);
-    // The list is as wide as the name. It is not remembered as the others are, as drawing the
-    // window again when the profile changes would handle a click on it twice.
-    let spacing = ui.spacing();
-    let around = 2.0 * sides + spacing.icon_width + spacing.icon_spacing;
-    let name = profile_label(app, app.shown_profile());
-    let profile = button_text_width(ui, &name) + around;
-    let profile = profile.ceil().max(MIN_PROFILE + 2.0 * sides).min(widest);
-    let all_fit = profile + least + gap + pages <= rest;
     ui.horizontal(|ui| {
         if buttons > 0.0 {
             ui.add_space(buttons);
         }
-        let draw_pages = |app: &mut App, ui: &mut Ui| {
-            let layout = Layout::left_to_right(Align::Center);
-            ui.allocate_ui_with_layout(vec2(pages, BAR_ROW), layout, |ui| {
-                ui.spacing_mut().button_padding = vec2(padding, 0.0);
-                ui.spacing_mut().item_spacing.x = 0.0;
-                draw_page_tabs(app, ui);
-            });
-        };
-        let only_pages = app.show_settings && !all_fit;
-        if only_pages {
-            draw_pages(app, ui);
-        } else {
-            ui.horizontal(|ui| {
-                ui.set_max_width(widest);
-                ui.spacing_mut().combo_width = MIN_PROFILE;
-                draw_profile_list(app, ui);
-            });
-            let switch = ui.horizontal(|ui| draw_output_switch(app, ui));
-            widths[0] = switch.response.rect.width();
-        }
+        ui.horizontal(|ui| {
+            ui.set_max_width(widest);
+            ui.spacing_mut().combo_width = MIN_PROFILE;
+            draw_profile_list(app, ui);
+        });
+        let switch = ui.horizontal(|ui| draw_output_switch(app, ui));
+        widths[0] = switch.response.rect.width();
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            widths[1] = draw_settings_button(app, ui).rect.width();
-            if only_pages {
-                return;
-            }
-            if app.show_settings && all_fit {
-                draw_pages(app, ui);
-            }
+            widths[1] = draw_settings_button(app, ui, line >= NAMED_GEAR)
+                .rect
+                .width();
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 draw_status(app, ui);
             });
@@ -185,12 +158,6 @@ fn button_text_width(ui: &Ui, text: &str) -> f32 {
     let text = egui::WidgetText::from(text);
     let text = text.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
     text.size().x
-}
-
-/// Returns the width of the tabs of the settings, given the padding at each side of a name.
-fn page_tabs_width(ui: &Ui, padding: f32) -> f32 {
-    let width = |page: SettingsPage| button_text_width(ui, page.label()) + 2.0 * padding;
-    SettingsPage::ALL.map(width).iter().sum::<f32>().ceil()
 }
 
 /// Lets a control of the bar be clicked from the top of the bar to its bottom.
@@ -229,19 +196,6 @@ fn soft(ui: &mut Ui, open: bool, draw: impl FnOnce(&mut Ui) -> egui::Response) -
     control
 }
 
-/// Draws the names of the pages of the settings.
-fn draw_page_tabs(app: &mut App, ui: &mut Ui) {
-    let colors = palette(ui);
-    for page in SettingsPage::ALL {
-        let open = page == app.settings_page;
-        let color = if open { colors.text } else { colors.weak };
-        let name = egui::Button::new(RichText::new(page.label()).color(color));
-        if soft(ui, open, |ui| ui.add(name)).clicked() {
-            app.settings_page = page;
-        }
-    }
-}
-
 /// Paints a gear, which the fonts of egui lack.
 fn paint_gear(ui: &Ui, center: egui::Pos2) {
     let (painter, color) = (ui.painter(), palette(ui).text);
@@ -254,16 +208,35 @@ fn paint_gear(ui: &Ui, center: egui::Pos2) {
     }
 }
 
-/// Draws the button that shows the settings, and closes them while they show.
-fn draw_settings_button(app: &mut App, ui: &mut Ui) -> egui::Response {
+/// Draws the button that shows the settings, and closes them while they show. It is a gear alone
+/// unless `named`.
+fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Response {
     let open = app.show_settings;
     let button = soft(ui, open, |ui| {
-        let (area, button) = ui.allocate_exact_size(vec2(BAR_ROW, BAR_ROW), Sense::click());
+        let name = "Settings";
+        let padding = ui.spacing().button_padding.x;
+        let width = if named {
+            2.0 * padding + GEAR + DOT_GAP + button_text_width(ui, name)
+        } else {
+            DOT_BUTTON
+        };
+        let size = vec2(width.ceil(), BAR_ROW);
+        let (area, button) = ui.allocate_exact_size(size, Sense::click());
         let is_enabled = ui.is_enabled();
         button.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::accesskit::Role::Button, is_enabled, "Settings")
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Button, is_enabled, name)
         });
-        paint_gear(ui, area.center());
+        if named {
+            let gear = area.left_center() + vec2(padding + GEAR / 2.0, 0.0);
+            paint_gear(ui, gear);
+            let at = gear + vec2(GEAR / 2.0 + DOT_GAP, 0.0);
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let color = palette(ui).text;
+            ui.painter()
+                .text(at, Align2::LEFT_CENTER, name, font, color);
+        } else {
+            paint_gear(ui, area.center());
+        }
         button
     });
     let does = if open { "Close" } else { "Show" };
