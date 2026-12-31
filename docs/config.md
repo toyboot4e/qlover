@@ -42,7 +42,7 @@ A- = ["c", "space"]
 
 [app] # GUI, whichever profile is in use
 appearance = "system" # or "light", "dark"
-layout = "auto" # by the shape of the window, or "columns", "rows"; it needs a wide window for columns
+layout = "rows" # or "columns", which needs a wide window, or "auto" by the shape of the window
 always_on_top = false
 start_minimized = false
 keep_running = true # in the menu bar or the system tray once the window closes, not on Wayland

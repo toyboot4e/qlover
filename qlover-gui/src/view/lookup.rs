@@ -24,9 +24,6 @@ use crate::app::{App, EditedEntry, LogTab, Window};
 /// The window would otherwise keep the height that it had before they came.
 const VIEW_HEIGHT: f32 = 400.0;
 
-/// Entries that the lookup has room for in a window that scrolls as a whole.
-const LOOKUP_ROWS: f32 = 8.0;
-
 /// Part of the width of a row in the lookup that the name of the dictionary takes at most.
 const ENTRY_SOURCE: f32 = 0.25;
 
@@ -34,14 +31,8 @@ const ENTRY_SOURCE: f32 = 0.25;
 const AROUND_ENTRIES: f32 = 190.0;
 
 /// Draws the fields of a text and an outline with the entries that start with them, or the entry
-/// being changed, down to a height of the window, or further in one that scrolls as a whole.
-/// Returns the field with the focus.
-pub(super) fn draw_lookup(
-    app: &mut App,
-    ui: &mut Ui,
-    bottom: f32,
-    scrolls: bool,
-) -> Option<EntryField> {
+/// being changed, down to a height of the window. Returns the field with the focus.
+pub(super) fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
     if app.edited.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         app.stop_editing();
     }
@@ -65,9 +56,8 @@ pub(super) fn draw_lookup(
         counted(*count, "entr", "y", "ies")
     });
     draw_entry_error(app, ui);
-    let rows = if scrolls { 0.0 } else { LOOKUP_ROWS };
     let below = ROW + ui.spacing().item_spacing.y;
-    let height = (height_left(ui, bottom) - below).max(rows * (ROW + ROW_GAP) - ROW_GAP);
+    let height = height_left(ui, bottom) - below;
     let mut child = fixed_area(ui, height);
     child.spacing_mut().interact_size.y = ROW;
     child.spacing_mut().item_spacing.y = ROW_GAP;

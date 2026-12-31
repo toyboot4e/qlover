@@ -4267,9 +4267,6 @@ fn escape_closes_the_settings_after_what_is_over_them() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Application);
-    gui.click("Close settings");
-    assert!(!gui.app().show_settings);
-    gui.open_page(SettingsPage::Application);
     gui.press(Key::Escape);
     assert!(!gui.app().show_settings);
 
@@ -4444,10 +4441,12 @@ fn a_button_of_the_bar_picks_the_layout(
             .get_by_role_and_label(Role::ComboBox, "Keyboard display");
         gui.harness.get_by_label("Lookup").rect().left() > board.rect().right()
     };
-    let by_shape = is_beside(&gui);
+    prop_assume!((width - height).abs() > 100.0);
+    let by_shape = width > height;
+    prop_assert!(!is_beside(&gui));
     for (label, layout, beside) in [
-        ("Rows", WindowLayout::Rows, false),
         ("Columns", WindowLayout::Columns, true),
+        ("Rows", WindowLayout::Rows, false),
         ("Auto", WindowLayout::Auto, by_shape),
     ] {
         let button = gui.harness.get_by_label("Layout").rect();
@@ -4497,14 +4496,14 @@ fn a_shortcut_switches_the_layout(
     gui.harness.set_size(vec2(width, 640.0));
     gui.run();
     let layout = |gui: &Gui| gui.app().session.config().app().layout;
-    for expected in [WindowLayout::Rows, WindowLayout::Columns] {
+    for expected in [WindowLayout::Columns, WindowLayout::Rows] {
         gui.harness
             .key_press_modifiers(Modifiers::COMMAND, Key::Slash);
         gui.run();
         let expected = if width > 500.0 {
             expected
         } else {
-            WindowLayout::Auto
+            WindowLayout::default()
         };
         prop_assert_eq!(layout(&gui), expected);
     }
@@ -4632,4 +4631,36 @@ fn the_path_of_a_new_dictionary_stays_wide(#[strategy(420.0..1400.0f32)] width: 
     }
     prop_assert!(buttons[0].right() <= buttons[1].left());
     prop_assert!(buttons[1].right() <= buttons[2].left());
+}
+
+/// Checks that the window does not scroll by itself as another tab below the keyboard opens.
+#[proptest(cases = 12)]
+fn the_tabs_are_as_high_whichever_is_open(
+    #[strategy(420.0..1000.0f32)] width: f32,
+    #[strategy(420.0..1000.0f32)] height: f32,
+    #[strategy(0..30usize)] count: usize,
+) {
+    let dir = directory();
+    for i in 0..count {
+        fs::write(dir.path().join(format!("more{i}.json")), "{}").unwrap();
+    }
+    let mut gui = Gui::new(dir.path());
+    for i in 0..count {
+        let path = dir.path().join(format!("more{i}.json"));
+        gui.harness
+            .state_mut()
+            .add_dictionary(path.to_str().unwrap());
+    }
+    gui.harness
+        .state_mut()
+        .set_app(AppSetting::Layout(WindowLayout::Rows));
+    gui.harness.set_size(vec2(width, height));
+    gui.click("Dictionaries");
+    gui.scroll(5000.0);
+    let top = |gui: &Gui| gui.harness.get_by_label("Plugins").rect().top();
+    let before = top(&gui);
+    for tab in ["Lookup", "Plugins", "Strokes", "Messages", "Dictionaries"] {
+        gui.click(tab);
+        prop_assert_eq!(top(&gui), before, "{}", tab);
+    }
 }

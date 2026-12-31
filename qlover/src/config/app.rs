@@ -38,11 +38,11 @@ impl Appearance {
 #[serde(rename_all = "lowercase")]
 pub enum WindowLayout {
     /// Side by side in a window that is wider than high, and one below the other otherwise.
-    #[default]
     Auto,
     /// Side by side, if the window is wide enough.
     Columns,
     /// One below the other.
+    #[default]
     Rows,
 }
 

@@ -147,7 +147,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     let viewport = egui::ViewportBuilder::default()
         .with_title("Qlover")
         .with_icon(eframe::icon_data::from_png_bytes(ICON)?)
-        .with_inner_size([1000.0, 640.0])
+        .with_inner_size([640.0, 800.0])
         .with_min_inner_size([420.0, 320.0]);
     // The bar of the window takes the place of the title bar.
     let viewport = if os == OperatingSystem::Mac {

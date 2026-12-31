@@ -49,7 +49,10 @@ const SMALL_TAB: f32 = 13.0;
 /// Size of the number of unread errors beside the name of their tab.
 const ERROR_COUNT: f32 = 10.0;
 
-/// Shortest that the log gets before the window scrolls.
+/// Shortest that the tabs below the board get before the window scrolls.
+const MIN_TABS: f32 = 300.0;
+
+/// Shortest that the log gets.
 const MIN_LOG: f32 = 120.0;
 
 /// Shortcut that quits on macOS, even if closing the window does not.
@@ -124,7 +127,9 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
             ScrollArea::vertical().show(ui, |ui| {
                 let bottom = ui.cursor().top() + height;
                 draw_board(app, ui);
-                lookup_focus = draw_tabs(app, ui, bottom, false);
+                // Their height does not depend on what they hold, which would scroll the window.
+                let bottom = bottom.max(ui.cursor().top() + MIN_TABS);
+                lookup_focus = draw_tabs(app, ui, bottom);
             });
             return;
         }
@@ -136,7 +141,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
                 });
             let right = &mut columns[1];
             let bottom = right.cursor().top() + height;
-            lookup_focus = draw_tabs(app, right, bottom, true);
+            lookup_focus = draw_tabs(app, right, bottom);
         });
     });
     // Strokes made in another application belong to its text.
@@ -254,11 +259,10 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
         .text(at, egui::Align2::LEFT_BOTTOM, count, font, bad);
 }
 
-/// Draws the open tab with the names of all, down to a height of the window. In a window that
-/// scrolls as a whole, the dictionaries and plugins do not scroll by themselves.
+/// Draws the open tab with the names of all, down to a height of the window, to which it scrolls.
 ///
 /// Returns the field of the lookup with the focus.
-fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<EntryField> {
+fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
     if app.log_tab == LogTab::Messages {
         app.unread_errors = 0;
     }
@@ -268,9 +272,9 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
         draw_tab_row(ui, CARD_MARGIN, 5, |ui| draw_tab_names(app, ui, narrow));
         let mut focus = None;
         match app.log_tab {
-            LogTab::Lookup => focus = draw_lookup(app, ui, bottom, scrolls),
-            LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
-            LogTab::Plugins => draw_plugins_tab(app, ui, bottom, scrolls),
+            LogTab::Lookup => focus = draw_lookup(app, ui, bottom),
+            LogTab::Dictionaries => draw_dictionaries(app, ui, bottom),
+            LogTab::Plugins => draw_plugins_tab(app, ui, bottom),
             LogTab::Strokes => draw_strokes(app, ui, bottom),
             LogTab::Messages => draw_messages(app, ui, bottom),
         }

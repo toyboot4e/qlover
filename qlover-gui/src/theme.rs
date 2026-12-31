@@ -42,6 +42,9 @@ pub(crate) struct Palette {
     pub bad: Color32,
 }
 
+/// Seconds that the pointer rests on something before its hint shows.
+const HINT_DELAY: f32 = 0.15;
+
 /// Colors on dark backgrounds.
 const DARK: Palette = Palette {
     background: Color32::from_rgb(0x14, 0x16, 0x1c),
@@ -143,6 +146,7 @@ pub(crate) fn apply(ctx: &Context) {
     ctx.set_visuals_of(Theme::Light, LIGHT.visuals(Visuals::light()));
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = vec2(8.0, 8.0);
+        style.interaction.tooltip_delay = HINT_DELAY;
         style.spacing.combo_width = crate::view::widgets::DROP_DOWN_WIDTH;
         style.spacing.window_margin = Margin::same(14);
         // Buttons and text fields are as high as a row, `view::ROW`.

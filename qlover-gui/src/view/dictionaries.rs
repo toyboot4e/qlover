@@ -37,25 +37,19 @@ const WIDE_PATH: f32 = 430.0;
 /// Room for the lock of a read-only dictionary.
 const LOCK_WIDTH: f32 = 18.0;
 
-/// Draws the dictionaries down to a height of the window, and the controls to add one. They scroll
-/// by themselves unless the window does.
-pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
+/// Draws the dictionaries down to a height of the window, and the controls to add one, to
+/// which they scroll.
+pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     let height = height_left(ui, bottom);
-    let draw = |app: &mut App, ui: &mut Ui| {
-        ui.weak("The first one with the longest outline wins");
-        draw_dictionary_list(app, ui);
-        draw_new_dictionary(app, ui);
-    };
-    if !scrolls {
-        ui.set_min_height(height);
-        draw(app, ui);
-        return;
-    }
     let mut child = fixed_area(ui, height);
     ScrollArea::vertical()
         .id_salt(LogTab::Dictionaries)
         .auto_shrink(false)
-        .show(&mut child, |ui| draw(app, ui));
+        .show(&mut child, |ui| {
+            ui.weak("The first one with the longest outline wins");
+            draw_dictionary_list(app, ui);
+            draw_new_dictionary(app, ui);
+        });
 }
 
 /// Row that the user drags in a list.

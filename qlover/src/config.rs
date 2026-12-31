@@ -32,7 +32,7 @@
 //!
 //! [app]
 //! appearance = "system"
-//! layout = "auto"
+//! layout = "rows"
 //! always_on_top = false
 //! start_minimized = false
 //! keep_running = true

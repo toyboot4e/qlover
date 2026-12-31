@@ -130,16 +130,15 @@ pub(crate) enum PluginsAction<'a> {
     Install,
 }
 
-/// Draws the plugins down to a height of the window. They scroll by themselves unless the window
-/// does.
-pub(super) fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) {
+/// Draws the plugins down to a height of the window, to which they scroll.
+pub(super) fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32) {
     let height = height_left(ui, bottom);
     let dirs = app.session.config().plugins_dirs();
     let installing = app.is_installing();
     let updating = app.is_updating();
     let plugins = app.session.plugins().to_vec();
     let errors = app.session.plugin_errors().to_vec();
-    let mut draw = |ui: &mut Ui| {
+    let draw = |ui: &mut Ui| {
         let action = draw_plugins(ui, &plugins, &errors, &dirs, installing);
         let install = draw_plugin_install(ui, &mut app.plugin_url, installing, updating);
         // The welcome tells it already.
@@ -159,16 +158,11 @@ pub(super) fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32, scrolls:
         let folder = draw_plugin_folders(ui, &dirs);
         install.or(action).or(folder)
     };
-    let action = if scrolls {
-        ScrollArea::vertical()
-            .id_salt(LogTab::Plugins)
-            .auto_shrink(false)
-            .show(&mut fixed_area(ui, height), draw)
-            .inner
-    } else {
-        ui.set_min_height(height);
-        draw(ui)
-    };
+    let action = ScrollArea::vertical()
+        .id_salt(LogTab::Plugins)
+        .auto_shrink(false)
+        .show(&mut fixed_area(ui, height), draw)
+        .inner;
     match action {
         Some(PluginsAction::Update(dir)) => app.update_plugins(dir.map(folder_name)),
         Some(PluginsAction::Reinstall(dir)) => {

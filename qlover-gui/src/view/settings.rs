@@ -68,20 +68,9 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
             let sides = Margin::symmetric(CARD_MARGIN as i8, 0);
             Frame::new().inner_margin(sides).show(ui, |ui| {
-                let mut rest = ui.available_rect_before_wrap();
                 draw_tab_row(ui, 0.0, SettingsPage::ALL.len(), |ui| {
-                    draw_page_names(app, ui);
-                    rest.min.x = ui.cursor().left() + CARD_MARGIN;
+                    draw_page_names(app, ui)
                 });
-                rest.max.y = ui.min_rect().bottom();
-                let layout = Layout::right_to_left(Align::Center);
-                let area = egui::UiBuilder::new().max_rect(rest).layout(layout);
-                let mut end = ui.new_child(area);
-                let close = end.button("×");
-                set_label(&end, &close, "Close settings");
-                if close.on_hover_text("Close (Esc)").clicked() {
-                    app.show_settings = false;
-                }
             });
             ScrollArea::vertical()
                 .id_salt(app.settings_page)

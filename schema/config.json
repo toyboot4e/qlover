@@ -32,7 +32,7 @@
               "$ref": "#/definitions/WindowLayout"
             }
           ],
-          "default": "auto",
+          "default": "rows",
           "description": "Places of the keyboard and the tabs in the window."
         },
         "start_minimized": {
