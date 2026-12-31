@@ -8,7 +8,7 @@ use super::{CARD_MARGIN, ROW, TAB_FADE, TAB_FILL, TAB_LINE, palette};
 const CHOICE_MARGIN: f32 = 3.0;
 
 /// Radius of the corners of that color.
-const CHOICE_CORNER: f32 = 6.0;
+pub(super) const CHOICE_CORNER: f32 = 6.0;
 
 /// Draws a checkbox that is alone in its row, all of which can be clicked and lights up.
 pub(in crate::view) fn check_row(ui: &mut Ui, on: &mut bool, label: &str) -> egui::Response {

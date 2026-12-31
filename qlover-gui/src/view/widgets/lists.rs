@@ -2,7 +2,10 @@
 
 use eframe::egui::{self, Key, Modifiers, RichText, Ui, vec2};
 
-use super::{ROW, button_text_width, hide_frames, palette, set_label, soft_control};
+use super::{
+    CHOICE_CORNER, ROW, button_text_width, fill_row, focus_stroke, hide_frames, palette, set_label,
+    soft_control,
+};
 use crate::type_ahead::TypeAhead;
 
 /// Largest height of a list that drops down, which holds the keyboards to display without
@@ -21,6 +24,9 @@ pub(crate) const DROP_DOWN_WIDTH: f32 = 320.0;
 
 /// Space between the name of a list and what is selected, in its field.
 const NAME_GAP: f32 = 12.0;
+
+/// Space between a field without padding and the line around it while it has the focus.
+const FOCUS_MARGIN: f32 = 3.0;
 
 /// Narrowest that a list drops down.
 pub(in crate::view) const LIST_WIDTH: f32 = 128.0;
@@ -44,13 +50,15 @@ pub(in crate::view) fn drop_down(
     items: impl FnOnce(&mut Ui),
 ) -> egui::Response {
     let full = drop_down_width(ui, &selected);
-    show_list(ui, id, (selected.clone().into(), full), selected, items)
+    soft_control(ui, false, |ui| {
+        show_list(ui, id, (selected.clone().into(), full), selected, items)
+    })
 }
 
-/// Draws a list as [`drop_down`] does, whose field starts with its name, so that a click on either
-/// opens it. What is selected starts after a width at least, which aligns it with that of others.
-/// The name is where the text of a label would be.
-pub(in crate::view) fn named_drop_down(
+/// Draws a list that drops down in a row with its name, which opens it anywhere up to the end and
+/// lights up under the pointer. What is selected starts after a width at least, which aligns it
+/// with that of others.
+pub(in crate::view) fn drop_down_row(
     ui: &mut Ui,
     name: &str,
     name_width: f32,
@@ -59,24 +67,31 @@ pub(in crate::view) fn named_drop_down(
 ) -> egui::Response {
     let font = egui::TextStyle::Button.resolve(ui.style());
     let own = button_text_width(ui, name);
+    let start = name_width.max(own) + NAME_GAP;
     let mut text = egui::text::LayoutJob::default();
     let weak = palette(ui).weak;
     text.append(name, 0.0, egui::TextFormat::simple(font.clone(), weak));
     let color = egui::Color32::PLACEHOLDER;
-    let gap = name_width.max(own) - own + NAME_GAP;
-    text.append(&selected, gap, egui::TextFormat::simple(font, color));
-    let full = name_width.max(own) + NAME_GAP + drop_down_width(ui, &selected);
-    let padding = ui.spacing().button_padding.x;
-    let mut area = ui.available_rect_before_wrap();
-    area.set_left(area.left() - padding);
-    let row = egui::Layout::left_to_right(egui::Align::Center);
-    // Its padding is beside the row, which would get wider if it held it.
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(row));
-    child.spacing_mut().combo_width += name_width.max(own) + NAME_GAP;
-    let field = show_list(&mut child, name, (text.into(), full), selected, items);
-    let mut taken = field.rect;
-    taken.set_left(taken.left() + padding);
-    ui.advance_cursor_after_rect(taken);
+    text.append(
+        &selected,
+        start - own,
+        egui::TextFormat::simple(font, color),
+    );
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let field = ui.scope(|ui| {
+        ui.spacing_mut().button_padding.x = 0.0;
+        ui.spacing_mut().combo_width += start;
+        let full = start + drop_down_width(ui, &selected);
+        show_list(ui, name, (text.into(), full), selected, items)
+    });
+    let field = field.inner;
+    fill_row(ui, behind, &field, false);
+    if field.has_focus() {
+        let area = field.rect.expand2(vec2(FOCUS_MARGIN, 0.0));
+        let inside = egui::StrokeKind::Inside;
+        ui.painter()
+            .rect_stroke(area, CHOICE_CORNER, focus_stroke(ui), inside);
+    }
     set_label(ui, &field, name);
     field
 }
@@ -95,18 +110,16 @@ fn show_list(
         ui.set_max_width(ui.available_width().min(ui.spacing().combo_width));
         ui.spacing_mut().combo_width = 0.0;
         hide_frames(ui);
-        soft_control(ui, false, |ui| {
-            egui::ComboBox::from_id_salt(id)
-                .selected_text(text)
-                .truncate()
-                .height(list_height(ui))
-                .popup_style(list)
-                .show_ui(ui, |ui| {
-                    ui.set_min_width(LIST_WIDTH);
-                    items(ui);
-                })
-                .response
-        })
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(text)
+            .truncate()
+            .height(list_height(ui))
+            .popup_style(list)
+            .show_ui(ui, |ui| {
+                ui.set_min_width(LIST_WIDTH);
+                items(ui);
+            })
+            .response
     });
     let field = field.inner;
     if full > field.rect.width() + 0.5 {

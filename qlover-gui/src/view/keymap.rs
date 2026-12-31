@@ -15,8 +15,8 @@ use qlover::{
 use super::{
     board::paint_key,
     widgets::{
-        ActionButton, MAX_KEY, ROW, button_text_width, confirm, draw_items, draw_section_line,
-        from_right, named_drop_down, palette, section_title, show_frames,
+        ActionButton, DENSE_GAP, MAX_KEY, ROW, button_text_width, confirm, draw_items,
+        draw_section_line, drop_down_row, from_right, palette, section_title, show_frames,
     },
 };
 use crate::app::App;
@@ -50,7 +50,7 @@ pub(super) fn choice<'a>(
 
 /// Draws the list of the protocols whose keymap shows, which changes nothing by itself.
 fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
-    named_drop_down(ui, "Protocol", 0.0, shown.label().to_owned(), |ui| {
+    drop_down_row(ui, "Protocol", 0.0, shown.label().to_owned(), |ui| {
         draw_items(ui, |ui, items| {
             for machine in Machine::ALL {
                 if items.draw(ui, machine == shown, machine.label()) {
@@ -75,7 +75,7 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui, name_width: f32) {
     let shown = app.shown_keymaps().system().clone();
     let mut picked = None;
     let selected = keymap_system_name(app, &shown);
-    named_drop_down(ui, "System", name_width, selected, |ui| {
+    drop_down_row(ui, "System", name_width, selected, |ui| {
         draw_items(ui, |ui, items| {
             for system in app.session.systems() {
                 if items.draw(ui, system == shown, keymap_system_name(app, &system)) {
@@ -104,7 +104,9 @@ fn draw_reset_button(app: &mut App, ui: &mut Ui, machine: Machine) {
 /// right of the system the button to go back to its keys.
 fn draw_keymap_lists(app: &mut App, ui: &mut Ui, machine: Machine, has_reset: bool) {
     let name_width = button_text_width(ui, "Protocol");
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
     ui.horizontal(|ui| draw_keymap_machine(app, ui, machine));
+    ui.spacing_mut().item_spacing.y = gap;
     ui.horizontal(|ui| {
         let reset = if has_reset {
             RESET_GAP + button_text_width(ui, RESET) + 2.0 * ui.spacing().button_padding.x
@@ -138,7 +140,9 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
         }
         ui.horizontal(|ui| {
             ui.set_min_height(ROW);
-            ui.label(section_title(ui, &format!("Keys of {}", machine.label())));
+            let system = app.shown_keymaps().system();
+            let title = format!("Keymap of {} for {system}", machine.label());
+            ui.add(egui::Label::new(section_title(ui, &title)).truncate());
         });
         draw_section_line(ui);
     });
