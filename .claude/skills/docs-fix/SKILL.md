@@ -29,7 +29,9 @@ Handle only `//` and `/* */`, not docstrings. Paths limit the work to those file
 2. Run `scripts/list-comments.ts [path...]`. It prints every comment with its file, its line and the line of code below.
 3. Check each comment against the rules. Read the code before changing what a comment claims. When they disagree, find
    out which is right, and report a bug in the code instead of documenting it.
-4. Fix the violations. Leave the other comments unchanged, and change nothing but comments.
+4. Fix the violations. Delete a comment that a reader would not miss, even if it is wrong or unclear, and reword only
+   the others. Never write a claim that you did not confirm. Leave the other comments unchanged, and change nothing but
+   comments.
 5. Run `cargo fmt`, then `cargo clippy --locked --all-targets -- -D warnings`, and fix what they report.
 6. Report each changed comment as before → after, and the claims that you could not confirm.
 
@@ -43,7 +45,9 @@ limit the work to those files.
 3. Check each comment against the rules. Before changing what a comment claims, read the settings around it and what
    they refer to, such as a recipe, a job or a crate. When they disagree, find out which is right, and report a wrong
    setting instead of documenting it.
-4. Fix the violations. Leave the other comments unchanged, and change nothing but comments.
+4. Fix the violations. Delete a comment that a reader would not miss, even if it is wrong or unclear, and reword only
+   the others. Never write a claim that you did not confirm. Leave the other comments unchanged, and change nothing but
+   comments.
 5. Run `hk check <changed files>`, and `just --list` if a `Justfile` changed. Fix what they report. If a file in
    `testdata` or `qlover/src/model/board` changed, run `cargo nextest run` too, as the tests read them.
 6. Report each changed comment as before → after, and the claims that you could not confirm.

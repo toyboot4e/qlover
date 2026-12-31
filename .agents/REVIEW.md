@@ -40,7 +40,8 @@ these additions:
 
 - The comment above a recipe of a `Justfile` is its docstring, which `just --list` prints. Keep one on every public
   recipe. Its first word is a verb, as in "Builds the docs.", and only the last line of it is printed.
-- Say why a setting differs from the default, or what breaks without it. Never restate its name or value.
+- Most settings need no comment. Keep one only for a surprising reason, or for a breakage that is hard to trace back to
+  the setting. Never restate its name or value.
 - Name the tool or platform that a workaround is for, so that a reader can tell when to remove it.
 - Leave comments that tools read, such as `#:schema`, and commented text inside strings and test data.
 

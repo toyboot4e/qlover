@@ -26,7 +26,6 @@ QLOVER_LIBRARY := $(QLOVER_ROOT)/target/$(QLOVER_TARGET)/firmware/libqlover_firm
 OPT_DEFS += -DQLOVER_TABLE_PATH=\"$(QLOVER_TABLE_PATH)\"
 EXTRALDFLAGS += $(QLOVER_LIBRARY)
 
-# `qlover.c` waits for the thread of the engine with `chThdWait`, which ChibiOS has only with this.
 OPT_DEFS += -DCH_CFG_USE_WAITEXIT=TRUE
 
 ifneq ($(QLOVER_FLASH_SIZE),)
