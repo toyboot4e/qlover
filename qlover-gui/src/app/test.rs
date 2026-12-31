@@ -4215,3 +4215,24 @@ fn links_look_like_links() {
     let color = harness.ctx.global_style().visuals.hyperlink_color;
     assert_eq!(underlined(&harness), [("linked".to_owned(), color)]);
 }
+
+/// Checks that all that is in the bar is drawn as high as the tabs of the settings.
+#[test]
+fn the_controls_of_the_bar_are_equally_high() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    let shapes = gui.harness.output().shapes.iter();
+    let heights = shapes.filter_map(|s| match &s.shape {
+        eframe::egui::Shape::Rect(r) if r.rect.top() < 40.0 && r.rect.height() > 20.0 => {
+            Some(r.rect)
+        }
+        _ => None,
+    });
+    // The window and the bar are wider than any control.
+    let controls = heights.filter(|r| r.width() < 400.0).collect::<Vec<_>>();
+    assert!(controls.len() >= 5, "{controls:?}");
+    for control in &controls {
+        assert!((control.height() - 32.0).abs() <= 1.5, "{controls:?}");
+    }
+}

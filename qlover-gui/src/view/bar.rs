@@ -9,13 +9,16 @@ use eframe::egui::{
 use qlover::input::{self, DeviceRow, DeviceStatus, Health};
 
 use super::widgets::{
-    BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, capitalized, draw_items,
+    BAR_MARGIN, DENSE_GAP, DENSE_ROW, LIST_WIDTH, SETTINGS_SHORTCUT, capitalized, draw_items,
     draw_link, is_macos, palette, profile_label, set_label, show_frames, tab_name, tab_padding,
 };
 use crate::app::{App, SettingsPage};
 
 /// Space that the connection has at least in a wide bar, which cuts longer ones.
 const STATUS_WIDTH: f32 = 130.0;
+
+/// Height of all that is in the bar, which is easier to click than a usual [`ROW`](super::widgets::ROW).
+const BAR_ROW: f32 = 32.0;
 
 /// Strength of the color behind what is wrong.
 const PROBLEM_FILL: f32 = 0.15;
@@ -43,7 +46,7 @@ const WINDOW_BUTTONS: f32 = 68.0;
 
 /// Space above that row on macOS, where it centers on the buttons of the window, which are near its
 /// top.
-const MACOS_BAR_TOP: f32 = 4.0;
+const MACOS_BAR_TOP: f32 = 2.0;
 
 /// Space before a device, which tells it from its kind above.
 const INDENT: f32 = 14.0;
@@ -83,7 +86,7 @@ fn window_buttons(ctx: &egui::Context) -> f32 {
 /// While the settings show, their pages are beside the button that closes them. If there is no room
 /// for all, they replace the rest, most of which the settings have too.
 pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
-    ui.spacing_mut().interact_size.y = ROW;
+    ui.spacing_mut().interact_size.y = BAR_ROW;
     let id = ui.scope_id().with("widths");
     // As they were last drawn: the list of the profiles, the switch and the button of the settings.
     let last = ui.data(|d| d.get_temp::<[f32; 3]>(id)).unwrap_or_default();
@@ -110,17 +113,12 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
             ui.add_space(buttons);
         }
         let draw_pages = |app: &mut App, ui: &mut Ui| {
-            // They fill the bar from its top to its bottom, with their names level with the rest.
-            let (row, _) = ui.allocate_exact_size(vec2(pages, ROW), Sense::hover());
-            let top = bar_top(ui.ctx());
-            let area = egui::UiBuilder::new()
-                .max_rect(row.expand2(vec2(0.0, top)))
-                .layout(Layout::left_to_right(Align::Center));
-            let mut tabs = ui.new_child(area);
-            tabs.spacing_mut().button_padding = vec2(padding, 0.0);
-            tabs.spacing_mut().item_spacing.x = 0.0;
-            tabs.spacing_mut().interact_size.y = ROW + 2.0 * top;
-            draw_page_tabs(app, &mut tabs, BAR_MARGIN - top);
+            let layout = Layout::left_to_right(Align::Center);
+            ui.allocate_ui_with_layout(vec2(pages, BAR_ROW), layout, |ui| {
+                ui.spacing_mut().button_padding = vec2(padding, 0.0);
+                ui.spacing_mut().item_spacing.x = 0.0;
+                draw_page_tabs(app, ui);
+            });
         };
         let only_pages = app.show_settings && !all_fit;
         if only_pages {
@@ -169,20 +167,22 @@ fn page_tabs_width(ui: &Ui, padding: f32) -> f32 {
     SettingsPage::ALL.map(width).iter().sum::<f32>().ceil()
 }
 
-/// Lets a control of the bar be clicked from the top of the bar to its bottom, as the tabs are.
+/// Lets a control of the bar be clicked from the top of the bar to its bottom.
 fn fill_bar(ui: &Ui, control: &egui::Response) {
     let mut area = control.rect;
-    let row = egui::Rangef::point(area.center().y).expand(ROW / 2.0);
+    let row = egui::Rangef::point(area.center().y).expand(BAR_ROW / 2.0);
     area.min.y = row.min - bar_top(ui.ctx());
     area.max.y = row.max + BAR_MARGIN;
     // The area that a widget was last given is the one that it is clicked in.
     ui.interact(area, control.id, control.sense);
 }
 
-/// Draws the names of the pages of the settings, whose tabs go on `below` their row.
-fn draw_page_tabs(app: &mut App, ui: &mut Ui, below: f32) {
+/// Draws the names of the pages of the settings.
+fn draw_page_tabs(app: &mut App, ui: &mut Ui) {
     for page in SettingsPage::ALL {
-        if tab_name(ui, page == app.settings_page, false, below, page.label()).clicked() {
+        let tab = tab_name(ui, page == app.settings_page, false, page.label());
+        fill_bar(ui, &tab);
+        if tab.clicked() {
             app.settings_page = page;
         }
     }

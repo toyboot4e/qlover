@@ -18,7 +18,7 @@ pub(super) const ROW: f32 = 28.0;
 pub(super) const MAX_KEY: f32 = 46.0;
 
 /// Space above and below the row of the bar.
-pub(super) const BAR_MARGIN: f32 = 10.0;
+pub(super) const BAR_MARGIN: f32 = 8.0;
 
 /// Height of a row of settings without buttons, which are close to each other as they are one list.
 pub(super) const DENSE_ROW: f32 = 22.0;
@@ -472,12 +472,10 @@ pub(super) fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui))
 
 /// Draws the name of a tab as high as the row of its [`Ui`], which is filled and underlined if the
 /// tab is open and lights up under the pointer. The `first` one is in the corner of the card.
-/// The tab goes on `below` the row, where it can be clicked too.
 pub(super) fn tab_name<'a>(
     ui: &mut Ui,
     open: bool,
     first: bool,
-    below: f32,
     text: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
     let colors = palette(ui);
@@ -496,10 +494,6 @@ pub(super) fn tab_name<'a>(
         .stroke(egui::Stroke::NONE);
     let name = ui.add(name);
     let mut area = name.rect;
-    if below > 0.0 {
-        area.max.y += below;
-        ui.interact(area, name.id, name.sense);
-    }
     let painter = ui.painter();
     // Between two pixels, the line would look thinner under some names than under others.
     let pixel = 1.0 / ui.pixels_per_point();

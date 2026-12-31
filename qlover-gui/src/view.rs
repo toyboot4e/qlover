@@ -160,7 +160,7 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
     }
     let mut tab = |app: &mut App, tab, text: RichText| {
         let first = tab == LogTab::Lookup;
-        let button = tab_name(ui, app.log_tab == tab, first, 0.0, text);
+        let button = tab_name(ui, app.log_tab == tab, first, text);
         if button.clicked() {
             app.log_tab = tab;
             app.focus_lookup = tab == LogTab::Lookup;

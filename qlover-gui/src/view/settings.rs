@@ -94,7 +94,7 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
     let shown = app.settings_section.unwrap_or(sections[0]);
     draw_tab_row(ui, raise, |ui| {
         for section in sections {
-            if tab_name(ui, section == shown, false, 0.0, section).clicked() {
+            if tab_name(ui, section == shown, false, section).clicked() {
                 app.settings_section = Some(section);
             }
         }

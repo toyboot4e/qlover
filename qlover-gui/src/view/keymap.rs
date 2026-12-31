@@ -88,7 +88,7 @@ pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
     let raise = ui.spacing().item_spacing.y;
     draw_tab_row(ui, raise, |ui| {
         for other in Machine::ALL {
-            if tab_name(ui, other == machine, false, 0.0, other.label()).clicked() {
+            if tab_name(ui, other == machine, false, other.label()).clicked() {
                 app.keymap_machine = Some(other);
             }
         }
