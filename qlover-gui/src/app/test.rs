@@ -1826,6 +1826,7 @@ fn a_profile_is_copied_then_removed_once_confirmed() {
     ] {
         gui.click("Remove…");
         assert!(gui.shows("Remove work?"));
+        assert!(gui.shows("This cannot be undone."));
         cancel(&mut gui);
         assert!(!gui.shows("Remove work?"));
         assert_eq!(names(&gui), ["default", "quiet", "work"]);
@@ -1833,7 +1834,7 @@ fn a_profile_is_copied_then_removed_once_confirmed() {
     gui.click("Remove…");
     gui.click("Remove");
     assert_eq!(gui.app().session.profile_name(), "default");
-    assert!(!gui.shows("Its dictionary files stay"));
+    assert!(!gui.shows("This cannot be undone."));
     assert_eq!(names(&Gui::new(dir.path())), ["default", "quiet"]);
     gui.click("Settings");
     gui.pick("Profile", "quiet");

@@ -951,7 +951,7 @@ fn window_content(app: &App, window: &Window) -> Content {
                     Line::from(vec!["Remove ".into(), name.clone().bold(), "?".into()]),
                     None,
                 ),
-                text_line("Its settings are lost. Its dictionary files stay."),
+                text_line("Its settings are lost. This cannot be undone."),
             ];
             ("Remove profile", lines, vec![enter("remove"), BACK])
         }

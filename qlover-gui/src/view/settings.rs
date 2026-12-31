@@ -28,7 +28,7 @@ use super::{
 use crate::app::{App, SettingsPage};
 
 /// Note beside the heading of settings that do nothing for Gemini PR, which names the others.
-pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards";
+pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards only";
 
 /// Page of the source code.
 const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";

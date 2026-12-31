@@ -18,7 +18,7 @@ pub(super) fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
     }
     let title = format!("Remove {}?", app.session.profile_name());
     let answer = confirm(ctx, "remove profile", &title, "Remove", |ui| {
-        ui.label("Its settings are lost. Its dictionary files stay.");
+        ui.label("Its settings are lost.");
     });
     match answer {
         Some(true) => app.remove_profile(),

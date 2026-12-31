@@ -962,6 +962,7 @@ pub(super) fn confirm(
         ui.set_width(CONFIRM_WIDTH);
         let closes = draw_window_heading(ui, title);
         contents(ui);
+        ui.label("This cannot be undone.");
         let (acts, cancels) = draw_answers(ui, "Cancel", |ui| {
             let act = RichText::new(act).color(palette(ui).bad);
             ui.button(act).clicked()

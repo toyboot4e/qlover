@@ -13,7 +13,7 @@ source: qlover-tui/src/view/test.rs
 "│         ▀▀╭ Remove profile ──────────────────────────────────────────────────────────╮           │"
 "│           │                                                                          │           │"
 "╰───────────│  Remove default?                                                         │           │"
-"╭ Dictionari│  Its settings are lost. Its dictionary files stay.                       │           │"
+"╭ Dictionari│  Its settings are lost. This cannot be undone.                           │           │"
 "│ ● user.jso│                                                                          │           │"
 "│ ● main.jso╰──────────────────────────────────────────────── enter: remove  esc: back ╯           │"
 "╰─────────────────────────────────────────╯│                                                       │"
