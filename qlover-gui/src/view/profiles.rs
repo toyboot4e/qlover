@@ -3,8 +3,8 @@
 use eframe::egui::{self, Align, Id, Key, Layout, Modifiers, RichText, Sense, TextEdit, Ui, vec2};
 
 use super::widgets::{
-    DENSE_GAP, ROW, Radio, confirm, entered, field_margin, focus_field, framed_field, palette,
-    profile_label, set_label,
+    DENSE_GAP, ROW, Radio, confirm, entered, field_margin, focus_field, framed_field,
+    paint_shown_row, palette, profile_label, set_label,
 };
 use crate::app::{App, NamedProfile, ProfileToName};
 
@@ -32,7 +32,9 @@ struct DraggedProfile(usize);
 
 /// Draws the choice of the profile, and the controls to add one, rename it in its place, make it
 /// the default, clone and remove it.
-pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui) {
+///
+/// The row of the profile in use is filled, up to its settings if these are `beside` the list.
+pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui, beside: bool) {
     ui.spacing_mut().interact_size.y = ROW;
     let mut named = app.named_profile.take();
     let mut finished = None;
@@ -49,6 +51,10 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui) {
     let (mut save, mut remove) = (false, false);
     ui.spacing_mut().item_spacing.y = DENSE_GAP;
     for (i, name) in names.iter().enumerate() {
+        let is_shown = *name == shown;
+        if is_shown {
+            paint_shown_row(ui, beside);
+        }
         let is_named = |p: &&mut NamedProfile| match &p.profile {
             ProfileToName::Old(old) => old == name,
             ProfileToName::New { .. } => false,
@@ -59,7 +65,6 @@ pub(super) fn draw_profiles(app: &mut App, ui: &mut Ui) {
             buttons.push(field);
             continue;
         }
-        let is_shown = *name == shown;
         let size = vec2(ui.available_width(), ROW);
         let layout = Layout::left_to_right(Align::Center);
         let button = ui.allocate_ui_with_layout(size, layout, |ui| {

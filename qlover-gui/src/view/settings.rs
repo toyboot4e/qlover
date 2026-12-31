@@ -105,7 +105,7 @@ fn draw_page_names(app: &mut App, ui: &mut Ui) {
 fn draw_profiles_page(app: &mut App, ui: &mut Ui) {
     let inside = ui.available_rect_before_wrap();
     if inside.width() < WIDE_PROFILES {
-        ui.scope(|ui| draw_profiles(app, ui));
+        ui.scope(|ui| draw_profiles(app, ui, false));
         ui.add_space(CARD_MARGIN - ui.spacing().item_spacing.y);
         draw_card_line(ui, inside.with_max_y(ui.cursor().top()));
         draw_profile_settings(app, ui, 0.0);
@@ -114,7 +114,7 @@ fn draw_profiles_page(app: &mut App, ui: &mut Ui) {
     let line = inside.left() + PROFILE_LIST + CARD_MARGIN;
     let column = |area| egui::UiBuilder::new().max_rect(area);
     let mut list = ui.new_child(column(inside.with_max_x(line - CARD_MARGIN)));
-    draw_profiles(app, &mut list);
+    draw_profiles(app, &mut list, true);
     let mut settings = ui.new_child(column(inside.with_min_x(line + CARD_MARGIN)));
     draw_profile_settings(app, &mut settings, CARD_MARGIN);
     let bottom = list.min_rect().bottom().max(settings.min_rect().bottom());
