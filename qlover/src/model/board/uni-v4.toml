@@ -1,0 +1,10 @@
+name = "Uni v4"
+machine = "plover-hid"
+rows = [
+    { x = 0, y = 0, keys = "S1- T- P- H- *1" },
+    { x = 6, y = 0, keys = "*3 -F -P -L -T -D" },
+    { x = 0, y = 1, keys = "S2- K- W- R- *2" },
+    { x = 6, y = 1, keys = "*4 -R -B -G -S -Z" },
+    { x = 2, y = 2.5, keys = "#1 A- O-" },
+    { x = 6, y = 2.5, keys = "-E -U #2" },
+]

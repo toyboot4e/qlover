@@ -1,16 +1,16 @@
 //! Places of steno keys on a drawn keyboard, for showing strokes.
 
+mod file;
 #[cfg(test)]
 mod test;
 
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 
+use self::file::DrawnKeyboard;
 use crate::{
-    input::{
-        Machine,
-        keyboard::{KEYS, SPACE},
-        plover_hid,
-    },
+    input::{Machine, keyboard::SPACE, plover_hid},
     model::{
         keymap::DeviceKeys,
         keys::{KeySide, LetterWithSide, StenoKeyboardLayout},
@@ -106,54 +106,52 @@ impl BoardShape {
 
     /// Returns the kind of device that the drawn keyboard is, whose keymap its keys show.
     pub fn machine(self) -> Machine {
-        match self {
-            Self::StenoMachine | Self::UniV4 | Self::Polyglot | Self::Asterisk => {
-                Machine::PloverHid
-            }
-            Self::Mejiro31 => Machine::GeminiPr,
-            Self::Keyboard => Machine::Keyboard,
-        }
+        self.drawn().map_or(Machine::PloverHid, |k| k.machine)
     }
 
     /// Returns what a user interface calls the shape.
     pub fn label(self) -> &'static str {
-        match self {
-            Self::StenoMachine => "Steno machine",
-            Self::UniV4 => "Uni v4",
-            Self::Polyglot => "Polyglot",
-            Self::Asterisk => "Asterisk",
-            Self::Mejiro31 => "Mejiro 31",
-            Self::Keyboard => "Keyboard",
-        }
+        self.drawn().map_or("Steno machine", |k| &k.name)
     }
 
-    /// Returns the steno key of each key of the device, by its index in a [`DeviceKeymap`], or
-    /// `None` for [`BoardShape::StenoMachine`], which stands for no single device.
-    fn keys(self, keymap: &DeviceKeymap) -> Option<Vec<(Option<usize>, Place)>> {
-        let named = match self {
-            Self::StenoMachine => return None,
-            Self::UniV4 => uni_v4(),
-            Self::Polyglot => polyglot(),
-            Self::Asterisk => asterisk(),
-            Self::Mejiro31 => mejiro_31(),
-            Self::Keyboard => {
-                let keys = keyboard().into_iter();
-                let keys = keys.map(|(bit, place)| (bit, keymap.keyboard[bit], place));
-                return Some(
-                    keys.filter(|&(bit, index, _)| bit != SPACE || index.is_some())
-                        .map(|(_, index, place)| (index, place))
-                        .collect(),
-                );
-            }
-        };
-        let index = |name| keymap.hid[plover_hid::key_bit(name)?];
-        let keys = named.into_iter();
-        Some(
-            keys.map(|(name, place)| (name.and_then(index), place))
-                .collect(),
-        )
+    /// Returns the keyboard, or `None` for [`BoardShape::StenoMachine`], which stands for no single
+    /// device and lies as the keys of the system.
+    fn drawn(self) -> Option<&'static DrawnKeyboard> {
+        match self {
+            Self::StenoMachine => None,
+            Self::UniV4 => Some(&UNI_V4),
+            Self::Polyglot => Some(&POLYGLOT),
+            Self::Asterisk => Some(&ASTERISK),
+            Self::Mejiro31 => Some(&MEJIRO_31),
+            Self::Keyboard => Some(&KEYBOARD),
+        }
     }
 }
+
+/// Reads a keyboard that is built in.
+fn builtin(text: &str) -> DrawnKeyboard {
+    DrawnKeyboard::from_toml(text).unwrap_or_else(|e| unreachable!("the file is valid: {e}"))
+}
+
+/// Keyboard of [`BoardShape::UniV4`].
+static UNI_V4: LazyLock<DrawnKeyboard> =
+    LazyLock::new(|| builtin(include_str!("board/uni-v4.toml")));
+
+/// Keyboard of [`BoardShape::Polyglot`].
+static POLYGLOT: LazyLock<DrawnKeyboard> =
+    LazyLock::new(|| builtin(include_str!("board/polyglot.toml")));
+
+/// Keyboard of [`BoardShape::Asterisk`].
+static ASTERISK: LazyLock<DrawnKeyboard> =
+    LazyLock::new(|| builtin(include_str!("board/asterisk.toml")));
+
+/// Keyboard of [`BoardShape::Mejiro31`].
+static MEJIRO_31: LazyLock<DrawnKeyboard> =
+    LazyLock::new(|| builtin(include_str!("board/mejiro-31.toml")));
+
+/// Keyboard of [`BoardShape::Keyboard`].
+static KEYBOARD: LazyLock<DrawnKeyboard> =
+    LazyLock::new(|| builtin(include_str!("board/keyboard.toml")));
 
 /// Places plain keys next to each other from a place on.
 fn row(
@@ -166,133 +164,6 @@ fn row(
         .map(move |(i, &name)| (Some(name), Place::key(x + i * KEY, y)))
 }
 
-/// Returns the keys of a Uni v4.
-fn uni_v4() -> Vec<(Option<&'static str>, Place)> {
-    const RIGHT: u16 = 6 * KEY;
-    const THUMBS: u16 = 2 * KEY + KEY / 2;
-    [
-        row(0, 0, &["S1-", "T-", "P-", "H-", "*1"]),
-        row(RIGHT, 0, &["*3", "-F", "-P", "-L", "-T", "-D"]),
-        row(0, KEY, &["S2-", "K-", "W-", "R-", "*2"]),
-        row(RIGHT, KEY, &["*4", "-R", "-B", "-G", "-S", "-Z"]),
-        row(2 * KEY, THUMBS, &["#1", "A-", "O-"]),
-        row(RIGHT, THUMBS, &["-E", "-U", "#2"]),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
-}
-
-/// Returns the keys of a Polyglot.
-fn polyglot() -> Vec<(Option<&'static str>, Place)> {
-    const RIGHT: u16 = 7 * KEY;
-    const THUMBS: u16 = 3 * KEY;
-    // Keys that type or switch modes instead of stroking: the left column and the third row.
-    let others = [(0, 0), (0, KEY)]
-        .into_iter()
-        .chain((0..6).flat_map(|i| [(i * KEY, 2 * KEY), (RIGHT + i * KEY, 2 * KEY)]))
-        .map(|(x, y)| (None, Place::key(x, y)));
-    [
-        row(KEY, 0, &["S1-", "T-", "P-", "H-", "*1"]),
-        row(RIGHT, 0, &["*3", "-F", "-P", "-L", "-T", "-D"]),
-        row(KEY, KEY, &["S2-", "K-", "W-", "R-", "*2"]),
-        row(RIGHT, KEY, &["*4", "-R", "-B", "-G", "-S", "-Z"]),
-        row(3 * KEY, THUMBS, &["#1", "A-", "O-"]),
-        row(RIGHT, THUMBS, &["-E", "-U", "#2"]),
-    ]
-    .into_iter()
-    .flatten()
-    .chain(others)
-    .collect()
-}
-
-/// Returns the keys of an Asterisk, with a number bar over four keys of each hand.
-fn asterisk() -> Vec<(Option<&'static str>, Place)> {
-    const RIGHT: u16 = 8 * KEY;
-    const THUMBS: u16 = 3 * KEY + KEY / 2;
-    let bar = |name, x| {
-        let place = Place {
-            width: 4 * KEY,
-            ..Place::key(x, 0)
-        };
-        (Some(name), place)
-    };
-    let star = |name, x| {
-        let place = Place {
-            height: 2 * KEY,
-            ..Place::key(x, KEY)
-        };
-        (Some(name), place)
-    };
-    [
-        row(0, KEY, &["S1-", "T-", "P-", "H-"]),
-        row(RIGHT, KEY, &["-F", "-P", "-L", "-T", "-D"]),
-        row(0, 2 * KEY, &["S2-", "K-", "W-", "R-"]),
-        row(RIGHT, 2 * KEY, &["-R", "-B", "-G", "-S", "-Z"]),
-        row(3 * KEY, THUMBS, &["A-", "O-"]),
-        row(RIGHT - KEY, THUMBS, &["-E", "-U"]),
-    ]
-    .into_iter()
-    .flatten()
-    .chain([
-        bar("#1", 0),
-        bar("#2", RIGHT),
-        star("*1", 4 * KEY),
-        star("*3", RIGHT - KEY),
-    ])
-    .collect()
-}
-
-/// Returns the keys of a Mejiro 31.
-fn mejiro_31() -> Vec<(Option<&'static str>, Place)> {
-    const RIGHT: u16 = 7 * KEY;
-    const THUMBS: u16 = 2 * KEY + KEY / 2;
-    const VOWELS: u16 = THUMBS + KEY;
-    let wide = |name, x| {
-        let place = Place {
-            width: 2 * KEY,
-            ..Place::key(x, THUMBS)
-        };
-        (Some(name), place)
-    };
-    // The key in the middle switches the layers of the device.
-    let layer = (None, Place::key(6 * KEY, VOWELS));
-    [
-        row(0, 0, &["#1", "S1-", "T-", "P-", "H-", "*1"]),
-        row(RIGHT, 0, &["*3", "-F", "-P", "-L", "-T", "-D"]),
-        row(0, KEY, &["#2", "S2-", "K-", "W-", "R-", "*2"]),
-        row(RIGHT, KEY, &["*4", "-R", "-B", "-G", "-S", "-Z"]),
-        row(4 * KEY, VOWELS, &["A-", "O-"]),
-        row(RIGHT, VOWELS, &["-E", "-U"]),
-    ]
-    .into_iter()
-    .flatten()
-    .chain([wide("#3", 4 * KEY), wide("#4", RIGHT), layer])
-    .collect()
-}
-
-/// Returns the [`KEYS`] of a US keyboard and the space bar, by their bits.
-fn keyboard() -> Vec<(usize, Place)> {
-    // Keys of each row and the offset of its first one.
-    const ROWS: [(&str, u16); 4] = [
-        ("1234567890-=", 0),
-        ("qwertyuiop[]\\", KEY / 2),
-        ("asdfghjkl;'", 3 * KEY / 4),
-        ("zxcvbnm,./", KEY + KEY / 4),
-    ];
-    let space = Place {
-        width: 6 * KEY,
-        ..Place::key(3 * KEY, 4 * KEY)
-    };
-    let keys = KEYS.iter().enumerate().filter_map(|(bit, &(c, _))| {
-        (0..).zip(ROWS).find_map(|(y, (keys, x))| {
-            let column = u16::try_from(keys.chars().position(|k| k == c)?).ok()?;
-            Some((bit, Place::key(x + column * KEY, y * KEY)))
-        })
-    });
-    keys.chain([(SPACE, space)]).collect()
-}
-
 /// Returns every key of a [`Machine`] by its bit, with a place to show it at.
 ///
 /// Those of a keyboard lie as on a US one. The other machines come in many shapes, so theirs lie as
@@ -301,7 +172,8 @@ pub fn key_places(machine: Machine) -> Vec<(usize, Place)> {
     const RIGHT: u16 = 7 * KEY;
     const COLUMNS: u16 = 12;
     if machine == Machine::Keyboard {
-        return keyboard();
+        let keys = KEYBOARD.keys.iter();
+        return keys.filter_map(|k| Some((k.bit?, k.place))).collect();
     }
     let mut keys = [
         row(0, 0, &["#1", "#2", "#3", "#4", "#5", "#6"]),
@@ -332,7 +204,7 @@ pub fn key_places(machine: Machine) -> Vec<(usize, Place)> {
 pub struct DeviceKeymap {
     /// Steno key of each bit of a Plover HID report.
     hid: [Option<usize>; 64],
-    /// Steno key of each of [`KEYS`], and of the space bar.
+    /// Steno key of each key of [`Machine::Keyboard`], by its bit.
     keyboard: [Option<usize>; SPACE + 1],
 }
 
@@ -357,6 +229,14 @@ impl DeviceKeymap {
             keymap.keyboard = std::array::from_fn(index);
         }
         keymap
+    }
+
+    /// Returns the steno key of a key of a machine, by its bit.
+    fn get(&self, machine: Machine, bit: usize) -> Option<usize> {
+        match machine {
+            Machine::Keyboard => self.keyboard[bit],
+            Machine::PloverHid | Machine::GeminiPr => self.hid[machine.hid_bit(bit)?],
+        }
     }
 
     /// Maps the keys of a keyboard as those of Plover HID that they stand for.
@@ -452,14 +332,20 @@ impl Board {
     /// Keys that the keyboard lacks go to a row below it. If any do on a
     /// [`BoardShape::StenoMachine`], all are in one row.
     pub fn new(layout: &StenoKeyboardLayout, keymap: &DeviceKeymap, shape: BoardShape) -> Self {
-        let mut keys = match shape.keys(keymap) {
+        let mut keys = match shape.drawn() {
             None => machine(layout).unwrap_or_default(),
-            Some(keys) => keys
-                .into_iter()
-                .map(|(index, place)| BoardKey {
+            Some(drawn) => drawn
+                .keys
+                .iter()
+                .map(|key| {
+                    let index = key.bit.and_then(|bit| keymap.get(drawn.machine, bit));
+                    (index, key)
+                })
+                .filter(|(index, key)| index.is_some() || !key.optional)
+                .map(|(index, key)| BoardKey {
                     index,
                     letter: index.map_or(' ', |i| layout.keys[i].letter),
-                    place,
+                    place: key.place,
                 })
                 .collect(),
         };

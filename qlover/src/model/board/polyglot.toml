@@ -1,0 +1,13 @@
+name = "Polyglot"
+machine = "plover-hid"
+# The keys without a name type or switch modes instead of stroking.
+rows = [
+    { x = 0, y = 0, keys = "_ S1- T- P- H- *1" },
+    { x = 7, y = 0, keys = "*3 -F -P -L -T -D" },
+    { x = 0, y = 1, keys = "_ S2- K- W- R- *2" },
+    { x = 7, y = 1, keys = "*4 -R -B -G -S -Z" },
+    { x = 0, y = 2, keys = "_ _ _ _ _ _" },
+    { x = 7, y = 2, keys = "_ _ _ _ _ _" },
+    { x = 3, y = 3, keys = "#1 A- O-" },
+    { x = 7, y = 3, keys = "-E -U #2" },
+]

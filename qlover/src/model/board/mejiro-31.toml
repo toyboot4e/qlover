@@ -1,0 +1,12 @@
+name = "Mejiro 31"
+machine = "gemini-pr"
+# The key without a name switches the layers of the device.
+rows = [
+    { x = 0, y = 0, keys = "#1 S1- T- P- H- *1" },
+    { x = 7, y = 0, keys = "*3 -F -P -L -T -D" },
+    { x = 0, y = 1, keys = "#2 S2- K- W- R- *2" },
+    { x = 7, y = 1, keys = "*4 -R -B -G -S -Z" },
+    { x = 4, y = 2.5, width = 2, keys = "#3" },
+    { x = 7, y = 2.5, width = 2, keys = "#4" },
+    { x = 4, y = 3.5, keys = "A- O- _ -E -U" },
+]

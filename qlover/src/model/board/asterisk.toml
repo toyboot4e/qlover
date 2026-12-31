@@ -1,0 +1,14 @@
+name = "Asterisk"
+machine = "plover-hid"
+rows = [
+    { x = 0, y = 0, width = 4, keys = "#1" },
+    { x = 8, y = 0, width = 4, keys = "#2" },
+    { x = 0, y = 1, keys = "S1- T- P- H-" },
+    { x = 4, y = 1, height = 2, keys = "*1" },
+    { x = 7, y = 1, height = 2, keys = "*3" },
+    { x = 8, y = 1, keys = "-F -P -L -T -D" },
+    { x = 0, y = 2, keys = "S2- K- W- R-" },
+    { x = 8, y = 2, keys = "-R -B -G -S -Z" },
+    { x = 3, y = 3.5, keys = "A- O-" },
+    { x = 7, y = 3.5, keys = "-E -U" },
+]
