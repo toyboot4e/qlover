@@ -36,6 +36,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - A text field has its buttons at the right, and enter does what the button that takes the text does (`draw_field_row`).
 - A window or dialog has a heading with a cross, and closes by the cross, the button to cancel or escape. (`draw_window_heading`)
 - The card of the settings hangs from their button, which looks like a tab of it while they are open. (`the_settings_hang_from_their_button`)
+- The profiles and their settings scroll by themselves if they are beside each other, below the names of the sections. (`each_column_of_the_settings_scrolls_by_itself`)
 - The settings close by their button and by escape, once nothing is over them. (`escape_closes_the_settings_after_what_is_over_them`)
 - Tabs are not directly below other tabs. The devices of a keymap are radio buttons.
 - The button that acts is the last one at the right, after the one that cancels or goes back (`draw_answers`). In a confirmation, it is red. (`dialogs_have_the_button_that_acts_last`)

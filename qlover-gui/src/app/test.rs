@@ -3850,7 +3850,9 @@ fn grabbing_a_dictionary_does_not_scroll(
     gui.scroll(scrolled);
     let start = row(&gui, &names[index]).rect().center();
     // Dragging out of what shows does scroll.
-    prop_assume!((120.0..height - 30.0).contains(&start.y));
+    let names = gui.harness.query_by_label("Dictionaries");
+    let top = names.map_or(60.0, |names| names.rect().bottom());
+    prop_assume!((top + 16.0..height - 30.0).contains(&start.y));
     let below = |gui: &Gui| gui.harness.get_by_label("Add builtin").rect();
     let place = below(&gui);
     gui.harness.drag_at(start);
@@ -4663,4 +4665,45 @@ fn the_tabs_are_as_high_whichever_is_open(
         gui.click(tab);
         prop_assert_eq!(top(&gui), before, "{}", tab);
     }
+}
+
+/// Checks that the settings of a profile scroll under their tabs without the list of the profiles.
+#[test]
+fn each_column_of_the_settings_scrolls_by_itself() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Profiles);
+    gui.click("System and chords");
+    gui.harness.set_size(vec2(1000.0, 360.0));
+    gui.run();
+    let top = |gui: &Gui, label: &str| gui.harness.get_by_label(label).rect().top();
+    let still = |gui: &Gui| ["+ New…", "Output"].map(|label| top(gui, label));
+    let (before, first) = (still(&gui), top(&gui, "affixes"));
+    gui.scroll(40.0);
+    assert_eq!(still(&gui), before);
+    assert_eq!(top(&gui, "affixes"), first - 40.0);
+    gui.scroll(5000.0);
+    assert_eq!(still(&gui), before);
+    assert!(gui.shows("Time between repeats (ms)"));
+}
+
+/// Checks that the card of the settings is only as high as what it holds.
+#[test]
+fn short_settings_have_a_short_card() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Profiles);
+    gui.click("Devices");
+    gui.harness.set_size(vec2(1000.0, 900.0));
+    gui.run();
+    let shapes = gui.harness.output().shapes.iter();
+    let cards = shapes.filter_map(|s| match &s.shape {
+        // The window has no round corners.
+        eframe::egui::Shape::Rect(r) if r.corner_radius.sw > 0 && r.rect.width() > 900.0 => {
+            Some(r.rect.height())
+        }
+        _ => None,
+    });
+    let highest = cards.fold(0.0, f32::max);
+    assert!((100.0..500.0).contains(&highest), "{highest}");
 }

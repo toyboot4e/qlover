@@ -45,7 +45,10 @@ pub(crate) struct Palette {
 }
 
 /// Seconds that the pointer rests on something before its hint shows.
-const HINT_DELAY: f32 = 0.15;
+const HINT_DELAY: f32 = 0.05;
+
+/// Seconds that hints, lists and windows take to fade in.
+const FADE: f32 = 0.06;
 
 /// Colors on dark backgrounds.
 const DARK: Palette = Palette {
@@ -151,6 +154,9 @@ pub(crate) fn apply(ctx: &Context) {
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = vec2(8.0, 8.0);
         style.interaction.tooltip_delay = HINT_DELAY;
+        // It would wait for the smoothed speed of the pointer, after the pointer rests.
+        style.interaction.show_tooltips_only_when_still = false;
+        style.animation_time = FADE;
         style.spacing.combo_width = crate::view::widgets::DROP_DOWN_WIDTH;
         style.spacing.window_margin = Margin::same(14);
         // Buttons and text fields are as high as a row, `view::ROW`.

@@ -72,21 +72,19 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
                     draw_page_names(app, ui)
                 });
             });
-            ScrollArea::vertical()
-                .id_salt(app.settings_page)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    let margin = Margin::same(CARD_MARGIN as i8);
-                    Frame::new().inner_margin(margin).show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = gap;
-                        ui.set_width(ui.available_width());
-                        match app.settings_page {
-                            SettingsPage::Profiles => draw_profiles_page(app, ui),
-                            SettingsPage::Keymaps => draw_keymap(app, ui),
-                            SettingsPage::Application => draw_app_settings(app, ui),
-                        }
-                    });
-                });
+            ui.spacing_mut().item_spacing.y = gap;
+            let is_wide = ui.available_width() - 2.0 * CARD_MARGIN >= WIDE_PROFILES;
+            if app.settings_page == SettingsPage::Profiles && is_wide {
+                draw_profile_columns(app, ui);
+                return;
+            }
+            scroll_page(ui, app.settings_page, CARD_MARGIN, |ui| {
+                match app.settings_page {
+                    SettingsPage::Profiles => draw_profiles_page(app, ui),
+                    SettingsPage::Keymaps => draw_keymap(app, ui),
+                    SettingsPage::Application => draw_app_settings(app, ui),
+                }
+            });
         });
     });
     join_card_tab(ui, card.response.rect);
@@ -102,47 +100,88 @@ fn draw_page_names(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Draws the profiles with the settings of the one in use, which are on the right of the list if
-/// there is room, and below it otherwise.
-fn draw_profiles_page(app: &mut App, ui: &mut Ui) {
-    let inside = ui.available_rect_before_wrap();
-    if inside.width() < WIDE_PROFILES {
-        ui.scope(|ui| draw_profiles(app, ui, false));
-        ui.add_space(CARD_MARGIN - ui.spacing().item_spacing.y);
-        draw_card_line(ui, inside.with_max_y(ui.cursor().top()));
-        draw_profile_settings(app, ui, 0.0);
-        return;
-    }
-    let line = inside.left() + PROFILE_LIST + CARD_MARGIN;
-    let column = |area| egui::UiBuilder::new().max_rect(area);
-    let mut list = ui.new_child(column(inside.with_max_x(line - CARD_MARGIN)));
-    draw_profiles(app, &mut list, true);
-    let mut settings = ui.new_child(column(inside.with_min_x(line + CARD_MARGIN)));
-    draw_profile_settings(app, &mut settings, CARD_MARGIN);
-    let bottom = list.min_rect().bottom().max(settings.min_rect().bottom());
-    ui.allocate_rect(inside.with_max_y(bottom), Sense::hover());
-    let height = inside.with_max_y(bottom).y_range().expand(CARD_MARGIN);
-    ui.painter().vline(line, height, (1.0, palette(ui).border));
+/// Draws what scrolls by itself in a part of the card of the settings, `top` below what is above.
+fn scroll_page(ui: &mut Ui, id: impl egui::AsIdSalt, top: f32, contents: impl FnOnce(&mut Ui)) {
+    // The space between rows is not above the first one.
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
+    ScrollArea::vertical()
+        .id_salt(id)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            let margin = Margin {
+                top: top as i8,
+                ..Margin::same(CARD_MARGIN as i8)
+            };
+            Frame::new().inner_margin(margin).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = gap;
+                ui.set_width(ui.available_width());
+                contents(ui);
+            });
+        });
+    ui.spacing_mut().item_spacing.y = gap;
 }
 
-/// Draws the settings of the profile in use, a section at a time, with their tabs `raise` above
-/// where the next row would be.
-fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
+/// Draws the profiles above the settings of the one in use.
+fn draw_profiles_page(app: &mut App, ui: &mut Ui) {
+    let inside = ui.available_rect_before_wrap();
+    ui.scope(|ui| draw_profiles(app, ui, false));
+    ui.add_space(CARD_MARGIN - ui.spacing().item_spacing.y);
+    draw_card_line(ui, inside.with_max_y(ui.cursor().top()));
+    let section = draw_section_names(app, ui);
+    draw_profile_settings(app, ui, section);
+}
+
+/// Draws the profiles on the left of the settings of the one in use. Each scrolls by itself, below
+/// the names of the sections.
+fn draw_profile_columns(app: &mut App, ui: &mut Ui) {
+    let area = ui.available_rect_before_wrap();
+    let line = area.left() + PROFILE_LIST + 2.0 * CARD_MARGIN;
+    let column = |area| egui::UiBuilder::new().max_rect(area);
+    let mut list = ui.new_child(column(area.with_max_x(line)));
+    scroll_page(&mut list, "profiles", CARD_MARGIN, |ui| {
+        draw_profiles(app, ui, true);
+    });
+    let mut settings = ui.new_child(column(area.with_min_x(line)));
+    let gap = std::mem::replace(&mut settings.spacing_mut().item_spacing.y, 0.0);
+    let sides = Margin::symmetric(CARD_MARGIN as i8, 0);
+    let section = Frame::new()
+        .inner_margin(sides)
+        .show(&mut settings, |ui| draw_section_names(app, ui))
+        .inner;
+    settings.spacing_mut().item_spacing.y = gap;
+    scroll_page(&mut settings, section, gap, |ui| {
+        draw_profile_settings(app, ui, section);
+    });
+    let bottom = list.min_rect().bottom().max(settings.min_rect().bottom());
+    let area = area.with_max_y(bottom);
+    ui.allocate_rect(area, Sense::hover());
+    ui.painter()
+        .vline(line, area.y_range(), (1.0, palette(ui).border));
+}
+
+/// Draws the names of the sections of the settings of a profile. Returns the open one.
+fn draw_section_names(app: &mut App, ui: &mut Ui) -> &'static str {
     let mut settings = app.session.settings();
     settings.retain(|setting| !is_elsewhere(setting));
     let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
     sections.dedup();
     let shown = app.settings_section.unwrap_or(sections[0]);
-    draw_tab_row(ui, raise, sections.len(), |ui| {
+    draw_tab_row(ui, 0.0, sections.len(), |ui| {
         for section in sections {
             if tab_name(ui, section == shown, false, section).clicked() {
                 app.settings_section = Some(section);
             }
         }
     });
+    shown
+}
+
+/// Draws the settings of the profile in use in a section.
+fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
+    let mut settings = app.session.settings();
+    settings.retain(|setting| !is_elsewhere(setting) && setting.section() == section);
     ui.spacing_mut().interact_size.y = ROW;
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
-    settings.retain(|setting| setting.section() == shown);
     if settings.iter().any(|s| matches!(s, Setting::LogStrokes(_))) {
         draw_log_path(app, ui);
     }
