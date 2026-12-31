@@ -113,7 +113,6 @@ impl Gui {
             );
         harness.state_mut().pick_files = |_| Vec::new();
         harness.state_mut().pick_file = |_| None;
-        harness.state_mut().new_file = |_| None;
         harness.state_mut().pick_folder = |_| None;
         harness.state_mut().show_folder = |_| Ok(());
         harness.state_mut().taken_dir = |_| None;
@@ -3071,55 +3070,53 @@ fn a_translation_without_a_dictionary_creates_one() {
     let dir = directory();
     let config = "[profiles.default]\ndictionaries = [\"builtin:numbers\"]\n";
     fs::write(dir.path().join("config.toml"), config).unwrap();
+    fs::remove_file(dir.path().join("user.json")).unwrap();
     let mut gui = Gui::new(dir.path());
-    gui.harness.state_mut().new_file = |dir| Some(dir.join("mine.json"));
     gui.harness.state_mut().open(Window::AddTranslation {
         outline: "KAT".to_owned(),
         text: "cat".to_owned(),
         target: None,
     });
     gui.run();
-    gui.click("New user dictionary…");
+    gui.click("New user dictionary");
     gui.run();
     let Some(Window::AddTranslation { target, text, .. }) = &gui.app().window else {
         panic!("the window closed");
     };
     assert_eq!((*target, text.as_str()), (Some(0), "cat"));
-    assert_eq!(gui.dictionaries()[0].0, "mine.json");
+    assert_eq!(gui.dictionaries()[0].0, "user.json");
 }
 
-/// Checks that a new dictionary comes first, empty, with the extension of its format, that a file
-/// which is there already is kept as it is, and that a failure is told.
-#[test]
-fn a_new_dictionary_is_created_before_the_others() {
+/// Checks that each new dictionary is an empty file that comes first, and that the files there keep
+/// their names and contents.
+#[proptest(cases = 12)]
+fn a_new_dictionary_is_created_before_the_others(
+    #[strategy(prop::collection::btree_set(2..6usize, 0..4))] taken: BTreeSet<usize>,
+    #[strategy(1..4usize)] count: usize,
+) {
     let dir = directory();
     let old = r#"{"KAT": "old"}"#;
-    fs::write(dir.path().join("old.json"), old).unwrap();
+    let path = |n: usize| dir.path().join(format!("user-{n}.json"));
+    fs::write(dir.path().join("user.json"), old).unwrap();
+    for &n in &taken {
+        fs::write(path(n), old).unwrap();
+    }
     let mut gui = Gui::new(dir.path());
     gui.click("Dictionaries");
-    let pickers: [fn(&Path) -> Option<PathBuf>; 4] = [
-        |dir| Some(dir.join("mine")),
-        |dir| Some(dir.join("old.json")),
-        |dir| Some(dir.join("missing/a.json")),
-        |_| None,
-    ];
-    for (picker, first, errors) in [
-        (pickers[0], "mine.json", 0),
-        (pickers[1], "old.json", 0),
-        (pickers[2], "old.json", 1),
-        (pickers[3], "old.json", 1),
-    ] {
-        gui.harness.state_mut().new_file = picker;
-        gui.click("New user dictionary…");
-        assert_eq!(gui.dictionaries()[0].0, first);
-        assert_eq!(gui.app().unread_errors, errors);
+    let before = gui.dictionaries().len();
+    for (i, n) in (2..).filter(|n| !taken.contains(n)).take(count).enumerate() {
+        gui.click("New user dictionary");
+        let dictionaries = gui.dictionaries();
+        prop_assert_eq!(&dictionaries[0].0, &format!("user-{n}.json"));
+        prop_assert_eq!(dictionaries.len(), before + i + 1);
+        prop_assert_eq!(gui.app().session.writable()[0].0, 0);
+        prop_assert_eq!(fs::read_to_string(path(n)).unwrap(), "{}\n");
     }
-    let read = |name: &str| fs::read_to_string(dir.path().join(name)).unwrap();
-    assert_eq!(read("mine.json"), "{}\n");
-    assert_eq!(read("old.json"), old);
-    assert_eq!(gui.dictionaries().len(), 4);
-    let writable = gui.app().session.writable();
-    assert_eq!(writable[0].0, 0);
+    prop_assert_eq!(gui.app().unread_errors, 0);
+    let kept = taken.iter().map(|&n| path(n));
+    for path in kept.chain([dir.path().join("user.json")]) {
+        prop_assert_eq!(fs::read_to_string(path).unwrap(), old);
+    }
 }
 
 #[test]
@@ -5439,12 +5436,7 @@ fn the_path_of_a_new_dictionary_stays_wide(#[strategy(420.0..1400.0f32)] width: 
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
     let path = rect("Dictionary path");
     prop_assert!(path.width() >= 200.0, "{path}");
-    let buttons = [
-        "Add",
-        "Open…",
-        "New user dictionary…",
-        "System dictionaries",
-    ];
+    let buttons = ["Add", "Open…", "New user dictionary", "System dictionaries"];
     let buttons = buttons.map(rect);
     for button in buttons {
         prop_assert!(button.right() <= width - 14.0);

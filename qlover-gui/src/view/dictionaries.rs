@@ -578,8 +578,8 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
 
 /// Draws the button that creates a dictionary.
 pub(super) fn draw_create_button(app: &mut App, ui: &mut Ui) {
-    let create = ActionButton::new("New user dictionary…")
-        .hint("Create an empty dictionary for your own translations");
+    let create = ActionButton::new("New user dictionary")
+        .hint("Create an empty dictionary for your own translations, in the configuration folder");
     if create.clicked(ui) {
         app.create_dictionary();
     }
