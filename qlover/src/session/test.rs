@@ -449,11 +449,11 @@ dictionaries = ["system:commands.json", "system:words.json", "builtin:numbers"]
     assert_eq!(names(&restarted), expected);
     assert_eq!(restarted.settings(), session.settings());
 
-    // Files alone stay as they are.
+    // Files alone stay before those of the system.
     let _ = session.switch_profile("files").unwrap();
     let change = session.set(to("other")).unwrap();
     change.saved.unwrap();
-    assert_eq!(names(&session), ["d0.json"]);
+    assert_eq!(names(&session), [&["d0.json"], &others[..]].concat());
 
     // A list of nothing but the default dictionaries changes in the file too.
     let _ = session.switch_profile("listed").unwrap();
@@ -471,6 +471,55 @@ dictionaries = ["system:commands.json", "system:words.json", "builtin:numbers"]
         assert_eq!(names(&session), defaults);
         let profile = session.config().reload().unwrap().profile("unlisted");
         assert_eq!(profile.unwrap().dictionaries, None);
+    }
+}
+
+/// Checks that another system brings all of its default dictionaries in their order, whatever the
+/// profile lists, and that the files of the user stay as they are.
+#[proptest(cases = 48)]
+fn another_system_brings_all_its_dictionaries_in_order(
+    #[strategy(prop::sample::subsequence(
+        vec!["d0.json", "d1.json", "system:commands.json", "system:words.json", "builtin:numbers"],
+        0..=5,
+    ).prop_shuffle())]
+    listed: Vec<&'static str>,
+) {
+    let dir = directory(
+        &format!("[profiles.default]\ndictionaries = {listed:?}\n"),
+        2,
+    );
+    let (mut session, mut engine) = start(dir.path());
+    let names = |session: &Session| {
+        let dictionaries = session.dictionaries().iter();
+        dictionaries
+            .map(|d| session.config().source_name(&d.source))
+            .collect::<Vec<_>>()
+    };
+    let is_file = |name: &&str| name.starts_with('d');
+    let files = listed.iter().copied().filter(is_file).collect::<Vec<_>>();
+    let defaults = [
+        ("other", &["system:words.json", "system:repeat.modal"][..]),
+        (
+            "english",
+            &[
+                "system:commands.json",
+                "system:words.json",
+                "builtin:numbers",
+            ],
+        ),
+    ];
+    for (system, defaults) in defaults {
+        let system = Setting::System(SystemSource(system.into()));
+        apply(session.set(system).unwrap(), &mut engine);
+        let names = names(&session);
+        let first = names.iter().position(|name| name == defaults[0]).unwrap();
+        prop_assert_eq!(&names[first..first + defaults.len()], defaults);
+        let kept = names.iter().map(String::as_str).filter(is_file);
+        prop_assert_eq!(kept.collect::<Vec<_>>(), &files[..]);
+        prop_assert_eq!(names.len(), files.len() + defaults.len());
+        prop_assert_eq!(engine.dictionaries().stack.len(), names.len());
+        let (restarted, _) = start(dir.path());
+        prop_assert_eq!(restarted.dictionaries(), session.dictionaries());
     }
 }
 

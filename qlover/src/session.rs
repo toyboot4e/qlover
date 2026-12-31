@@ -823,8 +823,9 @@ impl Session {
 
     /// Changes a [`Setting`] of the profile.
     ///
-    /// The dictionaries follow another system: the default ones of the system before it, if the
-    /// profile has any, give way to its own.
+    /// The dictionaries follow another system: all of its default ones come in their order in the
+    /// place of those of the system before it, or after the others if the profile has none of
+    /// those.
     ///
     /// # Errors
     ///
@@ -860,27 +861,22 @@ impl Session {
         };
         // The files of the old system may be gone since they were read.
         let old = defaults(&mut self.config, &self.profile.system).map(|d| d.1);
-        let has_defaults = old.as_ref().is_ok_and(|old| *old == self.dictionaries);
         let old = old.unwrap_or_default();
         let (system, new) = defaults(&mut self.config, &source)?;
         let mut dictionaries = self.dictionaries.clone();
-        let is_listed = |config: &Config| {
-            let profile = config.profile(&self.profile_name);
+        let is_listed = {
+            let profile = self.config.profile(&self.profile_name);
             profile.is_ok_and(|p| p.dictionaries.is_some())
         };
-        // The default dictionaries of a missing system are not known.
-        let is_unknown = self.system_missing && dictionaries.is_empty() && !is_listed(&self.config);
-        // The old system may have none, whose place in the list is not known.
-        if has_defaults || is_unknown {
-            dictionaries.clone_from(&new);
-        }
-        let is_old = |d: &DictionaryConfig| {
-            matches!(d.source, DictionarySource::System(_))
-                || old.iter().any(|o| o.source == d.source)
-        };
-        if let Some(first) = dictionaries.iter().position(is_old) {
-            dictionaries.retain(|d| !is_old(d) && new.iter().all(|n| n.source != d.source));
-            let at = first.min(dictionaries.len());
+        // A system that was only missing until now changes no list of the user.
+        if !is_listed || source != self.profile.system {
+            let is_old = |d: &DictionaryConfig| {
+                matches!(d.source, DictionarySource::System(_))
+                    || old.iter().chain(&new).any(|o| o.source == d.source)
+            };
+            let first = dictionaries.iter().position(is_old);
+            dictionaries.retain(|d| !is_old(d));
+            let at = first.unwrap_or(dictionaries.len());
             dictionaries.splice(at..at, new.iter().cloned());
         }
         let profile = Profile {
