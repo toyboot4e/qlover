@@ -967,6 +967,31 @@ fn the_settings_hang_from_their_button(#[strategy(420.0..2400.0f32)] width: f32)
     prop_assert!(left < button.left());
 }
 
+/// Checks that the folder where new dictionaries are opens from their list at any width, which
+/// creates it for a new user.
+#[proptest(cases = 8)]
+fn the_folder_of_the_dictionaries_opens_from_their_list(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    exists: bool,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
+    gui.harness.set_size(vec2(width, 900.0));
+    gui.run();
+    let open = gui.harness.get_by_label("Open folder").rect();
+    prop_assert!(
+        open.left() >= 14.0 && open.right() <= width - 14.0,
+        "{open}"
+    );
+    if !exists {
+        fs::remove_dir_all(dir.path()).unwrap();
+    }
+    gui.harness.state_mut().show_folder = |dir| fs::write(dir.join("shown"), "");
+    gui.click("Open folder");
+    prop_assert!(dir.path().join("shown").exists());
+}
+
 #[test]
 fn the_configuration_folder_in_use_opens() {
     let dir = directory();
@@ -5787,7 +5812,8 @@ fn the_lookup_tells_that_there_are_no_dictionaries() {
     assert!(gui.shows(note));
 }
 
-/// Checks that the bar shows as much of the names of the devices as there is room for.
+/// Checks that the bar shows as much of the names of the devices as there is room for, and that
+/// its hint tells them only if they are cut.
 #[proptest(cases = 16)]
 fn the_bar_cuts_the_names_of_the_devices(#[strategy(420.0..1000.0f32)] width: f32) {
     let dir = directory();
@@ -5807,6 +5833,15 @@ fn the_bar_cuts_the_names_of_the_devices(#[strategy(420.0..1000.0f32)] width: f3
         devices.width() >= left.min(190.0) - 14.0 || left < 72.0,
         "{devices} {left}"
     );
+    gui.harness.hover_at(devices.center());
+    gui.harness.run_steps(60);
+    let whole = gui.harness.query_by_label("Show the devices").is_some();
+    let cut = gui
+        .harness
+        .query_by_label_contains("\nShow the devices")
+        .is_some();
+    prop_assert!(whole != cut);
+    prop_assert!(!whole || devices.width() > 190.0, "{devices}");
 }
 
 /// Checks that the controls below the dictionaries stay where they are in the tab, however many

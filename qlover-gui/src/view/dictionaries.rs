@@ -56,10 +56,16 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     } else {
         format!("Dictionaries of {profile}")
     };
+    let narrow = area.available_width() < WIDE_PATH;
     area.horizontal(|ui| {
         split_row(
             ui,
-            |ui| draw_create_button(app, ui),
+            |ui| {
+                draw_create_button(app, ui);
+                if !narrow {
+                    draw_folder_button(app, ui);
+                }
+            },
             |ui| {
                 ui.add(egui::Label::new(title).truncate())
                     .on_hover_text(DICTIONARY_ORDER);
@@ -562,7 +568,10 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
         add.clicked(ui)
     });
     if narrow {
-        draw_available_dictionaries(app, ui);
+        ui.horizontal(|ui| {
+            draw_available_dictionaries(app, ui);
+            draw_folder_button(app, ui);
+        });
     }
     let adds = asked.button || (named && asked.enter);
     if !adds || !app.add_dictionary(&path) {
@@ -582,6 +591,15 @@ pub(super) fn draw_create_button(app: &mut App, ui: &mut Ui) {
         .hint("Create an empty dictionary for your own translations, in the configuration folder");
     if create.clicked(ui) {
         app.create_dictionary();
+    }
+}
+
+/// Draws the button that shows the configuration folder, where the dictionaries of the user are.
+fn draw_folder_button(app: &mut App, ui: &mut Ui) {
+    let open = ActionButton::new("Open folder")
+        .hint("Show your configuration folder, where new dictionaries are, in the file manager");
+    if open.clicked(ui) {
+        app.show_config_dir();
     }
 }
 

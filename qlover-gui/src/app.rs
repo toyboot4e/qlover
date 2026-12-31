@@ -1968,9 +1968,13 @@ impl App {
         }
     }
 
-    /// Shows the configuration directory in the file manager.
+    /// Shows the configuration directory in the file manager. It is created if it does not exist,
+    /// for the user to put dictionaries into.
     pub(crate) fn show_config_dir(&mut self) {
         let path = self.session.config().path().to_owned();
+        if let Err(e) = fs::create_dir_all(self.session.config().dir()) {
+            return self.fail("configuration folder not created", e);
+        }
         self.show_folder_of(&path, "configuration");
     }
 
