@@ -155,6 +155,14 @@ impl Gui {
         self.run();
     }
 
+    /// Clicks the field of the lookup for the start of a text.
+    fn click_text_field(&mut self) {
+        self.harness
+            .get_by_role_and_label(Role::TextInput, "Text starts with")
+            .click();
+        self.run();
+    }
+
     /// Strokes as the device would.
     fn stroke(&mut self, steno: &str) {
         let layout = self.worker.engine.system.keyboard();
@@ -1827,6 +1835,7 @@ fn long_texts_scroll_sideways() {
         .send(Event::Suggestions(vec![suggestion.clone()]))
         .unwrap();
     gui.click("Lookup");
+    gui.click_text_field();
     gui.type_text("word");
     let suggested = suggestion.outlines[0].to_string();
     let mut check = |labels: &[&str]| {
@@ -1900,6 +1909,7 @@ fn a_long_text_in_a_field_scrolls_sideways() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Lookup");
+    gui.click_text_field();
     gui.type_text(&"word ".repeat(40));
     let inner = |gui: &Gui| {
         let field = gui
@@ -2463,6 +2473,7 @@ fn an_entry_is_found_changed_and_removed() {
     let [before, _] = main_entries(&gui);
     gui.click("Lookup");
     assert!(gui.shows("Type how a text or an outline starts"));
+    gui.click_text_field();
     gui.type_text("dog");
     assert!(gui.shows("1 entry"));
     assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"cat\"");
@@ -2489,6 +2500,7 @@ fn an_entry_that_cannot_be_saved_stays_open() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Lookup");
+    gui.click_text_field();
     gui.type_text("dog");
     gui.click("Edit");
     gui.press(Key::Tab);
@@ -2507,6 +2519,7 @@ fn a_new_translation_does_not_disturb_the_entry_being_changed() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Lookup");
+    gui.click_text_field();
     gui.type_text("dog");
     gui.click("Edit");
     gui.type_text("doggy");
@@ -2528,6 +2541,7 @@ fn a_new_translation_shows_in_the_lookup() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Lookup");
+    gui.click_text_field();
     gui.type_text("zebra");
     assert!(gui.shows("0 entries"));
     gui.harness
@@ -2542,6 +2556,7 @@ fn moving_a_dictionary_keeps_the_entries_in_theirs() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Lookup");
+    gui.click_text_field();
     gui.type_text("dog");
     assert_eq!(gui.app().found_entries.0[0].dictionary, 1);
     let action = DictionaryAction::Move(1, 0);
@@ -4184,4 +4199,26 @@ fn the_controls_of_the_bar_are_equally_high() {
     for control in &controls {
         assert!((control.height() - 36.0).abs() <= 1.5, "{controls:?}");
     }
+}
+
+/// Checks that the lookup leaves the keyboard focus alone unless a stroke asks for it.
+#[test]
+fn the_lookup_takes_the_focus_only_when_asked() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    let focused = |gui: &Gui| {
+        let field = gui
+            .harness
+            .get_by_role_and_label(Role::TextInput, "Text starts with");
+        field.is_focused()
+    };
+    assert!(!focused(&gui));
+    gui.click("Dictionaries");
+    gui.click("Lookup");
+    assert!(!focused(&gui));
+    gui.events
+        .send(Event::Request(EngineRequest::Lookup))
+        .unwrap();
+    gui.run();
+    assert!(focused(&gui));
 }

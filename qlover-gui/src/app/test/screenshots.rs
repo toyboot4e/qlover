@@ -47,6 +47,7 @@ const SCREENS: &[Screen] = &[
             gui.stroke("KAT");
             gui.stroke("TKOG");
             gui.click("Lookup");
+            gui.click_text_field();
             gui.type_text("cat");
             gui.click("Remove KAT/TKOG → cat dog");
         },

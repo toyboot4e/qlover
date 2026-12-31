@@ -159,7 +159,6 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
         let button = tab_name(ui, app.log_tab == tab, first, text);
         if button.clicked() {
             app.log_tab = tab;
-            app.focus_lookup = tab == LogTab::Lookup;
         }
     };
     tab(app, LogTab::Lookup, "Lookup".into());
