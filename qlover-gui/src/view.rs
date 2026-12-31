@@ -21,7 +21,7 @@ use crate::app::{App, Entry, LogTab};
 use bar::{act_as_title_bar, draw_bar, draw_permissions};
 use board::draw_board;
 use dictionaries::{draw_dictionaries, take_undo_keys};
-use icon::paint_mark;
+use icon::mark;
 use keymap::draw_keymap_reset;
 use lookup::{draw_lookup, draw_window};
 use plugins::{
@@ -93,6 +93,8 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
         if app.show_settings {
+            let window = ui.ctx().content_rect();
+            ui.painter().with_clip_rect(window).add(mark(ui, window));
             draw_settings(app, ui);
             return;
         }
@@ -131,7 +133,6 @@ fn paint_background(ui: &Ui) {
     let window = ui.ctx().content_rect();
     ui.painter()
         .rect_filled(window, 0.0, palette(ui).background);
-    paint_mark(ui);
 }
 
 /// Adds the files dropped on the window to the dictionaries.
@@ -192,16 +193,20 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
         app.unread_errors = 0;
     }
     card(ui, |ui| {
+        let behind = ui.painter().add(egui::Shape::Noop);
         let narrow = ui.available_width() < NARROW_TABS;
         draw_tab_row(ui, CARD_MARGIN, |ui| draw_tab_names(app, ui, narrow));
+        let mut focus = None;
         match app.log_tab {
-            LogTab::Lookup => return draw_lookup(app, ui, bottom, scrolls),
+            LogTab::Lookup => focus = draw_lookup(app, ui, bottom, scrolls),
             LogTab::Dictionaries => draw_dictionaries(app, ui, bottom, scrolls),
             LogTab::Plugins => draw_plugins_tab(app, ui, bottom, scrolls),
             LogTab::Strokes => draw_strokes(app, ui, bottom),
             LogTab::Messages => draw_messages(app, ui, bottom),
         }
-        None
+        let area = ui.min_rect().expand(CARD_MARGIN);
+        ui.painter().set(behind, mark(ui, area));
+        focus
     })
 }
 

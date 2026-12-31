@@ -1,7 +1,7 @@
 //! Icon of the application as a decoration.
 
 use eframe::{
-    egui::{self, Align2, Color32, Id, Rect, TextureHandle, TextureOptions, Ui, vec2},
+    egui::{self, Align2, Color32, Id, Rect, TextureHandle, TextureOptions, Ui},
     icon_data::from_png_bytes,
 };
 
@@ -14,16 +14,13 @@ const MARK: &[u8] = include_bytes!("../../icons/mark.png");
 const ABOUT: &[u8] = include_bytes!("../../icons/about.png");
 
 /// Size of the mark next to the shorter side of the window.
-const MARK_SIZE: f32 = 0.4;
+const MARK_SIZE: f32 = 0.28;
 
 /// Largest that the mark gets, at which it is still sharp.
 const MAX_MARK: f32 = 320.0;
 
-/// Part of the mark that is below the window.
-const MARK_CUT: f32 = 0.12;
-
 /// Opacity of the mark, which is not to draw attention.
-const MARK_OPACITY: f32 = 0.08;
+const MARK_OPACITY: f32 = 0.04;
 
 /// Returns the texture of a PNG, which is read once.
 fn texture(ui: &Ui, name: &'static str, png: &[u8]) -> TextureHandle {
@@ -39,19 +36,15 @@ fn texture(ui: &Ui, name: &'static str, png: &[u8]) -> TextureHandle {
     texture
 }
 
-/// Paints the mark faintly in the corner of the window, for what is drawn later to cover. It is on
-/// the left, where the board leaves space below it.
-pub(super) fn paint_mark(ui: &Ui) {
+/// Returns the mark as it shows faintly in the bottom right of an area, behind its contents.
+pub(super) fn mark(ui: &Ui, area: Rect) -> egui::Shape {
     let window = ui.ctx().content_rect();
     let size = (window.size().min_elem() * MARK_SIZE).min(MAX_MARK);
-    let corner = window.left_bottom() + vec2(CARD_MARGIN, size * MARK_CUT);
-    let area = Align2::LEFT_BOTTOM.anchor_size(corner, egui::Vec2::splat(size));
+    let inside = area.shrink(CARD_MARGIN);
+    let place = Align2::RIGHT_BOTTOM.anchor_size(inside.right_bottom(), egui::Vec2::splat(size));
     let whole = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
     let color = palette(ui).accent.gamma_multiply(MARK_OPACITY);
-    let mark = texture(ui, "mark", MARK);
-    ui.painter()
-        .with_clip_rect(window)
-        .image(mark.id(), area, whole, color);
+    egui::Shape::image(texture(ui, "mark", MARK).id(), place, whole, color)
 }
 
 /// Draws the icon in its colors.
