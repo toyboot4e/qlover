@@ -148,6 +148,18 @@ fn screens_match_their_golden_files() {
     press(&mut app, KeyCode::Esc);
     app.devices.clear();
 
+    press(&mut app, KeyCode::Char('k'));
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Down);
+    assert_screen!("pick_key", &app, 100, 24);
+    press(&mut app, KeyCode::Enter);
+    assert_screen!("keymap", &app, 100, 24);
+    press(&mut app, KeyCode::Char('r'));
+    assert_screen!("reset_keymap", &app, 100, 24);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Esc);
+
     press(&mut app, KeyCode::Char('l'));
     type_text(&mut app, "dog");
     assert_screen!("lookup", &app, 100, 24);
@@ -211,6 +223,18 @@ fn problems_of_dictionaries_and_the_system_show() {
     assert_screen!("system_problem", &app, 110, 26);
 }
 
+/// Checks that a failure shows whichever row of a long list is selected.
+#[proptest(cases = 32)]
+fn a_failure_shows_below_a_long_list(#[strategy(0..50usize)] down: usize) {
+    let dir = directory();
+    let mut app = app(dir.path());
+    press(&mut app, KeyCode::Char('k'));
+    (0..down).for_each(|_| press(&mut app, KeyCode::Down));
+    app.problem = Some("it failed".to_owned());
+    let text = screen(&app, 100, 24).backend().to_string();
+    prop_assert!(text.contains("it failed"), "{}", text);
+}
+
 /// Checks the colors, which the golden files leave out.
 #[test]
 fn the_keys_of_the_last_stroke_are_lit() {
@@ -252,7 +276,7 @@ fn the_keys_do_not_depend_on_the_theme() {
 fn any_size_draws(
     #[strategy(1..140u16)] width: u16,
     #[strategy(1..50u16)] height: u16,
-    #[strategy(prop::option::of(prop::sample::select("?lafdcepi".chars().collect::<Vec<_>>())))]
+    #[strategy(prop::option::of(prop::sample::select("?lafdcepik".chars().collect::<Vec<_>>())))]
     window: Option<char>,
     paper_tape: bool,
     show_suggestions: bool,
@@ -273,7 +297,7 @@ fn any_size_draws(
 /// Checks that one line of a list stands out, in colors that do not depend on the terminal's own.
 #[proptest(cases = 48)]
 fn the_selected_line_stands_out(
-    #[strategy(prop::sample::select("epdf".chars().collect::<Vec<_>>()))] list: char,
+    #[strategy(prop::sample::select("epdfk".chars().collect::<Vec<_>>()))] list: char,
     #[strategy(0..20usize)] down: usize,
 ) {
     let dir = directory();

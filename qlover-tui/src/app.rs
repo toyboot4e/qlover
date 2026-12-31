@@ -19,17 +19,20 @@ use qlover::{
         SystemSource,
     },
     hidapi::HidApi,
-    input::{self, ConnectError, DeviceInfo, DeviceRow, DeviceStatus, Health, chord::ChordMode},
+    input::{
+        self, ConnectError, DeviceInfo, DeviceRow, DeviceStatus, Health, Machine, chord::ChordMode,
+    },
     model::{
-        board::{Board, BoardShape},
+        board::{Board, BoardShape, key_places},
         entries::{EntryFilter, FoundEntry},
+        keys::LetterWithSide,
         suggestions::Suggestion,
     },
     output::{self, Output},
     permission::{Permission, PermissionWatch},
     remote::Remote,
     session::{
-        Change, EntryError, Session, Update,
+        Change, EntryError, Session, SystemKeymaps, Update,
         history::{History, Step},
     },
     state::AppState,
@@ -212,6 +215,39 @@ impl EntryList {
     }
 }
 
+/// Keys of a kind of device, with the steno keys that they press in a system.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KeyList {
+    /// Keymaps of the system.
+    pub keymaps: SystemKeymaps,
+    /// Kind of device that has the keys.
+    pub machine: Machine,
+    /// Position of the selected key.
+    pub selected: usize,
+}
+
+impl KeyList {
+    /// Returns the bits of the keys with their names, in the order of their places.
+    pub(crate) fn keys(&self) -> Vec<(usize, String)> {
+        let mut places = key_places(self.machine);
+        places.sort_by_key(|(_, place)| (place.y, place.x));
+        let bits = places.into_iter().map(|(bit, _)| bit);
+        bits.filter_map(|bit| Some((bit, self.machine.key_name(bit)?)))
+            .collect()
+    }
+
+    /// Returns what a key can press: nothing, or a steno key of the system.
+    pub(crate) fn choices(&self) -> Vec<Option<LetterWithSide>> {
+        let steno_keys = self.keymaps.layout().keys.iter().copied();
+        [None].into_iter().chain(steno_keys.map(Some)).collect()
+    }
+}
+
+/// Returns the name of what a key of a device presses.
+pub(crate) fn pressed_name(key: Option<LetterWithSide>) -> String {
+    key.map_or_else(|| "nothing".to_owned(), |key| key.to_string())
+}
+
 /// Window over the log, which takes the keys while it is open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Window {
@@ -295,6 +331,17 @@ pub(crate) enum Window {
         /// Position of the selected row of [`input::rows`].
         selected: usize,
     },
+    /// Lists the keys of a kind of device to change what they press.
+    Keymap(KeyList),
+    /// Lists what the selected key of a kind of device can press.
+    PickKey {
+        /// List to go back to.
+        list: KeyList,
+        /// Position of the selected steno key among the [`choices`](KeyList::choices).
+        selected: usize,
+    },
+    /// Asks to confirm giving up the changes of a keymap.
+    ResetKeymap(KeyList),
     /// Asks for a dictionary to add.
     AddDictionary {
         /// Path or name typed so far.
@@ -567,7 +614,9 @@ impl App {
     pub(crate) fn selected(&self) -> Option<usize> {
         match self.window.as_ref()? {
             Window::Entries(list) => Some(list.selected),
+            Window::Keymap(list) => Some(list.selected),
             Window::Dictionaries { selected }
+            | Window::PickKey { selected, .. }
             | Window::Settings { selected }
             | Window::Choices { selected, .. }
             | Window::Profiles { selected }
@@ -589,8 +638,10 @@ impl App {
     fn select(&mut self, row: usize) {
         match &mut self.window {
             Some(Window::Entries(list)) => list.selected = row,
+            Some(Window::Keymap(list)) => list.selected = row,
             Some(
                 Window::Dictionaries { selected }
+                | Window::PickKey { selected, .. }
                 | Window::Settings { selected }
                 | Window::Choices { selected, .. }
                 | Window::Profiles { selected }
@@ -703,6 +754,7 @@ impl App {
             KeyCode::Char('d') => self.open(Window::Dictionaries { selected: 0 }),
             KeyCode::Char('e') => self.open(Window::Settings { selected: 0 }),
             KeyCode::Char('p') => self.open_profiles(),
+            KeyCode::Char('k') => self.open_keymap(),
             KeyCode::Char('i') => self.open(Window::Devices { selected: 0 }),
             KeyCode::Char('c') => self.open_config_dir(),
             KeyCode::Char('g') => self.toggle_permissions(),
@@ -863,6 +915,9 @@ impl App {
         if code == KeyCode::Esc {
             match self.window.take() {
                 Some(Window::EditEntry { list, .. }) => self.list_entries(list),
+                Some(Window::PickKey { list, .. } | Window::ResetKeymap(list)) => {
+                    self.open(Window::Keymap(list));
+                }
                 Some(Window::Choices {
                     choices,
                     from_settings: true,
@@ -898,6 +953,27 @@ impl App {
             Window::Help => self.close(),
             Window::Entries(_) => self.entries_key(code),
             Window::EditEntry { .. } => self.edit_entry_key(code),
+            Window::Keymap(_) => self.keymap_key(code),
+            Window::PickKey { list, selected } => {
+                let choices = list.choices();
+                match code {
+                    KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
+                    KeyCode::Down | KeyCode::Char('j') => {
+                        *selected = (*selected + 1).min(choices.len() - 1);
+                    }
+                    KeyCode::Enter | KeyCode::Char(' ') => {
+                        let (list, key) = (list.clone(), choices[*selected]);
+                        self.set_key(list, key);
+                    }
+                    KeyCode::Char('q') => self.close(),
+                    _ => {}
+                }
+            }
+            Window::ResetKeymap(list) if code == KeyCode::Enter => {
+                let list = list.clone();
+                self.reset_keymap(list);
+            }
+            Window::ResetKeymap(_) => {}
             Window::Dictionaries { selected } => {
                 let selected = *selected;
                 self.dictionaries_key(key, selected);
@@ -1083,6 +1159,105 @@ impl App {
                 },
             },
         }
+    }
+
+    /// Lists the keys of the first kind of device that is read, in the system of the profile, or in
+    /// another one if that cannot be read.
+    fn open_keymap(&mut self) {
+        let keymaps = if self.session.has_system() {
+            Some(self.session.keymaps().clone())
+        } else {
+            let systems = self.session.systems();
+            let mut read = systems.iter().map(|s| self.session.keymaps_of(s));
+            read.find_map(Result::ok)
+        };
+        let Some(keymaps) = keymaps else {
+            self.error("no keymap: it needs a system".to_owned());
+            self.show_log(LogTab::Messages);
+            return;
+        };
+        let inputs = self.session.inputs();
+        let machine = Machine::ALL.into_iter().find(|m| inputs.has_machine(*m));
+        self.open(Window::Keymap(KeyList {
+            keymaps,
+            machine: machine.unwrap_or_default(),
+            selected: 0,
+        }));
+    }
+
+    /// Changes the list of the keys of a device by a key.
+    fn keymap_key(&mut self, code: KeyCode) {
+        let Some(Window::Keymap(list)) = &mut self.window else {
+            return;
+        };
+        let keys = list.keys();
+        match code {
+            KeyCode::Up | KeyCode::Char('k') => list.selected = list.selected.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => {
+                list.selected = (list.selected + 1).min(keys.len() - 1);
+            }
+            KeyCode::Tab | KeyCode::Right | KeyCode::BackTab | KeyCode::Left => {
+                let next = matches!(code, KeyCode::Tab | KeyCode::Right);
+                list.machine = cycle(&Machine::ALL, &list.machine, next);
+                list.selected = 0;
+            }
+            KeyCode::Char('s') => {
+                let systems = self.session.systems();
+                let system = cycle(&systems, list.keymaps.system(), true);
+                match self.session.keymaps_of(&system) {
+                    Ok(keymaps) => list.keymaps = keymaps,
+                    Err(e) => self.fail(&format!("no keymap of {system}"), e),
+                }
+            }
+            KeyCode::Enter | KeyCode::Char(' ') => {
+                let current = list
+                    .keymaps
+                    .device_keys(list.machine)
+                    .get(keys[list.selected].0);
+                let choices = list.choices();
+                let selected = choices.iter().position(|key| *key == current).unwrap_or(0);
+                let list = list.clone();
+                self.open(Window::PickKey { list, selected });
+            }
+            KeyCode::Char('x') | KeyCode::Delete => {
+                let list = list.clone();
+                let of_system = list.keymaps.system_keys(list.machine);
+                let key = of_system.get(keys[list.selected].0);
+                self.set_key(list, key);
+            }
+            KeyCode::Char('r') if list.keymaps.is_changed(list.machine) => {
+                let list = list.clone();
+                self.open(Window::ResetKeymap(list));
+            }
+            KeyCode::Char('q') => self.close(),
+            _ => {}
+        }
+    }
+
+    /// Changes the steno key that the selected key of a device presses, unless it does already, and
+    /// goes back to the list.
+    fn set_key(&mut self, mut list: KeyList, key: Option<LetterWithSide>) {
+        let machine = list.machine;
+        let (bit, name) = list.keys().swap_remove(list.selected);
+        if list.keymaps.device_keys(machine).get(bit) != key {
+            let change = self.session.set_key(&mut list.keymaps, machine, bit, key);
+            let pressed = pressed_name(key);
+            self.follow(&change.update);
+            self.apply(
+                change,
+                &format!("{} key {name} presses {pressed}", machine.label()),
+            );
+        }
+        self.open(Window::Keymap(list));
+    }
+
+    /// Makes the keys of a device press what the system maps them to again, and goes back to the
+    /// list.
+    fn reset_keymap(&mut self, mut list: KeyList) {
+        let change = self.session.reset_keymap(&mut list.keymaps, list.machine);
+        self.follow(&change.update);
+        self.apply(change, &format!("{} keymap reset", list.machine.label()));
+        self.open(Window::Keymap(list));
     }
 
     /// Changes the list of entries by a key.
@@ -1439,10 +1614,16 @@ impl App {
     fn reload(&mut self, update: Result<Update, ConfigError>, what: &str) {
         match update {
             Ok(update) => {
-                // The entries listed may be gone.
+                // The entries and the keymaps listed may be others now.
                 if matches!(
                     self.window,
-                    Some(Window::Entries(_) | Window::EditEntry { .. })
+                    Some(
+                        Window::Entries(_)
+                            | Window::EditEntry { .. }
+                            | Window::Keymap(_)
+                            | Window::PickKey { .. }
+                            | Window::ResetKeymap(_)
+                    )
                 ) {
                     self.close();
                 }

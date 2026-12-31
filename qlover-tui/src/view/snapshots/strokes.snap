@@ -25,5 +25,5 @@ source: qlover-tui/src/view/test.rs
 "│                                         ││                                                                 │"
 "│                                         ││                                                                 │"
 "╰─────────────────────────────────────────╯╰─────────────────────────────────────────────────────────────────╯"
-"l Lookup  f Edit entries  a Add translation  d Dictionaries  p Profiles  i Devices  e Settings  s Suggestions "
-"o Enable steno  ? Keys  q Quit                                                                                "
+"l Lookup  f Edit entries  a Add translation  d Dictionaries  p Profiles  i Devices  k Keymap  e Settings      "
+"s Suggestions  o Enable steno  ? Keys  q Quit                                                                 "

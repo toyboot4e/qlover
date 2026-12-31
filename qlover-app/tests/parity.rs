@@ -28,10 +28,7 @@ const ONLY_GUI: &[(&str, &str)] = &[
         "the GUI reads files in another thread, and the TUI waits for them",
     ),
     ("has_default_plugin", "not in the TUI yet"),
-    ("has_system", "not in the TUI yet"),
     ("has_system_in", "not in the TUI yet"),
-    ("keymaps", "not in the TUI yet"),
-    ("keymaps_of", "not in the TUI yet"),
     (
         "log_path",
         "the GUI shows the folder of the stroke log in the file manager",
@@ -44,12 +41,10 @@ const ONLY_GUI: &[(&str, &str)] = &[
     ("plugin_errors", "not in the TUI yet"),
     ("plugins", "not in the TUI yet"),
     ("reload_plugins", "not in the TUI yet"),
-    ("reset_keymap", "not in the TUI yet"),
     (
         "set_app",
         "the settings of the application are about the window",
     ),
-    ("set_key", "not in the TUI yet"),
     (
         "show_app",
         "the settings of the application are about the window",

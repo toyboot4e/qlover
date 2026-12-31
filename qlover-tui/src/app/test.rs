@@ -1477,3 +1477,72 @@ fn a_field_ignored_by_a_reload_shows() {
     let is_told = |e: &Entry| matches!(e, Entry::Error(e) if e.contains("line 1 of "));
     assert_eq!(app.messages.iter().filter(|m| is_told(&m.1)).count(), 1);
 }
+
+/// Checks that keys change what the keys of a device press in the engine and the file alike, and
+/// that a reset gives back what the system has.
+#[proptest(cases = 48)]
+fn any_keys_keep_the_keymaps_in_step(
+    #[strategy(prop::collection::vec(0..10usize, 0..30))] keys: Vec<usize>,
+) {
+    let dir = directory();
+    let mut app = app(dir.path());
+    let in_use = |app: &App| Machine::ALL.map(|machine| app.session.device_keys(machine));
+    let of_system = in_use(&app);
+    press(&mut app, KeyCode::Char('k'));
+    for key in keys {
+        press(
+            &mut app,
+            match key {
+                0 | 1 => KeyCode::Down,
+                2 => KeyCode::Up,
+                3 => KeyCode::Tab,
+                4 => KeyCode::Char('s'),
+                5 => KeyCode::Char('x'),
+                6 => KeyCode::Char('r'),
+                7 => KeyCode::Esc,
+                _ => KeyCode::Enter,
+            },
+        );
+        if app.window.is_none() {
+            press(&mut app, KeyCode::Char('k'));
+        }
+        let read = self::app(dir.path());
+        prop_assert_eq!(in_use(&app), in_use(&read));
+        if let Some(Window::Keymap(list)) = &app.window {
+            prop_assert!(list.selected < list.keys().len());
+            let system = list.keymaps.system();
+            prop_assert_eq!(&list.keymaps, &read.session.keymaps_of(system).unwrap());
+        }
+    }
+    while app.window.is_some() {
+        press(&mut app, KeyCode::Esc);
+    }
+    press(&mut app, KeyCode::Char('k'));
+    for _ in Machine::ALL {
+        if let Some(Window::Keymap(list)) = &app.window
+            && list.keymaps.is_changed(list.machine)
+        {
+            press(&mut app, KeyCode::Char('r'));
+            press(&mut app, KeyCode::Enter);
+        }
+        press(&mut app, KeyCode::Tab);
+    }
+    prop_assert_eq!(in_use(&app), of_system);
+}
+
+#[test]
+fn a_key_presses_the_steno_key_picked_for_it() {
+    let dir = directory();
+    let mut app = app(dir.path());
+    press(&mut app, KeyCode::Char('k'));
+    let Some(Window::Keymap(list)) = &app.window else {
+        panic!("{:?}", app.window);
+    };
+    let (bit, _) = list.keys()[0];
+    let steno_key = *app.session.layout().keys.last().unwrap();
+    press(&mut app, KeyCode::Enter);
+    (0..40).for_each(|_| press(&mut app, KeyCode::Down));
+    press(&mut app, KeyCode::Enter);
+    let keys = app.session.device_keys(Machine::PloverHid);
+    assert_eq!(keys.get(bit), Some(steno_key));
+}

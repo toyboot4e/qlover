@@ -181,7 +181,7 @@ pub struct Change {
 }
 
 /// What the keys of the devices press in a system.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SystemKeymaps {
     /// Name of the system.
     system: SystemSource,

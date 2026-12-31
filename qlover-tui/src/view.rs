@@ -11,6 +11,7 @@ use qlover::{
     model::{
         board::{BoardKey, KEY},
         entries::FoundEntry,
+        keys::LetterWithSide,
         suggestions::Suggestion,
     },
     session::{DictionaryProblem, EntryError},
@@ -24,7 +25,9 @@ use ratatui::{
     widgets::{Block, BorderType, Clear, Padding, Paragraph},
 };
 
-use crate::app::{App, ENTRIES_SHOWN, Entry, EntryList, Input, LogTab, Target, Window};
+use crate::app::{
+    App, ENTRIES_SHOWN, Entry, EntryList, Input, KeyList, LogTab, Target, Window, pressed_name,
+};
 
 /// Longest line of a note on a setting.
 const NOTE_WIDTH: usize = 60;
@@ -89,6 +92,11 @@ const KEYS: &[(char, &str, &str)] = &[
         "switch, add, rename, move and remove profiles",
     ),
     ('i', "Devices", "list the devices, and turn them on and off"),
+    (
+        'k',
+        "Keymap",
+        "change the steno keys that the keys of a device press",
+    ),
     ('e', "Settings", "change the settings of the profile"),
     ('s', "Suggestions", "show the outlines of the last words"),
     ('o', "Enable steno", "enable or disable steno, also ctrl+o"),
@@ -745,6 +753,40 @@ fn entry_lines(app: &App, list: &EntryList) -> Vec<Item> {
     lines
 }
 
+/// Returns the lines of the keys of a kind of device, with what they press.
+fn key_lines(app: &App, list: &KeyList) -> Vec<Item> {
+    let KeyList {
+        keymaps,
+        machine,
+        selected,
+    } = list;
+    let (device_keys, of_system) = (keymaps.device_keys(*machine), keymaps.system_keys(*machine));
+    let line = |(i, (bit, name)): (usize, (usize, String))| {
+        let (key, default) = (device_keys.get(bit), of_system.get(bit));
+        let mut line = Line::from(vec![format!("{name:<9}").into(), pressed_name(key).bold()]);
+        if key != default {
+            line.push_span(format!("  instead of {}", pressed_name(default)).fg(ACCENT));
+        }
+        (highlight(line, i == *selected), Some(Target::Row(i)))
+    };
+    let system = keymaps.system();
+    let mut name = system_status(app, system);
+    if system == app.session.system_name() {
+        name.push_str(", in use");
+    }
+    let named = |label: &str, value: String, key| {
+        let line = Line::from(vec![format!("{label:<9}").dim(), value.into()]);
+        (line, Some(Target::Key(key)))
+    };
+    let mut lines = vec![
+        named("Protocol", machine.label().to_owned(), KeyCode::Tab),
+        named("System", name, KeyCode::Char('s')),
+        text_line(""),
+    ];
+    lines.extend(list.keys().into_iter().enumerate().map(line));
+    lines
+}
+
 /// Returns a line that only informs.
 fn text_line(text: &str) -> Item {
     (Line::from(text.to_owned()).dim(), None)
@@ -819,11 +861,14 @@ fn window_content(app: &App, window: &Window) -> Content {
                 let line = Line::from(vec![key_name, what.into()]);
                 (line, Some(Target::Command(key)))
             };
-            let mut lines = KEYS.iter().map(line).collect::<Vec<_>>();
-            lines.push(text_line("tab and the arrows select, enter acts"));
+            // The help tells the others only, to fit on a small terminal.
+            let keys = KEYS.iter().filter(|key| key.0 != '?');
+            let mut lines = keys.map(line).collect::<Vec<_>>();
             if app.session.inputs().keyboard {
                 let hint = "Hold shift for these, as other letters are strokes until ctrl+o.";
                 lines.push((Line::from(hint).yellow(), None));
+            } else {
+                lines.push(text_line("tab and the arrows select, enter acts"));
             }
             let title = concat!("Keys of Qlover ", env!("CARGO_PKG_VERSION"));
             (title, lines, vec![("any key", "close", CLOSE.2)])
@@ -936,6 +981,54 @@ fn window_content(app: &App, window: &Window) -> Content {
                 CLOSE,
             ];
             ("Dictionaries, the first wins", lines, hints)
+        }
+        Window::Keymap(list) => {
+            let mut hints = vec![
+                enter("pick"),
+                letter("x", 'x', "default"),
+                ("tab", "protocol", Target::Key(KeyCode::Tab)),
+                letter("s", 's', "system"),
+            ];
+            if list.keymaps.is_changed(list.machine) {
+                hints.push(letter("r", 'r', "reset"));
+            }
+            hints.push(CLOSE);
+            ("Keymap", key_lines(app, list), hints)
+        }
+        Window::PickKey { list, selected } => {
+            let (bit, name) = &list.keys()[list.selected];
+            let current = list.keymaps.device_keys(list.machine).get(*bit);
+            let default = list.keymaps.system_keys(list.machine).get(*bit);
+            let line = |(i, key): (usize, Option<LetterWithSide>)| {
+                let mark = if key == current {
+                    "● ".green()
+                } else {
+                    "  ".into()
+                };
+                let key_name = pressed_name(key);
+                let line = Line::from(vec![
+                    mark,
+                    if key == default {
+                        key_name.fg(ACCENT)
+                    } else {
+                        key_name.into()
+                    },
+                ]);
+                (highlight(line, i == *selected), Some(Target::Row(i)))
+            };
+            let lines = list.choices().into_iter().enumerate().map(line).collect();
+            named = format!("{} key {name} presses", list.machine.label());
+            (&named, lines, vec![enter("use"), BACK])
+        }
+        Window::ResetKeymap(list) => {
+            let machine = list.machine.label();
+            let system = list.keymaps.system();
+            let lines = vec![
+                (Line::from(format!("Reset the {machine} keymap?")), None),
+                text_line("Your changes are lost, in every profile with the system"),
+                text_line(&format!("{system}. This cannot be undone.")),
+            ];
+            ("Reset keymap", lines, vec![enter("reset"), BACK])
         }
         Window::Settings { selected } => {
             let line = |(i, setting): (usize, Setting)| {
@@ -1122,10 +1215,6 @@ fn window_content(app: &App, window: &Window) -> Content {
             ("Configuration folder", lines, hints)
         }
     };
-    let mut lines = lines;
-    let problem = app.problem.as_deref().unwrap_or_default();
-    let problem = words(problem, NOTE_WIDTH).into_iter();
-    lines.extend(problem.map(|line| (Line::from(line).red(), None)));
     Content {
         title: title.to_owned(),
         lines,
@@ -1144,7 +1233,8 @@ fn draw_window(app: &App, window: &Window, screen: &mut Screen, area: Rect) {
         .flex(Flex::Center)
         .areas(area);
     let mut hints = hint_rows(hints, area.width.saturating_sub(2));
-    let height = lines.len() + 3 + hints.len();
+    let problem = words(app.problem.as_deref().unwrap_or_default(), NOTE_WIDTH);
+    let height = lines.len() + problem.len() + 3 + hints.len();
     let height = u16::try_from(height).unwrap_or(u16::MAX);
     let [area] = Layout::vertical([Constraint::Max(height)])
         .flex(Flex::Center)
@@ -1162,6 +1252,13 @@ fn draw_window(app: &App, window: &Window, screen: &mut Screen, area: Rect) {
     screen.frame.render_widget(Clear, area);
     screen.frame.render_widget(block, area);
     screen.targets.push((area, Target::Window));
+    // It stays in sight below a list that does not fit.
+    let problem_height = u16::try_from(problem.len()).unwrap_or(u16::MAX);
+    let [inner, below] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Length(problem_height)]).areas(inner);
+    for (line, row) in problem.into_iter().zip(below.rows()) {
+        screen.item((Line::from(line).red(), None), row);
+    }
 
     let selected = app.selected().map(Target::Row);
     let selected = lines

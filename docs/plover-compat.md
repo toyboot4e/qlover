@@ -93,6 +93,7 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
   match Plover's; all three go through the Plover HID keymap of the system. The keyboard is captured only as long as
   typing is on, and keys held with a modifier pass. `chord_mode = "arpeggiate"` strokes the keys pressed one after
   another once the space bar follows.
+- The TUI (`k`) and the GUI change the steno key that each key of a device presses, for every profile with the system.
 - Keymap: the table `keymap` changes which device keys press a steno key, for each system and machine as in Plover, and
   so does the GUI.
 - Application: `start_minimized` in the table `app`, for the GUI, and a tray icon. On Linux, the desktop needs

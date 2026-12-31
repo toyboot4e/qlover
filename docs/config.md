@@ -69,7 +69,7 @@ Every Plover HID keyboard is read, so there is nothing to set for one. See [plat
 
 `chord_mode` and the settings of the repeat do nothing for Gemini PR, whose keyboards send whole chords: they decide themselves when one is complete, and do not tell when keys are held. `arpeggiate` is for `keyboard` only, and Plover HID keyboards then wait for all keys to be up.
 
-`keymap` has a table for each system and machine, which all profiles with the system share. A system has its name as in a profile, in quotes if it has a `/`. Each machine has its own keys: [keys.md](keys.md) names them. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system. The settings of the GUI edit it too: click a key to pick what it presses.
+`keymap` has a table for each system and machine, which all profiles with the system share. A system has its name as in a profile, in quotes if it has a `/`. Each machine has its own keys: [keys.md](keys.md) names them. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system. The settings of the GUI edit it too: click a key to pick what it presses. In the TUI, `k` lists the keys.
 
 ## Systems and plugins
 
