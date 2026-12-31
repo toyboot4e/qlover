@@ -144,10 +144,27 @@ default = ["lapwing-aio:plover_lapwing/dictionaries/lapwing-base.json"]
 ```
 
 - `rev` is a full commit hash, so everyone gets the same files, and a new version of a source is a change to the plugin.
+
 - The name of a source has letters, digits, `-`, `_` and `.`. `builtin`, `system` and
   `plugin` are taken by dictionaries.
+
 - Qlover fetches sources into `sources/<name>` in the folder of the plugin, and only when told to. A system whose
   source is missing is an error with the command to run.
+
+- `optional = true` leaves a source out until the user asks for it, so that a plugin can offer many systems without a
+  large download. Its systems and dictionaries are listed once it is there. `description` tells what it is for:
+
+  ```toml
+  [sources.palantype]
+  git = "https://github.com/morinted/plover_palantype"
+  rev = "52b1fee7da67a804829bad0e6ab1613da2b1d40f"
+  optional = true
+  description = "Palantype, for English"
+  ```
+
+- The configuration does not say which sources to have: it names a system, and an error tells how to fetch what is
+  missing.
+
 - A package, such as one of Nix, puts the files in `sources/<name>` itself.
 
 Qlover does not run Python, so tables generated from the Python dictionaries of a project stay in the plugin.
@@ -164,10 +181,14 @@ All but `uninstall` run `git`, which has to be installed:
   One that fails does not stop the others.
 - `qlover plugin uninstall <name>` removes a plugin there, with its changes. Of a link to a folder elsewhere, it removes
   only the link.
-- `qlover plugin fetch <folder>` fetches the sources of a plugin in any folder, such as a checkout to work on.
+  Updates and reinstallations keep the optional sources that are there, and fetch no others.
+- `qlover plugin fetch <plugin> [<source>…]` fetches the sources of a plugin, given its name or any folder, such as a
+  checkout to work on. An optional source has to be named, and then only the named ones are fetched.
+- `qlover plugin unfetch <plugin> <source>` removes an optional source.
 
 The GUI installs, reinstalls, updates and uninstalls plugins with these commands, and asks before it replaces or removes
-one.
+one. Below each plugin are its optional sources, with a checkbox to fetch or remove each. More than eight are in a list to
+open.
 
 After a `git pull` by hand, `qlover plugin fetch` brings the sources up to date.
 

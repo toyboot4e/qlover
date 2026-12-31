@@ -1,11 +1,16 @@
 //! Plugins, and the welcome that installs the first one.
 
-use std::{path::Path, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, TextEdit, Ui};
 use qlover::config::{
-    ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, plugin::Plugin,
-    portable::PORTABLE_DIR, shorten_home,
+    ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, SystemSource,
+    plugin::{OptionalSource, Plugin},
+    portable::PORTABLE_DIR,
+    shorten_home,
 };
 
 use super::{
@@ -20,6 +25,9 @@ use crate::app::{App, GitMissing, InstallFailure, LogTab};
 
 /// Why the buttons of the plugins are disabled while one is installed or updated.
 const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
+
+/// Most optional sources of a plugin that show without opening their list.
+const OPEN_SOURCES: usize = 8;
 
 /// Draws why the last installation or update of plugins failed, if it did.
 fn draw_install_error(app: &App, ui: &mut Ui) {
@@ -156,6 +164,15 @@ pub(crate) enum PluginsAction<'a> {
     Reinstall(&'a Path),
     /// Uninstalls the plugin of a folder.
     Uninstall(&'a Path),
+    /// Fetches or removes an optional source of the plugin of a folder.
+    SetSource {
+        /// Folder of the plugin.
+        plugin: &'a Path,
+        /// Name of the source.
+        source: &'a str,
+        /// Whether to have it.
+        fetched: bool,
+    },
     /// Shows a folder in the file manager.
     Open(&'a PluginsDir),
     /// Reads the plugins again.
@@ -164,17 +181,43 @@ pub(crate) enum PluginsAction<'a> {
     Install,
 }
 
+/// What the list of plugins shows.
+pub(crate) struct PluginList<'a> {
+    /// Valid plugins.
+    pub(crate) plugins: &'a [Arc<Plugin>],
+    /// Errors of the others.
+    pub(crate) errors: &'a [Arc<ConfigError>],
+    /// Folders that plugins are looked for in.
+    pub(crate) dirs: &'a [PluginsDir],
+    /// Systems that can be used, by their full names.
+    pub(crate) systems: &'a [SystemSource],
+    /// Whether a command on plugins runs.
+    pub(crate) installing: bool,
+    /// Folder of the plugin and name of the source that the command is on, if it is on one.
+    pub(crate) changing: Option<(PathBuf, String)>,
+}
+
 /// Draws the plugins down to a height of the window, to which they scroll.
 pub(super) fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32) {
     let height = height_left(ui, bottom);
     let dirs = app.session.config().plugins_dirs();
     let installing = app.is_installing();
-    let updating = app.is_updating();
+    let command = app.plugin_command();
+    let changing = app.changing_source();
+    let systems = app.session.systems();
     let plugins = app.session.plugins().to_vec();
     let errors = app.session.plugin_errors().to_vec();
+    let list = PluginList {
+        plugins: &plugins,
+        errors: &errors,
+        dirs: &dirs,
+        systems: &systems,
+        installing,
+        changing,
+    };
     let draw = |ui: &mut Ui| {
-        let action = draw_plugins(ui, &plugins, &errors, &dirs, installing);
-        let install = draw_plugin_install(ui, &mut app.plugin_url, installing, updating);
+        let action = draw_plugins(ui, &list);
+        let install = draw_plugin_install(ui, &mut app.plugin_url, command);
         // The welcome tells it already.
         if !app.shows_welcome() {
             draw_install_error(app, ui);
@@ -203,6 +246,11 @@ pub(super) fn draw_plugins_tab(app: &mut App, ui: &mut Ui, bottom: f32) {
             app.reinstall_plugin(folder_name(dir), dir.to_owned());
         }
         Some(PluginsAction::Uninstall(dir)) => app.uninstalled_plugin = Some(dir.to_owned()),
+        Some(PluginsAction::SetSource {
+            plugin,
+            source,
+            fetched,
+        }) => app.set_source(plugin, source.to_owned(), fetched),
         Some(PluginsAction::Open(dir)) => app.show_plugins_dir(dir),
         Some(PluginsAction::Reload) => app.reload_plugins(),
         Some(PluginsAction::Install) => app.install_plugin(),
@@ -292,18 +340,100 @@ fn draw_plugin_row<'a>(
     action
 }
 
+/// Draws the optional sources of a plugin with checkboxes that fetch and remove them, which only
+/// those of the user do. Many are in a list to open, with those that are there first.
+///
+/// Returns what the user asks for, if anything.
+fn draw_sources<'a>(
+    ui: &mut Ui,
+    plugin: &'a Plugin,
+    list: &PluginList<'_>,
+) -> Option<PluginsAction<'a>> {
+    let mut sources = plugin.optional_sources().collect::<Vec<_>>();
+    let fetched = sources.iter().filter(|source| source.fetched).count();
+    let count = sources.len();
+    sources.sort_by_key(|source| !source.fetched);
+    let draw = |ui: &mut Ui| {
+        let mut action = None;
+        for source in &sources {
+            action = draw_source(ui, plugin.dir(), source, list).or(action);
+        }
+        action
+    };
+    match count {
+        0 => None,
+        1..=OPEN_SOURCES => ui.indent(("sources", plugin.dir()), draw).inner,
+        _ => {
+            let title = format!("{count} optional, {fetched} downloaded");
+            egui::CollapsingHeader::new(title)
+                .id_salt(("sources", plugin.dir()))
+                .show(ui, draw)
+                .body_returned
+                .flatten()
+        }
+    }
+}
+
+/// Draws an optional source of the plugin of a folder with its checkbox.
+///
+/// Returns what the user asks for, if anything.
+fn draw_source<'a>(
+    ui: &mut Ui,
+    plugin: &'a Path,
+    source: &OptionalSource<'a>,
+    list: &PluginList<'_>,
+) -> Option<PluginsAction<'a>> {
+    let is_changing = list
+        .changing
+        .as_ref()
+        .is_some_and(|(dir, name)| dir == plugin && name == source.name);
+    let is_of_user = is_of_user(plugin, list.dirs);
+    let mut on = source.fetched != is_changing;
+    let row = ui.horizontal(|ui| {
+        ui.set_min_height(ROW);
+        let enabled = is_of_user && !list.installing;
+        let check = ui
+            .add_enabled(enabled, egui::Checkbox::new(&mut on, source.name))
+            .on_hover_text(if source.fetched {
+                "Remove its files"
+            } else {
+                "Download it"
+            })
+            .on_disabled_hover_text(if is_of_user {
+                BUSY_WITH_PLUGINS
+            } else {
+                "Only plugins in the default folder can change"
+            });
+        let text = match (is_changing, source.fetched) {
+            (true, false) => "Downloading…",
+            (true, true) => "Removing…",
+            _ => source.description.unwrap_or_default(),
+        };
+        let id = ("source", plugin, source.name);
+        LongText::new(ui, id, RichText::new(text).weak()).show(ui);
+        check.changed()
+    });
+    row.inner.then_some(PluginsAction::SetSource {
+        plugin,
+        source: source.name,
+        fetched: on,
+    })
+}
+
 /// Draws the plugins with their systems, and those that are not valid with their errors. Plugins
 /// that qlover can update have buttons for it, which are disabled while it installs or updates
 /// some.
 ///
 /// Returns what the user asks for, if anything.
-pub(crate) fn draw_plugins<'a>(
-    ui: &mut Ui,
-    plugins: &'a [Arc<Plugin>],
-    errors: &'a [Arc<ConfigError>],
-    dirs: &'a [PluginsDir],
-    installing: bool,
-) -> Option<PluginsAction<'a>> {
+pub(crate) fn draw_plugins<'a>(ui: &mut Ui, list: &PluginList<'a>) -> Option<PluginsAction<'a>> {
+    let PluginList {
+        plugins,
+        errors,
+        dirs,
+        systems,
+        installing,
+        ..
+    } = *list;
     let mut action = None;
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
@@ -338,10 +468,16 @@ pub(crate) fn draw_plugins<'a>(
         draw_error(ui, &error.join(": "));
     }
     for plugin in plugins {
-        let names = plugin.system_names().chain(plugin.dictionary_names());
+        let is_ready = |name: &&str| {
+            let name = format!("{}/{name}", plugin.name());
+            systems.iter().any(|system| system.0 == Path::new(&name))
+        };
+        let ready = plugin.system_names().filter(is_ready);
+        let names = ready.chain(plugin.dictionary_names());
         let names = names.collect::<Vec<_>>().join(", ");
         action =
             draw_plugin_row(ui, plugin.dir(), plugin.page(), &names, dirs, installing).or(action);
+        action = draw_sources(ui, plugin, list).or(action);
     }
     action
 }
@@ -400,21 +536,19 @@ pub(crate) fn draw_plugin_folders<'a>(
 fn draw_plugin_install(
     ui: &mut Ui,
     url: &mut String,
-    installing: bool,
-    updating: bool,
+    command: Option<&str>,
 ) -> Option<PluginsAction<'static>> {
+    let installing = command.is_some();
     draw_section(ui, "Install a plugin");
     let ready = !installing && !url.trim().is_empty();
     let edit = TextEdit::singleline(url)
         .hint_text("Git repository URL")
         .interactive(!installing);
     let asked = draw_field_row(ui, "Plugin URL", edit, |ui| {
-        let text = if updating {
-            "Updating…"
-        } else if installing {
-            "Installing…"
-        } else {
-            "Install"
+        let text = match command {
+            Some("update") => "Updating…",
+            Some("install" | "reinstall") => "Installing…",
+            _ => "Install",
         };
         let missing = if installing {
             BUSY_WITH_PLUGINS

@@ -24,7 +24,8 @@
 //!
 //! `sources` are git repositories with files that the others name as `<source>:<path>`, so that a
 //! plugin needs no copy of them. [`PluginCommand`] fetches them into `sources/<source>` in the
-//! folder. `rev` is a full commit hash.
+//! folder. `rev` is a full commit hash. One that is `optional` is fetched only when the user asks
+//! for it, and `description` tells what it is for.
 
 #[cfg(test)]
 mod test;
@@ -117,6 +118,22 @@ pub(super) struct Source {
     /// Full hash of the commit.
     #[cfg_attr(test, schemars(regex(pattern = "^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")))]
     rev: String,
+    /// Whether it is fetched only when the user asks for it.
+    #[serde(default)]
+    optional: bool,
+    /// What it is for, in a few words.
+    description: Option<String>,
+}
+
+/// Source that the user can fetch and remove apart from the plugin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OptionalSource<'a> {
+    /// Name of the source.
+    pub name: &'a str,
+    /// What it is for, if the plugin tells.
+    pub description: Option<&'a str>,
+    /// Whether it was there when the plugin was read.
+    pub fetched: bool,
 }
 
 /// Plugin read from its folder.
@@ -132,6 +149,8 @@ pub struct Plugin {
     dictionaries: BTreeMap<String, String>,
     /// Sources by their names.
     sources: BTreeMap<String, Source>,
+    /// Names of the sources that were there when the plugin was read.
+    fetched: HashSet<String>,
     /// Web page of the repository that it was cloned from.
     page: Option<String>,
 }
@@ -197,7 +216,10 @@ impl Plugin {
             PluginFile::from_toml(&text).map_err(|source| ConfigError::Plugin { path, source })?;
         // Only a clone has it, and nothing else needs it.
         let git_config = fs::read_to_string(dir.join(".git/config")).unwrap_or_default();
+        let fetched = file.sources.keys();
+        let fetched = fetched.filter(|name| source_dir(&dir, name).is_dir());
         Ok(Self {
+            fetched: fetched.cloned().collect(),
             page: origin_of(&git_config).and_then(page_of),
             name,
             dir,
@@ -227,23 +249,44 @@ impl Plugin {
         self.systems.keys().map(String::as_str)
     }
 
-    /// Returns the names of the dictionaries, sorted.
+    /// Returns the names of the dictionaries, sorted, without those in optional sources that are
+    /// not fetched.
     pub fn dictionary_names(&self) -> impl Iterator<Item = &str> {
-        self.dictionaries.keys().map(String::as_str)
+        let is_ready = |file: &str| {
+            in_source(&self.sources, file).is_none_or(|(source, _)| {
+                !self.is_optional(source) || self.fetched.contains(source)
+            })
+        };
+        let ready = self.dictionaries.iter().filter(move |(_, f)| is_ready(f));
+        ready.map(|(name, _)| name.as_str())
+    }
+
+    /// Returns the optional sources, sorted by name.
+    pub fn optional_sources(&self) -> impl Iterator<Item = OptionalSource<'_>> {
+        let optional = self.sources.iter().filter(|(_, source)| source.optional);
+        optional.map(|(name, source)| OptionalSource {
+            name,
+            description: source.description.as_deref(),
+            fetched: self.fetched.contains(name),
+        })
+    }
+
+    /// Returns whether a source of a name is there and optional.
+    pub(super) fn is_optional(&self, source: &str) -> bool {
+        self.sources.get(source).is_some_and(|s| s.optional)
     }
 
     /// Returns the dictionaries by their full names, `<plugin>/<name>`.
     pub(super) fn plugin_dictionaries(&self) -> impl Iterator<Item = (String, PluginDictionary)> {
         self.dictionaries.iter().map(|(name, file)| {
             let (dir, source, path) = match in_source(&self.sources, file) {
-                Some((source, path)) => {
-                    (source_dir(&self.dir, source), Some(source.to_owned()), path)
-                }
+                Some((source, path)) => (source_dir(&self.dir, source), Some(source), path),
                 None => (self.dir.clone(), None, file.as_str()),
             };
             let dictionary = PluginDictionary {
                 path: dir.join(path),
-                source,
+                source: source.map(str::to_owned),
+                is_optional: source.is_some_and(|source| self.is_optional(source)),
                 plugin: self.dir.clone(),
             };
             (format!("{}/{name}", self.name), dictionary)
@@ -331,8 +374,20 @@ pub enum PluginCommand {
     Update(Option<String>),
     /// Removes a plugin of the user with its folder, given its name.
     Uninstall(String),
-    /// Fetches the sources of a plugin, given its folder.
-    Fetch(PathBuf),
+    /// Fetches sources of a plugin.
+    Fetch {
+        /// Folder of the plugin, or the name of one of the user.
+        plugin: PathBuf,
+        /// Names of the sources, or none for those that are not optional or are there already.
+        sources: Vec<String>,
+    },
+    /// Removes an optional source of a plugin.
+    Unfetch {
+        /// Folder of the plugin, or the name of one of the user.
+        plugin: PathBuf,
+        /// Name of the source.
+        source: String,
+    },
 }
 
 /// Returns whether a path relative to a folder leads out of it, without following links.

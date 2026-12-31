@@ -536,6 +536,54 @@ fn a_profile_names_a_dictionary_of_a_plugin(
     }
 }
 
+/// Checks that a system and a dictionary in an optional source are listed only once it is there,
+/// and that a profile that names them tells how to fetch it.
+#[proptest]
+fn what_needs_an_optional_source_is_listed_once_it_is_fetched(optional: bool, fetched: bool) {
+    let (dir, path) = write_config(
+        "[profiles.default]\nsystem = \"p/mine\"\n[profiles.other]\nsystem = \"test\"\n\
+         dictionaries = [\"plugin:p/cat\"]\n",
+    );
+    let plugin = dir.path().join("plugins/p");
+    let system = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/plugins/test/english");
+    fs::create_dir_all(&plugin).unwrap();
+    let text = fs::read_to_string(system.join("system.toml")).unwrap();
+    let mut system = text.parse::<toml_edit::DocumentMut>().unwrap();
+    system["dictionaries"]["default"] =
+        toml_edit::value(toml_edit::Array::from_iter(["words:cat.json"]));
+    if let Some(orthography) = system.get_mut("orthography").and_then(|o| o.as_table_mut()) {
+        orthography.remove("word_list");
+    }
+    fs::write(plugin.join("mine.toml"), system.to_string()).unwrap();
+    let rev = "0".repeat(40);
+    let toml = format!(
+        "format = 1\n[systems]\nmine = \"mine.toml\"\n[dictionaries]\ncat = \"words:cat.json\"\n\
+         [sources.words]\ngit = \"url\"\nrev = {rev:?}\noptional = {optional}\n"
+    );
+    fs::write(plugin.join("plugin.toml"), toml).unwrap();
+    if fetched {
+        fs::create_dir_all(plugin.join("sources/words")).unwrap();
+        fs::write(plugin.join("sources/words/cat.json"), r#"{"KAT": "cat"}"#).unwrap();
+    }
+
+    let config = Config::load(Some(&path)).unwrap();
+    let name = SystemSource("p/mine".into());
+    prop_assert_eq!(config.systems().contains(&name), fetched || !optional);
+    let plugins = config.plugins();
+    let plugin = plugins.iter().find(|p| p.name() == "p").unwrap();
+    let listed = plugin.dictionary_names().count() == 1;
+    prop_assert_eq!(listed, fetched || !optional);
+    let loaded = Setup::load(config, None).map(|_| ());
+    match loaded {
+        Ok(()) => prop_assert!(fetched),
+        Err(e @ ConfigError::MissingSource { .. }) => {
+            prop_assert!(!fetched);
+            prop_assert_eq!(e.to_string().ends_with(" words`"), optional);
+        }
+        Err(e) => prop_assert!(false, "{e:?}"),
+    }
+}
+
 #[test]
 fn dictionaries_of_every_system_load_and_take_no_entries() {
     for name in ["english", "other", "affixes"] {
@@ -790,9 +838,9 @@ fn args_take_at_most_one_known_command(
     #[strategy(prop::collection::vec(
         prop::sample::select(vec![
             "tui", "headless", "doctor", "config-dir", "config-file", "send-command", "check", "export", "plugin", "install", "reinstall", "update", "uninstall",
-            "fetch",
+            "fetch", "unfetch",
         ]),
-        0..4,
+        0..6,
     ))]
     words: Vec<&'static str>,
 ) {
@@ -811,7 +859,14 @@ fn args_take_at_most_one_known_command(
         ["plugin", "update"] => plugin(PluginCommand::Update(None)),
         ["plugin", "update", name] => plugin(PluginCommand::Update(Some(name.to_owned()))),
         ["plugin", "uninstall", name] => plugin(PluginCommand::Uninstall(name.to_owned())),
-        ["plugin", "fetch", dir] => plugin(PluginCommand::Fetch(dir.into())),
+        ["plugin", "fetch", dir, ref sources @ ..] => plugin(PluginCommand::Fetch {
+            plugin: dir.into(),
+            sources: sources.iter().map(|&s| s.to_owned()).collect(),
+        }),
+        ["plugin", "unfetch", dir, source] => plugin(PluginCommand::Unfetch {
+            plugin: dir.into(),
+            source: source.to_owned(),
+        }),
         _ => None,
     };
     let parsed = Args::parse(&words).ok();

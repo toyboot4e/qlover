@@ -52,7 +52,10 @@ use super::{
 };
 use crate::{
     theme,
-    view::{self, plugins::PluginsAction},
+    view::{
+        self,
+        plugins::{PluginList, PluginsAction},
+    },
     worker::{Control, Event, Worker},
 };
 
@@ -966,7 +969,19 @@ fn the_name_of_a_cloned_plugin_links_to_its_page() {
         let plugin = Plugin::read("mine".to_owned(), dir.path().to_owned()).unwrap();
         let plugins = [Arc::new(plugin)];
         let harness = Harness::new_ui(|ui| {
-            view::plugins::draw_plugins(ui, &plugins, &[], &[], false);
+            let systems =
+                ["test/affixes", "test/english", "test/other"].map(|s| SystemSource(s.into()));
+            view::plugins::draw_plugins(
+                ui,
+                &PluginList {
+                    plugins: &plugins,
+                    errors: &[],
+                    dirs: &[],
+                    systems: &systems,
+                    installing: false,
+                    changing: None,
+                },
+            );
         });
         harness.query_all_by_role(Role::Link).count()
     };
@@ -983,7 +998,19 @@ fn the_plugins_show_with_their_systems() {
     let plugin = Arc::new(Plugin::read("test".to_owned(), dir).unwrap());
     for plugins in [vec![], vec![plugin]] {
         let harness = Harness::new_ui(|ui| {
-            view::plugins::draw_plugins(ui, &plugins, &[], &[], false);
+            let systems =
+                ["test/affixes", "test/english", "test/other"].map(|s| SystemSource(s.into()));
+            view::plugins::draw_plugins(
+                ui,
+                &PluginList {
+                    plugins: &plugins,
+                    errors: &[],
+                    dirs: &[],
+                    systems: &systems,
+                    installing: false,
+                    changing: None,
+                },
+            );
         });
         let shows = |label: &str| harness.query_by_label(label).is_some();
         assert_eq!(shows("No plugins"), plugins.is_empty());
@@ -1074,7 +1101,7 @@ fn the_plugins_reload_with_the_system_in_use() {
 fn a_plugin_installs_from_its_url() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.harness.state_mut().install_plugin = |command, url, print| {
+    gui.harness.state_mut().install_plugin = |command, url, _, print| {
         assert_eq!(command, "install");
         std::thread::sleep(std::time::Duration::from_millis(200));
         match url {
@@ -1142,7 +1169,7 @@ fn an_installed_plugin_is_replaced_once_confirmed() {
     let mut gui = Gui::new(dir.path());
     let app = gui.harness.state_mut();
     app.taken_dir = |_| Some(PathBuf::from("plugins/mine"));
-    app.install_plugin = |command, url, _| {
+    app.install_plugin = |command, url, _, _| {
         assert_eq!((command, url), ("reinstall", "https://example.com/mine"));
         Ok(())
     };
@@ -1198,7 +1225,15 @@ fn the_plugins_of_the_user_update_and_uninstall(
     }];
     let draw =
         |ui: &mut eframe::egui::Ui, asked: &mut Vec<String>| match view::plugins::draw_plugins(
-            ui, &plugins, &errors, &dirs, installing,
+            ui,
+            &PluginList {
+                plugins: &plugins,
+                errors: &errors,
+                dirs: &dirs,
+                systems: &[],
+                installing,
+                changing: None,
+            },
         ) {
             Some(PluginsAction::Update(Some(dir))) => {
                 asked.push(format!("update {}", dir.file_name().unwrap().display()));
@@ -1235,6 +1270,100 @@ fn the_plugins_of_the_user_update_and_uninstall(
     prop_assert_eq!(harness.state(), &expected);
 }
 
+/// Checks that the optional sources of a plugin show with a checkbox, in a list to open if they are
+/// many, that each asks to fetch or remove its source, and that only those of the user do.
+#[proptest(cases = 24)]
+fn optional_sources_are_fetched_and_removed(
+    #[strategy(prop::collection::vec(any::<bool>(), 1..12))] fetched: Vec<bool>,
+    #[strategy(0..#fetched.len())] clicked: usize,
+    is_of_user: bool,
+    installing: bool,
+) {
+    let root = directory();
+    let folder = root.path().join("plugins/mine");
+    let mut toml = "format = 1\n".to_owned();
+    for (i, fetched) in fetched.iter().enumerate() {
+        let rev = "0".repeat(40);
+        toml += &format!(
+            "[sources.s{i}]\ngit = \"url\"\nrev = {rev:?}\noptional = true\n\
+             description = \"about {i}\"\n"
+        );
+        if *fetched {
+            fs::create_dir_all(folder.join(format!("sources/s{i}"))).unwrap();
+        }
+    }
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("plugin.toml"), toml).unwrap();
+    let plugins = [Arc::new(Plugin::read("mine".to_owned(), folder).unwrap())];
+    let plugins_dir = root.path().join("plugins");
+    let dirs = [if is_of_user {
+        PluginsDir::User(plugins_dir)
+    } else {
+        PluginsDir::Variable(plugins_dir)
+    }];
+    let draw = |ui: &mut eframe::egui::Ui, asked: &mut Vec<(String, bool)>| {
+        let list = PluginList {
+            plugins: &plugins,
+            errors: &[],
+            dirs: &dirs,
+            systems: &[],
+            installing,
+            changing: None,
+        };
+        if let Some(PluginsAction::SetSource {
+            source, fetched, ..
+        }) = view::plugins::draw_plugins(ui, &list)
+        {
+            asked.push((source.to_owned(), fetched));
+        }
+    };
+    let mut harness = Harness::new_ui_state(draw, Vec::new());
+    harness.set_size(vec2(800.0, 800.0));
+    harness.run();
+    let name = format!("s{clicked}");
+    prop_assert_eq!(harness.query_by_label(&name).is_some(), fetched.len() <= 8);
+    if fetched.len() > 8 {
+        let there = fetched.iter().filter(|&&f| f).count();
+        let title = format!("{} optional, {there} downloaded", fetched.len());
+        harness.get_by_label(&title).click();
+        harness.run();
+    }
+    let description = format!("about {clicked}");
+    prop_assert!(harness.query_by_label(&description).is_some());
+    harness.get_by_label(&name).click();
+    harness.run();
+    let expected = (is_of_user && !installing).then(|| (name, !fetched[clicked]));
+    prop_assert_eq!(harness.state(), &Vec::from_iter(expected));
+}
+
+/// Checks that an optional source is fetched and removed by the folder of its plugin, and that the
+/// window tells how it went.
+#[test]
+fn an_optional_source_tells_how_its_download_ends() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().install_plugin = |command, plugin, source, _| {
+        assert_eq!((plugin, source), ("plugins/mine", Some("words")));
+        match command {
+            "fetch" => Ok(()),
+            _ => Err(io::Error::other(format!("no {command}")).into()),
+        }
+    };
+    gui.click("Plugins");
+    let plugin = Path::new("plugins/mine");
+    for (fetched, notice) in [
+        (true, "Downloaded words"),
+        (false, "Not removed: no unfetch"),
+    ] {
+        let app = gui.harness.state_mut();
+        app.set_source(plugin, "words".to_owned(), fetched);
+        let changing = Some((plugin.to_owned(), "words".to_owned()));
+        assert_eq!(gui.app().changing_source(), changing);
+        gui.wait_for_plugin();
+        assert!(gui.shows(notice));
+    }
+}
+
 /// Checks that updates and reinstallations run by name, tell how they end, and leave the URL that
 /// the user is typing.
 #[test]
@@ -1242,7 +1371,7 @@ fn installed_plugins_update_and_reinstall_by_name() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     let app = gui.harness.state_mut();
-    app.install_plugin = |command, name, _| match (command, name) {
+    app.install_plugin = |command, name, _, _| match (command, name) {
         ("update", "" | "mine") | ("reinstall", "mine") => Ok(()),
         _ => Err(io::Error::other(format!("no {command} of {name}")).into()),
     };
@@ -1257,7 +1386,7 @@ fn installed_plugins_update_and_reinstall_by_name() {
         gui.harness
             .state_mut()
             .update_plugins(name.map(str::to_owned));
-        assert!(gui.app().is_updating());
+        assert_eq!(gui.app().plugin_command(), Some("update"));
         gui.wait_for_plugin();
         assert!(gui.shows(notice));
         assert_eq!(last(&gui), loaded);
@@ -1293,9 +1422,9 @@ fn a_plugin_is_uninstalled_once_confirmed(is_in_use: bool, confirms: bool, fails
     let mut gui = Gui::new(dir.path());
     let app = gui.harness.state_mut();
     app.install_plugin = if fails {
-        |_, _, _| Err(io::Error::other("busy").into())
+        |_, _, _, _| Err(io::Error::other("busy").into())
     } else {
-        |command, name, _| {
+        |command, name, _, _| {
             assert_eq!((command, name), ("uninstall", "mine"));
             Ok(())
         }
@@ -1356,9 +1485,9 @@ fn an_installation_without_git_tells_how_to_get_it() {
         gui.click("Plugins");
         for has_git in [false, true] {
             gui.harness.state_mut().install_plugin = if has_git {
-                |_, _, _| Err(io::Error::other("offline").into())
+                |_, _, _, _| Err(io::Error::other("offline").into())
             } else {
-                |_, _, _| Err(GitMissing.into())
+                |_, _, _, _| Err(GitMissing.into())
             };
             gui.harness.state_mut().plugin_url = "url".to_owned();
             gui.run();
@@ -1424,7 +1553,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     if installed {
         return;
     }
-    gui.harness.state_mut().install_plugin = |_, url, _| {
+    gui.harness.state_mut().install_plugin = |_, url, _, _| {
         assert_eq!(url, "https://github.com/toyboot4e/qlover-defaults");
         Err(io::Error::other("offline").into())
     };
@@ -1436,7 +1565,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     let system = dir.path().join("systems");
     fs::rename(system.join("english"), system.join("none")).unwrap();
     let app = gui.harness.state_mut();
-    app.install_plugin = |command, _, _| {
+    app.install_plugin = |command, _, _, _| {
         assert_eq!(command, "reinstall");
         Ok(())
     };
@@ -1561,7 +1690,7 @@ fn the_state_follows_the_choice_of_the_welcome() {
 fn a_button_fills_in_the_url_of_the_default_plugin() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    gui.harness.state_mut().install_plugin = |_, url, _| {
+    gui.harness.state_mut().install_plugin = |_, url, _, _| {
         assert_eq!(url, "https://github.com/toyboot4e/qlover-defaults");
         Ok(())
     };
@@ -4420,7 +4549,15 @@ fn links_look_like_links() {
         Arc::new(Plugin::read(name.to_owned(), dir).unwrap())
     });
     let harness = Harness::new_ui(|ui| {
-        view::plugins::draw_plugins(ui, &plugins, &[], &[], false);
+        let list = PluginList {
+            plugins: &plugins,
+            errors: &[],
+            dirs: &[],
+            systems: &[],
+            installing: false,
+            changing: None,
+        };
+        view::plugins::draw_plugins(ui, &list);
     });
     let color = harness.ctx.global_style().visuals.hyperlink_color;
     assert_eq!(underlined(&harness), [("linked".to_owned(), color)]);

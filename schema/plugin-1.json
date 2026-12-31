@@ -7,9 +7,18 @@
       "additionalProperties": false,
       "description": "Git repository with files for the systems and dictionaries of a plugin.",
       "properties": {
+        "description": {
+          "description": "What it is for, in a few words.",
+          "type": "string"
+        },
         "git": {
           "description": "URL of the repository.",
           "type": "string"
+        },
+        "optional": {
+          "default": false,
+          "description": "Whether it is fetched only when the user asks for it.",
+          "type": "boolean"
         },
         "rev": {
           "description": "Full hash of the commit.",

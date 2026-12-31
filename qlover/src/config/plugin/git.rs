@@ -12,7 +12,7 @@ use std::{
 
 use thiserror::Error;
 
-use super::{PLUGIN_FILE, Plugin, PluginCommand, SOURCES_DIR, Source, is_folder_name};
+use super::{PLUGIN_FILE, Plugin, PluginCommand, SOURCES_DIR, Source, is_folder_name, source_dir};
 use crate::config::{Config, ConfigError};
 
 /// Error of a [`PluginCommand`].
@@ -30,6 +30,12 @@ pub enum InstallError {
     /// No plugin of the user has the name.
     #[error("no plugin {0:?} is installed")]
     Unknown(String),
+    /// The plugin has no source of the name.
+    #[error("the plugin has no source {0:?}")]
+    UnknownSource(String),
+    /// The plugin needs a source that was to be removed.
+    #[error("source {0:?} is not optional")]
+    NeededSource(String),
     /// The plugin of a name is not a clone, so that only the user knows its URL.
     #[error("{0:?} does not tell where it is from: reinstall it by its URL")]
     NoOrigin(String),
@@ -89,7 +95,17 @@ impl PluginCommand {
             Self::Reinstall(target) => reinstall(target, &plugins()?),
             Self::Update(name) => update(name.as_deref(), &plugins()?),
             Self::Uninstall(name) => uninstall(name, &plugins()?),
-            Self::Fetch(dir) => fetch_sources(dir),
+            Self::Fetch { plugin, sources } => {
+                let dir = plugin_dir(plugin, Config::default_plugins_dir());
+                if sources.is_empty() {
+                    fetch_needed(&dir, &dir)
+                } else {
+                    fetch_sources(&dir, sources)
+                }
+            }
+            Self::Unfetch { plugin, source } => {
+                unfetch(&plugin_dir(plugin, Config::default_plugins_dir()), source)
+            }
         }
     }
 
@@ -255,6 +271,45 @@ fn uninstall(name: &str, plugins: &Path) -> Result<(), InstallError> {
     Ok(())
 }
 
+/// Returns the folder of a plugin, given that or the name of one in the folder of plugins.
+fn plugin_dir(plugin: &Path, plugins: Option<PathBuf>) -> PathBuf {
+    let is_name = plugin.to_str().is_some_and(is_folder_name);
+    if is_name
+        && !plugin.join(PLUGIN_FILE).is_file()
+        && let Some(plugins) = plugins
+    {
+        return plugins.join(plugin);
+    }
+    plugin.to_owned()
+}
+
+/// Removes an optional source of the plugin of a folder, if it is there.
+///
+/// # Errors
+///
+/// Returns [`InstallError::UnknownSource`] or [`InstallError::NeededSource`] if the plugin has no
+/// such optional source, or the error of the removal.
+fn unfetch(dir: &Path, source: &str) -> Result<(), InstallError> {
+    let plugin = read_plugin(dir)?;
+    if !plugin.sources.contains_key(source) {
+        return Err(InstallError::UnknownSource(source.to_owned()));
+    }
+    if !plugin.is_optional(source) {
+        return Err(InstallError::NeededSource(source.to_owned()));
+    }
+    let path = source_dir(dir, source);
+    if fs::symlink_metadata(&path).is_err() {
+        return Ok(());
+    }
+    // A part of it would count as fetched.
+    let old = path.with_file_name(format!(".{source}.old"));
+    remove_dir(&old)?;
+    move_dir(&path, &old)?;
+    remove_dir(&old)?;
+    println!("removed {source}");
+    Ok(())
+}
+
 /// Returns the URL that the plugin of a name was cloned from, given its folder.
 fn origin(name: &str, dir: &Path) -> Result<String, InstallError> {
     if !dir.is_dir() {
@@ -279,13 +334,14 @@ fn origin(name: &str, dir: &Path) -> Result<String, InstallError> {
 /// Installs the plugin of a URL like [`install`], under a name.
 ///
 /// Sources that cannot be fetched are only worth a warning, as other systems may not need them,
-/// but do not replace a plugin that may have them.
+/// but do not replace a plugin that may have them. A plugin that is replaced keeps its choice of
+/// optional sources.
 fn install_as(name: &str, url: &str, plugins: &Path, replace: bool) -> Result<(), InstallError> {
     let dir = plugins.join(name);
     let exists = fs::symlink_metadata(&dir).is_ok();
     make_dir(&dir, replace, |partial| {
         run(partial, &["clone", "--quiet", "--", url, "."])?;
-        match fetch_sources(partial) {
+        match fetch_needed(partial, &dir) {
             Err(e @ InstallError::Sources { .. }) if !exists => {
                 eprintln!(
                     "warning: {e}: what needs them does not work until `qlover plugin fetch \"{}\"` does",
@@ -352,19 +408,41 @@ fn update_dir(dir: &Path) -> Result<(), InstallError> {
     if dir.join(".git").exists() {
         run(dir, &["pull", "--quiet", "--ff-only"])?;
     }
-    fetch_sources(dir)
+    fetch_needed(dir, dir)
 }
 
-/// Fetches the sources of the plugin of a folder that are not at their commits. One that fails does
-/// not keep the others from it.
+/// Reads the plugin of a folder.
+fn read_plugin(dir: &Path) -> Result<Plugin, InstallError> {
+    Plugin::read(String::new(), dir.to_owned()).map_err(|e| InstallError::Plugin(e.into()))
+}
+
+/// Fetches the sources of the plugin of a folder like [`fetch_sources`], but the optional ones only
+/// if they are in the folder `earlier` of the same plugin.
+fn fetch_needed(dir: &Path, earlier: &Path) -> Result<(), InstallError> {
+    let plugin = read_plugin(dir)?;
+    let needed = plugin
+        .sources
+        .iter()
+        .filter(|(name, source)| !source.optional || source_dir(earlier, name).is_dir());
+    let needed = needed.map(|(name, _)| name.clone()).collect::<Vec<_>>();
+    fetch_sources(dir, &needed)
+}
+
+/// Fetches sources of the plugin of a folder, by their names, that are not at their commits. One
+/// that fails does not keep the others from it.
 ///
 /// # Errors
 ///
-/// Returns [`InstallError::Sources`] with those that failed, once all are done.
-fn fetch_sources(dir: &Path) -> Result<(), InstallError> {
-    let plugin =
-        Plugin::read(String::new(), dir.to_owned()).map_err(|e| InstallError::Plugin(e.into()))?;
-    if plugin.sources.is_empty() {
+/// Returns [`InstallError::UnknownSource`] if the plugin lacks one, or [`InstallError::Sources`]
+/// with those that failed, once all are done.
+fn fetch_sources(dir: &Path, names: &[String]) -> Result<(), InstallError> {
+    let plugin = read_plugin(dir)?;
+    let find = |name: &String| {
+        let source = plugin.sources.get_key_value(name);
+        source.ok_or_else(|| InstallError::UnknownSource(name.clone()))
+    };
+    let wanted = names.iter().map(find).collect::<Result<Vec<_>, _>>()?;
+    if wanted.is_empty() {
         return Ok(());
     }
     let sources = dir.join(SOURCES_DIR);
@@ -377,7 +455,7 @@ fn fetch_sources(dir: &Path) -> Result<(), InstallError> {
     })?;
     let mut failed = Vec::new();
     let mut first = None;
-    for (name, source) in &plugin.sources {
+    for (name, source) in wanted {
         if let Err(e) = fetch_source(name, source, &sources) {
             failed.push(name.clone());
             first.get_or_insert(e);
@@ -422,7 +500,7 @@ fn is_at(dir: &Path, rev: &str) -> Result<bool, InstallError> {
 
 /// Checks out the commit of a source in a git repository.
 fn check_out(dir: &Path, source: &Source) -> Result<(), InstallError> {
-    let Source { git: url, rev } = source;
+    let Source { git: url, rev, .. } = source;
     let shallow = git(dir)
         .args(["fetch", "--quiet", "--depth=1", "--", url, rev])
         .output()

@@ -1,10 +1,24 @@
 { lib }:
 let
-  # Builds the folder of a plugin with the sources that its `plugin.toml` pins, as `qlover plugin fetch` gets them.
+  # Builds the folder of a plugin with the sources that its `plugin.toml` pins, as `qlover plugin fetch` gets them. Of
+  # the optional ones, it has those that are `chosen`.
   withSources =
-    pkgs: name: src:
+    pkgs: name: src: chosen:
     let
-      sources = (fromTOML (builtins.readFile "${src}/plugin.toml")).sources or { };
+      all = (fromTOML (builtins.readFile "${src}/plugin.toml")).sources or { };
+      unknown = lib.subtractLists (lib.attrNames all) chosen;
+      sources =
+        lib.throwIf (unknown != [ ]) "plugin ${name} has no source ${lib.concatStringsSep ", " unknown}"
+          (
+            lib.filterAttrs (
+              source:
+              {
+                optional ? false,
+                ...
+              }:
+              !optional || lib.elem source chosen
+            ) all
+          );
       fetch =
         source:
         builtins.fetchGit {
@@ -25,12 +39,20 @@ let
     '';
 in
 {
-  # Wraps a package of qlover to find plugins, given by their names: folders, or packages that have the sources already.
+  # Wraps a package of qlover to find plugins, given by their names: folders, packages that have the sources already, or
+  # `{ src, sources }` with a folder and the names of its optional sources to have.
   withPlugins =
     pkgs: package: plugins:
     let
       folders = lib.mapAttrs (
-        name: plugin: if lib.isDerivation plugin then plugin else withSources pkgs name plugin
+        name: plugin:
+        if lib.isDerivation plugin then
+          plugin
+        # A flake input is a set with an `outPath`.
+        else if lib.isAttrs plugin && !(plugin ? outPath) then
+          withSources pkgs name plugin.src (plugin.sources or [ ])
+        else
+          withSources pkgs name plugin [ ]
       ) plugins;
     in
     pkgs.runCommand "${package.pname}-with-plugins"

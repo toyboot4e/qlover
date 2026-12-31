@@ -24,12 +24,15 @@ in
     };
 
     plugins = lib.mkOption {
-      type = with lib.types; attrsOf path;
+      type = with lib.types; attrsOf (either path attrs);
       default = { };
       example = lib.literalExpression ''
         { inherit (inputs) qlover-defaults; }
       '';
-      description = "Folders of plugins by their names, whose sources are fetched.";
+      description = ''
+        Folders of plugins by their names, whose sources are fetched. For optional ones, give `{ src, sources }` with the
+        folder and their names.
+      '';
     };
 
     settings = lib.mkOption {

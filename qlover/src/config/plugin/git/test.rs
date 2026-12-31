@@ -6,7 +6,10 @@ use std::{
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{InstallError, fetch_sources, git, install, plugin_name, reinstall, uninstall, update};
+use super::{
+    InstallError, fetch_needed, fetch_sources, git, install, plugin_dir, plugin_name, reinstall,
+    unfetch, uninstall, update,
+};
 use crate::config::ConfigError;
 
 /// Runs git in a folder and returns what it prints.
@@ -93,7 +96,7 @@ fn an_installed_plugin_has_its_sources_and_updates_with_them() {
     assert_eq!(output(&installed, &["status", "--porcelain"]), "");
 
     repositories.release("new");
-    fetch_sources(&installed).unwrap();
+    fetch_needed(&installed, &installed).unwrap();
     assert_eq!(repositories.installed(), "old");
     update(None, &repositories.plugins()).unwrap();
     assert_eq!(repositories.installed(), "new");
@@ -144,7 +147,7 @@ fn a_source_that_cannot_be_fetched_leaves_the_others() {
     let installed = repositories.plugins().join("steno");
     assert!(!installed.join("sources/a").exists());
     for result in [
-        fetch_sources(&installed),
+        fetch_needed(&installed, &installed),
         update(None, &repositories.plugins()),
     ] {
         assert!(matches!(
@@ -154,8 +157,73 @@ fn a_source_that_cannot_be_fetched_leaves_the_others() {
     }
 
     fs::rename(&source, &gone).unwrap();
-    fetch_sources(&installed).unwrap();
+    fetch_needed(&installed, &installed).unwrap();
     assert!(installed.join("sources/a/words.json").exists());
+}
+
+/// Checks that an optional source comes only when asked for, then follows the plugin through
+/// updates and reinstallations, until it is removed.
+#[test]
+fn an_optional_source_is_fetched_once_asked_for() {
+    let repositories = Repositories::new("old");
+    let release = |text| {
+        let rev = commit(&repositories.source(), "words.json", text);
+        let source = repositories.source();
+        let toml = format!(
+            "format = 1\n[sources.needed]\ngit = {source:?}\nrev = {rev:?}\n\
+             [sources.words]\ngit = {source:?}\nrev = {rev:?}\noptional = true\n"
+        );
+        commit(&repositories.plugin(), "plugin.toml", &toml);
+    };
+    release("first");
+    repositories.install().unwrap();
+    let plugins = repositories.plugins();
+    let installed = plugins.join("steno");
+    let words = installed.join("sources/words");
+    assert!(installed.join("sources/needed").exists());
+    update(None, &plugins).unwrap();
+    reinstall("steno", &plugins).unwrap();
+    fetch_needed(&installed, &installed).unwrap();
+    assert!(!words.exists());
+
+    let names = ["words".to_owned()];
+    fetch_sources(&installed, &names).unwrap();
+    assert_eq!(repositories.installed(), "first");
+    release("second");
+    update(None, &plugins).unwrap();
+    assert_eq!(repositories.installed(), "second");
+    release("third");
+    reinstall("steno", &plugins).unwrap();
+    assert_eq!(repositories.installed(), "third");
+
+    for _ in 0..2 {
+        unfetch(&installed, "words").unwrap();
+        assert!(!words.exists());
+    }
+    assert!(matches!(
+        unfetch(&installed, "needed"),
+        Err(InstallError::NeededSource(name)) if name == "needed"
+    ));
+    for result in [
+        unfetch(&installed, "none"),
+        fetch_sources(&installed, &["none".to_owned()]),
+    ] {
+        assert!(matches!(result, Err(InstallError::UnknownSource(name)) if name == "none"));
+    }
+    update(None, &plugins).unwrap();
+    assert!(!words.exists());
+}
+
+/// Checks that a plugin is found by its name in the folder of plugins, and by its folder elsewhere.
+#[test]
+fn a_plugin_to_fetch_for_is_a_name_or_a_folder() {
+    let plugins = Path::new("plugins");
+    let find = |plugin: &str| plugin_dir(Path::new(plugin), Some(plugins.to_owned()));
+    assert_eq!(find("steno"), plugins.join("steno"));
+    for folder in [".", "./steno", "work/steno", "/work/steno"] {
+        assert_eq!(find(folder), Path::new(folder));
+    }
+    assert_eq!(plugin_dir(Path::new("steno"), None), Path::new("steno"));
 }
 
 /// Checks that a plugin is replaced as a whole, but stays if the new one cannot be had, and that
@@ -345,7 +413,7 @@ fn an_installation_replaces_nothing() {
     fs::remove_dir(&taken).unwrap();
     repositories.install().unwrap();
     fs::remove_dir_all(taken.join("sources/words/.git")).unwrap();
-    let Err(InstallError::Sources { source, .. }) = fetch_sources(&taken) else {
+    let Err(InstallError::Sources { source, .. }) = fetch_needed(&taken, &taken) else {
         panic!("the folder of the source is taken");
     };
     assert!(matches!(*source, InstallError::Exists(path) if path == taken.join("sources/words")));

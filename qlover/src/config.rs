@@ -248,14 +248,17 @@ pub enum ConfigError {
     /// A source of a plugin, which a system or dictionary needs, is not in the folder of the
     /// plugin.
     #[error(
-        "source {name} is missing: run `qlover plugin fetch \"{}\"`",
-        plugin.display()
+        "source {name} is missing: run `qlover plugin fetch \"{}\"{}`",
+        plugin.display(),
+        if *is_optional { format!(" {name}") } else { String::new() }
     )]
     MissingSource {
         /// Name of the source.
         name: String,
         /// Folder of the plugin.
         plugin: PathBuf,
+        /// Whether it is fetched only when asked for by its name.
+        is_optional: bool,
     },
 
     /// Neither the user nor a plugin has the system of a profile.
@@ -996,6 +999,21 @@ impl FoundSystem {
         })
     }
 
+    /// Returns whether the system needs no optional source that is not fetched. One that is not
+    /// valid is ready too, so that its error shows.
+    fn is_ready(&self) -> bool {
+        let lacks_some = |plugin: &Arc<Plugin>| plugin.optional_sources().any(|s| !s.fetched);
+        // Most plugins have all, and need no reading.
+        !self.plugin.as_ref().is_some_and(lacks_some)
+            || !matches!(
+                self.read(),
+                Err(ConfigError::MissingSource {
+                    is_optional: true,
+                    ..
+                })
+            )
+    }
+
     /// Reads the system.
     ///
     /// # Errors
@@ -1036,9 +1054,10 @@ impl FoundSystem {
             if let Some((source, _)) = in_source
                 && !source.is_dir()
             {
-                let name = source.file_name().unwrap_or_default();
+                let name = source.file_name().unwrap_or_default().to_string_lossy();
                 return Err(ConfigError::MissingSource {
-                    name: name.to_string_lossy().into_owned(),
+                    is_optional: plugin.is_optional(&name),
+                    name: name.into_owned(),
                     plugin: plugin.dir.clone(),
                 });
             }
@@ -1194,6 +1213,7 @@ impl DictionarySource {
                     return Err(ConfigError::MissingSource {
                         name: source.clone(),
                         plugin: dictionary.plugin.clone(),
+                        is_optional: dictionary.is_optional,
                     });
                 }
                 dictionary.path.clone()
@@ -1704,6 +1724,7 @@ impl Config {
     pub fn systems(&self) -> Vec<SystemSource> {
         let plugins = self.plugins();
         let of_plugins = plugins.iter().flat_map(FoundSystem::of_plugin);
+        let of_plugins = of_plugins.filter(FoundSystem::is_ready);
         let mut names = self.user_systems();
         names.extend(of_plugins.map(|system| system.name));
         names
@@ -2804,7 +2825,11 @@ Commands:
                           the name of an installed one works too
   plugin update [<NAME>]  Pull the installed plugins, or one, and fetch their sources
   plugin uninstall <NAME> Remove an installed plugin, with its changes lost
-  plugin fetch <FOLDER>   Fetch the sources of a plugin in any folder
+  plugin fetch <PLUGIN> [<SOURCE>...]
+                          Fetch the sources of a plugin, given its name or folder, or only
+                          those named, as optional ones have to be
+  plugin unfetch <PLUGIN> <SOURCE>
+                          Remove an optional source of a plugin
 
 Options:
   --config <FILE>     Configuration file, instead of <config dir>/qlover/config.toml
@@ -2924,7 +2949,14 @@ instead of the folders of the user.";
                         "reinstall" => PluginCommand::Reinstall(parser.value()?.string()?),
                         "update" => PluginCommand::Update(None),
                         "uninstall" => PluginCommand::Uninstall(parser.value()?.string()?),
-                        "fetch" => PluginCommand::Fetch(parser.value()?.into()),
+                        "fetch" => PluginCommand::Fetch {
+                            plugin: parser.value()?.into(),
+                            sources: Vec::new(),
+                        },
+                        "unfetch" => PluginCommand::Unfetch {
+                            plugin: parser.value()?.into(),
+                            source: parser.value()?.string()?,
+                        },
                         other => return Err(format!("unknown plugin command {other:?}").into()),
                     };
                     parsed.command = Some(Command::Plugin(command));
@@ -2935,6 +2967,12 @@ instead of the folders of the user.";
                     let command = PluginCommand::Update(Some(value.string()?));
                     parsed.command = Some(Command::Plugin(command));
                 }
+                Value(value) => match &mut parsed.command {
+                    Some(Command::Plugin(PluginCommand::Fetch { sources, .. })) => {
+                        sources.push(value.string()?);
+                    }
+                    _ => return Err(Value(value).unexpected()),
+                },
                 _ => return Err(arg.unexpected()),
             }
         }

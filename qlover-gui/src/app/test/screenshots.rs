@@ -189,7 +189,7 @@ const SCREENS: &[Screen] = &[
         differs: None,
         start: Gui::new,
         open: |gui| {
-            gui.harness.state_mut().install_plugin = |_, _, _| Ok(());
+            gui.harness.state_mut().install_plugin = |_, _, _, _| Ok(());
             install_defaults(gui);
         },
     },
@@ -209,7 +209,7 @@ const SCREENS: &[Screen] = &[
         differs: Some("advice to install git"),
         start: Gui::new,
         open: |gui| {
-            gui.harness.state_mut().install_plugin = |_, _, _| Err(GitMissing.into());
+            gui.harness.state_mut().install_plugin = |_, _, _, _| Err(GitMissing.into());
             install_defaults(gui);
         },
     },
@@ -218,8 +218,9 @@ const SCREENS: &[Screen] = &[
         differs: None,
         start: Gui::new,
         open: |gui| {
-            gui.harness.state_mut().install_plugin =
-                |_, _, _| Err(io::Error::other("fatal: could not resolve host: github.com").into());
+            gui.harness.state_mut().install_plugin = |_, _, _, _| {
+                Err(io::Error::other("fatal: could not resolve host: github.com").into())
+            };
             install_defaults(gui);
         },
     },

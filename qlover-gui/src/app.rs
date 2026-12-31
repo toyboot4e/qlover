@@ -453,15 +453,18 @@ fn has_git() -> bool {
 }
 
 /// Function that runs a command, `install`, `reinstall`, `update` or `uninstall`, on the URL or the
-/// name of a plugin, passing on each line that it prints. An empty name is that of all plugins.
-type InstallPlugin = fn(&str, &str, &dyn Fn(String)) -> anyhow::Result<()>;
+/// name of a plugin, or `fetch` or `unfetch` on its folder and a source, passing on each line that
+/// it prints. An empty name is that of all plugins.
+type InstallPlugin = fn(&str, &str, Option<&str>, &dyn Fn(String)) -> anyhow::Result<()>;
 
 /// Command on plugins that runs in another thread.
 struct Installing {
     /// Command, as in [`InstallPlugin`].
     command: &'static str,
-    /// URL or name that the command is run on.
+    /// URL, name or folder that the command is run on.
     target: String,
+    /// Source that the command is run on, if it is on one.
+    source: Option<String>,
     /// Receives what the command tells.
     events: mpsc::Receiver<Installation>,
 }
@@ -484,10 +487,10 @@ pub(crate) struct ReplacedPlugin {
     target: String,
 }
 
-/// Plugins that were just installed, updated or uninstalled.
+/// Plugins or a source that were just installed, updated or uninstalled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Installed {
-    /// Name of the plugin, or `all plugins`.
+    /// Name of the plugin or source, or `all plugins`.
     pub name: String,
     /// What was done to it, as `installed`.
     pub done: &'static str,
@@ -506,10 +509,16 @@ enum Installation {
 }
 
 /// Runs a command of `qlover plugin` as [`InstallPlugin`] tells, and returns once it is done.
-fn install_plugin(command: &str, target: &str, print: &dyn Fn(String)) -> anyhow::Result<()> {
+fn install_plugin(
+    command: &str,
+    target: &str,
+    source: Option<&str>,
+    print: &dyn Fn(String),
+) -> anyhow::Result<()> {
     let mut child = Command::new(std::env::current_exe()?)
         .args(["plugin", command])
         .args(Some(target).filter(|target| !target.is_empty()))
+        .args(source)
         // The user does not see a terminal that git would ask for a password in.
         .env("GIT_TERMINAL_PROMPT", "0")
         // A download that stalls would go on forever: these are bytes per second, and seconds.
@@ -1791,7 +1800,7 @@ impl App {
         let target = self.plugin_url.trim().to_owned();
         match (self.taken_dir)(&target) {
             Some(dir) => self.replaced_plugin = Some(ReplacedPlugin { dir, target }),
-            None => self.run_install("install", target),
+            None => self.run_install("install", target, None),
         }
     }
 
@@ -1803,7 +1812,7 @@ impl App {
     /// Replaces the plugin that the user was asked about.
     pub(crate) fn replace_plugin(&mut self) {
         if let Some(plugin) = self.replaced_plugin.take() {
-            self.run_install("reinstall", plugin.target);
+            self.run_install("reinstall", plugin.target, None);
         }
     }
 
@@ -1811,26 +1820,33 @@ impl App {
     pub(crate) fn uninstall_plugin(&mut self) {
         let dir = self.uninstalled_plugin.take();
         if let Some(name) = dir.as_deref().and_then(Path::file_name) {
-            self.run_install("uninstall", name.to_string_lossy().into_owned());
+            self.run_install("uninstall", name.to_string_lossy().into_owned(), None);
         }
     }
 
     /// Updates the plugin of a name, or all.
     pub(crate) fn update_plugins(&mut self, name: Option<String>) {
-        self.run_install("update", name.unwrap_or_default());
+        self.run_install("update", name.unwrap_or_default(), None);
+    }
+
+    /// Fetches or removes an optional source of the plugin of a folder.
+    pub(crate) fn set_source(&mut self, dir: &Path, source: String, fetched: bool) {
+        let command = if fetched { "fetch" } else { "unfetch" };
+        self.run_install(command, dir.to_string_lossy().into_owned(), Some(source));
     }
 
     /// Runs a command on plugins in another thread, as they are downloaded. All of the window goes
     /// on meanwhile.
-    fn run_install(&mut self, command: &'static str, target: String) {
+    fn run_install(&mut self, command: &'static str, target: String, source: Option<String>) {
         if self.is_installing() {
             return;
         }
         let (tx, events) = mpsc::channel();
         let (install, ctx) = (self.install_plugin, self.ctx.clone());
-        let line = format!("qlover plugin {command} {target}");
+        let of_source = source.as_deref().unwrap_or_default();
+        let line = format!("qlover plugin {command} {target} {of_source}");
         self.push(Entry::Message(line.trim_end().to_owned()));
-        let name = target.clone();
+        let (name, of) = (target.clone(), source.clone());
         thread::spawn(move || {
             let send = |event| {
                 // The window may be closed by now.
@@ -1839,12 +1855,15 @@ impl App {
                     ctx.request_repaint();
                 }
             };
-            let installed = install(command, &name, &|line| send(Installation::Line(line)));
+            let installed = install(command, &name, of.as_deref(), &|line| {
+                send(Installation::Line(line));
+            });
             send(Installation::Done(installed));
         });
         self.installing = Some(Installing {
             command,
             target,
+            source,
             events,
         });
         self.installed = None;
@@ -1856,11 +1875,17 @@ impl App {
         self.installing.is_some()
     }
 
-    /// Returns whether plugins are being updated.
-    pub(crate) fn is_updating(&self) -> bool {
-        self.installing
-            .as_ref()
-            .is_some_and(|i| i.command == "update")
+    /// Returns the command that runs on plugins, if any.
+    pub(crate) fn plugin_command(&self) -> Option<&'static str> {
+        self.installing.as_ref().map(|i| i.command)
+    }
+
+    /// Returns the folder of the plugin and the name of the source that is being fetched or
+    /// removed, if any.
+    pub(crate) fn changing_source(&self) -> Option<(PathBuf, String)> {
+        let installing = self.installing.as_ref()?;
+        let source = installing.source.clone()?;
+        Some((installing.target.clone().into(), source))
     }
 
     /// Logs what the installation or update of plugins prints. Once it ends, reads the plugins
@@ -1878,7 +1903,10 @@ impl App {
             }
         };
         let Some(Installing {
-            command, target, ..
+            command,
+            target,
+            source,
+            ..
         }) = self.installing.take()
         else {
             return;
@@ -1887,6 +1915,8 @@ impl App {
         let done = match command {
             "update" => "updated",
             "uninstall" => "uninstalled",
+            "fetch" => "downloaded",
+            "unfetch" => "removed",
             _ => "installed",
         };
         match installed {
@@ -1894,7 +1924,9 @@ impl App {
                 if done == "installed" && self.plugin_url.trim() == target {
                     self.plugin_url.clear();
                 }
-                let name = if target.is_empty() {
+                let name = if let Some(source) = &source {
+                    source
+                } else if target.is_empty() {
                     "all plugins"
                 } else {
                     PluginCommand::plugin_name(&target).unwrap_or(&target)
@@ -1916,7 +1948,11 @@ impl App {
                 );
             }
             Err(e) => {
-                let what = if is_update { "plugins" } else { "plugin" };
+                let what = match &source {
+                    Some(source) => source,
+                    None if is_update => "plugins",
+                    None => "plugin",
+                };
                 self.push(Entry::Error(format!("{what} not {done}: {e:#}")));
                 self.install_error = Some(InstallFailure { done, error: e });
                 // Others may be updated, or a part of this one.

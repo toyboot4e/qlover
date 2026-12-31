@@ -525,8 +525,11 @@ impl Session {
 
     /// Returns the dictionaries of the plugins by their full names.
     fn plugin_dictionaries(&self) -> impl Iterator<Item = DictionarySource> {
-        let names = self.files.plugin_dictionaries.keys();
-        names.cloned().map(DictionarySource::Plugin)
+        let names = self.plugins.iter().flat_map(|plugin| {
+            let names = plugin.dictionary_names();
+            names.map(|name| format!("{}/{name}", plugin.name()))
+        });
+        names.map(DictionarySource::Plugin)
     }
 
     /// Returns the index of a dictionary of the profile, which can name one of a plugin without the

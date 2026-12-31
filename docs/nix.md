@@ -44,3 +44,12 @@ It sets `$QLOVER_PLUGINS`, unless that is set already. Plugins in the folder of 
 ## Other plugins
 
 A plugin is any folder with a `plugin.toml`, such as `./my-plugin` or a flake input as above, and needs no Nix code of its own. Nix fetches the commits in its `[sources]`. A package of a plugin works too, but has to come with its sources.
+
+Optional sources of a plugin are left out unless named, here with a folder in `src`:
+
+```nix
+plugins.qlover-defaults = {
+  src = inputs.qlover-defaults;
+  sources = [ "palantype" ];
+};
+```

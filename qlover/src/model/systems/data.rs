@@ -218,6 +218,8 @@ pub(crate) struct PluginDictionary {
     pub(crate) path: PathBuf,
     /// Name of the source with the file, or `None` if the plugin has it.
     pub(crate) source: Option<String>,
+    /// Whether the source is optional.
+    pub(crate) is_optional: bool,
     /// Folder of the plugin.
     pub(crate) plugin: PathBuf,
 }
