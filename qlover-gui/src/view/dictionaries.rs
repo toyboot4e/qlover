@@ -1,16 +1,16 @@
 //! List of the dictionaries, with undoing their changes.
 
 use eframe::egui::{
-    self, Align, Key, KeyboardShortcut, Layout, Modifiers, RichText, ScrollArea, Sense, TextEdit,
-    Ui, pos2, vec2,
+    self, Align, Frame, Id, Key, KeyboardShortcut, Layout, Modifiers, RichText, ScrollArea, Sense,
+    TextEdit, Ui, pos2, vec2,
 };
 use qlover::config::DictionarySource;
 
 use super::{
     height_left,
     widgets::{
-        LongText, ROW, ROW_GAP, draw_field_row, draw_items, fixed_area, focus_came, palette,
-        set_label,
+        LongText, ROW, ROW_GAP, check_row, draw_field_row, draw_items, fixed_area, focus_came,
+        palette, set_label, show_frames,
     },
 };
 use crate::app::{App, DictionaryAction, EMPTY, LogTab};
@@ -32,7 +32,10 @@ const DICTIONARY_ROW: f32 = 32.0;
 const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
 
 /// Narrowest inside of a card with the path of a new dictionary beside its buttons.
-const WIDE_PATH: f32 = 430.0;
+const WIDE_PATH: f32 = 490.0;
+
+/// Space around the list of the dictionaries of the system.
+const MENU_MARGIN: i8 = 8;
 
 /// Room for the lock of a read-only dictionary.
 const LOCK_WIDTH: f32 = 18.0;
@@ -46,10 +49,17 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
         .id_salt(LogTab::Dictionaries)
         .auto_shrink(false)
         .show(&mut child, |ui| {
-            ui.weak("The first one with the longest outline wins");
-            draw_dictionary_list(app, ui);
-            draw_new_dictionary(app, ui);
+            let title = format!("Dictionaries of {}", app.shown_profile());
+            ui.add(egui::Label::new(title).truncate());
+            draw_profile_dictionaries(app, ui);
         });
+}
+
+/// Draws the dictionaries of the profile in use, and the controls to add one.
+pub(super) fn draw_profile_dictionaries(app: &mut App, ui: &mut Ui) {
+    ui.weak("The first one with the longest outline wins");
+    draw_dictionary_list(app, ui);
+    draw_new_dictionary(app, ui);
 }
 
 /// Row that the user drags in a list.
@@ -161,7 +171,7 @@ pub(super) fn file_hint(app: &App, source: &DictionarySource) -> Option<String> 
     Some(format!("{name} of {system}\n{}", path.display()))
 }
 
-/// Draws the row of a dictionary, which has an [`Id`](egui::Id) among those of the list.
+/// Draws the row of a dictionary, which has an [`Id`] among those of the list.
 ///
 /// Returns the change that the user asks for by its buttons or by the keys, if any.
 fn draw_dictionary(
@@ -451,14 +461,14 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
     };
     let mut others = |ui: &mut Ui, reversed: bool| {
         if reversed {
-            draw_builtins(app, ui);
+            draw_system_dictionaries(app, ui);
         }
         let open = ui.button("Open…");
         if open.on_hover_text("Pick dictionary files").clicked() {
             app.open_dictionaries();
         }
         if !reversed {
-            draw_builtins(app, ui);
+            draw_system_dictionaries(app, ui);
         }
     };
     let mut asked;
@@ -486,21 +496,42 @@ fn draw_new_dictionary(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws the button with the builtin dictionaries that the profile lacks, which adds one.
-fn draw_builtins(app: &mut App, ui: &mut Ui) {
-    ui.menu_button("Add builtin", |ui| {
-        let unused = app.session.unused_builtins();
-        if unused.is_empty() {
-            ui.weak("The profile has all of them");
-        }
-        draw_items(ui, |ui, items| {
-            for name in unused {
-                if items.draw(ui, false, app.short_name(&name)) {
+/// Draws the button with the dictionaries of the system, and those built in, which stays open while
+/// the user checks those that the profile is to have.
+fn draw_system_dictionaries(app: &mut App, ui: &mut Ui) {
+    let button = ui.button("System dictionaries");
+    // The list stays open whatever shows before the button, which gets another identity by that.
+    let id = Id::unique("system dictionaries");
+    let popup = egui::Popup::menu(&button)
+        .id(id)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    // The button moves as the list above it grows, but not what the user aims at.
+    let place = id.with("place");
+    let place = if popup.is_open() {
+        ui.data_mut(|d| *d.get_temp_mut_or(place, button.rect))
+    } else {
+        ui.data_mut(|d| d.remove::<egui::Rect>(place));
+        button.rect
+    };
+    popup.anchor(place).show(|ui| {
+        show_frames(ui);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        ui.spacing_mut().interact_size.y = ROW;
+        Frame::new().inner_margin(MENU_MARGIN).show(ui, |ui| {
+            for (name, at) in app.session.builtins() {
+                let mut on = at.is_some();
+                if !check_row(ui, &mut on, &app.short_name(&name)).changed() {
+                    continue;
+                }
+                if let Some(index) = at {
+                    app.change_dictionaries(DictionaryAction::Remove(index));
+                } else {
                     app.add_dictionary(&name);
                 }
             }
         });
     });
+    button.on_hover_text("Dictionaries that come with the system, and digits for the number key");
 }
 
 /// Undoes or redoes changes of the dictionaries by the keys, unless they are for a text field or

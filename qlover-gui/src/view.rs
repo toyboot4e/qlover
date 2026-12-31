@@ -17,7 +17,7 @@ use eframe::egui::{
 };
 use qlover::{EngineRequest, EntryField, config::app::WindowLayout};
 
-use crate::app::{App, Entry, LogTab};
+use crate::app::{App, Entry, LogTab, SettingsPage};
 use bar::{BAR_HEIGHT, act_as_title_bar, draw_bar, draw_permissions, switch_layout};
 use board::draw_board;
 use dictionaries::{draw_dictionaries, take_undo_keys};
@@ -28,7 +28,7 @@ use plugins::{
     draw_plugin_removal, draw_plugin_replacement, draw_plugins_tab, draw_welcome, draw_welcome_end,
 };
 use profiles::draw_profile_removal;
-use settings::draw_settings;
+use settings::{DICTIONARIES, draw_settings};
 use widgets::{
     BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS, ROW, SETTINGS_SHORTCUT,
     card, counted, draw_tab_row, fixed_area, is_macos, palette, set_label, tab_name,
@@ -41,7 +41,10 @@ const BODY_MARGIN: f32 = 14.0;
 const WIDE: f32 = 752.0;
 
 /// Seconds that the settings, or what they covered, take to fade in.
-const SETTINGS_FADE: f32 = 0.08;
+const SETTINGS_FADE: f32 = 0.16;
+
+/// How far the settings come down from the bar as they open.
+const SETTINGS_DROP: f32 = 12.0;
 
 /// Name of whether something had the keyboard focus in the last frame.
 const HAD_FOCUS: &str = "had focus";
@@ -121,10 +124,14 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         );
         // Only what the user goes to is drawn, as two pages over each other cannot be read.
         if app.show_settings {
-            ui.multiply_opacity(shown);
-            draw_settings(app, ui);
+            let eased = egui::emath::easing::cubic_out(shown);
+            let area = ui.available_rect_before_wrap();
+            let area = area.translate(vec2(0.0, (eased - 1.0) * SETTINGS_DROP));
+            let mut page = ui.new_child(egui::UiBuilder::new().max_rect(area));
+            page.multiply_opacity(eased);
+            draw_settings(app, &mut page);
         } else {
-            ui.multiply_opacity(1.0 - shown);
+            ui.multiply_opacity(egui::emath::easing::cubic_out(1.0 - shown));
             lookup_focus = draw_main(app, ui);
         }
     });
@@ -215,7 +222,10 @@ fn paint_background(ui: &Ui) {
 /// Adds the files dropped on the window to the dictionaries.
 fn add_dropped_files(app: &mut App, ctx: &egui::Context) {
     let dropped = ctx.input(|i| i.raw.dropped_files.clone());
-    if !dropped.is_empty() {
+    let is_listed = app.show_settings
+        && app.settings_page == SettingsPage::Profiles
+        && app.settings_section == Some(DICTIONARIES);
+    if !dropped.is_empty() && !is_listed {
         app.show_settings = false;
         app.log_tab = LogTab::Dictionaries;
     }

@@ -500,13 +500,23 @@ impl Session {
     /// Returns the builtin dictionaries with entries, and those of the system, that the profile
     /// does not have, as [`add_dictionary`](Self::add_dictionary) takes them.
     pub fn unused_builtins(&self) -> Vec<String> {
+        let unused = self.builtins().into_iter().filter(|(_, at)| at.is_none());
+        unused.map(|(name, _)| name).collect()
+    }
+
+    /// Returns the builtin dictionaries with entries, and those of the system, as
+    /// [`add_dictionary`](Self::add_dictionary) takes them, each with its index among those of the
+    /// profile, if it is there.
+    pub fn builtins(&self) -> Vec<(String, Option<usize>)> {
         Builtin::ALL
             .into_iter()
             .filter(|builtin| *builtin != Builtin::Empty)
             .map(DictionarySource::Builtin)
             .chain(self.system_files.iter().cloned())
-            .filter(|source| self.dictionaries.iter().all(|d| d.source != *source))
-            .map(|source| source.to_string())
+            .map(|source| {
+                let at = self.dictionaries.iter().position(|d| d.source == source);
+                (source.to_string(), at)
+            })
             .collect()
     }
 

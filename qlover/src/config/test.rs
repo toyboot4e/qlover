@@ -1991,10 +1991,7 @@ fn the_settings_of_a_section_are_listed_together(
     let settings = profile.settings();
     let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
     sections.dedup();
-    prop_assert_eq!(
-        sections,
-        ["Devices", "System and chords", "Output", "Log files"]
-    );
+    prop_assert_eq!(sections, ["Devices", "System", "Output", "Log files"]);
 }
 
 #[proptest]

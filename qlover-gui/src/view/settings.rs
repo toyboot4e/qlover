@@ -15,6 +15,7 @@ use qlover::{
 
 use super::{
     bar::{draw_devices, layout_row},
+    dictionaries::draw_profile_dictionaries,
     icon::{draw_icon, mark},
     keymap::draw_keymap,
     plugins::{PluginsAction, draw_plugin_folders},
@@ -27,6 +28,9 @@ use super::{
     },
 };
 use crate::app::{App, SettingsPage};
+
+/// Section of the settings of a profile with its dictionaries, which a tab has as well.
+pub(crate) const DICTIONARIES: &str = "Dictionaries";
 
 /// Note beside the heading of settings that do nothing for Gemini PR, which names the others.
 pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards only";
@@ -158,6 +162,7 @@ fn draw_section_names(app: &mut App, ui: &mut Ui) -> &'static str {
     settings.retain(|setting| !is_elsewhere(setting));
     let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
     sections.dedup();
+    sections.insert(1, DICTIONARIES);
     let shown = app.settings_section.unwrap_or(sections[0]);
     draw_tab_row(ui, 0.0, sections.len(), |ui| {
         for section in sections {
@@ -184,6 +189,10 @@ fn group_title(setting: &Setting) -> Option<&'static str> {
 
 /// Draws the settings of the profile in use in a section.
 fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
+    if section == DICTIONARIES {
+        draw_profile_dictionaries(app, ui);
+        return;
+    }
     let mut settings = app.session.settings();
     settings.retain(|setting| !is_elsewhere(setting) && setting.section() == section);
     ui.spacing_mut().interact_size.y = ROW;

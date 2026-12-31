@@ -994,7 +994,7 @@ fn window_content(app: &App, window: &Window) -> Content {
         Window::AddDictionary(input) => {
             let mut lines = vec![
                 (input_line("File", input, true), None),
-                text_line("Plover JSON, relative to the configuration, or a builtin one:"),
+                text_line("Plover JSON, relative to the configuration, or one of these:"),
             ];
             let unused = app.session.unused_builtins().into_iter().enumerate();
             lines.extend(unused.map(|(i, name)| {
@@ -1003,7 +1003,7 @@ fn window_content(app: &App, window: &Window) -> Content {
                 (line, Some(Target::Row(i)))
             }));
             let next = Target::Key(KeyCode::Down);
-            let hints = vec![("↑↓", "builtin", next), enter("add"), BACK];
+            let hints = vec![("↑↓", "pick", next), enter("add"), BACK];
             ("Add dictionary", lines, hints)
         }
         Window::ConfigDir(input) => {

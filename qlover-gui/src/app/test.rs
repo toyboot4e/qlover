@@ -897,11 +897,13 @@ fn each_system_has_a_row_in_the_settings(
     }
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    gui.click("System and chords");
+    gui.click("System");
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
-    let (label, first) = (rect("System"), rect("affixes"));
+    // The first one is the name of the section.
+    let mut headings = gui.harness.get_all_by_label("System").map(|h| h.rect());
+    let (label, first) = (headings.next_back().unwrap(), rect("affixes"));
     prop_assert!(label.bottom() <= first.top());
     let right = settings_right(width);
     let mut last = first;
@@ -1654,7 +1656,7 @@ fn a_board_is_picked_without_the_settings() {
     let uni = gui.app().board.clone();
     assert_ne!(uni, before);
     gui.click("Settings");
-    gui.click("System and chords");
+    gui.click("System");
     gui.click("other");
     assert_ne!(gui.app().board, uni);
     assert_eq!(gui.worker.engine.system.name(), "Other Steno");
@@ -1664,15 +1666,50 @@ fn a_board_is_picked_without_the_settings() {
     );
 }
 
-#[test]
-fn a_builtin_dictionary_is_added_from_a_menu() {
+/// Checks that the list of the dictionaries of the system stays open in its place while each is
+/// added and removed by its checkbox, which tells whether the profile has it.
+#[proptest(cases = 16)]
+fn the_dictionaries_of_the_system_are_checked_in_one_list(
+    #[strategy(prop::collection::vec(any::<prop::sample::Index>(), 1..8))] clicks: Vec<
+        prop::sample::Index,
+    >,
+) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Dictionaries");
-    gui.click("Add builtin");
-    gui.click("builtin:numbers");
-    assert_eq!(gui.dictionaries()[0], ("builtin:numbers".to_owned(), true));
-    assert_eq!(gui.worker.engine.dictionaries().stack.len(), 3);
+    gui.click("System dictionaries");
+    // The list of the profile has checkboxes with the same names, further to the left.
+    let checkbox = |gui: &Gui, label: &str| {
+        let boxes = gui
+            .harness
+            .get_all_by_role_and_label(Role::CheckBox, label)
+            .map(|b| {
+                (
+                    b.rect(),
+                    b.accesskit_node().toggled() == Some(Toggled::True),
+                )
+            });
+        boxes
+            .max_by(|a, b| a.0.left().total_cmp(&b.0.left()))
+            .unwrap()
+    };
+    for click in clicks {
+        let before = gui.app().session.builtins();
+        let (name, at) = click.get(&before).clone();
+        let label = gui.app().short_name(&name);
+        let (place, _) = checkbox(&gui, &label);
+        gui.harness.hover_at(place.center());
+        gui.harness.drag_at(place.center());
+        gui.harness.drop_at(place.center());
+        gui.run();
+        let after = gui.app().session.builtins();
+        for ((other, was), (_, is)) in before.iter().zip(&after) {
+            prop_assert_eq!(was.is_some() != is.is_some(), *other == name);
+        }
+        prop_assert_eq!(checkbox(&gui, &label), (place, at.is_none()));
+        let stack = gui.worker.engine.dictionaries().stack.len();
+        prop_assert_eq!(stack, gui.app().session.dictionaries().len());
+    }
 }
 
 #[test]
@@ -1826,7 +1863,7 @@ fn the_settings_show_a_section_at_a_time() {
     gui.open_settings();
     let sections = [
         ("Output", "Capitalize the first word"),
-        ("System and chords", "Chord mode"),
+        ("System", "Chord mode"),
         ("Log files", "Log strokes to a file"),
     ];
     for (section, _) in sections {
@@ -1843,7 +1880,7 @@ fn settings_tell_which_devices_they_are_for() {
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
     let settings = gui.app().session.settings();
-    for section in ["System and chords", "Output", "Log files"] {
+    for section in ["System", "Output", "Log files"] {
         gui.click(section);
         let notes = gui
             .harness
@@ -2167,7 +2204,7 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     fs::write(&path, format!("{config}chord_mode = \"all-keys-up\"\n")).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    gui.click("System and chords");
+    gui.click("System");
     let picked = |gui: &Gui| {
         ChordMode::ALL.map(|mode| {
             let label = view::settings::value_label(&Setting::ChordMode(mode));
@@ -2188,7 +2225,7 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    gui.click("System and chords");
+    gui.click("System");
     let app = gui.app();
     let (old, new, what) = if profile {
         let what = Reading::Profile("quiet".to_owned());
@@ -3597,17 +3634,6 @@ fn an_item_of_a_list_is_found_by_typing(
     prop_assert_eq!(gui.app().session.board_shape(), BoardShape::ALL[to]);
 }
 
-#[test]
-fn a_builtin_dictionary_is_found_by_typing() {
-    let dir = directory();
-    let mut gui = Gui::new(dir.path());
-    gui.click("Dictionaries");
-    gui.click("Add builtin");
-    gui.type_text("n");
-    gui.press(Key::Enter);
-    assert_eq!(gui.dictionaries()[0], ("builtin:numbers".to_owned(), true));
-}
-
 /// GUI with five dictionaries, and their names.
 fn with_dictionaries(dir: &Path) -> (Gui, Vec<String>) {
     with_dictionaries_on(OperatingSystem::default(), dir)
@@ -3650,7 +3676,7 @@ fn the_dictionaries_have_tall_rows_that_all_show() {
         assert!(pair[0].bottom() <= pair[1].top());
     }
     let last = rows.last().unwrap().bottom();
-    assert!(last <= gui.harness.get_by_label("Add builtin").rect().top());
+    assert!(last <= gui.harness.get_by_label("System dictionaries").rect().top());
     let add = gui.harness.get_by_label("Add translation…").rect();
     assert!(add.height() >= 24.0);
 }
@@ -3904,7 +3930,7 @@ fn a_dictionary_is_dragged_to_its_place(
     let start = row(&gui, &names[from]).rect().center();
     let pitch = row(&gui, &names[1]).rect().top() - row(&gui, &names[0]).rect().top();
     let end = start + vec2(0.0, pitch * (to - from as i32) as f32);
-    let below = |gui: &Gui| gui.harness.get_by_label("Add builtin").rect();
+    let below = |gui: &Gui| gui.harness.get_by_label("System dictionaries").rect();
     let place = below(&gui);
     gui.harness.drag_at(start);
     gui.run();
@@ -3935,7 +3961,7 @@ fn the_dictionaries_scroll_to_their_end() {
     let dir = directory();
     let (mut gui, _) = with_dictionaries(dir.path());
     let bottom = |gui: &Gui| {
-        let last = gui.harness.get_by_label("Add builtin");
+        let last = gui.harness.get_by_label("System dictionaries");
         last.rect().bottom()
     };
     let before = bottom(&gui);
@@ -3968,7 +3994,7 @@ fn grabbing_a_dictionary_does_not_scroll(
     let names = gui.harness.query_by_label("Dictionaries");
     let top = names.map_or(60.0, |names| names.rect().bottom());
     prop_assume!((top + 16.0..height - 30.0).contains(&start.y));
-    let below = |gui: &Gui| gui.harness.get_by_label("Add builtin").rect();
+    let below = |gui: &Gui| gui.harness.get_by_label("System dictionaries").rect();
     let place = below(&gui);
     gui.harness.drag_at(start);
     gui.run();
@@ -4130,7 +4156,8 @@ fn every_control_has_a_name() {
     }
     gui.click("Settings");
     for page in [
-        "System and chords",
+        "Dictionaries",
+        "System",
         "Output",
         "Log files",
         "Keymaps",
@@ -4737,7 +4764,7 @@ fn the_path_of_a_new_dictionary_stays_wide(#[strategy(420.0..1400.0f32)] width: 
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
     let path = rect("Dictionary path");
     prop_assert!(path.width() >= 200.0, "{path}");
-    let buttons = ["Add", "Open…", "Add builtin"].map(rect);
+    let buttons = ["Add", "Open…", "System dictionaries"].map(rect);
     let is_below = buttons[0].top() >= path.bottom();
     for button in buttons {
         prop_assert_eq!(button.top() >= path.bottom(), is_below);
@@ -4786,7 +4813,7 @@ fn each_column_of_the_settings_scrolls_by_itself() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Profiles);
-    gui.click("System and chords");
+    gui.click("System");
     gui.harness.set_size(vec2(1000.0, 360.0));
     gui.run();
     let top = |gui: &Gui, label: &str| gui.harness.get_by_label(label).rect().top();
@@ -4854,22 +4881,81 @@ fn the_folders_in_the_settings_reload() {
     assert!(gui.app().unread_errors > 0);
 }
 
-/// Checks that the settings and what they cover never show together, and that neither moves as they
-/// take turns.
+/// Checks that the settings and what they cover never show together, that the settings come down
+/// a little as they open, and that nothing else moves.
 #[test]
 fn the_settings_take_the_place_of_the_rest_at_once() {
     let dir = directory();
-    // The usual frames of the tests are longer than the fade.
+    // The usual frames of the tests are longer than the transition.
     let setup = Setup::load(Config::load_dir(dir.path()).unwrap(), None).unwrap();
     let mut gui = Gui::with_steps(OperatingSystem::default(), setup, 0.02);
     for (label, open) in [("Profiles", true), ("Lookup", false), ("Profiles", true)] {
         gui.harness.state_mut().show_settings = open;
-        gui.harness.step();
-        let place = gui.harness.get_by_label(label).rect();
-        for _ in 0..10 {
-            assert_ne!(gui.shows("Profiles"), gui.shows("Lookup"));
+        let mut places = Vec::new();
+        for _ in 0..15 {
             gui.harness.step();
-            assert_eq!(gui.harness.get_by_label(label).rect(), place);
+            assert_ne!(gui.shows("Profiles"), gui.shows("Lookup"));
+            places.push(gui.harness.get_by_label(label).rect());
         }
+        let tops = places.iter().map(Rect::top).collect::<Vec<_>>();
+        let moved = tops[tops.len() - 1] - tops[0];
+        assert!(tops.is_sorted(), "{tops:?}");
+        assert_eq!(moved > 0.0, open, "{tops:?}");
+        assert!(moved <= 12.0, "{tops:?}");
     }
+}
+
+/// File that the user drops on the window.
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl eframe::egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+/// Checks that the settings of a profile have its dictionaries, which can be changed there as in
+/// the tab, and that they stay open as files are dropped on them.
+#[test]
+fn the_settings_of_a_profile_have_its_dictionaries() {
+    let dir = directory();
+    let dropped = dir.path().join("dropped.json");
+    fs::write(&dropped, "{}").unwrap();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    gui.click(view::settings::DICTIONARIES);
+    let count = gui.app().session.dictionaries().len();
+    gui.click("System dictionaries");
+    gui.click("builtin:numbers");
+    assert_eq!(gui.app().session.dictionaries().len(), count + 1);
+    gui.click("Undo");
+    assert_eq!(gui.app().session.dictionaries().len(), count);
+    gui.harness.input_mut().dropped_files = vec![Arc::new(Dropped(dropped))];
+    gui.run();
+    assert!(gui.app().show_settings);
+    assert_eq!(gui.app().session.dictionaries().len(), count + 1);
+
+    let title = "Dictionaries of default";
+    assert!(!gui.shows(title));
+    gui.harness.state_mut().show_settings = false;
+    gui.run();
+    gui.click("Dictionaries");
+    assert!(gui.shows(title));
+}
+
+/// Checks that the names of the sections of a profile fit on one line in the narrowest window.
+#[proptest(cases = 16)]
+fn the_sections_of_a_profile_fit_on_one_line(#[strategy(420.0..1400.0f32)] width: f32) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, 900.0));
+    gui.open_settings();
+    let tops = ["Devices", "Dictionaries", "System", "Output", "Log files"];
+    let tops = tops.map(|name| gui.harness.get_by_label(name).rect().top());
+    prop_assert!(tops.iter().all(|top| *top == tops[0]), "{tops:?}");
 }

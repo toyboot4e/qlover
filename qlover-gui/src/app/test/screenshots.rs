@@ -120,7 +120,18 @@ const SCREENS: &[Screen] = &[
         start: Gui::new,
         open: |gui| {
             gui.click("Settings");
-            gui.click("System and chords");
+            gui.click("System");
+        },
+    },
+    Screen {
+        name: "profile-dictionaries",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Settings");
+            gui.click("Dictionaries");
+            gui.click("System dictionaries");
+            gui.click("builtin:numbers");
         },
     },
     Screen {

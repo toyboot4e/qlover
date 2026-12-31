@@ -591,7 +591,7 @@ impl Setting {
             | Self::ChordMode(_)
             | Self::DoubleTapRepeat(_)
             | Self::RepeatDelayMs(_)
-            | Self::RepeatIntervalMs(_) => "System and chords",
+            | Self::RepeatIntervalMs(_) => "System",
             Self::SpacePlacement(_)
             | Self::StartCapitalized(_)
             | Self::StartAttached(_)
