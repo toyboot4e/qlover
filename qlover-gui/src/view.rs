@@ -182,6 +182,9 @@ const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
 /// Heading of the settings that do nothing for Gemini PR, which names the others.
 pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards";
 
+/// What a read-only dictionary means for the user.
+const READ_ONLY: &str = "Its entries cannot be added, changed or removed here";
+
 /// Width of a dialog that asks for a confirmation.
 const CONFIRM_WIDTH: f32 = 360.0;
 
@@ -3145,6 +3148,12 @@ fn draw_dictionary(
         let view = ui.button("View");
         if view.on_hover_text("List its entries").clicked() {
             action = Some(DictionaryAction::View(index));
+        }
+        if source.writable().is_none() {
+            // Next to the buttons, as a long name would push it out of sight. It leaves clicks and
+            // drags to the row.
+            let mark = egui::Label::new(RichText::new("Read-only").weak()).selectable(false);
+            ui.add(mark).on_hover_text(READ_ONLY);
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             // A checkbox without a label is as wide as it is high.

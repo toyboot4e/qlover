@@ -4052,3 +4052,34 @@ fn the_steno_keys_to_pick_are_easy_to_click(#[strategy(420.0..1400.0f32)] width:
         prop_assert!(key.top() >= 0.0 && key.bottom() <= 640.0, "{key}");
     }
 }
+
+/// Checks that each dictionary whose entries cannot change is marked in its row, however long its
+/// name is.
+#[proptest(cases = 16)]
+fn read_only_dictionaries_are_marked(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy("[a-z]{1,80}")] name: String,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, 1100.0));
+    gui.run();
+    gui.click("Dictionaries");
+    prop_assert!(!gui.shows("Read-only"));
+    let name = format!("z{name}.json");
+    fs::write(dir.path().join(&name), "{}").unwrap();
+    for path in [&name, "builtin:numbers", "system:words.json"] {
+        prop_assert!(gui.harness.state_mut().add_dictionary(path));
+    }
+    gui.run();
+    let marks = gui.harness.query_all_by_label("Read-only");
+    let marks = marks.map(|m| m.rect()).collect::<Vec<_>>();
+    prop_assert_eq!(marks.len(), 2);
+    let sources = gui.app().session.dictionaries().iter().map(|d| &d.source);
+    for source in sources {
+        let name = gui.app().session.short_name(source);
+        let row = row(&gui, &name).rect();
+        let is_marked = marks.iter().any(|m| row.contains_rect(*m));
+        prop_assert_eq!(is_marked, source.writable().is_none(), "{}", name);
+    }
+}

@@ -54,7 +54,13 @@ const SCREENS: &[Screen] = &[
         name: "dictionaries",
         differs: None,
         start: Gui::new,
-        open: |gui| gui.click("Dictionaries"),
+        open: |gui| {
+            gui.click("Dictionaries");
+            for path in ["builtin:numbers", "system:words.json"] {
+                assert!(gui.harness.state_mut().add_dictionary(path));
+            }
+            gui.run();
+        },
     },
     Screen {
         name: "plugins",
