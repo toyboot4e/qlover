@@ -1,6 +1,6 @@
 //! Keymaps in the settings.
 
-use eframe::egui::{self, Align2, FontId, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, FontId, RichText, Sense, Ui, pos2, vec2};
 use qlover::{
     config::SystemSource,
     input::Machine,
@@ -16,7 +16,8 @@ use super::{
     board::paint_key,
     widgets::{
         ActionButton, DENSE_GAP, MAX_KEY, ROW, button_text_width, choice_name, confirm, draw_items,
-        draw_section_line, drop_down_row, from_right, palette, section_title, show_frames,
+        draw_section_line, drop_down_row, from_right, palette, section_title, set_label,
+        show_frames,
     },
 };
 use crate::app::App;
@@ -256,8 +257,18 @@ fn draw_mapped_key(
             let steno_keys = keymaps.layout().keys.iter().copied().map(Some);
             for key in steno_keys.chain([None]) {
                 let text = key.map_or_else(|| "Nothing".to_owned(), |key| key.to_string());
-                let text = choice_name(text, key == of_system);
-                if choice(ui, key == current, text).clicked() {
+                let is_default = key == of_system;
+                let name = choice_name(text.clone(), is_default);
+                let mut text = RichText::new(text);
+                if is_default {
+                    text = text.color(colors.accent);
+                }
+                let mut button = choice(ui, key == current, text);
+                set_label(ui, &button, &name);
+                if is_default {
+                    button = button.on_hover_text("Default");
+                }
+                if button.clicked() {
                     picked = Some(key).filter(|key| *key != current);
                     ui.close();
                 }

@@ -232,7 +232,7 @@ const SCREENS: &[Screen] = &[
                 gui.click(key);
                 gui.click(steno);
             }
-            gui.click("q presses S-");
+            gui.click("w presses nothing instead of T-");
         },
     },
     Screen {
