@@ -15,8 +15,8 @@ use super::{
     fits_columns, has_columns,
     widgets::{
         BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
-        button_text_width, capitalized, check_row, draw_items, draw_link, focus_stroke, is_macos,
-        palette, profile_label, set_label, show_frames, tab_padding,
+        button_text_width, capitalized, check_row, choice_row, draw_items, draw_link, focus_stroke,
+        is_macos, paint_card_tab, palette, profile_label, set_label, show_frames, tab_padding,
     },
 };
 use crate::app::App;
@@ -46,6 +46,15 @@ const GEAR: f32 = 18.0;
 
 /// Size of the symbol of the layout.
 const LAYOUT_SYMBOL: egui::Vec2 = vec2(18.0, 15.0);
+
+/// Width of the list of the layouts.
+const LAYOUTS_WIDTH: f32 = 130.0;
+
+/// Size of the letter beside that symbol while the layout follows the window.
+const AUTO_LETTER: f32 = 12.0;
+
+/// How far that letter moves the symbol, so that both are in the middle.
+const AUTO_SHIFT: f32 = 5.0;
 
 /// Narrowest line of the bar with a name beside that gear.
 const NAMED_GEAR: f32 = 480.0;
@@ -221,7 +230,8 @@ fn paint_gear(ui: &Ui, center: egui::Pos2) {
 /// unless `named`.
 fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Response {
     let open = app.show_settings;
-    let button = soft(ui, open, |ui| {
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let button = soft(ui, false, |ui| {
         let name = "Settings";
         let padding = ui.spacing().button_padding.x;
         let width = if named {
@@ -248,6 +258,12 @@ fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Respon
         }
         button
     });
+    if open {
+        let area = button
+            .rect
+            .with_max_y(button.rect.bottom() + BAR_MARGIN + 1.0);
+        paint_card_tab(ui, behind, area);
+    }
     let does = if open { "Close" } else { "Show" };
     let shortcut = ui.ctx().format_shortcut(&SETTINGS_SHORTCUT);
     let button = button.on_hover_text(format!("{does} the settings ({shortcut})"));
@@ -274,28 +290,50 @@ pub(super) fn switch_layout(app: &mut App, ctx: &egui::Context) {
 /// Draws the button that puts the board beside the tabs or above them, whichever it is not now. Its
 /// symbol shows how they are.
 fn draw_layout_button(app: &mut App, ui: &mut Ui) -> egui::Response {
-    let columns = has_columns(app.session.config().app().layout, ui.ctx());
-    let name = if columns {
-        "Lay out in rows"
-    } else {
-        "Lay out in columns"
-    };
+    let layout = app.session.config().app().layout;
+    let columns = has_columns(layout, ui.ctx());
+    let is_auto = layout == WindowLayout::Auto;
     let button = soft(ui, false, |ui| {
         let (area, button) = ui.allocate_exact_size(vec2(DOT_BUTTON, BAR_ROW), Sense::click());
-        paint_layout(ui, area.center(), columns);
+        paint_layout(ui, area.center(), columns, is_auto);
         button
     });
-    set_label(ui, &button, name);
+    set_label(ui, &button, "Layout");
+    egui::Popup::menu(&button).show(|ui| {
+        show_frames(ui);
+        Frame::new().inner_margin(DEVICES_MARGIN).show(ui, |ui| {
+            ui.set_width(LAYOUTS_WIDTH);
+            ui.spacing_mut().interact_size.y = ROW;
+            ui.spacing_mut().item_spacing.y = DENSE_GAP;
+            for (name, choice) in [
+                ("Auto", WindowLayout::Auto),
+                ("Columns", WindowLayout::Columns),
+                ("Rows", WindowLayout::Rows),
+            ] {
+                if choice_row(ui, choice == layout, name).clicked() && choice != layout {
+                    app.set_app(AppSetting::Layout(choice));
+                }
+            }
+        });
+    });
     let shortcut = ui.ctx().format_shortcut(&LAYOUT_SHORTCUT);
-    let button = button.on_hover_text(format!("{name} ({shortcut})"));
-    if button.clicked() {
-        switch_layout(app, ui.ctx());
-    }
-    button
+    button.on_hover_text(format!(
+        "Pick the layout\n{shortcut} switches between columns and rows"
+    ))
 }
 
 /// Paints a window that is divided into columns or rows.
-fn paint_layout(ui: &Ui, center: egui::Pos2, columns: bool) {
+fn paint_layout(ui: &Ui, center: egui::Pos2, columns: bool, is_auto: bool) {
+    let center = if is_auto {
+        let center = center - vec2(AUTO_SHIFT, 0.0);
+        let at = center + vec2(LAYOUT_SYMBOL.x / 2.0 + 2.0, LAYOUT_SYMBOL.y / 2.0 + 2.0);
+        let font = egui::FontId::proportional(AUTO_LETTER);
+        let color = palette(ui).accent;
+        ui.painter().text(at, Align2::LEFT_BOTTOM, "A", font, color);
+        center
+    } else {
+        center
+    };
     let area = egui::Rect::from_center_size(center, LAYOUT_SYMBOL);
     let stroke = egui::Stroke::new(1.5, palette(ui).text);
     let painter = ui.painter();

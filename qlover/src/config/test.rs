@@ -1988,7 +1988,7 @@ fn the_settings_of_a_section_are_listed_together(
     sections.dedup();
     prop_assert_eq!(
         sections,
-        ["Protocols and devices", "Strokes", "Output", "Log files"]
+        ["Devices", "System and chords", "Output", "Log files"]
     );
 }
 

@@ -10,8 +10,8 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 - **Nothing moves by itself.** Strokes, devices and errors do not move what the user aims at. What changes its width at any time, such as the connection, fills the space that the rest leaves. (`controls_stay_where_they_are`)
 - **Nothing leaves the window.** A list that drops down has a fixed width and cuts what is selected. (`a_long_dictionary_stays_in_the_window_of_a_translation`)
-- **The layout follows the shape of the window.** The keyboard is beside the tabs in a window wider than high, and above them otherwise, unless the user picks columns or rows, in the settings or by the button in the bar. A narrow window always has rows. (`the_layout_follows_the_shape_of_the_window_or_the_setting`, `a_button_of_the_bar_switches_the_layout`)
-- **The bar and the tabs stay on one line.** Without room, the name of the connection becomes a dot. The bar is the same while the settings are open, whose pages are tabs in their card. (`the_bar_stays_on_one_line`, `the_tabs_fit_on_one_line`)
+- **The layout follows the shape of the window.** The keyboard is beside the tabs in a window wider than high, and above them otherwise, unless the user picks columns or rows, in the settings or by the button in the bar, which has an “A” while the layout follows the window. A narrow window always has rows. (`the_layout_follows_the_shape_of_the_window_or_the_setting`, `a_button_of_the_bar_picks_the_layout`)
+- **The bar and the tabs stay on one line.** Without room, the name of the connection becomes a dot. The names of tabs share the space that is left, so that they are easy to click. The bar is the same while the settings are open, whose pages are tabs in their card. (`the_bar_stays_on_one_line`, `the_tabs_fit_on_one_line`)
 - **Text that is cut can be read.** A path, an outline or an entry stays on one line and scrolls sideways (`LongText`). Anything else that is cut shows in full under the pointer. (`long_texts_scroll_sideways`)
 - **Nothing is lost by one click.** What removes data can be undone, or asks first. See [Undo and confirmation](#undo-and-confirmation).
 - **Every control has a name in words**, also if it shows only a symbol. (`every_control_has_a_name`)
@@ -35,6 +35,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - The buttons of a row are at its right, in the same order in each row.
 - A text field has its buttons at the right, and enter does what the button that takes the text does (`draw_field_row`).
 - A window or dialog has a heading with a cross, and closes by the cross, the button to cancel or escape. (`draw_window_heading`)
+- The card of the settings hangs from their button, which looks like a tab of it while they are open. (`the_settings_hang_from_their_button`)
 - The settings close by their cross and by escape as well, once nothing is over them. (`escape_closes_the_settings_after_what_is_over_them`)
 - Tabs are not directly below other tabs. The devices of a keymap are radio buttons.
 - The button that acts is the last one at the right, after the one that cancels or goes back (`draw_answers`). In a confirmation, it is red. (`dialogs_have_the_button_that_acts_last`)

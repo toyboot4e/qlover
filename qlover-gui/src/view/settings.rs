@@ -20,8 +20,8 @@ use super::{
     widgets::{
         CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title, card_with_margin,
         check_row, choice_row, draw_card_line, draw_field_row, draw_items, draw_link, draw_section,
-        draw_tab_row, drop_down, focus_field, focus_stroke, light_row, palette, set_label,
-        tab_name,
+        draw_tab_row, drop_down, focus_field, focus_stroke, join_card_tab, light_row, palette,
+        set_label, tab_name,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -58,16 +58,17 @@ fn is_elsewhere(setting: &Setting) -> bool {
 /// Draws the open page of the settings in a card, below the tabs of all, which stay as it scrolls.
 pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
     let area = ui.available_rect_before_wrap();
-    let side = (area.width() - MAX_SETTINGS).max(0.0) / 2.0;
-    let centered = egui::UiBuilder::new().max_rect(area.shrink2(vec2(side, 0.0)));
-    ui.scope_builder(centered, |ui| {
+    // They hang from their button, which is at the right.
+    let left = area.left().max(area.right() - MAX_SETTINGS);
+    let below_button = egui::UiBuilder::new().max_rect(area.with_min_x(left));
+    let card = ui.scope_builder(below_button, |ui| {
         // The margin is that of the contents, as the names of tabs in it start at its edge.
         card_with_margin(ui, 0.0, |ui| {
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
             let sides = Margin::symmetric(CARD_MARGIN as i8, 0);
             Frame::new().inner_margin(sides).show(ui, |ui| {
                 let mut rest = ui.available_rect_before_wrap();
-                draw_tab_row(ui, 0.0, |ui| {
+                draw_tab_row(ui, 0.0, SettingsPage::ALL.len(), |ui| {
                     draw_page_names(app, ui);
                     rest.min.x = ui.cursor().left() + CARD_MARGIN;
                 });
@@ -98,6 +99,7 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
                 });
         });
     });
+    join_card_tab(ui, card.response.rect);
 }
 
 /// Draws the names of the pages of the settings.
@@ -141,7 +143,7 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, raise: f32) {
     let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
     sections.dedup();
     let shown = app.settings_section.unwrap_or(sections[0]);
-    draw_tab_row(ui, raise, |ui| {
+    draw_tab_row(ui, raise, sections.len(), |ui| {
         for section in sections {
             if tab_name(ui, section == shown, false, section).clicked() {
                 app.settings_section = Some(section);

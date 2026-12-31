@@ -13,7 +13,7 @@ pub(crate) mod widgets;
 
 use eframe::egui::{
     self, Color32, FontId, Frame, Id, Key, KeyboardShortcut, Margin, Modifiers, RichText,
-    ScrollArea, Sense, Ui, vec2,
+    ScrollArea, Sense, Ui, pos2, vec2,
 };
 use qlover::{EngineRequest, EntryField, config::app::WindowLayout};
 
@@ -31,7 +31,7 @@ use profiles::draw_profile_removal;
 use settings::draw_settings;
 use widgets::{
     BAR_MARGIN, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS, ROW, SETTINGS_SHORTCUT,
-    card, counted, draw_tab_row, fixed_area, is_macos, palette, tab_name,
+    card, counted, draw_tab_row, fixed_area, is_macos, palette, set_label, tab_name,
 };
 
 /// Space around the cards, except below the bar.
@@ -42,6 +42,12 @@ const WIDE: f32 = 752.0;
 
 /// Name of whether something had the keyboard focus in the last frame.
 const HAD_FOCUS: &str = "had focus";
+
+/// Size of the names of the tabs in a narrow card.
+const SMALL_TAB: f32 = 13.0;
+
+/// Size of the number of unread errors beside the name of their tab.
+const ERROR_COUNT: f32 = 10.0;
 
 /// Shortest that the log gets before the window scrolls.
 const MIN_LOG: f32 = 120.0;
@@ -211,7 +217,7 @@ fn block_while_loading(app: &App, ctx: &egui::Context) {
 fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
     let bad = palette(ui).bad;
     if narrow {
-        ui.style_mut().override_font_id = Some(FontId::proportional(13.0));
+        ui.style_mut().override_font_id = Some(FontId::proportional(SMALL_TAB));
     }
     let mut tab = |app: &mut App, tab, text: RichText| {
         let first = tab == LogTab::Lookup;
@@ -219,18 +225,33 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
         if button.clicked() {
             app.log_tab = tab;
         }
+        button
     };
     tab(app, LogTab::Lookup, "Lookup".into());
     tab(app, LogTab::Dictionaries, "Dictionaries".into());
     tab(app, LogTab::Plugins, "Plugins".into());
     tab(app, LogTab::Strokes, "Strokes".into());
     let errors = app.unread_errors;
-    let messages = match errors {
-        0 => RichText::new("Messages"),
-        1..100 => RichText::new(format!("Messages ({errors})")).color(bad),
-        _ => RichText::new("Messages (99+)").color(bad),
+    let mut messages = RichText::new("Messages");
+    if errors > 0 {
+        messages = messages.color(bad);
+    }
+    let messages = tab(app, LogTab::Messages, messages);
+    if errors == 0 {
+        return;
+    }
+    let count = if errors < 100 {
+        errors.to_string()
+    } else {
+        "99+".to_owned()
     };
-    tab(app, LogTab::Messages, messages);
+    set_label(ui, &messages, &format!("Messages ({count})"));
+    // It is beside the name, in the padding, so that the names stay where they are as errors come.
+    let end = messages.rect.right() - ui.spacing().button_padding.x + 1.0;
+    let at = pos2(end, messages.rect.center().y);
+    let font = FontId::proportional(ERROR_COUNT);
+    ui.painter()
+        .text(at, egui::Align2::LEFT_BOTTOM, count, font, bad);
 }
 
 /// Draws the open tab with the names of all, down to a height of the window. In a window that
@@ -244,7 +265,7 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32, scrolls: bool) -> Option<E
     card(ui, |ui| {
         let behind = ui.painter().add(egui::Shape::Noop);
         let narrow = ui.available_width() < NARROW_TABS;
-        draw_tab_row(ui, CARD_MARGIN, |ui| draw_tab_names(app, ui, narrow));
+        draw_tab_row(ui, CARD_MARGIN, 5, |ui| draw_tab_names(app, ui, narrow));
         let mut focus = None;
         match app.log_tab {
             LogTab::Lookup => focus = draw_lookup(app, ui, bottom, scrolls),

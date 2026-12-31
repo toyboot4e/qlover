@@ -115,7 +115,7 @@ const SCREENS: &[Screen] = &[
         start: Gui::new,
         open: |gui| {
             gui.click("Settings");
-            gui.click("Strokes");
+            gui.click("System and chords");
         },
     },
     Screen {

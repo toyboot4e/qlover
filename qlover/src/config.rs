@@ -580,13 +580,13 @@ impl Setting {
     pub fn section(&self) -> &'static str {
         match self {
             Self::PloverHid(_) | Self::GeminiPr(_) | Self::Keyboard(_) | Self::Board(_) => {
-                "Protocols and devices"
+                "Devices"
             }
             Self::System(_)
             | Self::ChordMode(_)
             | Self::DoubleTapRepeat(_)
             | Self::RepeatDelayMs(_)
-            | Self::RepeatIntervalMs(_) => "Strokes",
+            | Self::RepeatIntervalMs(_) => "System and chords",
             Self::SpacePlacement(_)
             | Self::StartCapitalized(_)
             | Self::StartAttached(_)

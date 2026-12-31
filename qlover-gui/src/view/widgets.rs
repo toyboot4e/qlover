@@ -38,6 +38,9 @@ pub(super) const ROW_GAP: f32 = 2.0;
 /// Width of a card below which the names of the tabs get smaller, to stay on one line.
 pub(super) const NARROW_TABS: f32 = 410.0;
 
+/// Widest padding at each side of the name of a tab.
+const WIDEST_TAB_PADDING: f32 = 22.0;
+
 /// Height of the line under the name of the open tab.
 const TAB_LINE: f32 = 2.0;
 
@@ -130,6 +133,55 @@ pub(super) fn card_with_margin<R>(
     };
     painter.set(below, shadow.as_shape(card.response.rect, CARD_CORNER));
     card.inner
+}
+
+/// Name of the area of the button that the card of the settings hangs from.
+const CARD_TAB: &str = "card tab";
+
+/// Paints `behind` a button what makes it a part of the card below, into which the area goes.
+pub(super) fn paint_card_tab(ui: &Ui, behind: egui::layers::ShapeIdx, area: egui::Rect) {
+    let colors = palette(ui);
+    let corner = egui::CornerRadius {
+        nw: CARD_CORNER,
+        ne: CARD_CORNER,
+        sw: 0,
+        se: 0,
+    };
+    let outline = (CARD_OUTLINE, colors.card_edge);
+    let inside = egui::StrokeKind::Inside;
+    ui.painter().set(
+        behind,
+        egui::epaint::RectShape::new(area, corner, colors.card, outline, inside),
+    );
+    ui.data_mut(|d| d.insert_temp(Id::unique(CARD_TAB), area));
+}
+
+/// Opens the top of a card, whose right end is that of its tab, to that tab.
+pub(super) fn join_card_tab(ui: &Ui, card: egui::Rect) {
+    let Some(tab) = ui.data(|d| d.get_temp::<egui::Rect>(Id::unique(CARD_TAB))) else {
+        return;
+    };
+    let colors = palette(ui);
+    let painter = ui.painter();
+    // The tab goes on over the outline of the card, and over its round corner at the right.
+    let below = egui::Rect::from_x_y_ranges(
+        tab.x_range(),
+        card.top() - CARD_OUTLINE..=card.top() + CARD_OUTLINE,
+    );
+    let inside = below.shrink2(vec2(CARD_OUTLINE, 0.0));
+    painter.rect_filled(inside, 0.0, colors.card);
+    let corner = f32::from(CARD_CORNER);
+    let corner = egui::Rect::from_min_max(
+        card.right_top() - vec2(corner, 0.0),
+        card.right_top() + vec2(0.0, corner),
+    );
+    painter.rect_filled(corner, 0.0, colors.card);
+    let edge = card.right() - CARD_OUTLINE / 2.0;
+    painter.vline(
+        edge,
+        card.top() - CARD_OUTLINE..=corner.bottom(),
+        (CARD_OUTLINE, colors.card_edge),
+    );
 }
 
 /// Draws the heading of a card, with the same line below as a row of tabs.
@@ -614,17 +666,38 @@ pub(super) fn tab_padding(width: f32) -> f32 {
 
 /// Draws the names of tabs with a line below, `raise` above where the next row of a card would be.
 ///
-/// The names have a padding to click on, and start at the edge of the card.
-pub(super) fn draw_tab_row(ui: &mut Ui, raise: f32, names: impl FnOnce(&mut Ui)) {
+/// The names have a padding to click on, and start at the edge of the card. The `count` of them
+/// share the space that is left, up to a point.
+pub(super) fn draw_tab_row(ui: &mut Ui, raise: f32, count: usize, names: impl FnOnce(&mut Ui)) {
     let mut inside = ui.available_rect_before_wrap();
-    let padding = tab_padding(inside.width());
+    let least = tab_padding(inside.width());
+    // As they were last drawn, which is infinite if they needed another line.
+    let id = ui.next_auto_id().with("names");
+    let share = |names: f32| {
+        let share = (inside.width() + CARD_MARGIN - names) / (2.0 * count as f32);
+        share.floor().clamp(least, WIDEST_TAB_PADDING.max(least))
+    };
+    let padding = ui.data(|d| d.get_temp::<f32>(id)).map_or(least, share);
     let mut area = inside.expand2(vec2(CARD_MARGIN, 0.0));
     area.set_top(inside.top() - raise);
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(area));
     row.spacing_mut().button_padding = vec2(padding, 0.0);
     row.spacing_mut().item_spacing = vec2(0.0, 0.0);
     row.spacing_mut().interact_size.y = TAB_HEIGHT;
-    row.horizontal_wrapped(names);
+    let left = row.cursor().left();
+    let right = row.horizontal_wrapped(|ui| {
+        names(ui);
+        ui.cursor().left()
+    });
+    let drawn = if row.min_rect().height() > 1.5 * TAB_HEIGHT {
+        f32::INFINITY
+    } else {
+        right.inner - left - 2.0 * padding * count as f32
+    };
+    ui.data_mut(|d| d.insert_temp(id, drawn));
+    if share(drawn) != padding {
+        ui.ctx().request_repaint();
+    }
     inside.set_bottom(row.min_rect().bottom());
     // The area itself would widen the card.
     ui.allocate_rect(inside, Sense::hover());

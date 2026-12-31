@@ -366,7 +366,7 @@ fn configuring_shows_the_settings_of_the_profile() {
         let request = Event::Request(EngineRequest::Configure);
         gui.events.send(request).unwrap();
         gui.run();
-        assert!(gui.shows("Protocols and devices"));
+        assert!(gui.shows("Devices"));
     }
 }
 
@@ -874,8 +874,7 @@ fn a_folder_is_chosen_at_the_end_of_its_field(#[strategy(420.0..1400.0f32)] widt
 
 /// Returns the right edge of what a card of the settings holds in a window of a width.
 fn settings_right(width: f32) -> f32 {
-    let card = (width - 28.0).min(1000.0);
-    f32::midpoint(width, card) - 14.0
+    width - 28.0
 }
 
 /// Checks that the systems to pick from stay within the card, each in a row as high as a button.
@@ -892,7 +891,7 @@ fn each_system_has_a_row_in_the_settings(
     }
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    gui.click("Strokes");
+    gui.click("System and chords");
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
@@ -909,9 +908,9 @@ fn each_system_has_a_row_in_the_settings(
     prop_assert!(rect("Chord mode").top() >= last.bottom());
 }
 
-/// Checks that the settings are in the middle of the window, and no wider than they need.
+/// Checks that the settings hang from their button at any width, and are no wider than they need.
 #[proptest(cases = 24)]
-fn the_settings_are_in_the_middle(#[strategy(420.0..2400.0f32)] width: f32) {
+fn the_settings_hang_from_their_button(#[strategy(420.0..2400.0f32)] width: f32) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Application);
@@ -919,7 +918,12 @@ fn the_settings_are_in_the_middle(#[strategy(420.0..2400.0f32)] width: f32) {
     gui.run();
     let left = gui.harness.get_by_label("Appearance").rect().left();
     let right = gui.harness.get_by_label("Choose…").rect().right();
-    prop_assert!((left - (width - right)).abs() < 2.0, "{left} {right}");
+    let button = gui.harness.get_by_label("Settings").rect();
+    prop_assert!(
+        (right + 14.0 - button.right()).abs() < 2.0,
+        "{right} {button}"
+    );
+    prop_assert!(left < button.left());
     prop_assert!(right - left <= 1000.0);
 }
 
@@ -1495,6 +1499,11 @@ fn the_tabs_fit_on_one_line(
         prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
         prop_assert!(pair[0].height() >= 36.0, "{}", pair[0].height());
     }
+    // They share what is left up to a point, so that they are easy to click.
+    let last = tabs[4].right();
+    let left = width - tabs[0].left() - last;
+    let is_wide = tabs[0].width() > 80.0;
+    prop_assert!(is_wide || left < 30.0, "{left} {tabs:?}");
     // The tabs may reach the edge of the card, whose margin is the same on both sides.
     let margin = if width < 700.0 { tabs[0].left() } else { 23.0 };
     prop_assert!(
@@ -1527,7 +1536,7 @@ fn a_board_is_picked_without_the_settings() {
     let uni = gui.app().board.clone();
     assert_ne!(uni, before);
     gui.click("Settings");
-    gui.click("Strokes");
+    gui.click("System and chords");
     gui.click("other");
     assert_ne!(gui.app().board, uni);
     assert_eq!(gui.worker.engine.system.name(), "Other Steno");
@@ -1699,7 +1708,7 @@ fn the_settings_show_a_section_at_a_time() {
     gui.open_settings();
     let sections = [
         ("Output", "Capitalize the first word"),
-        ("Strokes", "Chord mode"),
+        ("System and chords", "Chord mode"),
         ("Log files", "Log strokes to a file"),
     ];
     for (section, _) in sections {
@@ -1716,7 +1725,7 @@ fn settings_tell_which_devices_they_are_for() {
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
     let settings = gui.app().session.settings();
-    for section in ["Strokes", "Output", "Log files"] {
+    for section in ["System and chords", "Output", "Log files"] {
         gui.click(section);
         let heading = gui
             .harness
@@ -1741,7 +1750,7 @@ fn a_shortcut_opens_and_closes_the_settings() {
             .key_press_modifiers(Modifiers::COMMAND, Key::Comma);
         gui.run();
         assert_eq!(gui.app().show_settings, open);
-        assert_eq!(gui.shows("Protocols and devices"), open);
+        assert_eq!(gui.shows("Devices"), open);
     }
 }
 
@@ -2038,7 +2047,7 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     fs::write(&path, format!("{config}chord_mode = \"all-keys-up\"\n")).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    gui.click("Strokes");
+    gui.click("System and chords");
     let picked = |gui: &Gui| {
         ChordMode::ALL.map(|mode| {
             let label = view::settings::value_label(&Setting::ChordMode(mode));
@@ -2059,7 +2068,7 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    gui.click("Strokes");
+    gui.click("System and chords");
     let app = gui.app();
     let (old, new, what) = if profile {
         let what = Reading::Profile("quiet".to_owned());
@@ -3996,7 +4005,13 @@ fn every_control_has_a_name() {
         check(&gui);
     }
     gui.click("Settings");
-    for page in ["Strokes", "Output", "Log files", "Keymaps", "Application"] {
+    for page in [
+        "System and chords",
+        "Output",
+        "Log files",
+        "Keymaps",
+        "Application",
+    ] {
         gui.click(page);
         check(&gui);
     }
@@ -4212,7 +4227,9 @@ fn the_controls_of_the_bar_are_equally_high() {
     // The list, the switch, the connection and the button.
     assert!(controls.len() >= 4, "{controls:?}");
     for control in &controls {
-        assert!((control.height() - 36.0).abs() <= 1.5, "{controls:?}");
+        // The tab of the open settings goes down into their card.
+        let height = control.bottom().min(52.0) - control.top();
+        assert!((height - 36.0).abs() <= 1.5, "{controls:?}");
     }
 }
 
@@ -4363,7 +4380,7 @@ fn the_whole_row_of_a_protocol_is_clickable_in_the_settings() {
     let devices = vec![status(DeviceInfo::keyboard(), DeviceState::Off)];
     gui.events.send(Event::Devices(devices)).unwrap();
     gui.open_page(SettingsPage::Profiles);
-    gui.click("Protocols and devices");
+    gui.click("Devices");
     let check = gui
         .harness
         .get_by_role_and_label(Role::CheckBox, "Keyboard")
@@ -4398,10 +4415,10 @@ fn the_settings_link_to_the_source_code() {
     assert_eq!(link.accesskit_node().role(), Role::Link);
 }
 
-/// Checks that the button beside that of the settings switches between columns and rows, and only
+/// Checks that the button beside that of the settings lists the layouts to pick from, and only
 /// shows in a window that has room for both.
 #[proptest(cases = 24)]
-fn a_button_of_the_bar_switches_the_layout(
+fn a_button_of_the_bar_picks_the_layout(
     #[strategy(420.0..1400.0f32)] width: f32,
     #[strategy(400.0..1400.0f32)] height: f32,
 ) {
@@ -4409,10 +4426,8 @@ fn a_button_of_the_bar_switches_the_layout(
     let mut gui = Gui::new(dir.path());
     gui.harness.set_size(vec2(width, height));
     gui.run();
-    let labels = ["Lay out in rows", "Lay out in columns"];
-    let shown = |gui: &Gui| labels.map(|label| gui.shows(label));
     if width < 750.0 {
-        prop_assert_eq!(shown(&gui), [false; 2]);
+        prop_assert!(!gui.shows("Layout"));
         return Ok(());
     }
     prop_assume!(width > 800.0);
@@ -4422,16 +4437,21 @@ fn a_button_of_the_bar_switches_the_layout(
             .get_by_role_and_label(Role::ComboBox, "Keyboard display");
         gui.harness.get_by_label("Lookup").rect().left() > board.rect().right()
     };
-    for _ in 0..2 {
-        let beside = is_beside(&gui);
-        prop_assert_eq!(shown(&gui), [beside, !beside]);
-        let label = labels[usize::from(!beside)];
-        let button = gui.harness.get_by_label(label).rect();
+    let by_shape = is_beside(&gui);
+    for (label, layout, beside) in [
+        ("Rows", WindowLayout::Rows, false),
+        ("Columns", WindowLayout::Columns, true),
+        ("Auto", WindowLayout::Auto, by_shape),
+    ] {
+        let button = gui.harness.get_by_label("Layout").rect();
         let settings = gui.harness.get_by_label("Settings").rect();
         prop_assert!(button.right() <= settings.left());
         prop_assert!(gui.harness.get_by_label("Plover HID").rect().right() <= button.left());
+        gui.click("Layout");
         gui.click(label);
-        prop_assert_eq!(is_beside(&gui), !beside);
+        prop_assert_eq!(gui.app().session.config().app().layout, layout);
+        prop_assert_eq!(is_beside(&gui), beside);
+        prop_assert!(!gui.shows(label));
     }
 }
 
