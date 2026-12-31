@@ -381,7 +381,7 @@ fn paint_row(ui: &Ui, row: &egui::Response, selected: bool, dragged: bool) {
 
 /// Narrowest row with a button to rename the dictionary, which leaves the space to its name in
 /// others.
-const RENAME_ROOM: f32 = 480.0;
+const RENAME_ROOM: f32 = 400.0;
 
 /// Draws the buttons of a dictionary at the right of its row, and what it is in the space left.
 ///
