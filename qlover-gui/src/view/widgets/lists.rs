@@ -81,12 +81,6 @@ pub(in crate::view) fn named_drop_down(
     field
 }
 
-/// Returns the width that a [`named_drop_down`] takes in a row that has the space.
-pub(in crate::view) fn named_drop_down_width(ui: &Ui, name_width: f32, selected: &str) -> f32 {
-    let selected = drop_down_width(ui, selected).min(ui.spacing().combo_width);
-    name_width + NAME_GAP + selected - ui.spacing().button_padding.x
-}
-
 /// Draws the field of a list, with its text and the width that shows all of it, and the list. What
 /// is selected shows under the pointer if it is cut.
 fn show_list(

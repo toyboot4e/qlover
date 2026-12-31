@@ -4059,9 +4059,8 @@ fn the_buttons_of_the_profiles_stay_apart(
     );
 }
 
-/// Checks that the list of the systems stays in its card and apart from that of the devices,
-/// however long the name of the system is, and that the button to reset is at the right of the
-/// last.
+/// Checks that the list of the systems stays in its card and below that of the devices, however
+/// long the name of the system is, and that the button to reset is at its right.
 #[proptest(cases = 24)]
 fn the_system_stays_apart_from_the_devices_of_the_keymap(
     #[strategy(420.0..1400.0f32)] width: f32,
@@ -4093,17 +4092,16 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
     };
     let (system, device) = (list("System"), list("Protocol"));
     prop_assert!(!system.intersects(device), "{system} {device}");
-    let apart = device.center().y - system.center().y;
-    prop_assert!(
-        apart.abs() < 1.0 || apart.abs() >= system.height(),
-        "{system} {device}"
-    );
     let right = settings_right(width);
     for list in [system, device] {
         prop_assert!(list.right() <= right + 0.5, "{list} {right}");
         prop_assert!(list.width() >= 30.0, "{list}");
     }
-    prop_assert!(device.right() <= system.left() || device.bottom() <= system.top());
+    prop_assert!(device.bottom() <= system.top(), "{device} {system}");
+    prop_assert!(
+        (device.left() - system.left()).abs() < 1.0,
+        "{device} {system}"
+    );
     let reset = gui.harness.get_by_label("Reset keymap…").rect();
     let heading = gui.harness.get_by_label_contains("Keys of").rect();
     prop_assert!((heading.left() - 37.0).abs() < 1.0, "{heading}");

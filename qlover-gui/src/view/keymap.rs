@@ -16,7 +16,7 @@ use super::{
     board::paint_key,
     widgets::{
         ActionButton, MAX_KEY, ROW, button_text_width, confirm, draw_items, draw_section_line,
-        from_right, named_drop_down, named_drop_down_width, palette, section_title, show_frames,
+        from_right, named_drop_down, palette, section_title, show_frames,
     },
 };
 use crate::app::App;
@@ -25,9 +25,8 @@ use crate::app::App;
 /// click.
 const KEY_CHOICE: egui::Vec2 = vec2(44.0, 36.0);
 
-/// Least space between the lists above the keys, and to the button beside them, which keeps each
-/// with its name.
-const LISTS_GAP: f32 = 20.0;
+/// Least space between the list of the systems and the button beside it.
+const RESET_GAP: f32 = 20.0;
 
 /// Name of the button to go back to the keys of the system.
 const RESET: &str = "Reset keymap…";
@@ -101,35 +100,21 @@ fn draw_reset_button(app: &mut App, ui: &mut Ui, machine: Machine) {
     }
 }
 
-/// Draws the lists of what to show the keys of, from the device to the system, and at the right the
-/// button to go back to the keys of the system. The system and the button are below the protocol if
-/// they do not fit in a line.
+/// Draws the lists of what to show the keys of, from the device to the system below it, and at the
+/// right of the system the button to go back to its keys.
 fn draw_keymap_lists(app: &mut App, ui: &mut Ui, machine: Machine, has_reset: bool) {
-    let gap = ui.spacing().item_spacing.x;
-    let shown = keymap_system_name(app, app.shown_keymaps().system());
-    let list = |name: &str, selected: &str| {
-        named_drop_down_width(ui, button_text_width(ui, name), selected)
-    };
-    let reset = if has_reset {
-        LISTS_GAP + button_text_width(ui, RESET) + 2.0 * ui.spacing().button_padding.x
-    } else {
-        0.0
-    };
-    let lists = list("Protocol", machine.label()) + LISTS_GAP + list("System", &shown);
-    let fits = lists + reset <= ui.available_width();
     let name_width = button_text_width(ui, "Protocol");
-    if !fits {
-        ui.horizontal(|ui| draw_keymap_machine(app, ui, machine));
-    }
+    ui.horizontal(|ui| draw_keymap_machine(app, ui, machine));
     ui.horizontal(|ui| {
+        let reset = if has_reset {
+            RESET_GAP + button_text_width(ui, RESET) + 2.0 * ui.spacing().button_padding.x
+        } else {
+            0.0
+        };
         let left = ui.available_width() - reset;
         ui.scope(|ui| {
             ui.set_max_width(left);
-            if fits {
-                draw_keymap_machine(app, ui, machine);
-                ui.add_space(LISTS_GAP - gap);
-            }
-            draw_keymap_system(app, ui, if fits { 0.0 } else { name_width });
+            draw_keymap_system(app, ui, name_width);
         });
         if has_reset {
             from_right(ui, |ui| draw_reset_button(app, ui, machine));
