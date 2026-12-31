@@ -278,32 +278,33 @@ impl StenoKeyboardLayout {
         digits: Option<&DigitNotation>,
     ) -> Option<Stroke> {
         let mut stroke = Stroke::EMPTY;
-        // Index of the key that the next letter is searched from.
-        let mut next = 0;
+        let mut search_from = 0;
         let mut has_digit = false;
 
         for c in stroke_notation.chars() {
             if c == '-' {
                 // A hyphen after the first right-side key, as in `-FR-P`, is not in steno order.
-                if next > self.right_keys_index + 1 {
+                if search_from > self.right_keys_index + 1 {
                     return None;
                 }
                 // Plover reads the first right-side key again after a hyphen, as in `E-E`.
-                next = self.right_keys_index;
+                search_from = self.right_keys_index;
                 continue;
             }
 
             let digit_key = digits.and_then(|d| d.key_of(c));
-            let i = next
+            let i = search_from
                 + match digit_key {
                     Some(key) => {
                         has_digit = true;
-                        self.keys[next..].iter().position(|k| *k == key)?
+                        self.keys[search_from..].iter().position(|k| *k == key)?
                     }
-                    None => self.keys[next..].iter().position(|k| k.letter == c)?,
+                    None => self.keys[search_from..]
+                        .iter()
+                        .position(|k| k.letter == c)?,
                 };
             stroke.insert(i);
-            next = i + 1;
+            search_from = i + 1;
         }
 
         if has_digit {
