@@ -202,6 +202,10 @@ docs-list:
 comments-list *paths:
     scripts/list-comments.ts {{ paths }}
 
+# Prints every comment of the configuration files, in all of them or the given ones.
+config-comments-list *paths:
+    scripts/list-config-comments.ts {{ paths }}
+
 # Formats all files that `treefmt.toml` lists, or the given ones.
 fmt *paths:
     treefmt {{ paths }}
@@ -213,6 +217,10 @@ docs-fix:
 # Reviews and fixes the other comments with Claude Code, in all files or the given ones.
 docs-fix-comments *paths:
     claude "/docs-fix comments {{ paths }}"
+
+# Reviews and fixes the comments of the configuration files with Claude Code, in all of them or the given ones.
+docs-fix-config *paths:
+    claude "/docs-fix config {{ paths }}"
 
 # Runs every linter of the commit hook on all files, then lints for the other platforms. `just fix` formats.
 check:

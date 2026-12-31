@@ -1,14 +1,14 @@
 ---
 name: docs-fix
-description: Review and fix the docstrings of the qlover crate against its review rules, or the other comments of the workspace when the argument is `comments`. Use when the user asks to check, review or fix the docstrings, docs or comments of qlover, or after adding or changing items there.
-argument-hint: "[comments [path...]]"
+description: Review and fix the docstrings of the qlover crate against its review rules, the other comments of the workspace when the argument is `comments`, or the comments of the configuration files when it is `config`. Use when the user asks to check, review or fix the docstrings, docs or comments of qlover or its configuration files, or after adding or changing items there.
+argument-hint: "[comments|config [path...]]"
 ---
 
 # Fix qlover docstrings or comments
 
 Run every command at the repository root. Arguments: `$ARGUMENTS`
 
-With `comments`, follow "Comments" below. Otherwise follow "Docstrings".
+With `comments`, follow "Comments" below, and with `config`, "Configuration files". Otherwise follow "Docstrings".
 
 ## Docstrings
 
@@ -31,4 +31,19 @@ Handle only `//` and `/* */`, not docstrings. Paths limit the work to those file
    out which is right, and report a bug in the code instead of documenting it.
 4. Fix the violations. Leave the other comments unchanged, and change nothing but comments.
 5. Run `cargo fmt`, then `cargo clippy --locked --all-targets -- -D warnings`, and fix what they report.
+6. Report each changed comment as before → after, and the claims that you could not confirm.
+
+## Configuration files
+
+Handle the comments of files such as `Cargo.toml`, `Justfile`, `flake.nix`, `hk.pkl` and the workflows of GitHub. Paths
+limit the work to those files.
+
+1. Read the "Comments" and "Configuration files" rules in `.agents/REVIEW.md`.
+2. Run `scripts/list-config-comments.ts [path...]`. It prints every comment with its file, its line and the line below.
+3. Check each comment against the rules. Before changing what a comment claims, read the settings around it and what
+   they refer to, such as a recipe, a job or a crate. When they disagree, find out which is right, and report a wrong
+   setting instead of documenting it.
+4. Fix the violations. Leave the other comments unchanged, and change nothing but comments.
+5. Run `hk check <changed files>`, and `just --list` if a `Justfile` changed. Fix what they report. If a file in
+   `testdata` or `qlover/src/model/board` changed, run `cargo nextest run` too, as the tests read them.
 6. Report each changed comment as before → after, and the claims that you could not confirm.

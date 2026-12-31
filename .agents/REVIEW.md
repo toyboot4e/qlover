@@ -32,3 +32,16 @@ These rules are for the comments that are not docstrings, `//` and `/* */`:
 - If a better name or a small function would replace a comment, suggest that in the report and leave the code.
 
 `scripts/list-comments.ts` prints every one with the line of code below it.
+
+## Configuration files
+
+The rules for comments hold for the configuration files too, such as `Cargo.toml`, `Justfile` and the workflows, with
+these additions:
+
+- The comment above a recipe of a `Justfile` is its docstring, which `just --list` prints. Keep one on every public
+  recipe. Its first word is a verb, as in "Builds the docs.", and only the last line of it is printed.
+- Say why a setting differs from the default, or what breaks without it. Never restate its name or value.
+- Name the tool or platform that a workaround is for, so that a reader can tell when to remove it.
+- Leave comments that tools read, such as `#:schema`, and commented text inside strings and test data.
+
+`scripts/list-config-comments.ts` prints every one with the line below it.
