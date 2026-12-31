@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Each commit on main has a group of its own, so that it does not wait for the last one.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -182,6 +183,10 @@ jobs:
     needs: measure
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Runs of several commits push to the same branch.
+    concurrency:
+      group: metrics-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
     env:
