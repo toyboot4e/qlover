@@ -17,8 +17,8 @@ use super::{
     widgets::{
         BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
         button_text_width, capitalized, check_row, choice_name, choice_row_with_space, draw_items,
-        draw_link, focus_stroke, is_macos, paint_card_tab, palette, profile_label, set_label,
-        show_frames, tab_padding,
+        draw_link, focus_stroke, is_macos, paint_card_tab, palette, profile_label, profile_systems,
+        set_label, show_frames, tab_padding,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -78,9 +78,6 @@ const PROBLEM_FILL: f32 = 0.15;
 
 /// Width of the dot that stands for the connection.
 const DOT: f32 = 10.0;
-
-/// Width of that dot without the name.
-const LONE_DOT: f32 = 14.0;
 
 /// Width of the button with that dot alone, which is to be easy to click.
 const DOT_BUTTON: f32 = 44.0;
@@ -530,12 +527,10 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
         });
         if !is_told {
             let mut center = response.rect.center();
-            // Alone, it is all that shows of the button.
-            let size = if fits || is_cut { DOT } else { LONE_DOT };
             if fits || is_cut {
                 center.x = response.rect.left() + ui.spacing().button_padding.x + DOT / 2.0;
             }
-            ui.painter().circle_filled(center, size / 2.0, color);
+            ui.painter().circle_filled(center, DOT / 2.0, color);
         }
         set_label(ui, &response, &text);
         response.on_hover_text(format!("{text}\nShow the devices"));
@@ -603,9 +598,10 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
         let list = list.show_ui(ui, |ui| {
             ui.set_min_width(LIST_WIDTH);
             draw_items(ui, |ui, items| {
-                for name in app.session.config().profile_names() {
-                    if items.draw(ui, name == current, profile_label(app, name)) {
-                        picked = name.to_owned();
+                for (name, system) in profile_systems(app) {
+                    let label = profile_label(app, &name);
+                    if items.draw_noted(ui, name == current, label, system) {
+                        picked = name;
                     }
                 }
                 ui.separator();

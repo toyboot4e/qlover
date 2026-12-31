@@ -40,7 +40,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - What the user changes while stroking is outside the settings, and in them too if it belongs to a profile: the devices in the bar, and the dictionaries in a tab that names the profile. (`the_settings_of_a_profile_have_its_dictionaries`)
 - The profiles and their settings scroll by themselves if they are beside each other, below the names of the sections. (`each_column_of_the_settings_scrolls_by_itself`)
 - The settings close by their button and by escape, once nothing is over them. (`escape_closes_the_settings_after_what_is_over_them`)
-- Tabs are not directly below other tabs. The devices of a keymap are radio buttons.
+- Tabs are not directly below other tabs. What only picks what to look at, as the system and the device of a keymap, is a list that drops down: radio buttons and checkboxes change settings.
 - The button that acts is the last one at the right, after the one that cancels or goes back (`draw_answers`). In a confirmation, it is red. (`dialogs_have_the_button_that_acts_last`)
 
 ## Controls

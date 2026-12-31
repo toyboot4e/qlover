@@ -14,6 +14,7 @@ use super::{
     settings::draw_board_list,
     widgets::{
         LongText, MAX_KEY, SUGGESTION_TEXT, card, draw_heading, draw_section, fixed_area, palette,
+        short_system,
     },
 };
 use crate::app::App;
@@ -23,6 +24,9 @@ const KEY_FADE: f32 = 0.08;
 
 /// Height of the last stroke under the board, whether there is one or not.
 const STROKE_HEIGHT: f32 = 24.0;
+
+/// Least room for the name of the system beside the list of the keyboards.
+const SYSTEM_WIDTH: f32 = 60.0;
 
 /// Rows of suggestions that show at once, however many there are, so that the cards below stay in
 /// place.
@@ -60,6 +64,7 @@ pub(super) fn draw_board(app: &mut App, ui: &mut Ui) {
         let mut previewed = None;
         draw_heading(ui, |ui| {
             previewed = draw_board_list(app, ui, app.session.board_shape());
+            draw_system_name(app, ui);
         });
         let keys = |n: u16| f32::from(n) / f32::from(KEY);
         let unit_of = |board: &Board| {
@@ -105,6 +110,19 @@ pub(super) fn draw_board(app: &mut App, ui: &mut Ui) {
         let center = Layout::centered_and_justified(egui::Direction::TopDown);
         fixed_area(ui, STROKE_HEIGHT).with_layout(center, |ui| draw_last_stroke(app, ui));
         draw_suggestions(app, ui);
+    });
+}
+
+/// Draws the name of the system at the end of a row, unless there is hardly any room for it.
+fn draw_system_name(app: &App, ui: &mut Ui) {
+    if ui.available_width() < SYSTEM_WIDTH {
+        return;
+    }
+    let system = app.session.system_name();
+    let name = RichText::new(short_system(system)).weak();
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.add(egui::Label::new(name).selectable(false).truncate())
+            .on_hover_text(format!("System of the profile: {system}"));
     });
 }
 

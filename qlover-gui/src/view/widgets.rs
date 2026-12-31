@@ -7,7 +7,7 @@ use eframe::egui::{
     text::CCursorRange,
     vec2,
 };
-use qlover::config::DEFAULT_PROFILE;
+use qlover::config::{DEFAULT_PROFILE, SystemSource};
 
 use crate::{app::App, theme::Palette, type_ahead::TypeAhead};
 
@@ -617,6 +617,31 @@ pub(super) fn profile_label(app: &App, name: &str) -> String {
     }
 }
 
+/// Returns the name of a system without that of its plugin.
+pub(super) fn short_system(system: &SystemSource) -> String {
+    let name = system.to_string();
+    name.rsplit('/').next().unwrap_or_default().to_owned()
+}
+
+/// Returns the names of the profiles, each with that of its system unless it tells the system by
+/// itself or all profiles have the same one.
+pub(super) fn profile_systems(app: &App) -> Vec<(String, Option<String>)> {
+    let config = app.session.config();
+    let system = |name: &str| config.profile(name).map(|p| short_system(&p.system)).ok();
+    let names = config.profile_names().into_iter();
+    let mut profiles = names
+        .map(|name| (name.to_owned(), system(name)))
+        .collect::<Vec<_>>();
+    let differ = profiles.iter().any(|(_, system)| *system != profiles[0].1);
+    for (name, system) in &mut profiles {
+        let tells = |system: &String| name.to_lowercase().contains(&system.to_lowercase());
+        if !differ || system.as_ref().is_some_and(tells) {
+            *system = None;
+        }
+    }
+    profiles
+}
+
 /// Choice of one among others, with a mark that is filled if it is selected.
 ///
 /// It is for choices that stay in sight. A list that drops down marks the selected item instead.
@@ -861,8 +886,25 @@ impl Items {
     /// Draws an item, which gets the keyboard focus if it is the current one of a list just
     /// opened. Returns whether it was picked.
     pub(super) fn draw(&mut self, ui: &mut Ui, current: bool, name: impl Into<String>) -> bool {
+        self.draw_noted(ui, current, name, None)
+    }
+
+    /// Draws an item as [`draw`](Self::draw) does, with a note in a weak color after its name.
+    pub(super) fn draw_noted(
+        &mut self,
+        ui: &mut Ui,
+        current: bool,
+        name: impl Into<String>,
+        note: Option<String>,
+    ) -> bool {
         let name = name.into();
-        let item = ui.selectable_label(current, &name);
+        let item = match note {
+            Some(note) => {
+                let note = RichText::new(note).color(palette(ui).weak);
+                ui.selectable_label(current, (name.as_str(), note))
+            }
+            None => ui.selectable_label(current, &name),
+        };
         if item.hovered() {
             self.hovered = Some(self.ids.len());
         }

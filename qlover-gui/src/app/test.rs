@@ -386,7 +386,7 @@ fn a_click_on_a_key_changes_what_it_presses() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Keymaps);
-    gui.click("Keyboard");
+    gui.pick("Device", "Keyboard");
     let bit = Machine::Keyboard.key_bit("space").unwrap();
     let presses = |gui: &Gui| {
         let keys = gui.app().session.device_keys(Machine::Keyboard);
@@ -3682,7 +3682,7 @@ fn the_buttons_of_the_profiles_stay_apart(
     );
 }
 
-/// Checks that the list of the systems stays in its card and apart from the devices of the keymap,
+/// Checks that the list of the systems stays in its card and apart from that of the devices,
 /// however long the name of the system is.
 #[proptest(cases = 24)]
 fn the_system_stays_apart_from_the_devices_of_the_keymap(
@@ -3708,23 +3708,18 @@ fn the_system_stays_apart_from_the_devices_of_the_keymap(
     });
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    let device = |name| {
+    let list = |name| {
         gui.harness
-            .get_by_role_and_label(Role::RadioButton, name)
+            .get_by_role_and_label(Role::ComboBox, name)
             .rect()
     };
-    let devices = Machine::ALL.map(|machine| device(machine.label()));
-    let (first, last) = (devices[0], devices[devices.len() - 1]);
-    let list = gui
-        .harness
-        .get_by_role_and_label(Role::ComboBox, "System keymap")
-        .rect();
-    prop_assert!(first.bottom() <= last.top());
-    prop_assert!(list.bottom() <= first.top(), "{list} {first}");
+    let (system, device) = (list("System keymap"), list("Device"));
+    prop_assert!(!system.intersects(device), "{system} {device}");
     let right = settings_right(width);
-    prop_assert!(last.right() <= right + 0.5, "{last} {right}");
-    prop_assert!(list.right() <= right + 0.5, "{list} {right}");
-    prop_assert!(list.width() >= 60.0, "{list}");
+    for list in [system, device] {
+        prop_assert!(list.right() <= right + 0.5, "{list} {right}");
+        prop_assert!(list.width() >= 60.0, "{list}");
+    }
 }
 
 /// Checks that a list opens on its current item, from which the arrow keys go to the others.
@@ -4476,7 +4471,7 @@ fn the_steno_keys_to_pick_are_easy_to_click(#[strategy(420.0..1400.0f32)] width:
     gui.open_page(SettingsPage::Keymaps);
     gui.harness.set_size(vec2(width, 640.0));
     gui.run();
-    gui.click("Keyboard");
+    gui.pick("Device", "Keyboard");
     gui.click("space presses nothing");
     for key in ["#", "S-", "*", "-Z", "Nothing"] {
         let key = gui.harness.get_by_role_and_label(Role::Button, key).rect();
@@ -5445,4 +5440,28 @@ fn the_settings_close_at_once() {
         let settled = texts(&gui);
         assert_eq!(frames[1..].iter().any(|frame| *frame != settled), open);
     }
+}
+
+/// Checks that the card of the keyboard tells the system in use, and the open list of the profiles
+/// that of each profile whose name does not, once they differ.
+#[test]
+fn the_system_shows_outside_the_settings() {
+    let dir = directory();
+    let path = dir.path().join("config.toml");
+    let config = fs::read_to_string(&path).unwrap();
+    let mut gui = Gui::new(dir.path());
+    let notes = |gui: &mut Gui| {
+        gui.click("Profile");
+        let notes = gui.shows("quiet other") && gui.shows("default english");
+        gui.press(Key::Escape);
+        notes
+    };
+    assert!(gui.shows("english") && !notes(&mut gui));
+    let config = config.replace("[profiles.quiet]", "[profiles.quiet]\nsystem = \"other\"");
+    let config = format!("{config}\n[profiles.my-Other]\nsystem = \"other\"\n");
+    fs::write(&path, config).unwrap();
+    let mut gui = Gui::new(dir.path());
+    assert!(gui.shows("english") && notes(&mut gui));
+    gui.pick("Profile", "my-Other");
+    assert!(gui.shows("other") && !gui.shows("english"));
 }

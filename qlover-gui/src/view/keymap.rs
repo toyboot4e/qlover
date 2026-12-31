@@ -14,10 +14,7 @@ use qlover::{
 
 use super::{
     board::paint_key,
-    widgets::{
-        DENSE_GAP, MAX_KEY, ROW, choice_row, confirm, draw_group, draw_items, drop_down, palette,
-        show_frames,
-    },
+    widgets::{MAX_KEY, ROW, confirm, draw_group, draw_items, drop_down, palette, show_frames},
 };
 use crate::app::App;
 
@@ -71,26 +68,59 @@ fn draw_keymap_system(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// Draws the list of the devices whose keymap shows, which changes nothing by itself.
+fn draw_keymap_machine(app: &mut App, ui: &mut Ui, shown: Machine) {
+    let label = ui.label("Device");
+    drop_down(ui, "keymap device", shown.label().to_owned(), |ui| {
+        draw_items(ui, |ui, items| {
+            for machine in Machine::ALL {
+                if items.draw(ui, machine == shown, machine.label()) {
+                    app.keymap_machine = Some(machine);
+                }
+            }
+        });
+    })
+    .labelled_by(label.id)
+    .on_hover_text("Device whose keys show below");
+}
+
 /// Draws the keys of a device with the steno keys that they press, which a click changes.
 pub(super) fn draw_keymap(app: &mut App, ui: &mut Ui) {
     let machine = app
         .keymap_machine
         .or(app.last_keys.map(|(machine, _)| machine))
         .unwrap_or_default();
+    let labels = ["System keymap", "Device"].map(|label| {
+        let wrap = Some(egui::TextWrapMode::Extend);
+        let label = egui::WidgetText::from(label);
+        let label = label.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Body);
+        label.size().x.ceil()
+    });
+    let lists = labels.iter().sum::<f32>() + 2.0 * ui.spacing().combo_width;
+    let fits = lists + 3.0 * ui.spacing().item_spacing.x <= ui.available_width();
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
-        draw_keymap_system(app, ui);
-    });
-    draw_group(ui, "Device", "");
-    ui.scope(|ui| {
-        ui.spacing_mut().interact_size.y = ROW;
-        ui.spacing_mut().item_spacing.y = DENSE_GAP;
-        for other in Machine::ALL {
-            if choice_row(ui, other == machine, other.label()).clicked() {
-                app.keymap_machine = Some(other);
-            }
+        // A long name takes what the other list leaves.
+        let other = if fits {
+            labels[1] + ui.spacing().combo_width + 3.0 * ui.spacing().item_spacing.x
+        } else {
+            0.0
+        };
+        let width = ui.available_width() - other;
+        ui.horizontal(|ui| {
+            ui.set_max_width(width);
+            draw_keymap_system(app, ui);
+        });
+        if fits {
+            draw_keymap_machine(app, ui, machine);
         }
     });
+    if !fits {
+        ui.horizontal(|ui| {
+            ui.set_min_height(ROW);
+            draw_keymap_machine(app, ui, machine);
+        });
+    }
     if app.other_keymaps.is_none() && !app.session.has_system() {
         ui.weak("Needs the system of the profile");
         return;
