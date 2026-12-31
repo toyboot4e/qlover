@@ -1,8 +1,14 @@
-# Qlover
+<!-- rumdl-disable MD033 MD041 -->
 
-![Icon of Qlover: a white bird made of clover leaves, on a green steno key](qlover-gui/icons/app.png)
+<p align="center">
+    <img width="160" alt="Icon of Qlover: a white bird made of clover leaves, on a green steno key" src="qlover-gui/icons/app.svg" />
+</p>
 
-WIP stenography engine in Rust, compatible with [Plover](https://github.com/openstenoproject/plover) dictionaries.
+<h1 align="center">Qlover</h1>
+
+<p align="center"><i>WIP stenography engine in Rust, compatible with <a href="https://github.com/opensteno/plover">Plover</a> dictionaries.</i></p>
+
+<!-- rumdl-enable MD033 MD041 -->
 
 ## Platforms
 
