@@ -256,7 +256,6 @@ fn draw_named_profile(
     let (margin, width) = (field_margin(ui), ui.available_width());
     let field = framed_field(ui, "named profile", edit, margin, width);
     set_label(ui, &field, "Profile name");
-    let field = field.on_hover_text("Profile name");
     if profile.is_added {
         // It has the focus again if the name is taken.
         profile.takes_focus = true;

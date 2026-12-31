@@ -60,7 +60,7 @@ pub(in crate::view) struct FieldAnswer {
     pub(in crate::view) enter: bool,
 }
 
-/// Draws a text field, whose name shows under the pointer, with its buttons at the right. They are
+/// Draws a text field, whose name is for screen readers, with its buttons at the right. They are
 /// drawn from the right, and tell whether the one that takes the text was clicked.
 pub(in crate::view) fn draw_field_row(
     ui: &mut Ui,
@@ -73,9 +73,7 @@ pub(in crate::view) fn draw_field_row(
             let (margin, width) = (field_margin(ui), ui.available_width());
             let field = framed_field(ui, name, edit, margin, width);
             set_label(ui, &field, name);
-            let enter = entered(ui, &field);
-            field.on_hover_text(name);
-            enter
+            entered(ui, &field)
         })
     });
     let (enter, button) = row.inner;
