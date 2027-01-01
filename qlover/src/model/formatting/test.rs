@@ -660,9 +660,12 @@ fn undo_levels_keep_the_context_of_formatting(
     >,
     #[strategy(1..5usize)] levels: usize,
 ) {
+    // `{*!}` joins the last two translations, which needs both of them in reach of undo, as in
+    // Plover.
+    let reaches_back = |v: &str| ["=undo", "{*}", "{*!}"].iter().any(|m| v.contains(m));
     let entries = borrowed(&entries)
         .into_iter()
-        .filter(|(_, v)| !v.contains("=undo") && !v.contains("{*}"))
+        .filter(|(_, v)| !reaches_back(v))
         .collect::<Vec<_>>();
     let mut few = engine(&entries);
     few.set_undo_levels(levels);
