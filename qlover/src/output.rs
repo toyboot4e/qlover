@@ -163,6 +163,12 @@ pub trait Output {
     fn set_layout(&mut self, _layout: Option<&str>) -> Result<()> {
         Ok(())
     }
+
+    /// Returns the characters that the keyboard layout has keys for, or `None` if the backend types
+    /// any character.
+    fn layout_chars(&self) -> Option<layout::LayoutChars> {
+        None
+    }
 }
 
 /// Backend that presses and releases keys by their platform codes, driven by [`tap_keys`].

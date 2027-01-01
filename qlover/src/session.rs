@@ -30,7 +30,8 @@ use crate::{
     model::{
         board::{Board, BoardShape, DeviceKeymap},
         dictionary::{
-            Builtin, Dictionaries, EntryChange, Outline, Output, Skipped, StenoDictionary, unescape,
+            Builtin, Dictionaries, EntryChange, Outline, Output, Skipped, StenoDictionary,
+            Untypable, unescape,
         },
         entries::FoundEntry,
         formatting::FormatOptions,
@@ -150,6 +151,8 @@ impl Update {
     /// Applies the update to an [`Engine`] that every earlier update of the [`Session`] was applied
     /// to.
     pub fn apply(self, engine: &mut Engine) {
+        let layout = engine.keyboard_layout.clone();
+        let keeps_entries = matches!(self, Self::Settings(_) | Self::EnableDictionary(..));
         match self {
             Self::System(start) => {
                 engine.set_system(start.system, start.dicts);
@@ -167,6 +170,7 @@ impl Update {
             Self::MoveDictionary(from, to) => engine.move_dictionary(from, to),
             Self::EditEntries(index, changes) => engine.edit_entries(index, changes),
         }
+        engine.untypable_is_stale |= !keeps_entries || engine.keyboard_layout != layout;
     }
 }
 
@@ -258,6 +262,8 @@ pub struct Session {
     broken: Vec<(DictionarySource, Arc<ConfigError>)>,
     /// Entries that were left out of the dictionaries as they were read.
     skipped: Vec<(DictionarySource, Skipped)>,
+    /// Entries of the dictionaries that the keyboard layout lacks keys for.
+    untypable: Vec<(DictionarySource, Untypable)>,
     /// Where the files of the system in use are.
     files: SystemFiles,
     /// Systems to pick from.
@@ -318,6 +324,7 @@ impl Session {
         let dictionaries = setup.profile.dictionary_sources(&setup.system);
         let session = Self {
             skipped: skipped(&dictionaries, &setup.dicts),
+            untypable: Vec::new(),
             dictionaries,
             system_missing: setup.system_missing,
             system_error: setup.system_error,
@@ -366,6 +373,20 @@ impl Session {
     pub fn dictionary_error(&self, source: &DictionarySource) -> Option<&Arc<ConfigError>> {
         let mut broken = self.broken.iter();
         broken.find(|(s, _)| s == source).map(|(_, e)| e)
+    }
+
+    /// Takes in what [`Engine::count_untypable`] counted for the dictionaries of the profile.
+    pub fn set_untypable(&mut self, counts: Vec<Option<Untypable>>) {
+        let counts = self.dictionaries.iter().zip(counts);
+        self.untypable = counts
+            .filter_map(|(d, count)| Some((d.source.clone(), count?)))
+            .collect();
+    }
+
+    /// Returns which entries of a dictionary the keyboard layout lacks keys for, if any.
+    pub fn untypable_entries(&self, source: &DictionarySource) -> Option<&Untypable> {
+        let mut untypable = self.untypable.iter();
+        untypable.find(|(s, _)| s == source).map(|(_, u)| u)
     }
 
     /// Returns which entries were left out of a dictionary of the profile as it was read, if any.

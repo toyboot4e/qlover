@@ -28,6 +28,7 @@ use crate::{
             test::{ENGLISH_TOML, other},
         },
     },
+    output::{self, Key, Modifiers, layout::LayoutChars},
 };
 
 /// Creates a directory with a configuration file and dictionaries named `d<i>.json`, which map
@@ -1143,4 +1144,84 @@ fn the_default_dictionaries_survive_a_system_without_any() {
         assert_eq!(session.dictionaries(), defaults, "{list}");
         assert_eq!(engine.dictionaries().stack.len(), 3);
     }
+}
+
+/// Backend with keys for lowercase letters only, or `é` too on the layout `fr`.
+#[derive(Default)]
+struct Letters(Option<String>);
+
+impl output::Output for Letters {
+    fn send_keys(&mut self, _: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
+        Ok(Vec::new())
+    }
+
+    fn set_layout(&mut self, layout: Option<&str>) -> output::Result<()> {
+        if layout == Some("missing") {
+            return Err(output::PlatformError::Unsupported);
+        }
+        self.0 = layout.map(str::to_owned);
+        Ok(())
+    }
+
+    fn layout_chars(&self) -> Option<LayoutChars> {
+        let more = self.0.iter().map(|_| 'é');
+        Some(LayoutChars::new(('a'..='z').chain(more)))
+    }
+}
+
+#[test]
+fn untypable_entries_are_counted_again_after_changes() {
+    let dir = directory(
+        "[profiles.default]\ndictionaries = [\"d0.json\", \"d1.json\"]\n",
+        2,
+    );
+    let json = r#"{"KAT": "{^é}", "TKOG": "é", "HRUP": "a", "Q": "b"}"#;
+    fs::write(dir.path().join("d1.json"), json).unwrap();
+    let (mut session, mut engine) = start(dir.path());
+    let mut backend = Letters::default();
+    let mut count = |session: &mut Session, engine: &mut Engine| {
+        let counts = engine.count_untypable(&mut backend)?;
+        session.set_untypable(counts);
+        let problems = session.dictionaries().iter().map(|d| {
+            let problem = session.dictionary_problem(&d.source)?;
+            assert!(!problem.is_whole);
+            Some(problem.text)
+        });
+        Some(problems.collect::<Vec<_>>())
+    };
+    let skipped = "1 of 4 skipped";
+    let both = Some(format!("{skipped}, 2 not typable"));
+    let d0 = Some("1 not typable".to_owned());
+    // The digit of `d0` is no letter.
+    assert_eq!(
+        count(&mut session, &mut engine),
+        Some(vec![d0.clone(), both.clone()])
+    );
+    assert_eq!(count(&mut session, &mut engine), None);
+
+    let change = session
+        .set(Setting::UndoLevels(7.try_into().unwrap()))
+        .unwrap();
+    change.update.apply(&mut engine);
+    assert_eq!(count(&mut session, &mut engine), None);
+
+    let change = session
+        .set(Setting::KeyboardLayout(Some("fr".to_owned())))
+        .unwrap();
+    change.update.apply(&mut engine);
+    let typable = Some(skipped.to_owned());
+    assert_eq!(
+        count(&mut session, &mut engine),
+        Some(vec![d0.clone(), typable])
+    );
+
+    let change = session
+        .set(Setting::KeyboardLayout(Some("missing".to_owned())))
+        .unwrap();
+    change.update.apply(&mut engine);
+    let uncounted = vec![None, Some(skipped.to_owned())];
+    assert_eq!(count(&mut session, &mut engine), Some(uncounted));
+
+    session.reload().unwrap().apply(&mut engine);
+    assert!(count(&mut session, &mut engine).is_some());
 }

@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use test_strategy::proptest;
 
-use super::{parse_list, split};
+use super::{LayoutChars, parse_list, split};
 
 /// Layouts with their variants, by names as XKB has them.
 fn layouts() -> impl Strategy<Value = Vec<(String, Vec<String>)>> {
@@ -55,5 +55,21 @@ fn names_that_no_layout_has_are_refused() {
         "", "de()", "(neo)", "de(neo", "de)", "us,de", "d\0e", "a b", "de(a)(b)",
     ] {
         assert_eq!(split(name), None, "{name:?}");
+    }
+}
+
+/// Checks that a layout has its characters and those that other keys type, and no more.
+#[proptest]
+fn a_layout_has_only_its_characters(
+    #[strategy(prop::collection::hash_set(any::<char>(), 0..8))] chars: std::collections::HashSet<
+        char,
+    >,
+    other: char,
+    #[strategy(0..128u8)] ascii: u8,
+) {
+    let layout = LayoutChars::new(chars.iter().copied());
+    for c in chars.iter().copied().chain([other, ascii.into()]) {
+        let has_key = chars.contains(&c) || "\n\r\t".contains(c);
+        prop_assert_eq!(layout.contains(c), has_key, "{:?}", c);
     }
 }

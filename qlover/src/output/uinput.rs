@@ -221,6 +221,11 @@ impl Output for UinputOutput {
         Ok(output::tap_linux_keys(self, strokes)?)
     }
 
+    fn layout_chars(&self) -> Option<output::layout::LayoutChars> {
+        let chars = self.char_to_keycode.keys().copied();
+        Some(output::layout::LayoutChars::new(chars))
+    }
+
     fn set_layout(&mut self, layout: Option<&str>) -> output::Result<()> {
         if self.layout.as_deref() == layout {
             return Ok(());

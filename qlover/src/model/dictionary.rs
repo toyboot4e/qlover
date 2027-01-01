@@ -11,7 +11,10 @@ use serde::{
 
 use std::{borrow::Cow, fmt};
 
-use crate::model::keys::{self, DigitNotation, StenoKeyboardLayout, Stroke};
+use crate::model::{
+    formatting::writes_only,
+    keys::{self, DigitNotation, StenoKeyboardLayout, Stroke},
+};
 
 pub use qlover_core::dictionary::*;
 
@@ -381,6 +384,22 @@ impl StenoDictionary {
         outlines.push(outline);
     }
 
+    /// _O(n)_ Counts the entries that write characters without a key, by a test of the characters
+    /// with one, or returns `None` if there are none.
+    ///
+    /// It leaves out what is spelled by banks of keys.
+    pub fn untypable(&self, has_key: impl Fn(char) -> bool) -> Option<Untypable> {
+        let outputs = self.entries.values().chain(self.sustained.values());
+        let texts = outputs.map(|Output::String(text)| text);
+        let mut found = texts.filter(|text| !writes_only(text, &has_key));
+        let first = found.next()?;
+        let (count, example) = found.fold((1, first), |(n, least), text| (n + 1, least.min(text)));
+        Some(Untypable {
+            count,
+            example: example.clone(),
+        })
+    }
+
     /// Returns a dictionary of the entries whose [`Output`] passes a test, enabled as this one.
     ///
     /// It spells nothing by banks of keys.
@@ -498,6 +517,15 @@ pub fn edit_plover_json(
     let mut text = String::from_utf8_lossy(&text).into_owned();
     text.push('\n');
     Ok((text, undo))
+}
+
+/// Entries of a dictionary that write characters without a key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Untypable {
+    /// How many there are.
+    pub count: usize,
+    /// Text of one of them.
+    pub example: String,
 }
 
 /// Entries of a dictionary file that were left out, as their outlines do not fit the

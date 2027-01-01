@@ -12,6 +12,7 @@ use qlover::{
     hidapi::HidApi,
     input::{ConnectError, DeviceInfo, DeviceStatus, Machine},
     model::{
+        dictionary::Untypable,
         entries::{EntryFilter, FoundEntry},
         suggestions::Suggestion,
     },
@@ -51,6 +52,8 @@ pub(crate) enum Event {
     OutputFailed(String),
     /// Writing the log of strokes and translations failed, with the reason.
     LogFailed(String),
+    /// Entries of each dictionary that the keyboard layout lacks keys for.
+    UntypableEntries(Vec<Option<Untypable>>),
     /// Typing lacks a permission, or none anymore.
     OutputPermission(Option<Permission>),
     /// Typing was resumed or suspended.
@@ -221,6 +224,11 @@ fn run(
             if let Some(request) = worker.engine.run_command(&command) {
                 send(Event::Request(request))?;
             }
+        }
+        if let Some(backend) = &mut worker.output
+            && let Some(counts) = worker.engine.count_untypable(backend.as_mut())
+        {
+            send(Event::UntypableEntries(counts))?;
         }
         let commands = worker.engine.poll();
         if commands.is_empty() {

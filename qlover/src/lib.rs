@@ -43,7 +43,7 @@ use crate::{
         keyboard, plover_hid,
     },
     model::{
-        dictionary::{Dictionaries, EntryChange, Outline, Output, StenoDictionary},
+        dictionary::{Dictionaries, EntryChange, Outline, Output, StenoDictionary, Untypable},
         formatting::{FormatOptions, Formatter, OutputCommand},
         keymap::DeviceKeys,
         keys::Stroke,
@@ -199,6 +199,8 @@ pub struct Engine {
     pub keyboard_layout: Option<String>,
     /// Keys that [`Engine::send`] told as missing, and the keyboard layout that lacks them.
     missing_keys: (Option<String>, Vec<output::Key>),
+    /// Whether [`Engine::count_untypable`] has yet to count for the dictionaries and the layout.
+    pub(crate) untypable_is_stale: bool,
     /// Turns the key states of [`Engine::update_keys`] into chords.
     ///
     /// Each device read by the engine has its own, with the same settings.
@@ -249,6 +251,7 @@ impl Engine {
             key_delay: std::time::Duration::ZERO,
             keyboard_layout: None,
             missing_keys: (None, Vec::new()),
+            untypable_is_stale: true,
             chords: ChordDetector::new(mode),
             log: StrokeLog::default(),
             translator: Translator::new(),
@@ -307,6 +310,26 @@ impl Engine {
             }
         }
         Ok(told[first..].to_vec())
+    }
+
+    /// Counts the entries of each dictionary that a backend lacks keys for, by the keyboard layout
+    /// of the settings.
+    ///
+    /// Returns `None` if nothing changed since the last time, or if the backend types any
+    /// character. Nothing is counted if there is no such layout.
+    pub fn count_untypable(
+        &mut self,
+        backend: &mut dyn output::Output,
+    ) -> Option<Vec<Option<Untypable>>> {
+        if !std::mem::take(&mut self.untypable_is_stale) {
+            return None;
+        }
+        if backend.set_layout(self.keyboard_layout.as_deref()).is_err() {
+            return Some(Vec::new());
+        }
+        let chars = backend.layout_chars()?;
+        let dicts = self.dictionaries().stack.iter();
+        Some(dicts.map(|d| d.untypable(|c| chars.contains(c))).collect())
     }
 
     /// Returns whether translations are typed.

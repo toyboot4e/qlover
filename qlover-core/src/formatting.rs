@@ -681,6 +681,22 @@ pub fn conditional_patterns(text: &str) -> Vec<String> {
     commands.collect()
 }
 
+/// Returns whether all characters that dictionary text may write pass a test, such as `é` of
+/// `{^é}`, without those of its commands.
+pub fn writes_only(text: &str, test: impl Fn(char) -> bool) -> bool {
+    text.chars().all(&test)
+        || pieces(text).into_iter().all(|piece| {
+            let piece = piece.trim_matches(' ');
+            let inside = piece.strip_prefix('{').and_then(|p| p.strip_suffix('}'));
+            let unescaped = unescape(inside.unwrap_or(piece));
+            let command = match inside {
+                Some(_) => Command::parse(&unescaped),
+                None => Command::Write(&unescaped),
+            };
+            command.texts().iter().all(|t| t.chars().all(&test))
+        })
+}
+
 /// Text to write before the cases and modes apply.
 #[derive(Clone)]
 struct Draft {

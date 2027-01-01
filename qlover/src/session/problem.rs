@@ -3,7 +3,10 @@
 use std::io;
 
 use super::Session;
-use crate::config::{ConfigError, DictionarySource};
+use crate::{
+    config::{ConfigError, DictionarySource},
+    model::dictionary::{Skipped, Untypable},
+};
 
 /// What is wrong with a dictionary, for its row in a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,8 +30,23 @@ fn status(e: &ConfigError) -> &'static str {
     }
 }
 
+/// Returns what tells of entries that the keyboard layout lacks keys for.
+fn untypable_problem(untypable: &Untypable) -> DictionaryProblem {
+    let text = format!("{} not typable", untypable.count);
+    DictionaryProblem {
+        short: text.clone(),
+        text,
+        why: format!(
+            "The keyboard layout lacks keys for characters of some entries, such as {}",
+            untypable.example
+        ),
+        is_whole: false,
+    }
+}
+
 impl Session {
-    /// Returns what the row of a dictionary tells if not all of it could be read.
+    /// Returns what the row of a dictionary tells if not all of it could be read
+    /// or can be typed.
     pub fn dictionary_problem(&self, source: &DictionarySource) -> Option<DictionaryProblem> {
         if let Some(e) = self.dictionary_error(source) {
             let status = status(e);
@@ -39,11 +57,26 @@ impl Session {
                 is_whole: true,
             });
         }
-        let skipped = self.skipped_entries(source)?;
+        let skipped = self
+            .skipped_entries(source)
+            .map(|s| self.skipped_problem(s));
+        let untypable = self.untypable_entries(source).map(untypable_problem);
+        match (skipped, untypable) {
+            (Some(skipped), Some(untypable)) if !skipped.is_whole => Some(DictionaryProblem {
+                text: format!("{}, {}", skipped.text, untypable.text),
+                why: format!("{}. {}", skipped.why, untypable.why),
+                ..skipped
+            }),
+            (skipped, untypable) => skipped.or(untypable),
+        }
+    }
+
+    /// Returns what tells of entries that were left out.
+    fn skipped_problem(&self, skipped: &Skipped) -> DictionaryProblem {
         let (count, total, example) = (skipped.count, skipped.total, &skipped.example);
         let system = self.system_name();
         let is_whole = count == total;
-        Some(DictionaryProblem {
+        DictionaryProblem {
             text: if is_whole {
                 format!("all {total} skipped")
             } else {
@@ -60,7 +93,7 @@ impl Session {
                 )
             },
             is_whole,
-        })
+        }
     }
 
     /// Returns what the name of the system in use tells if it could not be read, and why.

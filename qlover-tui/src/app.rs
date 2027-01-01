@@ -2146,11 +2146,21 @@ impl App {
         self.reload(update, what);
     }
 
+    /// Counts the entries that the keyboard layout lacks keys for, if they may have changed.
+    pub(crate) fn count_untypable(&mut self) {
+        if let Some(backend) = &mut self.output
+            && let Some(counts) = self.engine.count_untypable(backend.as_mut())
+        {
+            self.session.set_untypable(counts);
+        }
+    }
+
     /// Takes in the commands of the engine, and makes it look for devices every now and then.
     pub(crate) fn update(&mut self, hid: &mut HidApi) {
         self.run_remote_commands();
         self.follow_plugins();
         self.check_permission();
+        self.count_untypable();
         for command in self.engine.poll() {
             self.command(command);
         }

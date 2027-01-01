@@ -3,6 +3,46 @@
 #[cfg(test)]
 mod test;
 
+use rustc_hash::FxHashSet;
+
+use super::{Key, char_key};
+
+/// Characters that the keys of a layout type.
+#[derive(Debug, Clone)]
+pub struct LayoutChars {
+    /// Whether each ASCII character is among them, as most text has no others.
+    ascii: [bool; 128],
+    /// Characters that are not ASCII.
+    others: FxHashSet<char>,
+}
+
+impl LayoutChars {
+    /// Creates [`LayoutChars`] of the characters that have a key, besides those such as a line
+    /// break that [`char_key`] has a key of its own for.
+    pub fn new(chars: impl IntoIterator<Item = char>) -> Self {
+        let mut ascii = [false; 128];
+        for (c, has_key) in ('\0'..).zip(&mut ascii) {
+            *has_key = !matches!(char_key(c), Key::Char(_));
+        }
+        let mut others = FxHashSet::default();
+        for c in chars {
+            match ascii.get_mut(c as usize) {
+                Some(has_key) => *has_key = true,
+                None => {
+                    others.insert(c);
+                }
+            }
+        }
+        Self { ascii, others }
+    }
+
+    /// Returns whether a key types a character.
+    pub fn contains(&self, c: char) -> bool {
+        let ascii = self.ascii.get(c as usize).copied();
+        ascii.unwrap_or_else(|| self.others.contains(&c))
+    }
+}
+
 /// Splits a layout as `de(neo)` into the names of the layout and its variant, which is empty
 /// without one.
 ///

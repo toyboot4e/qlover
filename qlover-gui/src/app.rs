@@ -951,6 +951,7 @@ impl App {
             Event::OutputFailed(reason) | Event::LogFailed(reason) => {
                 self.push(Entry::Error(reason));
             }
+            Event::UntypableEntries(counts) => self.session.set_untypable(counts),
             Event::OutputPermission(missing) => {
                 self.push(match &missing {
                     Some(permission) => Entry::Error(format!("not typing: {permission}")),

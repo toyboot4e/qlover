@@ -131,6 +131,33 @@ impl<'a> Command<'a> {
         }
     }
 
+    /// Returns the texts that it may write, or empty ones, whatever the modes and the text before
+    /// it.
+    pub(super) fn texts(&self) -> [&str; 2] {
+        match self {
+            Self::Write(text)
+            | Self::Affix { text, .. }
+            | Self::Opening { text, .. }
+            | Self::Punctuate { mark: text, .. }
+            | Self::Glue(text)
+            | Self::StitchLast {
+                delimiter: text, ..
+            }
+            | Self::Currency(text)
+            | Self::Mode(ModeChange::Space(text)) => [text, ""],
+            Self::Stitch { text, delimiter } => [text, delimiter],
+            Self::Choose([_, matching, otherwise]) => [matching, otherwise],
+            Self::Erase(_)
+            | Self::NextCase(_)
+            | Self::LastCase(_)
+            | Self::Mode(_)
+            | Self::EndWord
+            | Self::Press(_)
+            | Self::Run(_)
+            | Self::Unknown => ["", ""],
+        }
+    }
+
     /// Parses the argument of a command by its name, as in `{:name:argument}`.
     fn from_name(name: &str, arg: &'a str) -> Self {
         let case = |make: fn(WordCase) -> Self| WordCase::from_name(arg).map(make);

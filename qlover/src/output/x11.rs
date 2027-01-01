@@ -190,6 +190,11 @@ impl Output for X11Output {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
         Ok(output::tap_linux_keys(self, strokes)?)
     }
+
+    fn layout_chars(&self) -> Option<output::layout::LayoutChars> {
+        let chars = self.char_to_keycode.keys().copied();
+        Some(output::layout::LayoutChars::new(chars))
+    }
 }
 
 /// Converts an X11 keysym to a Unicode char.
