@@ -9,12 +9,17 @@
 }
 
 .nav {
+  /* Keeps the text of the links level with the logo. */
+  margin-left: -0.75rem;
+
   @media (width >= 40rem) {
     position: sticky;
     top: var(--header-height);
     align-self: start;
     max-height: calc(100vh - var(--header-height));
     overflow-y: auto;
+    /* biome-ignore lint/suspicious/useBaseline: browsers without it only bounce */
+    overscroll-behavior-y: none;
     /* Keeps the first link level with the title, and clear of the edge when stuck. */
     margin-top: -2rem;
     padding: 2rem 0;
@@ -29,8 +34,14 @@
   & a {
     display: block;
     color: var(--muted);
-    padding: 0.2rem 0;
+    border-radius: var(--radius);
+    padding: 0.35rem 0.75rem;
     text-decoration: none;
+
+    &:hover {
+      background: var(--hover-bg);
+      color: var(--fg);
+    }
 
     &[aria-current="page"] {
       color: var(--fg);
