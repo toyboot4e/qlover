@@ -1,4 +1,4 @@
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use std::{
     sync::Arc,
     thread,
@@ -215,9 +215,9 @@ fn a_space_bar_with_a_steno_key_strokes_unless_it_completes_strokes() {
 }
 
 /// Checks that the capture starts, and stops once its link is gone. Keys pass meanwhile.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
-#[ignore = "reads the keyboard, which needs the Accessibility permission"]
+#[ignore = "reads the keyboard, which needs the Accessibility permission on macOS"]
 fn e2e_capture_stops_with_its_link() {
     let modes = Arc::new(Modes::default());
     let link = super::capture(Arc::clone(&modes)).unwrap();
