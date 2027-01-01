@@ -64,9 +64,6 @@ export function Download(): ReactElement {
         <p>
           Then run <code>qlover</code>, with <code>~/.local/bin</code> in your <code>PATH</code>.
         </p>
-        <h2 id="homebrew">Homebrew</h2>
-        <p>On macOS:</p>
-        <CodeBlock lines={["brew install --cask toyboot4e/tap/qlover"]} />
         <h2 id="nix">Nix</h2>
         <p>
           Run Qlover without installing it, with the steno systems of{" "}
