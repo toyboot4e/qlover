@@ -28,3 +28,18 @@ export const linux: readonly string[] = [
 ];
 
 export const openOnLinux = "~/.local/bin/qlover";
+
+/** Lets Qlover type on Wayland. */
+export const allowTyping: readonly string[] = [
+  "sudo modprobe uinput &&",
+  `  echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' |`,
+  "  sudo tee /etc/udev/rules.d/70-qlover-uinput.rules &&",
+  "  sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=misc",
+];
+
+/** Lets Qlover read Plover HID keyboards, as every other HID device. */
+export const allowHid: readonly string[] = [
+  `echo 'KERNEL=="hidraw*", SUBSYSTEM=="hidraw", TAG+="uaccess"' |`,
+  "  sudo tee /etc/udev/rules.d/70-qlover-hidraw.rules &&",
+  "  sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw",
+];

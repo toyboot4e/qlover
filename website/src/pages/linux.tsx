@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { Layout } from "../components/Layout.tsx";
 import { Platforms } from "../components/Platforms.tsx";
-import { linux, openOnLinux } from "../install.ts";
+import { allowHid, allowTyping, linux, openOnLinux } from "../install.ts";
 import { WaylandDesktop, X11Desktop } from "../tour/linux.tsx";
 import type { Step } from "../tour/step.ts";
 import { Tour } from "../tour/Tour.tsx";
@@ -57,45 +57,32 @@ const last: readonly Step[] = [
   },
 ];
 
-const x11: readonly Step[] = [
-  ...first,
-  {
-    scene: "permission",
-    title: "Let it read your keyboard",
-    text: (
-      <>
-        <p>Run the command that Qlover shows.</p>
-        <p>
-          <small>Only for Plover HID keyboards.</small>
-        </p>
-      </>
-    ),
-  },
-  ...last,
-];
+const hid: Step = {
+  scene: "hid",
+  title: "Let it read your keyboard",
+  text: (
+    <>
+      <p>Only for Plover HID: run the command that Qlover shows.</p>
+      <p>
+        <small>Or the one below the desktop, which opens every HID device to your programs.</small>
+      </p>
+    </>
+  ),
+  commands: allowHid,
+};
 
-const wayland: readonly Step[] = [
-  ...first,
-  {
-    scene: "permission",
-    title: "Let it type",
-    text: (
-      <>
-        <p>Run the command that Qlover shows.</p>
-        <p>
-          <small>Plover HID keyboards need another one.</small>
-        </p>
-      </>
-    ),
-  },
-  ...last,
-];
+const typing: Step = {
+  scene: "permission",
+  title: "Let it type",
+  text: <p>Run the command that Qlover shows, which is below the desktop too.</p>,
+  commands: allowTyping,
+};
 
 export function LinuxX11(): ReactElement {
   return (
     <Layout title="Linux (X11)" description="Install Qlover on Linux (X11)." path="/linux-x11/">
       <Platforms path="/linux-x11/" />
-      <Tour desktop={<X11Desktop />} steps={x11} />
+      <Tour desktop={<X11Desktop />} steps={[...first, hid, ...last]} />
     </Layout>
   );
 }
@@ -108,7 +95,7 @@ export function LinuxWayland(): ReactElement {
       path="/linux-wayland/"
     >
       <Platforms path="/linux-wayland/" />
-      <Tour desktop={<WaylandDesktop />} steps={wayland} />
+      <Tour desktop={<WaylandDesktop />} steps={[...first, typing, hid, ...last]} />
     </Layout>
   );
 }

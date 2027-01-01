@@ -6,30 +6,34 @@ import styles from "./linux.module.css";
 import { AppIcon, Part, Picture, Qlover, Window } from "./parts.tsx";
 import { Defaults, Download, Hello, SelectSystem } from "./scenes.tsx";
 
-interface Session {
-  readonly system: "wayland" | "x11";
+interface Grant {
+  readonly scene: string;
   /** The picture of the permission that lacks. */
-  readonly permission: string;
+  readonly picture: string;
   /** The command that Qlover suggests for it. */
-  readonly grant: string;
+  readonly command: string;
 }
 
-// X11 lets every application type, so that only the keyboard needs a permission.
-const x11: Session = {
-  system: "x11",
-  permission: "permission-hid",
-  grant: `echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-qlover-1234-5678.rules && sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw`,
+interface LinuxDesktopProps {
+  readonly system: "wayland" | "x11";
+  readonly grants: readonly [Grant, ...Grant[]];
+}
+
+const typing: Grant = {
+  scene: "permission",
+  picture: "permission",
+  command: `sudo modprobe uinput && echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/70-qlover-uinput.rules && sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=misc`,
 };
 
-const wayland: Session = {
-  system: "wayland",
-  permission: "permission",
-  grant: `sudo modprobe uinput && echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/70-qlover-uinput.rules && sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=misc`,
+const hid: Grant = {
+  scene: "hid",
+  picture: "permission-hid",
+  command: `echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="5678", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-qlover-1234-5678.rules && sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw`,
 };
 
 const menus = ["File", "Edit", "View", "Terminal", "Tabs", "Help"] as const;
 
-function LinuxDesktop({ system, permission, grant }: Session): ReactElement {
+function LinuxDesktop({ system, grants }: LinuxDesktopProps): ReactElement {
   return (
     <Desktop system={system}>
       {system === "x11" && (
@@ -54,25 +58,27 @@ function LinuxDesktop({ system, permission, grant }: Session): ReactElement {
           </Qlover>
         </Part>
       </Scene>
-      <Defaults next={permission} />
-      <Scene name="permission" app="Qlover">
-        <Qlover>
-          <Picture name={permission} />
-        </Qlover>
-        <Cursor />
-        <Part from={0.6} className={styles.raised}>
-          <Window className={styles.shell} title="Terminal" menus={menus}>
-            <pre>
-              <b>$ </b>
-              {grant}
-              <Part from={0.72}>[sudo] password for me:</Part>
-              <Part from={0.9}>
-                <b>$ </b>▊
-              </Part>
-            </pre>
-          </Window>
-        </Part>
-      </Scene>
+      <Defaults next={grants[0].picture} />
+      {grants.map(({ scene, picture, command }) => (
+        <Scene key={scene} name={scene} app="Qlover">
+          <Qlover>
+            <Picture name={picture} />
+          </Qlover>
+          <Cursor />
+          <Part from={0.6} className={styles.raised}>
+            <Window className={styles.shell} title="Terminal" menus={menus}>
+              <pre>
+                <b>$ </b>
+                {command}
+                <Part from={0.72}>[sudo] password for me:</Part>
+                <Part from={0.9}>
+                  <b>$ </b>▊
+                </Part>
+              </pre>
+            </Window>
+          </Part>
+        </Scene>
+      ))}
       <SelectSystem />
       {system === "x11" && (
         <Hello
@@ -86,10 +92,11 @@ function LinuxDesktop({ system, permission, grant }: Session): ReactElement {
   );
 }
 
+/** X11 lets every application type, so that only the keyboard needs a permission. */
 export function X11Desktop(): ReactElement {
-  return <LinuxDesktop {...x11} />;
+  return <LinuxDesktop system="x11" grants={[hid]} />;
 }
 
 export function WaylandDesktop(): ReactElement {
-  return <LinuxDesktop {...wayland} />;
+  return <LinuxDesktop system="wayland" grants={[typing, hid]} />;
 }

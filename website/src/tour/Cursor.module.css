@@ -63,12 +63,25 @@
     --to-y: 30.6;
   }
 
+  & [data-scene="hid"] {
+    --from-x: 11;
+    --from-y: 30.6;
+    --to-x: 11;
+    --to-y: 30.6;
+  }
+
   & [data-scene="system"] {
     --from-x: 11;
     --from-y: 30.6;
     --to-x: 14;
     --to-y: 19.8;
   }
+}
+
+/* X11 has no step before that the cursor comes from. */
+[data-system="x11"] [data-scene="hid"] {
+  --from-x: 10.2;
+  --from-y: 19.2;
 }
 
 .cursor {
