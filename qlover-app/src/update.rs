@@ -2,7 +2,7 @@
 
 use std::{env, io, sync::Arc};
 
-use qlover_gui::{RESTARTED, Release, Updater};
+use qlover_gui::{InstallRelease, RESTARTED, Release, Updater};
 use qlover_update::{Place, PlaceError, Releases};
 
 /// Returns what replaces this program with new releases.
@@ -23,15 +23,27 @@ pub(crate) fn updater() -> Updater {
 fn find(place: &Arc<Result<Place, PlaceError>>) -> anyhow::Result<Option<Release>> {
     let releases = Releases::of_qlover();
     let found = releases.newer_than(env!("CARGO_PKG_VERSION"))?;
-    let place = place.clone();
     Ok(found.map(|release| Release {
         version: release.version.to_string(),
         page: release.page.clone(),
-        install: Arc::new(move |progress| {
-            let place = place.as_ref().as_ref();
-            let place = place.map_err(|e| anyhow::anyhow!("{e}"))?;
-            Ok(releases.install(&release, place, progress)?)
-        }),
+        install: installer(place.clone(), releases, release),
+    }))
+}
+
+/// Returns what installs a release in a place, or why the program cannot be replaced.
+fn installer(
+    place: Arc<Result<Place, PlaceError>>,
+    releases: Releases,
+    release: qlover_update::Release,
+) -> Result<InstallRelease, String> {
+    let place = place
+        .as_ref()
+        .as_ref()
+        .map_err(ToString::to_string)?
+        .clone();
+    place.check().map_err(|e| e.to_string())?;
+    Ok(Arc::new(move |progress| {
+        Ok(releases.install(&release, &place, progress)?)
     }))
 }
 

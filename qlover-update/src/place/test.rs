@@ -87,9 +87,39 @@ fn a_folder_without_permission_is_told() {
     set(0o500);
     // Root can write anyway.
     let can_write = fs::write(dir.path().join("probe"), "").is_ok();
-    let result = place.prepare();
+    let results = [place.check(), place.prepare().map(drop)];
     set(0o700);
-    assert!(can_write || matches!(result, Err(PlaceError::ReadOnly(_))));
+    for result in results {
+        assert!(can_write || matches!(result, Err(PlaceError::ReadOnly(_))));
+    }
+}
+
+#[test]
+fn checking_a_place_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    place(dir.path(), false).check().unwrap();
+    assert_eq!(names(dir.path()), ["Program"]);
+}
+
+#[test]
+fn a_program_of_a_package_manager_is_told_by_its_folder() {
+    for (path, expected) in [
+        ("/nix/store/abc-qlover-0.1.0/bin/qlover", Some("Nix")),
+        (
+            "/opt/homebrew/Cellar/qlover/0.1.0/bin/qlover",
+            Some("Homebrew"),
+        ),
+        (
+            "/Users/me/scoop/apps/qlover/current/qlover.exe",
+            Some("Scoop"),
+        ),
+        ("/home/me/.cargo/bin/qlover", Some("cargo")),
+        ("/Applications/Qlover.app/Contents/MacOS/qlover", None),
+        ("/home/me/store/nix/qlover", None),
+        ("/home/me/apps/qlover/qlover", None),
+    ] {
+        assert_eq!(manager(Path::new(path)), expected, "{path}");
+    }
 }
 
 #[cfg(unix)]

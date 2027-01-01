@@ -42,10 +42,15 @@ pub(super) fn draw_update(app: &mut App, ctx: &egui::Context) {
                     let title = format!("Qlover {} is available", release.version);
                     ui.label(card_title(ui, &title));
                     draw_step(updates, ui);
+                    if let Err(reason) = &release.install {
+                        ui.label(reason);
+                    }
                     ui.horizontal(|ui| {
-                        draw_install_button(updates, ui);
+                        if release.install.is_ok() {
+                            draw_install_button(updates, ui);
+                        }
                         let later = ActionButton::new("Later")
-                            .hint("Settings > Application can install it later")
+                            .hint("Settings > Application still has it")
                             .enabled(!updates.is_installing(), "It is being installed");
                         if later.clicked(ui) {
                             updates.put_off = true;
@@ -104,8 +109,13 @@ pub(super) fn draw_update_settings(app: &mut App, ui: &mut Ui) {
     };
     ui.horizontal_wrapped(|ui| {
         if let Some(release) = updates.release.clone() {
-            draw_install_button(updates, ui);
+            if release.install.is_ok() {
+                draw_install_button(updates, ui);
+            }
             ui.label(format!("Qlover {} is available", release.version));
+            if let Err(reason) = &release.install {
+                ui.weak(reason);
+            }
             if updates.step != Step::Offered {
                 draw_step(updates, ui);
             }

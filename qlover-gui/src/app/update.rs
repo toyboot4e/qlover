@@ -38,8 +38,8 @@ pub struct Release {
     pub version: String,
     /// Web page that tells what is new.
     pub page: String,
-    /// Installs it.
-    pub install: InstallRelease,
+    /// Installs it, or why the program cannot, as a package manager has to.
+    pub install: Result<InstallRelease, String>,
 }
 
 impl fmt::Debug for Release {
@@ -156,9 +156,12 @@ impl Updates {
         let Some(release) = self.release.clone().filter(|_| !self.is_installing()) else {
             return;
         };
+        let Ok(install) = release.install else {
+            return;
+        };
         self.step = Step::Installing(0.0);
         self.spawn(ctx, move |send| {
-            let installed = (release.install)(&|part| send(Event::Progress(part)));
+            let installed = install(&|part| send(Event::Progress(part)));
             send(Event::Installed(installed));
         });
     }

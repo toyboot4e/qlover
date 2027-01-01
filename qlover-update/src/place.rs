@@ -23,17 +23,55 @@ const OLD: &str = ".old";
 /// Folder in which macOS runs a downloaded application that was not moved yet.
 const TRANSLOCATED: &str = "/AppTranslocation/";
 
+/// Name of the folder that is created for a moment to tell whether that of the program is writable.
+const PROBE: &str = ".qlover-update-probe";
+
+/// Folders of package managers by their last parts in lower case, with the names of the managers.
+///
+/// Some can be written to, but the manager would not know of the new program.
+const MANAGED: &[(&[&str], &str)] = &[
+    (&["nix", "store"], "Nix"),
+    (&["gnu", "store"], "Guix"),
+    (&["cellar"], "Homebrew"),
+    (&["caskroom"], "Homebrew"),
+    (&["scoop", "apps"], "Scoop"),
+    (&["winget", "packages"], "WinGet"),
+    (&["chocolatey"], "Chocolatey"),
+    (&["windowsapps"], "the Microsoft Store"),
+    (&["mise", "installs"], "mise"),
+    (&[".asdf", "installs"], "asdf"),
+    (&[".cargo", "bin"], "cargo"),
+];
+
+/// Returns the package manager that a program is in a folder of, if any.
+fn manager(program: &Path) -> Option<&'static str> {
+    let parts = program.components().map(|part| {
+        let part = part.as_os_str().to_string_lossy();
+        part.to_lowercase()
+    });
+    let parts = parts.collect::<Vec<_>>();
+    let is_in = |folder: &[&str]| parts.windows(folder.len()).any(|part| part == folder);
+    let found = MANAGED.iter().find(|(folder, _)| is_in(folder));
+    found.map(|(_, name)| *name)
+}
+
 /// Error of a program that cannot be replaced.
 #[derive(Debug, Error)]
 pub enum PlaceError {
+    /// A package manager has the program, and would not know of another one in its place.
+    #[error("Qlover was installed by {0}, so update it with that")]
+    Managed(&'static str),
     /// The user may not write to the folder of the program.
-    #[error("Qlover cannot write to its folder {}", .0.display())]
+    #[error(
+        "Qlover cannot write to its folder {}, so update it the way you installed it",
+        .0.display()
+    )]
     ReadOnly(PathBuf),
     /// macOS runs a copy of the application, as it is still where it was downloaded to.
     #[error("move Qlover to the Applications folder and open it there first")]
     Translocated,
     /// The program is not in the application that it was released in.
-    #[error("Qlover does not run from Qlover.app")]
+    #[error("Qlover does not run from Qlover.app, so update it the way you installed it")]
     NoApp,
     /// The archive cannot be unpacked.
     #[error("the download cannot be unpacked: {0}")]
@@ -75,9 +113,13 @@ impl Place {
     ///
     /// # Errors
     ///
-    /// Returns a [`PlaceError`] if the program was not released in this form.
+    /// Returns a [`PlaceError`] if a package manager has the program, or it was not released in
+    /// this form.
     pub fn of_program() -> Result<Self, PlaceError> {
         let program = current_program()?;
+        if let Some(manager) = manager(&program) {
+            return Err(PlaceError::Managed(manager));
+        }
         if !cfg!(target_os = "macos") {
             return Ok(Self::of_file(program));
         }
@@ -140,12 +182,27 @@ impl Place {
         let _ = remove(&self.old());
     }
 
+    /// Checks that the program can be replaced, which a package manager or an administrator may
+    /// have to do instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`PlaceError`] if the folder of the program cannot be written to.
+    pub fn check(&self) -> Result<(), PlaceError> {
+        self.create(PROBE).map(drop)
+    }
+
     /// Creates an empty folder beside the program, on the same disk.
     pub(crate) fn prepare(&self) -> Result<Staging, PlaceError> {
-        let staging = self.dir().join(STAGING);
-        let created = remove(&staging).and_then(|()| fs::create_dir(&staging));
+        self.create(STAGING)
+    }
+
+    /// Creates an empty folder of a name beside the program.
+    fn create(&self, name: &str) -> Result<Staging, PlaceError> {
+        let folder = self.dir().join(name);
+        let created = remove(&folder).and_then(|()| fs::create_dir(&folder));
         match created {
-            Ok(()) => Ok(Staging(staging)),
+            Ok(()) => Ok(Staging(folder)),
             Err(e)
                 if matches!(
                     e.kind(),

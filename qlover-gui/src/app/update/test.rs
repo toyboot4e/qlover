@@ -13,10 +13,10 @@ fn release(version: &str, error: Option<&'static str>) -> Release {
     Release {
         version: version.to_owned(),
         page: "https://example.com".to_owned(),
-        install: Arc::new(move |progress| {
+        install: Ok(Arc::new(move |progress| {
             progress(0.5);
             error.map_or(Ok(()), |e| Err(anyhow::anyhow!(e)))
-        }),
+        })),
     }
 }
 
@@ -104,6 +104,27 @@ fn a_version_that_is_put_off_stays_in_the_settings_until_a_newer_one() {
         wait(&mut gui);
         assert_eq!(updates(&gui).release.as_ref().unwrap().version, version);
         assert_eq!(gui.shows("is available"), shows);
+    }
+}
+
+/// Checks that a program of a package manager tells of a new version and who has to install it,
+/// without a button that would.
+#[test]
+fn a_version_that_something_else_installs_is_only_told() {
+    let dir = directory();
+    let found = Release {
+        install: Err("installed by Nix".to_owned()),
+        ..release("9.0.0", None)
+    };
+    let (mut gui, _) = start(dir.path(), true, vec![Some(Some(found))]);
+    for _ in 0..2 {
+        assert!(gui.shows("Qlover 9.0.0 is available"));
+        assert!(gui.shows("installed by Nix"));
+        assert!(!gui.shows("Update and restart"));
+        if gui.shows("Later") {
+            gui.click("Later");
+            gui.open_page(SettingsPage::Application);
+        }
     }
 }
 

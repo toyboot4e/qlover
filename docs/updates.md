@@ -9,7 +9,12 @@ To not look for new versions, turn that off in Settings → Application, or in t
 check_updates = false
 ```
 
-Qlover from Nix or `cargo install` does not look for new versions, as these update it themselves.
+## Other installations
+
+Something else may have installed Qlover, and has to update it then:
+
+- Qlover that is built from source, as by the flake, Home Manager or `cargo install`, does not look for new versions. It lacks the code for that, unless it is built with the feature `self-update`.
+- A package of the download tells of a new version, but leaves the program to the package manager. Qlover knows the folders of Nix, Guix, Homebrew, Scoop, WinGet, Chocolatey, the Microsoft Store, mise, asdf and cargo, and any other folder that it cannot write to.
 
 ## What it connects to
 
@@ -25,6 +30,6 @@ minisign -V -p qlover-update/release.pub -m latest.json -x latest.json.minisig
 
 Qlover stays as it was, and tells why:
 
-- It cannot write to its folder, as in `/usr/local/bin` or `C:\Program Files`. Move it to a folder of yours, or replace it by hand.
+- It cannot write to its folder, as in `/usr/local/bin` or `C:\Program Files`. Update it the way you installed it, or move it to a folder of yours.
 - On macOS, it still runs from where it was downloaded to. Move `Qlover.app` to the Applications folder with Finder.
 - On Linux, `curl` is not installed.

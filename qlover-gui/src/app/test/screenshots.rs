@@ -396,7 +396,7 @@ fn offer_update(gui: &mut Gui) {
     updates.release = Some(Release {
         version: "9.0.0".to_owned(),
         page: "https://example.com".to_owned(),
-        install: Arc::new(|_| Ok(())),
+        install: Ok(Arc::new(|_| Ok(()))),
     });
     app.updates = Some(updates);
     gui.run();
