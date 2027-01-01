@@ -2,12 +2,28 @@
 
 #![cfg(test)]
 
-use std::{ffi::OsStr, fs, path::Path, process::Command};
+use std::{
+    env,
+    ffi::OsStr,
+    fs,
+    path::{MAIN_SEPARATOR, Path},
+    process::Command,
+};
 
 use qlover::config::{
     PLUGINS_VAR,
     portable::{FAKE_PROGRAM_DIR, PORTABLE_DIR},
 };
+
+/// Returns a path as the doctor prints it, which hides the home directory.
+///
+/// The temporary directory of Windows is usually in it.
+fn shown(path: &Path) -> String {
+    match env::home_dir().and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) => format!("~{MAIN_SEPARATOR}{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
 
 #[test]
 fn doctor_reports_an_invalid_file_and_fails() {
@@ -31,7 +47,7 @@ fn doctor_reports_an_invalid_file_and_fails() {
     assert!(!output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(
-        text.contains(&format!("\n- Config: `{}`\n", path.display())),
+        text.contains(&format!("\n- Config: `{}`\n", shown(&path))),
         "{text}"
     );
     assert!(text.contains("\n1 problem found:\n"), "{text}");
@@ -66,7 +82,7 @@ fn the_configuration_commands_print_what_the_doctor_reads() {
         let path = Path::new(printed.trim_end());
         let (report, _) = run("doctor", options);
         assert!(
-            report.contains(&format!("\n- Config: `{}`", path.display())),
+            report.contains(&format!("\n- Config: `{}`", shown(path))),
             "{report}"
         );
         let parent = format!("{}\n", path.parent().unwrap().display());
