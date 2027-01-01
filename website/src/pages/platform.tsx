@@ -117,8 +117,8 @@ export function Nix(): ReactElement {
       </p>
       <CodeBlock lines={homeManager} lang="nix" />
       <p>
-        See <a href={`${site.repository}/blob/main/docs/nix.md`}>the Nix guide</a> for other plugins
-        and installing without Home Manager.
+        See <a href="/docs/nix/">the Nix guide</a> for other plugins and installing without Home
+        Manager.
       </p>
       <h2>Let it type on NixOS</h2>
       <p>
@@ -128,10 +128,8 @@ export function Nix(): ReactElement {
       <CodeBlock lines={nixosUdev} lang="nix" />
       <p>
         After <code>nixos-rebuild switch</code>, plug the keyboard in again. See{" "}
-        <a href={`${site.repository}/blob/main/docs/trouble_shooting.md#permissions-on-nixos`}>
-          the permissions on NixOS
-        </a>{" "}
-        for other devices.
+        <a href="/docs/trouble_shooting/#permissions-on-nixos">the permissions on NixOS</a> for
+        other devices.
       </p>
       <PickSystem />
     </PlatformPage>

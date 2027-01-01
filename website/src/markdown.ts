@@ -1,4 +1,4 @@
-import rehypeShiki from "@shikijs/rehype";
+import rehypeShiki from "@shikijs/rehype/core";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import type { ReactElement } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
@@ -7,22 +7,22 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
-import { codeThemes } from "./highlight.ts";
+import { DocLink } from "./components/DocLink.tsx";
+import { codeThemes, highlighter } from "./highlight.ts";
 
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkRehype)
   .use(rehypeSlug)
-  .use(rehypeShiki, {
+  .use(rehypeShiki, highlighter, {
     themes: codeThemes,
     defaultColor: false,
-    langs: [],
     lazy: true,
   });
 
 export async function renderMarkdown(markdown: string): Promise<ReactElement> {
   const tree = await processor.run(processor.parse(markdown));
   // biome-ignore lint/style/useNamingConvention: the option is named after React's export.
-  return toJsxRuntime(tree, { Fragment, jsx, jsxs });
+  return toJsxRuntime(tree, { Fragment, jsx, jsxs, components: { a: DocLink } });
 }

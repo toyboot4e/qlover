@@ -10,8 +10,8 @@ just test   # bun test, with fast-check for the property tests
 just fix    # formats and applies Biome's fixes
 ```
 
-Docs pages are Markdown in `content/docs/`, with `title`, `description` and `order` in the
-frontmatter. Each one is also served as Markdown at `/docs/<slug>.md` and listed in `/llms.txt`.
+Docs pages are those of [`docs/`](../docs/) that `src/docs.ts` lists, with the descriptions of its
+README. Each one is also served as Markdown at `/docs/<slug>.md` and listed in `/llms.txt`.
 
 `just tour`, in the repository, takes the pictures of Qlover for the top page, which git leaves
 out. It needs an installed qlover-defaults. Without the pictures, the windows are empty.

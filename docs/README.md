@@ -1,6 +1,6 @@
 # docs
 
-Notes for Qlover's developers. User documentation lives in [`website/`](../website/).
+Documentation of Qlover. [`website/`](../website/) shows the pages for users, with the descriptions below.
 
 - [config.md](config.md): the configuration file, where plugins go, and dictionaries
 - [firmware.md](firmware.md): how to translate on the keyboard itself, with QMK, ZMK or RMK

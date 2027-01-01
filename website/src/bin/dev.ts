@@ -1,10 +1,10 @@
-import { watch } from "node:fs";
+import { existsSync, watch } from "node:fs";
 import { extname } from "node:path";
 import { file, serve, spawn } from "bun";
 import { distDir } from "../build.tsx";
 
 const root = new URL("../../", import.meta.url);
-const watched = ["src", "content", "public"];
+const watched = ["src", "public", "pictures", "../docs"];
 const port = 4321;
 const debounceMs = 50;
 
@@ -51,8 +51,11 @@ async function respond(request: Request): Promise<Response> {
 }
 
 await rebuild();
-for (const dir of watched) {
-  watch(new URL(dir, root), { recursive: true }, scheduleRebuild);
+for (const dir of watched.map((path) => new URL(path, root))) {
+  // Git leaves the pictures out.
+  if (existsSync(dir)) {
+    watch(dir, { recursive: true }, scheduleRebuild);
+  }
 }
 const server = serve({ hostname: "localhost", port, fetch: respond });
 console.info(`Serving ${server.url.href}`);

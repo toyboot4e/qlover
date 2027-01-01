@@ -1,46 +1,75 @@
-import { file, Glob, YAML } from "bun";
+import { file } from "bun";
+import { site } from "./site.ts";
 
-const docsDir = new URL("../content/docs/", import.meta.url);
-const frontmatterOpen = "---\n";
-const frontmatterClose = "\n---\n";
+/** The docs of the repository that are on the site, in the order of its sidebar. */
+const slugs = [
+  "config",
+  "platforms",
+  "trouble_shooting",
+  "systems",
+  "plugins",
+  "keys",
+  "firmware",
+  "nix",
+  "updates",
+  "plover-compat",
+] as const;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const docsDir = new URL("../../docs/", import.meta.url);
+const titlePattern = /^# (?<title>[^\n]+)\n/u;
+const descriptionPattern = /^- \[[^\]]+\]\((?<slug>[^)]+)\.md\): (?<description>.+)$/gmu;
+const docPattern = /^(?<slug>[a-z_-]+)\.md$/u;
+const schemePattern = /^[a-z]+:/u;
 
-async function readDoc(name: string): Promise<Doc> {
-  const source = await file(new URL(name, docsDir)).text();
-  return parseDoc(name.slice(0, -".md".length), source);
-}
-
-export function parseDoc(slug: string, source: string): Doc {
-  const end = source.indexOf(frontmatterClose, frontmatterOpen.length);
-  if (!source.startsWith(frontmatterOpen) || end === -1) {
-    throw new Error(`${slug}.md: expected frontmatter between --- lines`);
-  }
-  const data: unknown = YAML.parse(source.slice(frontmatterOpen.length, end));
-  if (!isRecord(data)) {
-    throw new Error(`${slug}.md: frontmatter is not a mapping`);
-  }
-  const { title, description, order } = data;
-  if (typeof title !== "string" || typeof description !== "string" || typeof order !== "number") {
-    throw new Error(`${slug}.md: frontmatter needs title, description and order`);
-  }
-  return { slug, title, description, order, body: source.slice(end + frontmatterClose.length) };
+/** The descriptions of the docs in the list of their README, by slug. */
+export function parseDescriptions(readme: string): ReadonlyMap<string, string> {
+  return new Map(
+    Array.from(
+      readme.matchAll(descriptionPattern),
+      ({ groups: { slug = "", description = "" } = {} }) => [slug, description],
+    ),
+  );
 }
 
 export interface Doc {
   readonly slug: string;
   readonly title: string;
   readonly description: string;
-  readonly order: number;
   readonly body: string;
 }
 
+export function parseDoc(slug: string, source: string, description: string | undefined): Doc {
+  const { title } = titlePattern.exec(source)?.groups ?? {};
+  if (title === undefined) {
+    throw new Error(`${slug}.md: expected a title in the first line`);
+  }
+  if (description === undefined) {
+    throw new Error(`${slug}.md: expected a description in the README of the docs`);
+  }
+  return { slug, title, description, body: source.slice(source.indexOf("\n") + 1).trimStart() };
+}
+
 export async function loadDocs(): Promise<readonly Doc[]> {
-  const names = await Array.fromAsync(new Glob("*.md").scan({ cwd: docsDir.pathname }));
-  const docs = await Promise.all(names.map(readDoc));
-  return docs.toSorted((a, b) => a.order - b.order);
+  const descriptions = parseDescriptions(await file(new URL("README.md", docsDir)).text());
+  return await Promise.all(
+    slugs.map(async (slug) =>
+      parseDoc(slug, await file(new URL(`${slug}.md`, docsDir)).text(), descriptions.get(slug)),
+    ),
+  );
+}
+
+/** Where a link in a doc leads on the site: to the doc there, or else to the file on GitHub. */
+export function resolveLink(url: string): string {
+  if (url.startsWith("#") || schemePattern.test(url)) {
+    return url;
+  }
+  const [path = ""] = url.split("#");
+  const { slug } = docPattern.exec(path)?.groups ?? {};
+  const hash = url.slice(path.length);
+  if (slugs.some((other) => other === slug)) {
+    return `/docs/${slug}/${hash}`;
+  }
+  return new URL(path, `${site.repository}/blob/main/docs/`).href + hash;
 }
 
 /** The page as Markdown, served next to the HTML for readers that prefer plain text. */

@@ -3,9 +3,13 @@ import type { ReactElement } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { createHighlighter } from "shiki";
 
-const highlighter = await createHighlighter({
+/** Has the languages of the commands, and loads those of the docs once they come up. */
+export const highlighter = await createHighlighter({
   themes: ["github-light", "github-dark"],
-  langs: ["nix", "powershell", "shellscript"],
+  langs: ["c", "nix", "powershell", "shellscript"],
+  // Shiki does not know these, and devicetree sources have the syntax of C. What they stand for
+  // has to be loaded above.
+  langAlias: { dts: "c", udev: "text" },
 });
 
 export type Language = "nix" | "powershell" | "shellscript";
