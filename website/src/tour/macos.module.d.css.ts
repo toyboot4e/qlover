@@ -2,6 +2,7 @@
 declare const styles: {
   readonly app: string;
   readonly apps: string;
+  readonly dock: string;
   readonly finder: string;
   readonly permission: string;
   readonly raised: string;

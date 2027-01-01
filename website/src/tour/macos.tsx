@@ -32,8 +32,8 @@ function Finder(): ReactElement {
 
 export function MacDesktop(): ReactElement {
   return (
-    <Desktop system="macos" apps={["Finder", "Terminal", "Notes", "Qlover"]}>
-      <Download prompt="$" commands={macos} />
+    <Desktop system="macos">
+      <Download title="Terminal" prompt="$" commands={macos} />
       <Scene name="open" app="Finder">
         <Finder />
         <Part from={0.65} className={desktop.launched}>
@@ -79,7 +79,12 @@ export function MacDesktop(): ReactElement {
         </Qlover>
         <Cursor />
       </Scene>
-      <Hello editor="Notes" />
+      <Hello editor="Notes" title="Notes" />
+      <div className={styles.dock}>
+        {["Finder", "Terminal", "Notes", "Qlover"].map((name) => (
+          <AppIcon key={name} name={name} />
+        ))}
+      </div>
     </Desktop>
   );
 }

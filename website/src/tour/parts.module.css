@@ -9,28 +9,40 @@
     0 1.2em 3em rgb(0 0 0 / 35%);
 }
 
-/* 32 of the pixels that a picture of Qlover has 720 of. */
+/* 20 pixels are an em, as in the pictures of Qlover. */
 .windows {
-  border-radius: 0.4em;
+  border-radius: 0;
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 0.3em 0.9em rgb(0 0 0 / 45%);
 }
 
 .caption {
   display: flex;
   align-items: center;
+  gap: 0.4em;
   height: 1.6em;
-  padding-left: 0.7em;
+  padding-left: 0.5em;
+
+  & > svg,
+  & > img {
+    width: 0.9em;
+    height: 0.9em;
+  }
+
+  & > span {
+    font-size: 0.7em;
+  }
+}
+
+.buttons {
+  display: flex;
+  font-size: 0.7em;
+  margin-left: auto;
+  text-align: center;
 
   & > * {
-    font-size: 0.75em;
-  }
-
-  & span {
-    flex: 1;
-  }
-
-  & i {
-    width: 3em;
-    text-align: center;
+    width: 3.3em;
   }
 }
 

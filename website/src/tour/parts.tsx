@@ -3,16 +3,15 @@ import { flag } from "./flag.ts";
 import styles from "./parts.module.css";
 import { pictures } from "./pictures.ts";
 import { SystemContext } from "./system.ts";
+import { windowsIcon } from "./windowsIcon.tsx";
 
 /** Stand for the icons of the applications, which are not ours to show. */
 const glyphs: ReadonlyMap<string, string> = new Map([
   ["Calendar", "31"],
-  ["Explorer", "▤"],
   ["Finder", "☺\uFE0E"],
   ["Mail", "✉\uFE0E"],
   ["Maps", "⌖"],
   ["Music", "♫"],
-  ["Notepad", "✎"],
   ["Notes", "✎"],
   ["Photos", "✿"],
   ["Terminal", ">_"],
@@ -26,6 +25,8 @@ interface PartProps extends Span {
 interface WindowProps {
   readonly className?: string | undefined;
   readonly title?: string | undefined;
+  /** The application whose icon the window has on Windows. */
+  readonly icon?: string;
   readonly children: ReactNode;
 }
 
@@ -61,15 +62,23 @@ export function Part({ from = 0, until, className, children }: PartProps): React
   );
 }
 
-export function Window({ className = "", title, children }: WindowProps): ReactElement {
+export function Window({
+  className = "",
+  title,
+  icon = "Qlover",
+  children,
+}: WindowProps): ReactElement {
   if (useContext(SystemContext) === "windows") {
     return (
       <div className={`${styles.window} ${styles.windows} ${className}`}>
         <div className={styles.caption}>
+          <AppIcon name={icon} />
           <span>{title}</span>
-          <i>─</i>
-          <i>☐</i>
-          <i>✕</i>
+          <div className={styles.buttons}>
+            <i>─</i>
+            <i>☐</i>
+            <i>✕</i>
+          </div>
         </div>
         {children}
       </div>
@@ -143,8 +152,12 @@ export function Cursor({ isDouble = false }: CursorProps): ReactElement {
 }
 
 export function AppIcon({ name }: { readonly name: string }): ReactElement {
+  const system = useContext(SystemContext);
   if (name === "Qlover") {
     return <img className={styles.icon} src="/favicon.svg" alt="" />;
+  }
+  if (system === "windows") {
+    return windowsIcon(name);
   }
   return <i className={styles.icon}>{glyphs.get(name)}</i>;
 }

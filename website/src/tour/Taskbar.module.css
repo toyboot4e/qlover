@@ -1,0 +1,64 @@
+/* 40 pixels high, 20 of which are an em. Dark in either theme, as that of Windows 10 is. */
+.taskbar {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  height: 2em;
+  background: rgb(16 18 22);
+  color: rgb(255 255 255);
+}
+
+.start {
+  display: grid;
+  grid-template-columns: repeat(2, 0.38em);
+  place-content: center;
+  gap: 0.06em;
+  width: 2.4em;
+
+  & i {
+    height: 0.38em;
+    background: currentcolor;
+  }
+}
+
+.search {
+  width: 17em;
+  background: rgb(243 243 243);
+  color: rgb(90 90 90);
+  font-size: 0.75em;
+  line-height: 2.667;
+  padding: 0 0.8em;
+}
+
+.app {
+  display: grid;
+  place-items: center;
+  width: 2.4em;
+
+  & img,
+  & svg {
+    width: 1.2em;
+    height: 1.2em;
+  }
+
+  /* Marks what runs. */
+  &[data-front],
+  &[data-from] {
+    box-shadow: inset 0 -0.12em rgb(118 185 237);
+  }
+
+  &[data-front] {
+    background: rgb(255 255 255 / 20%);
+  }
+}
+
+.tray {
+  display: flex;
+  align-items: center;
+  gap: 1.2em;
+  font-size: 0.6em;
+  line-height: 1.35;
+  margin-left: auto;
+  padding-right: 1.5em;
+  text-align: center;
+}

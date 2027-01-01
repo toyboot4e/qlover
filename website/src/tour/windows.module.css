@@ -1,28 +1,98 @@
+.shortcut {
+  position: absolute;
+  top: 0.8em;
+  left: 0.6em;
+  display: grid;
+  justify-items: center;
+  color: rgb(255 255 255);
+  font-size: 0.75em;
+  text-shadow: 0 1px 2px rgb(0 0 0);
+
+  & svg {
+    width: 2.8em;
+    height: 2.8em;
+  }
+}
+
 .explorer {
-  top: 4.5em;
-  left: 5em;
-  width: 38em;
-  height: 22em;
+  top: 4em;
+  left: 4em;
+  width: 42em;
+  height: 25em;
+}
+
+.menus {
+  display: flex;
+  gap: 1.4em;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.75em;
+  height: 1.9em;
+  line-height: 1.9;
+  padding-right: 1em;
+  padding-left: 1em;
+
+  & b {
+    background: rgb(0 120 215);
+    color: rgb(255 255 255);
+    font-weight: 400;
+    margin-left: -1em;
+    padding: 0 1.2em;
+  }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  height: 2.2em;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  padding: 0 0.7em;
+
+  & > * {
+    font-size: 0.8em;
+  }
+}
+
+.address,
+.find {
+  border: 1px solid var(--line);
+  padding: 0 0.6em;
 }
 
 .address {
-  background: var(--line);
-  border-radius: 0.3em;
-  color: var(--muted);
-  margin: 0.4em 1em 0.8em;
-  padding: 0.3em 0.8em;
+  flex: 1;
+  color: var(--fg);
 }
 
-.files {
+.find {
+  width: 11em;
+}
+
+.content {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  height: 100%;
+}
+
+.places {
+  display: grid;
+  align-content: start;
+  gap: 0.4em;
+  border-right: 1px solid var(--line);
+  font-size: 0.8em;
+  padding: 0.6em 1.2em;
+}
+
+.file {
   position: relative;
   display: grid;
   grid-template-columns: 2fr 1fr;
   align-items: center;
-  height: 2.2em;
-  margin: 0 1em;
-  padding: 0 0.8em;
+  height: 1.7em;
+  padding: 0 0.6em;
 
-  &:nth-child(3) {
+  &:first-child {
     border-bottom: 1px solid var(--line);
     color: var(--muted);
   }
@@ -31,18 +101,53 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 0.5em;
+    gap: 0.4em;
+    font-size: 0.85em;
   }
 
-  & img {
-    width: 1.5em;
-    height: 1.5em;
+  & img,
+  & svg {
+    width: 1.2em;
+    height: 1.2em;
   }
+}
 
-  & .selected {
-    position: absolute;
-    inset: 0;
-    background: var(--line);
-    border-radius: 0.3em;
+.selected {
+  position: absolute;
+  inset: 0;
+  background: light-dark(rgb(204 232 255), rgb(77 77 77));
+  border: 1px solid light-dark(rgb(153 209 255), rgb(110 110 110));
+}
+
+.scrollbar {
+  position: absolute;
+  inset: 3em 0 1.3em auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 0.9em;
+  background: light-dark(rgb(240 240 240), rgb(50 50 50));
+  color: light-dark(rgb(160 160 160), rgb(120 120 120));
+  text-align: center;
+
+  & i {
+    font-size: 0.5em;
+  }
+}
+
+.status {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 2.5em;
+  height: 1.3em;
+  align-items: center;
+  background: light-dark(rgb(240 240 240), rgb(50 50 50));
+  border-top: 1px solid var(--line);
+  padding: 0 1em;
+
+  & span {
+    font-size: 0.65em;
   }
 }

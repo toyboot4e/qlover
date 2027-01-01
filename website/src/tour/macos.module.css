@@ -126,3 +126,22 @@
   background: rgb(40 200 64);
   border-radius: 1em;
 }
+
+.dock {
+  position: absolute;
+  bottom: 0.5em;
+  left: 50%;
+  display: flex;
+  gap: 0.7em;
+  background: light-dark(rgb(255 255 255 / 45%), rgb(255 255 255 / 14%));
+  border-radius: 1em;
+  padding: 0.5em 0.7em;
+  transform: translateX(-50%);
+
+  & i,
+  & img {
+    width: 2.8em;
+    height: 2.8em;
+    border-radius: 0.7em;
+  }
+}
