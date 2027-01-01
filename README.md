@@ -121,7 +121,7 @@ Debug builds link the large dependencies of the GUI dynamically, except on Windo
 
 ### Releasing
 
-See [release.md](release.md).
+See [docs/release.md](docs/release.md).
 
 ## License
 

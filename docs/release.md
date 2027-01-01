@@ -11,10 +11,10 @@
 ## Each release
 
 1. Run `just release 0.2.0` on `main`, without uncommitted changes. It sets the version, commits and tags it.
-2. Run `git push origin main v0.2.0`. The tag starts the [release workflow](.github/workflows/release.yml).
+2. Run `git push origin main v0.2.0`. The tag starts the [release workflow](../.github/workflows/release.yml).
 3. Approve its two jobs that use the keys, first to sign and then to draft the release.
 4. Check the notes and the files of the draft, then publish it as the latest release. Qlover now offers it to users.
-5. Approve the [crates workflow](.github/workflows/crates.yml), which publishing the draft starts. A version on crates.io cannot be replaced, only yanked.
+5. Approve the [crates workflow](../.github/workflows/crates.yml), which publishing the draft starts. A version on crates.io cannot be replaced, only yanked.
 
 ## The first version on crates.io
 

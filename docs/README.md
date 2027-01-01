@@ -9,6 +9,7 @@ Notes for Qlover's developers. User documentation lives in [`website/`](../websi
 - [platforms.md](platforms.md): what works on each platform
 - [plugins.md](plugins.md): what a plugin has, and the commands that install and update it
 - [plover-compat.md](plover-compat.md): what Qlover keeps from Plover, and what it drops
+- [release.md](release.md): how to release a version on GitHub and crates.io
 - [systems.md](systems.md): how to write a steno system, and its program
 - [trouble_shooting.md](trouble_shooting.md): the permissions that Qlover needs, which it links to when it lacks one
 - [ui.md](ui.md): the rules that the window of the GUI follows, and the tests that check them
