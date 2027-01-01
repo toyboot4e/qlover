@@ -1,0 +1,69 @@
+// Plays the scene of the step in view, as far as the page is scrolled through that step.
+const steps = [...document.querySelectorAll("[data-step]")];
+const desktop = document.querySelector("[data-desktop]");
+const scenes = [...desktop.querySelectorAll("[data-scene]")];
+// The height in the window, as a part of it, at which a step starts.
+const startLine = 0.6;
+// The part of a step after which its scene rests.
+const playedPart = 0.85;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+const typed = [...desktop.querySelectorAll("[data-typed]")].map((element) => {
+  const text = element.textContent;
+  const shown = document.createElement("span");
+  const rest = document.createElement("span");
+  rest.style.visibility = "hidden";
+  element.replaceChildren(shown, rest);
+  return { text, shown, rest, scene: element.closest("[data-scene]"), end: element.dataset.typed };
+});
+
+function clamp(value) {
+  return Math.min(Math.max(value, 0), 1);
+}
+
+function play(scene, progress) {
+  for (const other of scenes) {
+    other.toggleAttribute("data-active", other === scene);
+  }
+  scene.style.setProperty("--progress", progress);
+  for (const part of scene.querySelectorAll("[data-from]")) {
+    const { from, until = Number.POSITIVE_INFINITY } = part.dataset;
+    part.toggleAttribute("data-on", progress >= Number(from) && progress < Number(until));
+  }
+  for (const { text, shown, rest, end } of typed.filter((item) => item.scene === scene)) {
+    const length = Math.round(clamp(progress / Number(end)) * text.length);
+    shown.textContent = text.slice(0, length);
+    rest.textContent = text.slice(length);
+  }
+}
+
+function update() {
+  const line = innerHeight * startLine;
+  const step = steps.findLast((other) => other.getBoundingClientRect().top <= line) ?? steps[0];
+  const { top, height } = step.getBoundingClientRect();
+  let progress = 1;
+  if (!reducedMotion.matches) {
+    progress = clamp((line - top) / (height * playedPart));
+  }
+  play(
+    scenes.find((scene) => scene.dataset.scene === step.dataset.step),
+    progress,
+  );
+}
+
+let isWaiting = false;
+
+function schedule() {
+  if (!isWaiting) {
+    isWaiting = true;
+    requestAnimationFrame(() => {
+      isWaiting = false;
+      update();
+    });
+  }
+}
+
+addEventListener("scroll", schedule, { passive: true });
+addEventListener("resize", schedule);
+reducedMotion.addEventListener("change", schedule);
+update();

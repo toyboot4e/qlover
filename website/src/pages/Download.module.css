@@ -1,0 +1,76 @@
+/* Wider than the other pages, to have room for the desktop beside the steps. */
+.tour {
+  --stage-width: min(100vw - 2.5rem, 60vh);
+
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 3rem;
+  margin-inline: calc(50% - min(50vw - 1.25rem, 38rem));
+
+  @media (width < 56rem) {
+    display: block;
+    margin-inline: 0;
+  }
+}
+
+.stage {
+  position: sticky;
+  top: var(--header-height);
+  display: grid;
+  align-items: center;
+  align-self: start;
+  order: 1;
+  height: calc(100vh - var(--header-height));
+
+  @media (width < 56rem) {
+    z-index: 1;
+    height: auto;
+    background: var(--bg);
+    padding: 1rem calc(50% - var(--stage-width) / 2);
+  }
+
+  @media (width < 32rem) {
+    top: calc(var(--header-height) + 0.5rem);
+  }
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  min-height: 130vh;
+
+  @media (width < 56rem) {
+    min-height: 100vh;
+  }
+
+  &:last-child {
+    min-height: 160vh;
+  }
+
+  & h2 {
+    margin: 0 0 0.5rem;
+  }
+
+  & p {
+    margin: 0.5rem 0;
+  }
+}
+
+.text {
+  position: sticky;
+  top: 35vh;
+
+  @media (width < 56rem) {
+    /* Below the desktop, whose height is 3/4 of its width. */
+    top: calc(var(--header-height) + var(--stage-width) * 0.75 + 3rem);
+  }
+}
+
+.number {
+  color: var(--muted);
+  font-family: var(--font-mono);
+}

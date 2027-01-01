@@ -1,0 +1,134 @@
+.window {
+  position: absolute;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--window);
+  border-radius: 0.8em;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1.2em 3em rgb(0 0 0 / 35%);
+}
+
+.lights {
+  position: absolute;
+  z-index: 1;
+  top: 1.35em;
+  left: 1.2em;
+  display: flex;
+  gap: 0.55em;
+
+  & i {
+    width: 0.8em;
+    height: 0.8em;
+    background: rgb(255 95 87);
+    border-radius: 50%;
+
+    &:nth-child(2) {
+      background: rgb(254 188 46);
+    }
+
+    &:nth-child(3) {
+      background: rgb(40 200 64);
+    }
+  }
+}
+
+.title {
+  height: 3.4em;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  line-height: 3.4em;
+  text-align: center;
+}
+
+.qlover {
+  top: 2.4em;
+  left: 7em;
+  width: 36em;
+  height: 30em;
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+
+  & img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.picture .dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .picture {
+    & .light {
+      display: none;
+    }
+
+    & .dark {
+      display: block;
+    }
+  }
+}
+
+:root[data-theme="dark"] .picture {
+  & .light {
+    display: none;
+  }
+
+  & .dark {
+    display: block;
+  }
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 4em;
+  height: 4em;
+  background: light-dark(rgb(205 212 220), rgb(72 80 92));
+  border-radius: 0.9em;
+  color: var(--muted);
+  font-weight: 600;
+
+  &::first-line {
+    font-size: 1.6em;
+  }
+}
+
+img.icon {
+  background: none;
+}
+
+.cursor {
+  --move: clamp(0, (var(--progress, 1) - 0.05) / 0.4, 1);
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(
+    calc((var(--from-x) + (var(--to-x) - var(--from-x)) * var(--move)) * 1em),
+    calc((var(--from-y) + (var(--to-y) - var(--from-y)) * var(--move)) * 1em)
+  );
+
+  & svg {
+    display: block;
+    width: 1.3em;
+    fill: rgb(0 0 0);
+    stroke: rgb(255 255 255);
+  }
+}
+
+.click {
+  position: absolute;
+  top: -1em;
+  left: -1em;
+  width: 2em;
+  height: 2em;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 50%;
+}

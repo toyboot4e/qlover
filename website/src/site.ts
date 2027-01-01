@@ -12,10 +12,10 @@ export interface NavItem {
 }
 
 /** The page that links to the docs open. The others are in its sidebar. */
-export const firstDoc = "/docs/getting-started/";
+export const firstDoc = "/docs/configuration/";
 
 export const nav: readonly NavItem[] = [
-  { href: "/download/", section: "/download/", label: "Download" },
+  { href: "/download/", section: "/download/", label: "Get started" },
   { href: firstDoc, section: "/docs/", label: "Docs" },
   { href: "/demo/", section: "/demo/", label: "Demo" },
 ];

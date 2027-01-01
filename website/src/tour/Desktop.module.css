@@ -1,0 +1,279 @@
+.desktop {
+  container-type: inline-size;
+  width: 100%;
+}
+
+/* Everything in it is in ems, 50 of which are its width, so that it scales as a picture does. */
+.screen {
+  --window: light-dark(rgb(246 246 248), rgb(30 32 38));
+  --line: light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 14%));
+
+  position: relative;
+  overflow: hidden;
+  height: 37.5em;
+  background: light-dark(
+    linear-gradient(150deg, rgb(190 235 210), rgb(64 160 130) 60%, rgb(24 96 92)),
+    linear-gradient(150deg, rgb(30 84 72), rgb(14 48 48) 60%, rgb(8 24 30))
+  );
+  border: 1px solid var(--border);
+  border-radius: 1em;
+  font-size: 2cqw;
+  line-height: 1.5;
+
+  & i {
+    font-style: normal;
+  }
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+
+  &[data-active] {
+    visibility: visible;
+  }
+}
+
+/* The ways of the cursor, which end on what is clicked. */
+.scene[data-scene="open"] {
+  --from-x: 40;
+  --from-y: 32;
+  --to-x: 21.5;
+  --to-y: 24;
+}
+
+.scene[data-scene="defaults"] {
+  --from-x: 30;
+  --from-y: 30;
+  --to-x: 10.2;
+  --to-y: 17.4;
+}
+
+.scene[data-scene="permission"] {
+  --from-x: 32;
+  --from-y: 20;
+  --to-x: 12;
+  --to-y: 30.5;
+}
+
+.scene[data-scene="system"] {
+  --from-x: 34;
+  --from-y: 28;
+  --to-x: 14;
+  --to-y: 18;
+}
+
+.scene [data-from]:not([data-on]) {
+  visibility: hidden;
+}
+
+.menu {
+  display: flex;
+  gap: 1.2em;
+  height: 1.8em;
+  align-items: center;
+  background: light-dark(rgb(255 255 255 / 55%), rgb(0 0 0 / 35%));
+  padding: 0 1em;
+
+  & > * {
+    font-size: 0.95em;
+  }
+}
+
+.terminal {
+  top: 5em;
+  left: 4em;
+  width: 42em;
+  height: 24em;
+
+  & pre {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    font-size: 1em;
+    line-height: 1.7;
+    margin: 0;
+    overflow: hidden;
+    padding: 1em 1.2em;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  & b {
+    color: var(--accent);
+  }
+}
+
+.finder {
+  top: 4.5em;
+  left: 5em;
+  width: 38em;
+  height: 25em;
+}
+
+.sidebar {
+  position: absolute;
+  inset: 3.4em auto 0 0;
+  display: grid;
+  align-content: start;
+  gap: 0.6em;
+  width: 10em;
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  padding: 1em;
+
+  & b {
+    color: var(--fg);
+  }
+}
+
+.apps {
+  position: absolute;
+  inset: 3.4em 0 0 10em;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-content: start;
+  gap: 1em 0;
+  padding: 1.2em;
+}
+
+.app {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.3em;
+  padding: 0.5em 0;
+
+  & > * {
+    position: relative;
+  }
+}
+
+.app .selected {
+  position: absolute;
+  inset: 0 0.4em;
+  background: var(--line);
+  border-radius: 0.6em;
+}
+
+.launched {
+  position: absolute;
+  inset: 0;
+  transform-origin: 48% 65%;
+  transition:
+    transform 0.35s ease-out,
+    opacity 0.2s;
+
+  &:not([data-on]) {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+}
+
+.raised {
+  position: absolute;
+  inset: 0;
+}
+
+.settings {
+  top: 9em;
+  left: 13em;
+  width: 24em;
+  height: 14em;
+
+  & p {
+    margin: 1.2em;
+  }
+}
+
+.permission {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  background: light-dark(rgb(255 255 255), rgb(44 47 55));
+  border-radius: 0.6em;
+  margin: 0 1.2em;
+  padding: 0.5em 0.8em;
+
+  & > :first-child {
+    width: 2.4em;
+    height: 2.4em;
+  }
+
+  & span {
+    flex: 1;
+  }
+}
+
+.switch {
+  position: relative;
+  width: 3em;
+  height: 1.7em;
+  background: var(--line);
+  border-radius: 1em;
+
+  &::after {
+    position: absolute;
+    top: 0.15em;
+    left: 0.15em;
+    width: 1.4em;
+    height: 1.4em;
+    background: rgb(255 255 255);
+    border-radius: 50%;
+    content: "";
+    transition: left 0.2s;
+  }
+
+  &:has([data-on])::after {
+    left: 1.45em;
+  }
+}
+
+.switched {
+  position: absolute;
+  inset: 0;
+  background: rgb(40 200 64);
+  border-radius: 1em;
+}
+
+.notes {
+  top: 22.5em;
+  left: 23em;
+  width: 25em;
+  height: 9.5em;
+}
+
+.note {
+  position: absolute;
+  inset: 3.4em 0 0;
+  font-size: 1em;
+  padding: 1em 1.2em;
+
+  &::first-line {
+    font-size: 2em;
+  }
+
+  &::after {
+    color: var(--accent);
+    content: "|";
+  }
+}
+
+.dock {
+  position: absolute;
+  bottom: 0.5em;
+  left: 50%;
+  display: flex;
+  gap: 0.7em;
+  background: light-dark(rgb(255 255 255 / 45%), rgb(255 255 255 / 14%));
+  border-radius: 1em;
+  padding: 0.5em 0.7em;
+  transform: translateX(-50%);
+
+  & i {
+    width: 2.8em;
+    height: 2.8em;
+    border-radius: 0.7em;
+  }
+}

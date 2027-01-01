@@ -20,7 +20,7 @@ export function Home(): ReactElement {
         <p className={styles.tagline}>{site.tagline}</p>
         <p className={styles.actions}>
           <a className={`${styles.button} ${styles.primary}`} href="/download/">
-            Download
+            Get started
           </a>
           <a className={styles.button} href={firstDoc}>
             Read the docs
