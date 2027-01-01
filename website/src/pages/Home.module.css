@@ -12,9 +12,12 @@
   --stage-width: min(100vw - 2.5rem, 60vh);
 
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 3rem;
-  margin: -2rem calc(50% - min(50vw - 1.25rem, 38rem)) -4rem;
+  /* The desktop is 4:3, and as large as the height of the window allows. */
+  grid-template-columns:
+    minmax(15rem, 1fr)
+    minmax(0, calc((100vh - var(--header-height) - 5rem) * 4 / 3));
+  gap: 2.5rem;
+  margin: -2rem calc(50% - min(50vw - 1.25rem, 54rem)) -4rem;
 
   @media (width < 56rem) {
     display: block;

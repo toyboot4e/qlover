@@ -28,51 +28,28 @@ const steps: readonly Step[] = [
     title: "Download",
     text: (
       <>
-        <p>On macOS 11 or later, paste this into a terminal:</p>
         <CodeBlock lines={macos} />
         <p>
-          For Windows and Linux, see <a href="/download/">Download</a>. The other steps are the
-          same.
+          <a href="/download/">Windows or Linux?</a>
         </p>
       </>
     ),
   },
-  {
-    scene: "open",
-    title: "Open Qlover",
-    text: <p>It is in the Applications folder.</p>,
-  },
+  { scene: "open", title: "Open", text: <p>In Applications.</p> },
   {
     scene: "defaults",
-    title: "Install qlover-defaults",
+    title: "Add steno systems",
     text: (
       <p>
-        Qlover comes without steno systems.{" "}
-        <a href="https://github.com/toyboot4e/qlover-defaults">qlover-defaults</a> has Lapwing,
-        English Stenotype, Pinchord, Mejiro and more. Installing it needs <code>git</code>.
+        Needs <code>git</code>.
       </p>
     ),
   },
-  {
-    scene: "permission",
-    title: "Let Qlover type",
-    text: (
-      <p>
-        macOS asks for the Accessibility permission, without which Qlover cannot type into other
-        windows. Windows needs none, and on Linux, Qlover tells which ones it lacks.
-      </p>
-    ),
-  },
+  { scene: "permission", title: "Let it type", text: <p>Allow Qlover in Accessibility.</p> },
   {
     scene: "system",
-    title: "Choose Lapwing",
-    text: (
-      <p>
-        Pick the system that you write with in Settings → Profiles. Plover HID keyboards work once
-        they are plugged in. For a Gemini PR or an ordinary keyboard, turn it on in the list of the
-        devices at the top.
-      </p>
-    ),
+    title: "Pick Lapwing",
+    text: <p>No Plover HID keyboard? Turn on yours at the top.</p>,
   },
   {
     scene: "hello",
@@ -80,11 +57,10 @@ const steps: readonly Step[] = [
     text: (
       <>
         <p>
-          Focus any window and stroke <code>KPA</code>, <code>H-L</code>, <code>KW-BG</code>,{" "}
-          <code>WORLD</code> and <code>TP-BG</code>.
+          <code>KPA</code> <code>H-L</code> <code>KW-BG</code> <code>WORLD</code> <code>TP-BG</code>
         </p>
         <p>
-          Next, <a href="/docs/configuration/">add dictionaries of your own</a>.
+          <a href="/docs/configuration/">Add your dictionaries</a>
         </p>
       </>
     ),
