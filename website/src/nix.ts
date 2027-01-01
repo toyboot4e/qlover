@@ -27,7 +27,7 @@ export const nixosUdev: readonly string[] = `{ pkgs, ... }:
   services.udev.packages = [
     (pkgs.writeTextDir "lib/udev/rules.d/70-qlover.rules" ''
       KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
-      KERNEL=="hidraw*", ATTRS{idVendor}=="<vendor>", ATTRS{idProduct}=="<product>", TAG+="uaccess"
+      KERNEL=="hidraw*", SUBSYSTEM=="hidraw", TAG+="uaccess"
     '')
   ];
 }`.split("\n");

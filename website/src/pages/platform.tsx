@@ -120,16 +120,20 @@ export function Nix(): ReactElement {
         See <a href="/docs/nix/">the Nix guide</a> for other plugins and installing without Home
         Manager.
       </p>
-      <h2>Let it type on NixOS</h2>
-      <p>
-        The first rule is to type on Wayland. The second is for a Plover HID keyboard, with the IDs
-        from the command that Qlover suggests while it is plugged in.
-      </p>
+      <h2>Let it type</h2>
+      <h3>On NixOS</h3>
+      <p>The first rule is to type on Wayland. The second is for Plover HID keyboards.</p>
       <CodeBlock lines={nixosUdev} lang="nix" />
       <p>
-        After <code>nixos-rebuild switch</code>, plug the keyboard in again. See{" "}
-        <a href="/docs/trouble_shooting/#permissions-on-nixos">the permissions on NixOS</a> for
-        other devices.
+        After <code>nixos-rebuild switch</code>, plug the keyboard in again. The second rule lets
+        your programs use every HID device. See{" "}
+        <a href="/docs/trouble_shooting/#permissions-on-nixos">the permissions on NixOS</a> to allow
+        only one, or for other devices.
+      </p>
+      <h3>On macOS, with or without nix-darwin</h3>
+      <p>
+        Allow Qlover in System Settings → Privacy &amp; Security → Accessibility, which Nix cannot
+        do for you. Keyboards need no setup.
       </p>
       <PickSystem />
     </PlatformPage>
