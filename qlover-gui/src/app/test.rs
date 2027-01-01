@@ -1724,13 +1724,13 @@ fn a_dismissed_welcome_stays_away() {
         return;
     }
     gui.click("Dismiss");
-    assert!(!gui.shows("Welcome to Qlover"));
+    assert!(!gui.shows("Welcome to Qlover!"));
     assert_eq!(gui.app().unread_errors, 0);
     gui.open_plugins();
     assert!(gui.shows("Fill in qlover-defaults"));
 
     let gui = start();
-    assert!(!gui.shows("Welcome to Qlover"));
+    assert!(!gui.shows("Welcome to Qlover!"));
     let is_error = |m: &Entry| matches!(m, Entry::Error(e) if e.ends_with("no system none"));
     assert!(gui.app().messages.iter().any(|m| is_error(&m.1)));
 }
@@ -1740,7 +1740,7 @@ fn a_dismissed_welcome_stays_away() {
 #[test]
 fn a_start_without_a_system_offers_the_default_plugin() {
     let dir = directory();
-    assert!(!Gui::new(dir.path()).shows("Welcome to Qlover"));
+    assert!(!Gui::new(dir.path()).shows("Welcome to Qlover!"));
     let config = "[profiles.default]\nsystem = \"none\"\n";
     fs::write(dir.path().join("config.toml"), config).unwrap();
     let setup = Setup::start(Config::load_dir(dir.path()).unwrap(), None);
@@ -1750,7 +1750,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     gui.harness.state_mut().report(problems);
     gui.run();
     let installed = gui.app().session.has_default_plugin();
-    assert_eq!(gui.shows("Welcome to Qlover"), !installed);
+    assert_eq!(gui.shows("Welcome to Qlover!"), !installed);
     assert_eq!(gui.app().messages.is_empty(), !installed);
     if installed {
         return;
@@ -1777,7 +1777,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     assert!(gui.shows("Replace qlover-defaults?"));
     gui.click("Replace");
     gui.wait_for_plugin();
-    assert!(!gui.shows("Welcome to Qlover"));
+    assert!(!gui.shows("Welcome to Qlover!"));
     assert!(gui.shows("qlover-defaults is installed"));
     gui.click("Close");
     assert!(!gui.shows("qlover-defaults is installed"));
@@ -1831,7 +1831,7 @@ fn the_welcome_lets_the_user_choose_where_the_settings_are() {
         gui.click(label);
         assert_eq!(gui.app().portable, Some(portable));
         assert_eq!(gui.app().session.config().dir(), place(portable));
-        assert!(gui.shows("Welcome to Qlover"));
+        assert!(gui.shows("Welcome to Qlover!"));
     }
 
     let settings = "[profiles.default]\nsystem = \"none\"\n";

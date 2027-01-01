@@ -97,7 +97,7 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
             draw_icon(ui, WELCOME_ICON);
-            ui.label(card_title(ui, "Welcome to Qlover"));
+            ui.label(card_title(ui, "Welcome to Qlover!"));
             let dismiss =
                 ActionButton::new("Dismiss").hint("Settings > Plugins can install it later");
             if from_right(ui, |ui| dismiss.clicked(ui)) {

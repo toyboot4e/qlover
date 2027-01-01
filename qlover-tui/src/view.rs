@@ -1156,7 +1156,7 @@ fn window_content(app: &App, window: &Window) -> Content {
                 hints.push(("↑↓", "choose the place", Target::Key(key)));
             }
             hints.push(("esc", "dismiss", CLOSE.2));
-            ("Welcome to Qlover", lines, hints)
+            ("Welcome to Qlover!", lines, hints)
         }
         Window::PickKey { list, selected } => {
             let (bit, name) = &list.keys()[list.selected];

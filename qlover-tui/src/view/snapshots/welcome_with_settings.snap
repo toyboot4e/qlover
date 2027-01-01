@@ -5,7 +5,7 @@ source: qlover-tui/src/view/test.rs
 "╭ Steno machine ──────────────────────────╮╭ Strokes  Messages ─── 0 strokes  [ ] paper tape  Save ╮"
 "│                    #                    ││                                                       │"
 "│ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ││                                                       │"
-"│      T   P╭ Welcome to Qlover ───────────────────────────────────────────────────────╮           │"
+"│      T   P╭ Welcome to Qlover! ──────────────────────────────────────────────────────╮           │"
 "│  S  ▀▀▀ ▀▀│                                                                          │           │"
 "│      K   W│  Qlover needs a steno system to translate strokes.                       │           │"
 "│ ▀▀▀ ▀▀▀ ▀▀│  qlover-defaults has some to get started.                                │           │"
