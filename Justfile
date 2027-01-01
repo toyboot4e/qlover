@@ -102,9 +102,8 @@ tour plugin=(env("XDG_DATA_HOME", home_directory() / ".local/share") / "qlover/p
     take welcome
     ln -s {{ quote(plugin) }} "$home/qlover-data/plugins/qlover-defaults"
     take hello
-    mkdir -p website/pictures
-    rm -f website/pictures/*.png
-    cp "$home"/png/*.png website/pictures
+    rm -rf website/pictures
+    cp -R "$home/png" website/pictures
     echo "saved to website/pictures"
 
 # Takes the screenshots that differ by platform on GitHub, from the pushed `main`, and downloads them.

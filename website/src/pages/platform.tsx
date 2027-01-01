@@ -3,7 +3,7 @@ import { CodeBlock } from "../components/CodeBlock.tsx";
 import { Layout } from "../components/Layout.tsx";
 import { Platforms } from "../components/Platforms.tsx";
 import { Prose } from "../components/Prose.tsx";
-import { linux, windows } from "../install.ts";
+import { linux } from "../install.ts";
 import { homeManager, nixInputs, nixosUdev } from "../nix.ts";
 import { site } from "../site.ts";
 
@@ -59,22 +59,6 @@ function InstallOnLinux(): ReactElement {
       </p>
       <AddSystems />
     </>
-  );
-}
-
-export function Windows(): ReactElement {
-  return (
-    <PlatformPage name="Windows" path="/windows/">
-      <h2>Download</h2>
-      <p>On Windows 10 or later, in PowerShell:</p>
-      <CodeBlock lines={windows} lang="powershell" />
-      <h2>Open</h2>
-      <p>
-        Open <code>qlover.exe</code> in <code>%LOCALAPPDATA%\Programs\Qlover</code>.
-      </p>
-      <AddSystems />
-      <PickSystem />
-    </PlatformPage>
   );
 }
 

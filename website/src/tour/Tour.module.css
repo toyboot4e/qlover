@@ -3,8 +3,10 @@
  * scrolling never moves it.
  */
 .tour {
+  --bar-height: 5.5rem;
+
   /* As large as the height of the window allows, as the desktop is 4:3. */
-  --stage-width: min(100vw - 18rem, 46rem, max(18rem, (100vh - 16.5rem) * 4 / 3));
+  --stage-width: min(100vw - 18rem, 46rem, max(18rem, (100vh - 11rem - var(--bar-height)) * 4 / 3));
 
   /* Where the desktop sticks. */
   --top: calc(var(--header-height) + var(--platforms-height));
@@ -15,7 +17,12 @@
   margin: 0 0 -4rem;
 
   @media (width < 56rem) {
-    --stage-width: min(100vw - 2.5rem, 46rem, max(16rem, (100vh - 27.5rem) * 4 / 3));
+    --stage-width: min(
+      100vw -
+      2.5rem,
+      46rem,
+      max(16rem, (100vh - 22rem - var(--bar-height)) * 4 / 3)
+    );
 
     display: block;
     width: var(--stage-width);
@@ -26,6 +33,11 @@
     /* The header takes two lines. */
     --top: calc(4.5rem + var(--platforms-height));
   }
+}
+
+/* Has room for a line more. */
+.tall {
+  --bar-height: 6.75rem;
 }
 
 .stage {
@@ -51,7 +63,7 @@
 /* Keeps its height while empty, so that the desktop stays where it is. */
 .bar {
   position: relative;
-  height: 5.5rem;
+  height: var(--bar-height);
 
   & pre {
     font-size: 0.8em;
@@ -93,7 +105,7 @@
 
   @media (width < 56rem) {
     /* Below the desktop, whose height is 3/4 of its width, and the bar. */
-    top: calc(var(--top) + var(--stage-width) * 0.75 + 7.5rem);
+    top: calc(var(--top) + var(--stage-width) * 0.75 + 2rem + var(--bar-height));
   }
 
   @media (scripting: none) {

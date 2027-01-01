@@ -1,15 +1,18 @@
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useContext } from "react";
 import { flag } from "./flag.ts";
 import styles from "./parts.module.css";
 import { pictures } from "./pictures.ts";
+import { SystemContext } from "./system.ts";
 
 /** Stand for the icons of the applications, which are not ours to show. */
 const glyphs: ReadonlyMap<string, string> = new Map([
   ["Calendar", "31"],
+  ["Explorer", "▤"],
   ["Finder", "☺\uFE0E"],
   ["Mail", "✉\uFE0E"],
   ["Maps", "⌖"],
   ["Music", "♫"],
+  ["Notepad", "✎"],
   ["Notes", "✎"],
   ["Photos", "✿"],
   ["Terminal", ">_"],
@@ -22,7 +25,7 @@ interface PartProps extends Span {
 
 interface WindowProps {
   readonly className?: string | undefined;
-  readonly title?: string;
+  readonly title?: string | undefined;
   readonly children: ReactNode;
 }
 
@@ -59,6 +62,19 @@ export function Part({ from = 0, until, className, children }: PartProps): React
 }
 
 export function Window({ className = "", title, children }: WindowProps): ReactElement {
+  if (useContext(SystemContext) === "windows") {
+    return (
+      <div className={`${styles.window} ${styles.windows} ${className}`}>
+        <div className={styles.caption}>
+          <span>{title}</span>
+          <i>─</i>
+          <i>☐</i>
+          <i>✕</i>
+        </div>
+        {children}
+      </div>
+    );
+  }
   return (
     <div className={`${styles.window} ${className}`}>
       <div className={styles.lights}>
@@ -74,9 +90,10 @@ export function Window({ className = "", title, children }: WindowProps): ReactE
 
 /** A picture of Qlover, in the theme of the page. */
 export function Picture({ name, from }: PictureProps): ReactElement {
+  const folder = `tour/${useContext(SystemContext)}`;
   const themes = [
-    { file: `tour/${name}-light.webp`, className: styles.light },
-    { file: `tour/${name}-dark.webp`, className: styles.dark },
+    { file: `${folder}/${name}-light.webp`, className: styles.light },
+    { file: `${folder}/${name}-dark.webp`, className: styles.dark },
   ].filter(({ file }) => pictures.has(file));
   return (
     <Part from={from} className={styles.picture}>
@@ -97,7 +114,16 @@ export function Picture({ name, from }: PictureProps): ReactElement {
 }
 
 export function Qlover({ children }: { readonly children: ReactNode }): ReactElement {
-  return <Window className={styles.qlover}>{children}</Window>;
+  let title: string | undefined;
+  // On macOS, the bar of Qlover is that of the window.
+  if (useContext(SystemContext) === "windows") {
+    title = "Qlover";
+  }
+  return (
+    <Window className={styles.qlover} title={title}>
+      {children}
+    </Window>
+  );
 }
 
 /** Moves to a place and clicks there in the first half of a step. */

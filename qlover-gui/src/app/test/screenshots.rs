@@ -468,12 +468,23 @@ const HELLO: [&str; 4] = ["H-L", "KW-BG", "WORLD", "TP-BG"];
 type SaveStep<'a> = &'a mut dyn FnMut(&mut Gui, &str);
 
 /// Saves pictures for the tour of the website, in each appearance.
-fn save_tour(name: &str, start: fn(&Path) -> Gui, show: fn(&mut Gui, SaveStep)) {
+fn save_tour(
+    os: OperatingSystem,
+    name: &str,
+    start: fn(&Path) -> Gui,
+    show: fn(&mut Gui, SaveStep),
+) {
     let to = PathBuf::from(std::env::var_os("QLOVER_SCREENSHOTS").expect("a folder to save to"));
+    let to = to.join(match os {
+        OperatingSystem::Mac => "macos",
+        OperatingSystem::Windows => "windows",
+        _ => unreachable!("the website has no such tour"),
+    });
     fs::create_dir_all(&to).unwrap();
     for (theme, appearance) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         let dir = directory();
         let mut gui = start(dir.path());
+        gui.harness.ctx.set_os(os);
         gui.harness.set_pixels_per_point(2.0);
         // The next frame scales the old size, over any new one.
         gui.run();
@@ -500,29 +511,47 @@ fn save_tour(name: &str, start: fn(&Path) -> Gui, show: fn(&mut Gui, SaveStep)) 
 #[test]
 #[ignore = "`just tour` runs it"]
 fn tour_welcome() {
-    save_tour("welcome", start_empty, |gui, save| {
-        fs::remove_file(gui.app().session.config().path()).unwrap();
-        let app = gui.harness.state_mut();
-        app.portable = Some(false);
-        app.portable_folders = |portable| match portable {
-            true => vec!["/Applications/qlover-data".into()],
-            false => vec!["~/.config/qlover".into(), "~/.local/share/qlover".into()],
-        };
-        gui.run();
-        save(gui, "");
-    });
+    for os in [OperatingSystem::Mac, OperatingSystem::Windows] {
+        save_tour(os, "welcome", start_empty, |gui, save| {
+            fs::remove_file(gui.app().session.config().path()).unwrap();
+            let is_windows = gui.harness.ctx.os() == OperatingSystem::Windows;
+            let app = gui.harness.state_mut();
+            app.portable = Some(false);
+            app.portable_folders = if is_windows {
+                |portable| match portable {
+                    true => {
+                        vec![r"C:\Users\me\AppData\Local\Programs\Qlover\qlover-data".into()]
+                    }
+                    false => vec![r"C:\Users\me\AppData\Roaming\qlover".into()],
+                }
+            } else {
+                |portable| match portable {
+                    true => vec!["/Applications/qlover-data".into()],
+                    false => vec!["~/.config/qlover".into(), "~/.local/share/qlover".into()],
+                }
+            };
+            gui.run();
+            save(gui, "");
+        });
+    }
 }
 
 /// Needs a folder of plugins with qlover-defaults.
 #[test]
 #[ignore = "`just tour` runs it"]
 fn tour_hello() {
+    for os in [OperatingSystem::Mac, OperatingSystem::Windows] {
+        save_hello(os);
+    }
+}
+
+fn save_hello(os: OperatingSystem) {
     let start = |dir: &Path| {
         fs::write(dir.join("config.toml"), "").unwrap();
         fs::remove_dir_all(dir.join("systems")).unwrap();
         Gui::new(dir)
     };
-    save_tour("", start, |gui, save| {
+    save_tour(os, "", start, |gui, save| {
         let keyboard = status(hid("Uni v4".to_owned()), DeviceState::Connected);
         gui.events.send(Event::Devices(vec![keyboard])).unwrap();
         gui.run();
@@ -536,12 +565,15 @@ fn tour_hello() {
         gui.run();
         save(gui, "installed");
         gui.click("Close");
-        let missing = Event::OutputPermission(Some(Permission::Accessibility));
-        gui.events.send(missing).unwrap();
-        gui.run();
-        save(gui, "permission");
-        gui.events.send(Event::OutputPermission(None)).unwrap();
-        gui.run();
+        // Windows asks for none.
+        if gui.harness.ctx.os() == OperatingSystem::Mac {
+            let missing = Event::OutputPermission(Some(Permission::Accessibility));
+            gui.events.send(missing).unwrap();
+            gui.run();
+            save(gui, "permission");
+            gui.events.send(Event::OutputPermission(None)).unwrap();
+            gui.run();
+        }
         gui.harness.state_mut().unread_errors = 0;
         gui.click("Settings");
         save(gui, "system");

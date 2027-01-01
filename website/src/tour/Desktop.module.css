@@ -64,6 +64,27 @@
   --to-y: 18;
 }
 
+.screen[data-system="windows"] {
+  & .scene[data-scene="open"] {
+    --to-x: 12;
+    --to-y: 13.8;
+  }
+
+  & .scene[data-scene="defaults"] {
+    --from-x: 12;
+    --from-y: 13.8;
+    --to-x: 10.2;
+    --to-y: 18.1;
+  }
+
+  & .scene[data-scene="system"] {
+    --from-x: 10.2;
+    --from-y: 18.1;
+    --to-x: 14;
+    --to-y: 18.7;
+  }
+}
+
 .scene [data-from]:not([data-on]) {
   visibility: hidden;
 }
@@ -104,69 +125,6 @@
   }
 }
 
-.finder {
-  top: 4.5em;
-  left: 5em;
-  width: 38em;
-  height: 25em;
-}
-
-.sidebar {
-  position: absolute;
-  inset: 3.4em auto 0 0;
-  display: grid;
-  align-content: start;
-  gap: 0.6em;
-  width: 10em;
-  border-right: 1px solid var(--line);
-  color: var(--muted);
-  padding: 1em;
-
-  & b {
-    color: var(--fg);
-  }
-}
-
-.apps {
-  position: absolute;
-  inset: 3.4em 0 0 10em;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  align-content: start;
-  gap: 1em 0;
-  padding: 1.2em;
-}
-
-.app {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 0.3em;
-  padding: 0.5em 0;
-
-  & > * {
-    position: relative;
-  }
-}
-
-.app .selected {
-  position: absolute;
-  inset: 0 0.4em;
-  background: var(--line);
-  border-radius: 0.6em;
-}
-
-/* Moves up by the height of the message, below the toolbar. */
-.scrolled {
-  position: absolute;
-  inset: 0;
-  clip-path: inset(9.5% 0 0);
-
-  & > * {
-    transform: translateY(calc(-15% * var(--scrolled, 0)));
-  }
-}
-
 .launched {
   position: absolute;
   inset: 0;
@@ -180,72 +138,6 @@
     opacity: 0;
     transform: scale(0.15);
   }
-}
-
-.raised {
-  position: absolute;
-  inset: 0;
-}
-
-.settings {
-  top: 9em;
-  left: 13em;
-  width: 24em;
-  height: 14em;
-
-  & p {
-    margin: 1.2em;
-  }
-}
-
-.permission {
-  display: flex;
-  align-items: center;
-  gap: 0.8em;
-  background: light-dark(rgb(255 255 255), rgb(44 47 55));
-  border-radius: 0.6em;
-  margin: 0 1.2em;
-  padding: 0.5em 0.8em;
-
-  & > :first-child {
-    width: 2.4em;
-    height: 2.4em;
-  }
-
-  & span {
-    flex: 1;
-  }
-}
-
-.switch {
-  position: relative;
-  width: 3em;
-  height: 1.7em;
-  background: var(--line);
-  border-radius: 1em;
-
-  &::after {
-    position: absolute;
-    top: 0.15em;
-    left: 0.15em;
-    width: 1.4em;
-    height: 1.4em;
-    background: rgb(255 255 255);
-    border-radius: 50%;
-    content: "";
-    transition: left 0.2s;
-  }
-
-  &:has([data-on])::after {
-    left: 1.45em;
-  }
-}
-
-.switched {
-  position: absolute;
-  inset: 0;
-  background: rgb(40 200 64);
-  border-radius: 1em;
 }
 
 .notes {
@@ -287,5 +179,36 @@
     width: 2.8em;
     height: 2.8em;
     border-radius: 0.7em;
+  }
+}
+
+[data-system="windows"] {
+  & .terminal pre {
+    font-size: 0.78em;
+  }
+
+  & .launched {
+    transform-origin: 24% 37%;
+  }
+
+  & .note {
+    top: 1.6em;
+  }
+
+  & .dock {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    justify-content: center;
+    border-radius: 0;
+    padding: 0.4em;
+    transform: none;
+
+    & i,
+    & img {
+      width: 2.2em;
+      height: 2.2em;
+      border-radius: 0.4em;
+    }
   }
 }

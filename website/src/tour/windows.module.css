@@ -1,0 +1,48 @@
+.explorer {
+  top: 4.5em;
+  left: 5em;
+  width: 38em;
+  height: 22em;
+}
+
+.address {
+  background: var(--line);
+  border-radius: 0.3em;
+  color: var(--muted);
+  margin: 0.4em 1em 0.8em;
+  padding: 0.3em 0.8em;
+}
+
+.files {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  align-items: center;
+  height: 2.2em;
+  margin: 0 1em;
+  padding: 0 0.8em;
+
+  &:nth-child(3) {
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+  }
+
+  & > span {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+  }
+
+  & img {
+    width: 1.5em;
+    height: 1.5em;
+  }
+
+  & .selected {
+    position: absolute;
+    inset: 0;
+    background: var(--line);
+    border-radius: 0.3em;
+  }
+}

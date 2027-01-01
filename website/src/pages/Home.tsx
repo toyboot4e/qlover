@@ -1,25 +1,18 @@
-import type { ReactElement, ReactNode } from "react";
-import { CodeBlock } from "../components/CodeBlock.tsx";
+import type { ReactElement } from "react";
 import { Layout } from "../components/Layout.tsx";
 import { Platforms } from "../components/Platforms.tsx";
 import { macos } from "../install.ts";
 import { site } from "../site.ts";
-import { Desktop } from "../tour/Desktop.tsx";
-import { flag } from "../tour/flag.ts";
-import styles from "./Home.module.css";
-
-interface Step {
-  /** The name of its scene on the desktop. */
-  readonly scene: string;
-  readonly title: string;
-  readonly text: ReactNode;
-}
+import { MacDesktop } from "../tour/macos.tsx";
+import type { Step } from "../tour/step.ts";
+import { Tour } from "../tour/Tour.tsx";
 
 const steps: readonly Step[] = [
   {
     scene: "download",
     title: "Download",
     text: <p>Copy the commands below the desktop into Terminal.</p>,
+    commands: macos,
   },
   {
     scene: "open",
@@ -32,6 +25,7 @@ const steps: readonly Step[] = [
         </p>
       </>
     ),
+    commands: ["open /Applications/Qlover.app"],
   },
   {
     scene: "defaults",
@@ -68,44 +62,7 @@ export function Home(): ReactElement {
       {/* At the top of the page, so that it does not scroll. */}
       <span id="macos" />
       <Platforms path="/" />
-      <div className={styles.tour}>
-        <div className={styles.stage}>
-          <Desktop commands={macos} />
-          <div className={styles.bar}>
-            <div className={styles.commands} data-bar="download" data-on="">
-              <CodeBlock lines={macos} />
-            </div>
-            <div className={styles.commands} data-bar="open">
-              <CodeBlock lines={["open /Applications/Qlover.app"]} />
-            </div>
-          </div>
-        </div>
-        <div className={styles.story}>
-          <ol className={styles.texts} data-texts="">
-            {steps.map((step, index) => (
-              <li
-                key={step.scene}
-                className={styles.text}
-                data-text={step.scene}
-                data-active={flag(index === 0)}
-              >
-                <span className={styles.number}>
-                  {index + 1}/{steps.length}
-                  {index === 0 && " · scroll ↓"}
-                </span>
-                <h2>{step.title}</h2>
-                {step.text}
-              </li>
-            ))}
-          </ol>
-          <div className={styles.track}>
-            {steps.map(({ scene }) => (
-              <div key={scene} id={scene} className={styles.part} data-step={scene} />
-            ))}
-          </div>
-        </div>
-      </div>
-      <script src="/tour.js" defer={true} />
+      <Tour desktop={<MacDesktop />} steps={steps} />
     </Layout>
   );
 }

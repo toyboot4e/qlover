@@ -8,7 +8,8 @@ import { Demo } from "./pages/Demo.tsx";
 import { DocPage } from "./pages/DocPage.tsx";
 import { Home } from "./pages/Home.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
-import { Cargo, LinuxWayland, LinuxX11, Nix, Windows } from "./pages/platform.tsx";
+import { Cargo, LinuxWayland, LinuxX11, Nix } from "./pages/platform.tsx";
+import { Windows } from "./pages/Windows.tsx";
 import { site } from "./site.ts";
 import { convertPicture, pictures } from "./tour/pictures.ts";
 

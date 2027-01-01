@@ -6,6 +6,7 @@ declare const styles: {
   readonly part: string;
   readonly stage: string;
   readonly story: string;
+  readonly tall: string;
   readonly text: string;
   readonly texts: string;
   readonly tour: string;

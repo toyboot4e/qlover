@@ -4,7 +4,7 @@ const sourceDir = new URL("../../pictures/", import.meta.url).pathname;
 
 async function sourceNames(): Promise<readonly string[]> {
   try {
-    return await Array.fromAsync(new Glob("*.png").scan({ cwd: sourceDir }));
+    return await Array.fromAsync(new Glob("*/*.png").scan({ cwd: sourceDir }));
   } catch {
     return [];
   }
