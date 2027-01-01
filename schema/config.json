@@ -22,7 +22,7 @@
           "description": "Colors."
         },
         "keep_running": {
-          "default": true,
+          "default": false,
           "description": "Whether closing the window leaves Qlover running in the menu bar or the system tray.",
           "type": "boolean"
         },

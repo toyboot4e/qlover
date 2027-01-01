@@ -61,7 +61,7 @@ impl WindowLayout {
 }
 
 /// Settings of the application, in the table `app` of the configuration file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct AppSettings {
@@ -75,18 +75,6 @@ pub struct AppSettings {
     pub start_minimized: bool,
     /// Whether closing the window leaves Qlover running in the menu bar or the system tray.
     pub keep_running: bool,
-}
-
-impl Default for AppSettings {
-    fn default() -> Self {
-        Self {
-            appearance: Appearance::default(),
-            layout: WindowLayout::default(),
-            always_on_top: false,
-            start_minimized: false,
-            keep_running: true,
-        }
-    }
 }
 
 /// Value of one of the [`AppSettings`].

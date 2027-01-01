@@ -3709,7 +3709,7 @@ fn the_settings_offer_to_keep_running_only_with_a_tray() {
     gui.harness.state_mut().has_tray = true;
     gui.run();
     gui.click(label);
-    assert!(!gui.app().session.config().app().keep_running);
+    assert!(gui.app().session.config().app().keep_running);
 }
 
 #[test]

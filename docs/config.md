@@ -61,7 +61,7 @@ appearance = "system" # or "light", "dark"
 layout = "rows" # or "columns", which needs a wide window, or "auto" by the shape of the window
 always_on_top = false
 start_minimized = false
-keep_running = true # in the menu bar or the system tray once the window closes, not on Wayland
+keep_running = false # or true, to stay in the menu bar or the system tray once the window closes, not on Wayland
 ```
 
 The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. Qlover writes it into a new file. A tag in place of `main` picks the fields of that version.

@@ -35,7 +35,7 @@
 //! layout = "rows"
 //! always_on_top = false
 //! start_minimized = false
-//! keep_running = true
+//! keep_running = false
 //! ```
 //!
 //! `plover_hid` reads every Plover HID device, `gemini_pr` every USB serial port and those of
