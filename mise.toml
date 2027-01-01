@@ -1,0 +1,12 @@
+# For Windows
+[tools]
+actionlint = { version = "latest", os = ["windows"] }
+ast-grep = { version = "latest", os = ["windows"] }
+bun = { version = "latest", os = ["windows"] }
+"aqua:nextest-rs/nextest/cargo-nextest" = { version = "latest", os = ["windows"] }
+hk = { version = "latest", os = ["windows"] }
+just = { version = "latest", os = ["windows"] }
+rumdl = { version = "latest", os = ["windows"] }
+shellcheck = { version = "latest", os = ["windows"] }
+tombi = { version = "latest", os = ["windows"] }
+zizmor = { version = "latest", os = ["windows"] }

@@ -60,6 +60,16 @@ The GUI and the TUI change the settings and save them to `config.toml`, where ev
 
 ## Development
 
+### Setup
+
+On macOS and Linux, `nix develop` has all tools. On Windows:
+
+1. Install the [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with C++, [rustup](https://rustup.rs) and [Git for Windows](https://gitforwindows.org).
+2. [Install mise](https://mise.jdx.dev/installing-mise.html#windows), and [activate it](https://mise.jdx.dev/shell-setup.html) in Git Bash. The recipes of `just` need its `sh`.
+3. Run `mise trust` and `mise install` in this repository.
+
+[`mise.toml`](mise.toml) has neither treefmt nor nixfmt, so do not install the commit hook of hk on Windows.
+
 ### Fast debug build
 
 In the Nix shell, `cargo` goes through [mbx](https://github.com/jdx/mr-boxington), which shares builds between worktrees. It moves `target` to its cache and links to it, unless `MBX_TARGET_VIEWS=0`.

@@ -1,0 +1,37 @@
+name: mise
+
+# The tools have no pinned versions, so a release can break them without a change here.
+on:
+  schedule:
+    - cron: "47 3 * * 1"
+  push:
+    branches: [main]
+    paths: [mise.toml, Justfile, .github/workflows/mise.yml]
+  pull_request:
+    paths: [mise.toml, Justfile, .github/workflows/mise.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          # The cache would keep old versions of the tools.
+          cache: false
+      # `bash` has the `sh` that the Justfile needs in its path.
+      - run: just test
+        shell: bash
