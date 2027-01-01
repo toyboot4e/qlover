@@ -41,6 +41,7 @@ pub(super) fn pixels([r, g, b]: [u8; 3], typing: bool) -> impl Iterator<Item = u
             reason = "the quotient is at most the opacity"
         )]
         let alpha = (u16::from(covered) * opacity / 255) as u8;
-        [r, g, b, alpha]
+        // Some hosts, such as swaybar, add the color of a pixel even if it is transparent.
+        if alpha == 0 { [0; 4] } else { [r, g, b, alpha] }
     })
 }

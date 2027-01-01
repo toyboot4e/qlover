@@ -62,7 +62,11 @@ fn the_icon_is_faint_without_typing() {
             pixels.len(),
             (icon.width * icon.height).cast_unsigned() as usize
         );
-        assert!(pixels.iter().all(|pixel| pixel[1..] == icon::GREEN));
+        assert!(pixels.iter().all(|pixel| match pixel[0] {
+            0 => pixel[1..] == [0; 3],
+            _ => pixel[1..] == icon::GREEN,
+        }));
+        assert!(pixels.contains(&[0; 4]));
         pixels.iter().map(|pixel| pixel[0]).max().unwrap()
     });
     assert_eq!(strongest, [255, 100]);
