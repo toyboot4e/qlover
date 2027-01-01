@@ -135,11 +135,8 @@ fn is_connected(found: &[Result<DeviceInfo, ConnectError>], machine: Machine) ->
 fn connected(hid: &mut HidApi, machine: Machine, mode: ChordMode) -> Engine {
     let mut engine = Engine::new(Box::new(english()), mode);
     if machine == Machine::GeminiPr {
-        let ports = devices(hid)
-            .into_iter()
-            .filter(|device| device.machine == machine);
         engine.set_inputs(Inputs {
-            serial_ports: ports.map(|device| device.path).collect(),
+            gemini_pr: true,
             ..Inputs::default()
         });
     }
