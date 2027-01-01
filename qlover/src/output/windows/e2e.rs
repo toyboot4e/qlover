@@ -14,15 +14,15 @@ use windows_sys::Win32::{
     System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
     UI::{
         Input::KeyboardAndMouse::{
-            ActivateKeyboardLayout, GetKeyboardLayoutList, KLF_NOTELLSHELL, LoadKeyboardLayoutW,
-            UnloadKeyboardLayout, VK_DELETE, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN,
-            VK_OEM_2, VK_OEM_4, VK_PACKET, VK_RETURN,
+            ActivateKeyboardLayout, GetKeyboardLayoutList, INPUT, INPUT_MOUSE, KLF_NOTELLSHELL,
+            LoadKeyboardLayoutW, SendInput, UnloadKeyboardLayout, VK_DELETE, VK_LCONTROL, VK_LEFT,
+            VK_LMENU, VK_LSHIFT, VK_LWIN, VK_OEM_2, VK_OEM_4, VK_PACKET, VK_RETURN,
         },
         WindowsAndMessaging::{
             CallNextHookEx, CreateWindowExW, DestroyWindow, DispatchMessageW, ES_AUTOHSCROLL,
-            GetForegroundWindow, GetMessageW, GetWindowTextW, HC_ACTION, HWND_MESSAGE,
-            KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP, PM_NOREMOVE, PM_REMOVE, PeekMessageW,
-            PostThreadMessageW, SendMessageW, SetForegroundWindow, SetWindowsHookExW,
+            GetClassNameW, GetForegroundWindow, GetMessageW, GetWindowTextW, HC_ACTION,
+            HWND_MESSAGE, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP, PM_NOREMOVE, PM_REMOVE,
+            PeekMessageW, PostThreadMessageW, SendMessageW, SetForegroundWindow, SetWindowsHookExW,
             TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_CHAR, WM_QUIT, WS_EX_TOPMOST,
             WS_POPUP, WS_VISIBLE,
         },
@@ -387,13 +387,34 @@ impl TextBox {
         };
         assert!(!window.is_null(), "CreateWindowExW failed");
         let text_box = Self(window);
-        // SAFETY: the window is there.
-        unsafe { SetForegroundWindow(window) };
         poll_until(|| {
+            text_box.ask_for_focus();
             text_box.handle_messages();
             text_box.is_focused()
         });
         text_box
+    }
+
+    /// Asks Windows to put it in front.
+    fn ask_for_focus(&self) {
+        // SAFETY: all fields of the structure may be zero.
+        let mut input = unsafe { std::mem::zeroed::<INPUT>() };
+        input.r#type = INPUT_MOUSE;
+        let size = i32::try_from(size_of::<INPUT>()).unwrap();
+        // SAFETY: the pointer is to one structure of that size, and the window is there.
+        unsafe {
+            // Windows may refuse a process that did not send the last input. This moves nothing.
+            SendInput(1, &input, size);
+            SetForegroundWindow(self.0);
+        }
+    }
+
+    /// Returns the class of the window in front.
+    fn class_in_front() -> String {
+        let mut buf = [0; 256];
+        // SAFETY: the function writes at most as many code units as the array has.
+        let n = unsafe { GetClassNameW(GetForegroundWindow(), buf.as_mut_ptr(), 256) };
+        String::from_utf16_lossy(&buf[..usize::try_from(n).unwrap()])
     }
 
     /// Returns whether input goes to it.
@@ -434,7 +455,11 @@ impl TextBox {
     /// Sends keys to it, and returns its text once that is as expected, or after a while.
     fn type_keys(&self, keys: &[(Key, Modifiers)], expected: &str) -> String {
         // Otherwise, the keys would go to an application of the user.
-        assert!(self.is_focused(), "the text box is not in front");
+        assert!(
+            self.is_focused(),
+            "the text box is not in front, but a window of the class {:?}",
+            Self::class_in_front()
+        );
         WindowsOutput::new().send_keys(keys).unwrap();
         poll_until(|| {
             self.handle_messages();
