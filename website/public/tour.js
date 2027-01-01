@@ -12,8 +12,10 @@ const fadedInPart = 0.25;
 const leavingPart = 0.55;
 const waitingOpacity = 0.45;
 const textGap = 28;
-// The pixels over which a text that leaves fades out.
-const fadeDistance = 56;
+// A text that has left stays readable above the current one, until these parts of the next scene.
+const leftOpacity = 0.65;
+const fadesFromPart = 0.45;
+const fadedOutPart = 0.65;
 // The part of a change of scenes after which the next one covers the other.
 const coveredPart = 0.6;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -69,14 +71,17 @@ function play(scene, progress) {
 }
 
 // Scrolls from a text to the next one in the rest of a step, which goes from 0 to 1.
-function showTexts(current, rest, moved) {
+function showTexts(current, progress, rest, moved) {
   const distance = texts[current].offsetHeight + textGap;
   for (const [index, text] of texts.entries()) {
     let opacity = 0;
     let offset = 0;
     if (index === current) {
       offset = -moved * distance;
-      opacity = clamp(1 + offset / fadeDistance);
+      opacity = 1 - moved * (1 - leftOpacity);
+    } else if (index === current - 1) {
+      offset = -(text.offsetHeight + textGap) - moved * distance;
+      opacity = leftOpacity * clamp((fadedOutPart - progress) / (fadedOutPart - fadesFromPart));
     } else if (index === current + 1) {
       offset = (1 - moved) * distance;
       opacity = clamp(rest / fadedInPart) * waitingOpacity + moved * (1 - waitingOpacity);
@@ -104,7 +109,7 @@ function update() {
   if (reducedMotion.matches || current === steps.length - 1) {
     moved = 0;
   }
-  showTexts(current, rest, moved);
+  showTexts(current, progress, rest, moved);
   showScenes(current, moved);
   for (const bar of bars) {
     bar.toggleAttribute("data-on", bar.dataset.bar === step.dataset.step);

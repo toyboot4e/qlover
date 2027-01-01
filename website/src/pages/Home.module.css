@@ -86,8 +86,10 @@
 .texts {
   grid-area: 1 / 1;
   position: sticky;
-  z-index: 1;
-  top: 36vh;
+  /* Below the platforms and, on narrow screens, the desktop, which cover a text that leaves. */
+  z-index: 0;
+  /* Leaves room for the previous text above. */
+  top: max(36vh, 21rem);
   display: grid;
   align-items: start;
   align-self: start;
