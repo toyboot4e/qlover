@@ -53,3 +53,12 @@ sudo rm /etc/udev/rules.d/70-qlover-*.rules
 The number of the file must be below 73, or udev ignores `uaccess`. On NixOS, add the rules with `services.udev.packages`, as `services.udev.extraRules` come too late.
 
 For the keyboards in `/dev/input` and for serial ports, the command adds you to the group that may use them. The group `input` lets every program that you run read your keyboard, so join it only to stroke on the keyboard of the computer. To undo it, run `sudo gpasswd -d "$USER" <group>`, then log out and in again.
+
+## Wrong letters, or text left after an undo
+
+Some applications, such as Notepad on Windows 11, lose keys that come too fast. Have Qlover wait after each key, by `Delay after each key (ms)` in the settings or in the configuration file:
+
+```toml
+[profiles.default]
+key_delay_ms = 20
+```
