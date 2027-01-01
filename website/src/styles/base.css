@@ -1,11 +1,11 @@
 :root {
-  --bg: light-dark(rgb(251 251 250), rgb(15 17 21));
-  --fg: light-dark(rgb(31 35 40), rgb(230 232 235));
-  --muted: light-dark(rgb(89 99 110), rgb(154 164 175));
-  --border: light-dark(rgb(216 222 228), rgb(45 51 59));
-  --surface: light-dark(rgb(240 242 244), rgb(24 27 33));
-  --accent: light-dark(rgb(29 78 216), rgb(122 162 255));
-  --accent-fg: light-dark(rgb(255 255 255), rgb(15 17 21));
+  --bg: light-dark(rgb(250 252 250), rgb(13 19 17));
+  --fg: light-dark(rgb(27 38 33), rgb(228 236 231));
+  --muted: light-dark(rgb(82 100 91), rgb(150 168 159));
+  --border: light-dark(rgb(209 222 214), rgb(41 55 48));
+  --surface: light-dark(rgb(236 244 239), rgb(21 30 26));
+  --accent: light-dark(rgb(14 116 92), rgb(104 211 165));
+  --accent-fg: light-dark(rgb(255 255 255), rgb(13 19 17));
   --radius: 8px;
   --width: 66rem;
   --header-height: 4rem;
