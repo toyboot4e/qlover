@@ -22,8 +22,11 @@ use super::{
 };
 use crate::app::App;
 
-/// Least size of a button that picks the steno key of a key, for the short names to line up.
-const KEY_CHOICE: egui::Vec2 = egui::Vec2::splat(ROW);
+/// Least size of a button that picks the steno key of a key, about that of the keys of the keymap.
+const KEY_CHOICE: egui::Vec2 = egui::Vec2::splat(40.0);
+
+/// Size of the names on these buttons, about that on the keys of the keymap.
+const KEY_CHOICE_TEXT: f32 = 17.0;
 
 /// Least space between the list of the systems and the button beside it.
 const RESET_GAP: f32 = 20.0;
@@ -259,7 +262,7 @@ fn draw_mapped_key(
                 let text = key.map_or_else(|| "Nothing".to_owned(), |key| key.to_string());
                 let is_default = key == of_system;
                 let name = choice_name(text.clone(), is_default);
-                let mut text = RichText::new(text);
+                let mut text = RichText::new(text).size(KEY_CHOICE_TEXT);
                 if is_default {
                     text = text.color(colors.accent);
                 }

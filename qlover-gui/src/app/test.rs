@@ -5056,20 +5056,23 @@ fn the_controls_of_the_bar_fill_it(
     prop_assert!(gui.shows("Looking for devices"));
 }
 
-/// Checks that the steno keys to pick from are as high as the button above and stay in the window.
+/// Checks that the steno keys to pick from are about as large as the keys of the keymap and stay in
+/// the window.
 #[proptest(cases = 12)]
-fn the_steno_keys_to_pick_are_as_high_as_other_buttons(#[strategy(420.0..1400.0f32)] width: f32) {
+fn the_steno_keys_to_pick_are_as_large_as_those_of_the_keymap(
+    #[strategy(420.0..1400.0f32)] width: f32,
+) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Keymaps);
     gui.harness.set_size(vec2(width, 640.0));
     gui.run();
     gui.pick("Protocol", "Keyboard");
-    let reset = gui.harness.get_by_label("Reset keymap…").rect().height();
+    let mapped = gui.harness.get_by_label("w presses T-").rect().height();
     gui.click("space presses nothing");
     for key in ["#", "S-", "*", "-Z", "Nothing (default)"] {
         let key = gui.harness.get_by_role_and_label(Role::Button, key).rect();
-        prop_assert!((key.height() - reset).abs() < 0.5, "{key}");
+        prop_assert!(key.height() >= mapped - 2.0, "{key}");
         prop_assert!(key.left() >= 0.0 && key.right() <= width, "{key}");
         prop_assert!(key.top() >= 0.0 && key.bottom() <= 640.0, "{key}");
     }
