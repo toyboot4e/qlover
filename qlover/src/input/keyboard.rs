@@ -104,7 +104,7 @@ fn index_of_char(c: char) -> Option<usize> {
     allow(dead_code, reason = "macOS tells keys by virtual keycode")
 )]
 fn index_of_scan_code(code: u16) -> Option<usize> {
-    // First scan code of each run of neighboring keys, and the characters of the run.
+    // Each run of neighboring keys has its first scan code and its characters.
     const RUNS: [(u16, &str); 5] = [
         (0x02, "1234567890-="),
         (0x10, "qwertyuiop[]"),

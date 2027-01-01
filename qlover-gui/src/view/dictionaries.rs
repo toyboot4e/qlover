@@ -67,7 +67,8 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
             },
         );
     });
-    // As high as they were last drawn, which depends on the width.
+    // The controls are drawn after the list, and their height depends on the width, so this takes
+    // the height that they last had.
     let id = area.scope_id().with("controls");
     let controls = area.data(|d| d.get_temp::<f32>(id)).unwrap_or_default();
     let gap = area.spacing().item_spacing.y;

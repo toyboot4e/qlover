@@ -61,7 +61,7 @@ const LATIN1_NAMES: &[(u8, &str)] = &[
          ocircumflex otilde odiaeresis division oslash ugrave uacute ucircumflex udiaeresis yacute \
          thorn ydiaeresis",
     ),
-    // Other names of the same characters.
+    // X11 has other names for some of the characters above.
     (0x27, "quoteright"),
     (0x60, "quoteleft"),
     (0xab, "guillemetleft"),

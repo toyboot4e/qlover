@@ -275,7 +275,7 @@ impl KeyEvents for X11Output {
             return Ok(None);
         };
         self.wait_for_readers(spare.used)?;
-        // The same with shift and Caps Lock, which would type an uppercase letter otherwise.
+        // With a single keysym, shift and Caps Lock would type an uppercase letter.
         self.conn
             .change_keyboard_mapping(1, spare.keycode, 2, &[keysym; 2])?;
         self.keys.spares[0].keysym = Some(keysym);
@@ -307,8 +307,8 @@ impl KeyEvents for X11Output {
     }
 
     fn flush(&mut self) -> Result<()> {
-        // A round trip, as the server may drop the unread requests of a client that disconnects
-        // right after sending them, and it reports the errors of the faked events.
+        // The server may drop the unread requests of a client that disconnects right after sending
+        // them, so this waits for a round trip. It also reports the errors of the faked events.
         self.conn.sync()?;
         Ok(())
     }

@@ -1261,7 +1261,9 @@ impl DictionarySource {
     }
 
     /// Returns the name that a file gets by what the user typed: it keeps its extension, typed or
-    /// not. It is empty if the user typed no name.
+    /// not.
+    ///
+    /// It is empty if the user typed no name.
     pub fn name_as_typed(&self, typed: &str) -> String {
         let extension = self.name_parts().map_or_else(String::new, |parts| parts.1);
         let typed = typed.trim();

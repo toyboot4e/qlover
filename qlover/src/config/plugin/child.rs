@@ -36,8 +36,9 @@ pub fn done(command: &str) -> &'static str {
     }
 }
 
-/// Keeps Windows from opening a console for a command of the GUI, which has none. What the command
-/// runs then shares a hidden one.
+/// Keeps Windows from opening a console for a command of the GUI, which has none.
+///
+/// What the command runs then shares a hidden one.
 fn hide_console(command: &mut Command) {
     #[cfg(windows)]
     {
@@ -51,7 +52,9 @@ fn hide_console(command: &mut Command) {
     let _ = command;
 }
 
-/// Returns whether `git` runs. On macOS, a program that offers to install it may be in its place.
+/// Returns whether `git` runs.
+///
+/// On macOS, a program that offers to install it may be in its place.
 fn has_git() -> bool {
     let mut git = Command::new("git");
     git.arg("--version").stdin(Stdio::null());
@@ -82,7 +85,7 @@ pub fn run_command(
         .args(source)
         // The user does not see a terminal that git would ask for a password in.
         .env("GIT_TERMINAL_PROMPT", "0")
-        // Nor one that ssh would ask for a passphrase in, which the TUI reads keys from.
+        // `ssh` would ask for a passphrase in the terminal, which the TUI reads keys from.
         .env("SSH_ASKPASS_REQUIRE", "force")
         // A download that stalls would go on forever: these are bytes per second, and seconds.
         .env("GIT_HTTP_LOW_SPEED_LIMIT", "1")
@@ -92,7 +95,7 @@ pub fn run_command(
         .stderr(Stdio::piped())
         .spawn()?;
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
-    // Read next to the other one, as the command waits while either is full.
+    // The command waits while either pipe is full, so both are read at the same time.
     let errors = thread::spawn(move || {
         let mut errors = Vec::new();
         stderr.map(|mut stderr| stderr.read_to_end(&mut errors));

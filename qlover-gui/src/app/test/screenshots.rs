@@ -216,7 +216,7 @@ const SCREENS: &[Screen] = &[
         open: |gui| {
             let columns = AppSetting::Layout(WindowLayout::Columns);
             gui.harness.state_mut().set_app(columns);
-            // The window itself widens so far.
+            // A real window widens to this by itself, but the harness does not.
             let size = gui.harness.ctx.content_rect().size();
             gui.harness.set_size(size.max(vec2(628.0, 0.0)));
             gui.run();

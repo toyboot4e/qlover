@@ -527,7 +527,7 @@ pub fn edit_plover_json(
     Ok((text, undo))
 }
 
-/// Entries of a dictionary that write characters without a key.
+/// Entries of a dictionary that write characters without a key or do actions that are not there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Untypable {
     /// How many there are.

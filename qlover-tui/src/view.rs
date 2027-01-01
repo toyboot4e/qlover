@@ -595,7 +595,7 @@ fn draw_log_tabs(app: &App, screen: &mut Screen, area: Rect) {
     }
     let mut paper_tape = switch(app.paper_tape, "paper tape ");
     paper_tape.spans.insert(0, " ".into());
-    // From the right, as long as there is space.
+    // The items go from the right, so the last ones are left out without space.
     for item in [
         (Line::from(" Save "), Some(Target::SaveStrokes)),
         (paper_tape, Some(Target::PaperTape)),

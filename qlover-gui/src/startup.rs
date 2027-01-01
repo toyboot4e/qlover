@@ -190,7 +190,8 @@ pub(crate) fn desktop_entry(command: &[String]) -> String {
         let mut quoted = String::from("\"");
         for c in text.chars() {
             match c {
-                // Escaped as part of an argument, and the backslashes again as part of a value.
+                // A backslash is escaped as part of an argument, and both are again as part of a
+                // value.
                 '\\' => quoted.push_str(r"\\\\"),
                 '"' | '`' | '$' => quoted.extend([r"\\", c.encode_utf8(&mut [0; 4])]),
                 '%' => quoted.push_str("%%"),

@@ -81,7 +81,7 @@ fn chords_are_logged_as_the_options_say(strokes: bool, translations: bool) {
     let text = fs::read_to_string(&path).unwrap();
     prop_assert_eq!(text.lines().count(), expected.len());
     for (line, expected) in text.lines().zip(expected) {
-        // As in `2026-01-31 12:34:56,789 `.
+        // Each line starts with a time such as `2026-01-31 12:34:56,789 `.
         let (time, message) = line.split_at(24);
         let shape = time.replace(|c: char| c.is_ascii_digit(), "0");
         prop_assert_eq!(shape, "0000-00-00 00:00:00,000 ");

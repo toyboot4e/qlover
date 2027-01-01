@@ -89,7 +89,7 @@ fn chords_type_words() {
     let (mut device, _port, name) = plug_in();
     let mut engine = engine();
     engine.attach(open_at(&DeviceInfo::serial_port(&name), PTY_BAUD_RATE).unwrap());
-    // `KAT`, `TKOG`, then `*`.
+    // The packets are `KAT`, `TKOG` and `*`.
     device.write_all(&[0x80, 0x08, 0x20, 0, 0x04, 0]).unwrap();
     device.write_all(&[0x80, 0x18, 0x10, 0, 0x08, 0]).unwrap();
     device.write_all(&[0x80, 0, 0x08, 0, 0, 0]).unwrap();

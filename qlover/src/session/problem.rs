@@ -30,7 +30,8 @@ fn status(e: &ConfigError) -> &'static str {
     }
 }
 
-/// Returns what tells of entries that the keyboard layout lacks keys for.
+/// Returns what tells of entries that the keyboard layout lacks keys for, or that do actions not
+/// defined on this platform.
 fn untypable_problem(untypable: &Untypable) -> DictionaryProblem {
     let text = format!("{} not typable", untypable.count);
     DictionaryProblem {

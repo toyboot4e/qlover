@@ -103,7 +103,8 @@ impl Machine {
 pub struct Inputs {
     /// Whether to read every device of Plover HID.
     pub plover_hid: bool,
-    /// Whether to read every serial port as Gemini PR, as nothing else tells which ones speak it.
+    /// Whether to read every USB serial port and the [`serial_ports`](Self::serial_ports) as Gemini
+    /// PR, as nothing else tells which ones speak it.
     ///
     /// It is off at first, as opening the port of another device can restart it.
     pub gemini_pr: bool,

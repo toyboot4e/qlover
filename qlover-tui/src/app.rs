@@ -488,7 +488,6 @@ fn choices(setting: &Setting, systems: &[SystemSource]) -> Vec<Setting> {
 /// Returns the next or previous value of a setting, given the systems to pick from. Switches and
 /// choices go around.
 fn step(setting: Setting, up: bool, systems: &[SystemSource]) -> Setting {
-    // Numbers go from one multiple of a size to another.
     let number = |n: u64, size: u64| {
         if up {
             (n / size + 1) * size
@@ -1514,7 +1513,7 @@ impl App {
         };
         let done = child::done(command);
         let failed = result.is_err();
-        // Others may be updated, or a part of this one.
+        // An update that fails may have changed other plugins before, or a part of this one.
         if !failed || command == "update" {
             let update = self.session.reload_plugins();
             self.reload_in_plugins(update);
@@ -1960,7 +1959,8 @@ impl App {
 
     /// Adds an entry to one of the writable dictionaries, by its position among them.
     fn save_entry(&mut self, target: usize, outline: &str, text: &str) {
-        // Without any, an index past the end tells so.
+        // Without a writable dictionary, an index past the end gives the error that none takes the
+        // entry.
         let index = self
             .session
             .writable()
@@ -2262,7 +2262,7 @@ impl App {
                 if let Some(error) = self.engine.take_log_error() {
                     self.error(error);
                 }
-                // Before any window opens, which sets the translations aside.
+                // The words of a field in a window are not those of the text.
                 if self.window.is_none() {
                     let found = self.engine.suggest();
                     if !found.is_empty() {

@@ -140,7 +140,7 @@ impl Javelin {
             mode: None,
             touched: Cell::new(false),
         };
-        // Drops what an earlier reader left.
+        // An earlier reader may have left output.
         while javelin.read(50).is_some() {}
         assert_eq!(
             javelin.run("get_parameter script_byte_code_version"),

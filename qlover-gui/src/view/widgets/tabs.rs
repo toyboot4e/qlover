@@ -45,7 +45,8 @@ pub(in crate::view) fn draw_tab_row(
 ) {
     let mut inside = ui.available_rect_before_wrap();
     let least = tab_padding(inside.width());
-    // As they were last drawn, which is infinite if they needed another line.
+    // The padding is needed before the names are drawn, so this takes the width that they last had,
+    // which is infinite if they needed another line.
     let id = ui.next_auto_id().with("names");
     let share = |names: f32| {
         let share = (inside.width() + CARD_MARGIN - names) / (2.0 * count as f32);

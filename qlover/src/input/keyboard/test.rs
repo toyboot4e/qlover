@@ -62,7 +62,7 @@ fn every_key_has_a_scan_code() {
     let mut found = (0..0x60).filter_map(index_of_scan_code).collect::<Vec<_>>();
     found.sort_unstable();
     assert_eq!(found, (0..=SPACE).collect::<Vec<_>>());
-    // From the scan code tables of PC keyboards.
+    // These are from the scan code tables of PC keyboards.
     for (code, c) in [
         (0x02, '1'),
         (0x0D, '='),
@@ -72,7 +72,7 @@ fn every_key_has_a_scan_code() {
     ] {
         assert_eq!(index_of_scan_code(code), index_of_char(c));
     }
-    // Backspace, Tab, Enter, and Ctrl.
+    // These are Backspace, Tab, Enter and Ctrl.
     for code in [0x0E, 0x0F, 0x1C, 0x1D] {
         assert_eq!(index_of_scan_code(code), None);
     }
@@ -83,7 +83,7 @@ type Event = (usize, bool, bool, bool);
 
 /// Any press or release.
 fn event() -> impl Strategy<Value = Event> {
-    // Few keys, so that presses meet their releases, `z` among them.
+    // With few keys, presses meet their releases.
     (
         prop::sample::select(vec![12, 13, 24, 36]),
         any::<bool>(),
@@ -97,7 +97,7 @@ fn other_applications_see_whole_presses(
     #[strategy(prop::collection::vec(event(), 0..40))] events: Vec<Event>,
 ) {
     let mut filter = filter();
-    // What a press of each held key was: whether it passed, and whether it was steno.
+    // The values tell whether the press of a held key passed, and whether it was steno.
     let mut held = std::collections::BTreeMap::<usize, (bool, bool)>::new();
     let mut last = 0;
     for (index, press, modified, suppress) in events {

@@ -86,7 +86,7 @@ impl MacOutput {
         for down in [true, false] {
             let event = CGEvent::new_keyboard_event(self.source.clone(), keycode, down)
                 .map_err(|()| MacError::Event)?;
-            // Explicit flags, so that modifiers the user holds do not leak in.
+            // The event would otherwise have the modifiers that the user holds.
             event.set_flags(flags);
             if let Some(text) = text {
                 event.set_string(text);
@@ -197,7 +197,7 @@ fn named_keycode(key: Key) -> Option<CGKeyCode> {
             '/' => 0x4B,
             '-' => 0x4E,
             '=' => 0x51,
-            // `kVK_JIS_KeypadComma`.
+            // This is `kVK_JIS_KeypadComma`.
             ',' => 0x5F,
             _ => return None,
         },

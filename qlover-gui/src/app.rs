@@ -1216,7 +1216,8 @@ impl App {
 
     /// Adds an entry to a dictionary file, by the index of the dictionary, and to the engine.
     pub(crate) fn save_entry(&mut self, target: Option<usize>, outline: &str, text: &str) {
-        // Without any, an index past the end tells so.
+        // Without a target, an index past the end gives the error that no dictionary takes the
+        // entry.
         let added = self
             .session
             .add_entry(target.unwrap_or(usize::MAX), outline, text);
@@ -2120,7 +2121,8 @@ impl App {
                     source,
                     error: e,
                 });
-                // Others may be updated, or a part of this one.
+                // An update that fails may have changed other plugins before, or a part of this
+                // one.
                 if is_update {
                     self.reload_plugins();
                 }

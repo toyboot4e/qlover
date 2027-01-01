@@ -80,7 +80,9 @@ impl History {
     }
 
     /// Remembers a change of the list of the dictionaries, given what the frontend calls it and the
-    /// dictionaries before it. One that changed nothing is not remembered.
+    /// dictionaries before it.
+    ///
+    /// One that changed nothing is not remembered.
     pub fn list_changed(
         &mut self,
         session: &Session,

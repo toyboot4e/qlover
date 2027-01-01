@@ -271,7 +271,8 @@ pub struct Session {
     broken: Vec<(DictionarySource, Arc<ConfigError>)>,
     /// Entries that were left out of the dictionaries as they were read.
     skipped: Vec<(DictionarySource, Skipped)>,
-    /// Entries of the dictionaries that the keyboard layout lacks keys for.
+    /// Entries of the dictionaries that the keyboard layout lacks keys for, or that do actions not
+    /// defined on this platform.
     untypable: Vec<(DictionarySource, Untypable)>,
     /// Where the files of the system in use are.
     files: SystemFiles,
@@ -392,7 +393,8 @@ impl Session {
             .collect();
     }
 
-    /// Returns which entries of a dictionary the keyboard layout lacks keys for, if any.
+    /// Returns which entries of a dictionary the keyboard layout lacks keys for, or which do
+    /// actions not defined on this platform, if any.
     pub fn untypable_entries(&self, source: &DictionarySource) -> Option<&Untypable> {
         let mut untypable = self.untypable.iter();
         untypable.find(|(s, _)| s == source).map(|(_, u)| u)
@@ -1117,7 +1119,9 @@ impl Session {
     }
 
     /// Renames the file of a dictionary of the profile, as [`Config::rename_dictionary`] does, and
-    /// returns the dictionary by its new name. The [`Engine`] goes on with it as it is.
+    /// returns the dictionary by its new name.
+    ///
+    /// The [`Engine`] goes on with it as it is.
     ///
     /// # Errors
     ///

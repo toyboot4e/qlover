@@ -432,7 +432,6 @@ fn a_click_on_a_key_changes_what_it_presses() {
     gui.click("Nothing (default)");
     assert_eq!(presses(&gui), None);
     gui.click("q presses S-");
-    // Picking the same one changes nothing.
     gui.click("S- (default)");
     assert!(!gui.app().session.keymaps().is_changed(Machine::Keyboard));
     gui.click("q presses S-");
@@ -658,7 +657,6 @@ fn a_lookup_finds_the_text_of_an_outline() {
         .get_by_role_and_label(Role::TextInput, "Outline starts with")
         .focus();
     gui.run();
-    // Strokes write their notation there.
     assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\"TKOG\"");
     gui.type_text("TKOG");
     assert_eq!(gui.app().lookup.outline, "TKOG");
@@ -4492,7 +4490,7 @@ fn the_menu_of_a_dictionary_takes_the_keys() {
     assert!(!gui.shows("Move down"));
 
     open(&mut gui, "c.json");
-    // The last one, around the start.
+    // The selection goes around from the first item to the last one, which removes the dictionary.
     gui.press(Key::ArrowDown);
     gui.press(Key::ArrowUp);
     assert_eq!(selected(&gui).unwrap(), "c.json");
@@ -4540,7 +4538,7 @@ fn changes_of_the_dictionaries_are_undone_and_redone(
 ) {
     let dir = directory();
     let (mut gui, _) = with_dictionaries(dir.path());
-    // The states, with those undone from `at` on.
+    // The dictionaries are in the state at `at`, and those after it are undone.
     let mut states = vec![gui.dictionaries()];
     let mut at = 0;
     for (kind, a, b) in steps {
@@ -4559,7 +4557,7 @@ fn changes_of_the_dictionaries_are_undone_and_redone(
                 } else if at > 0 {
                     at -= 1;
                 } else if gui.dictionaries() != states[0] {
-                    // What was done to set up the test.
+                    // Undo also reaches the changes that set up the test.
                     states.insert(0, gui.dictionaries());
                 }
                 prop_assert_eq!(&gui.dictionaries(), &states[at]);
@@ -5371,7 +5369,7 @@ fn the_controls_of_the_bar_are_equally_high() {
     });
     // The window and the bar are wider than any control.
     let controls = heights.filter(|r| r.width() < 400.0).collect::<Vec<_>>();
-    // The list, the switch, the connection and the button.
+    // These are at least the list, the switch, the connection and the button.
     assert!(controls.len() >= 4, "{controls:?}");
     for control in &controls {
         // The tab of the open settings goes down into their card.

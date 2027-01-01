@@ -38,7 +38,7 @@ fn first_up_reports_the_keys_held_at_the_first_release() {
 
 #[test]
 fn first_up_reports_again_after_a_new_press() {
-    // Rolling from one chord into the next without releasing every key.
+    // The keys roll from one chord into the next without all being released.
     assert_eq!(
         chords(ChordMode::FirstUp, &[0b011, 0b001, 0b101, 0b100, 0]),
         [0b011, 0b101]

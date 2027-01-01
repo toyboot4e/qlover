@@ -232,7 +232,8 @@ pub struct Engine {
     missing_keys: Vec<output::Key>,
     /// Actions that [`Engine::send`] told as missing since the actions changed.
     missing_actions: Vec<String>,
-    /// Whether [`Engine::count_untypable`] has yet to count for the dictionaries and the layout.
+    /// Whether [`Engine::count_untypable`] has yet to count for the dictionaries, the layout and
+    /// the actions.
     pub(crate) untypable_is_stale: bool,
     /// Turns the key states of [`Engine::update_keys`] into chords.
     ///
@@ -391,8 +392,10 @@ impl Engine {
         }
     }
 
-    /// Sets what `{@name}` does, which counts the entries that do actions not there anew, and tells
-    /// of them again.
+    /// Sets what `{@name}` does.
+    ///
+    /// If that changes, [`Engine::count_untypable`] counts again, and [`Engine::send`] tells again
+    /// of the actions that are not defined.
     pub fn set_actions(&mut self, actions: action::Actions) {
         if self.actions != actions {
             self.actions = actions;

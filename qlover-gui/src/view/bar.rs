@@ -111,7 +111,8 @@ fn window_buttons(ctx: &egui::Context) -> f32 {
 pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = BAR_ROW;
     let id = ui.scope_id().with("widths");
-    // As they were last drawn: the switch, and the button of the settings.
+    // The bar is laid out before the switch and the button of the settings are drawn, so this takes
+    // the widths that they last had.
     let last = ui.data(|d| d.get_temp::<[f32; 2]>(id)).unwrap_or_default();
     let mut widths = last;
     let buttons = window_buttons(ui.ctx());
@@ -595,7 +596,7 @@ pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
                 DeviceRow::Device(status) => {
                     ui.add_space(INDENT);
                     let color = health_color(ui, DeviceStatus::health(status));
-                    // As wide as the box of the others.
+                    // The dot takes as much space as the checkbox of the other rows.
                     let size = egui::Vec2::splat(ui.spacing().icon_width);
                     let (area, _) = ui.allocate_exact_size(size, Sense::hover());
                     ui.painter().circle_filled(area.center(), 4.0, color);

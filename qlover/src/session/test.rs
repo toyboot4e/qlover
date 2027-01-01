@@ -318,7 +318,7 @@ fn entries_go_to_the_first_enabled_file_and_translate_at_once() {
         session.add_entry(2, "KAT", " "),
         Err(EntryError::NoText)
     ));
-    // Builtin, disabled and missing.
+    // These are builtin, disabled and missing.
     for index in [0, 1, 3] {
         assert!(matches!(
             session.add_entry(index, "KAT", "a"),

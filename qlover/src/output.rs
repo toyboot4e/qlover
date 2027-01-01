@@ -184,7 +184,9 @@ pub trait Output {
     }
 
     /// Sets whether to type characters without a key by their code points, for an input method to
-    /// read. Backends that type them otherwise ignore it.
+    /// read.
+    ///
+    /// Backends that type them otherwise ignore it.
     fn set_unicode_input(&mut self, _on: bool) {}
 
     /// Returns the characters that the keyboard layout has keys for, or `None` if the backend types

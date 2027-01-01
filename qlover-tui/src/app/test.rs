@@ -989,7 +989,6 @@ fn profiles_are_copied_and_removed_by_keys() {
     assert_eq!(app.session.profile_name(), "default");
     assert_eq!(names(), ["default", "quiet"]);
 
-    // A taken name changes nothing.
     press(&mut app, KeyCode::Char('p'));
     press(&mut app, KeyCode::Char('n'));
     type_text(&mut app, "quiet");
@@ -1030,7 +1029,6 @@ fn profiles_are_renamed_and_moved_by_keys() {
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.window, Some(Window::Profiles { selected: 0 }));
 
-    // A blank name changes nothing.
     press(&mut app, KeyCode::Char('r'));
     for _ in 0.."default".len() {
         press(&mut app, KeyCode::Backspace);
@@ -1056,7 +1054,7 @@ fn devices_turn_on_and_off_in_their_window(
     let mut app = app(dir.path());
     app.devices = devices();
     press(&mut app, KeyCode::Char('i'));
-    // Plover HID, Gemini PR, its port and the keyboard.
+    // The kinds are Plover HID, Gemini PR and the keyboard.
     let (mut row, mut on) = (0, [true, false, false]);
     for key in keys {
         press(&mut app, key);

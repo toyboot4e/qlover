@@ -184,7 +184,8 @@ fn page_of(url: &str) -> Option<String> {
                 _ => return None,
             }
         }
-        // As in `git@github.com:user/repository`, unlike a path of Windows.
+        // This is for a form such as `git@github.com:user/repository`. A path of Windows can have a
+        // colon too.
         None => {
             let (host, path) = url.split_once(':')?;
             if !host.contains('@') || host.contains(['/', '\\']) {

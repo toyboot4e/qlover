@@ -397,7 +397,6 @@ pub(super) fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
                 layouts.into_iter().map(Setting::KeyboardLayout).collect()
             })
         }
-        // It heads the card of the board.
         Setting::Board(shape) => {
             draw_board_list(app, ui, shape);
         }
@@ -599,7 +598,8 @@ fn draw_number<N: egui::emath::Numeric>(
         }
     }
     if row.clicked() {
-        // As a click on the field does, so that what the user types replaces the number.
+        // The number is selected, as by a click on the field, so that what the user types replaces
+        // it.
         focus_field(ui, &field, &n.to_f64().to_string());
     }
     if field.has_focus() {

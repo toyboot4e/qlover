@@ -1299,7 +1299,7 @@ fn saved_dictionaries_keep_their_paths_in_any_order(
         .iter()
         .enumerate()
         .map(|(i, &enabled)| {
-            // Not how the file would be written anew, so that rewriting it shows.
+            // qlover would write these paths without `./`, so a rewrite shows.
             if enabled {
                 format!("{separator}\"./d{i}.json\"")
             } else {

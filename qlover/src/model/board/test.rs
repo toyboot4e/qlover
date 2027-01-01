@@ -288,7 +288,7 @@ fn rows_of_a_us_keyboard_are_staggered() {
         let row = board.keys.iter().filter(|k| k.place.y == y * KEY);
         row.map(|k| k.place.x).min().unwrap()
     };
-    // Quarters of a key.
+    // The places are in quarters of a key.
     assert_eq!([left(0), left(1), left(2), left(3)], [0, 2, 3, 5]);
 }
 
@@ -301,7 +301,7 @@ fn a_keyboard_shows_what_its_own_keys_press() {
         let keymap = DeviceKeymap::of(system.keyboard(), keys);
         draw(&Board::new(system.keyboard(), &keymap, shape))
     };
-    // As a Plover HID device does.
+    // The default keys show the same as those of a Plover HID device.
     for shape in BoardShape::ALL {
         assert_eq!(board(&keys, shape), drawn(&system, shape));
     }

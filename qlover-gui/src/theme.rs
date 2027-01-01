@@ -123,7 +123,7 @@ impl Palette {
         widgets.inactive.bg_fill = self.key;
         widgets.inactive.fg_stroke.color = self.text;
         widgets.inactive.bg_stroke = Stroke::new(1.0, self.control_border);
-        // Light enough to read the text on it.
+        // The text has to stay readable on it.
         let hovered = self.card.lerp_to_gamma(self.hover, 0.2);
         widgets.hovered.weak_bg_fill = hovered;
         widgets.hovered.bg_fill = hovered;

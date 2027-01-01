@@ -88,11 +88,11 @@ impl Tap {
             Key::AudioMute => (0x7F, false),
             Key::AudioRaiseVolume => (0x80, false),
             Key::AudioLowerVolume => (0x81, false),
-            // `International2`, `International4` and `International5`.
+            // The HID tables name these `International2`, `International4` and `International5`.
             Key::HiraganaKatakana => (0x88, false),
             Key::Henkan => (0x8A, false),
             Key::Muhenkan => (0x8B, false),
-            // `LANG1` to `LANG5`.
+            // The HID tables name these `LANG1` to `LANG5`.
             Key::Hangul => (0x90, false),
             Key::HangulHanja => (0x91, false),
             Key::Katakana => (0x92, false),
