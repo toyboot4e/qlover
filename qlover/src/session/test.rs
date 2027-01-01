@@ -1200,6 +1200,12 @@ fn untypable_entries_are_counted_again_after_changes() {
     );
     assert_eq!(count(&mut session, &mut engine), None);
 
+    let source = session.dictionaries()[1].source.clone();
+    let renamed = session.rename_dictionary(&source, "renamed.json").unwrap();
+    assert_eq!(count(&mut session, &mut engine), None);
+    let problem = session.dictionary_problem(&renamed);
+    assert_eq!(problem.map(|p| p.text), both);
+
     let change = session
         .set(Setting::UndoLevels(7.try_into().unwrap()))
         .unwrap();

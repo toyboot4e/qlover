@@ -1135,7 +1135,8 @@ impl Session {
         let of_list = self.dictionaries.iter_mut().map(|d| &mut d.source);
         let broken = self.broken.iter_mut().map(|(s, _)| s);
         let skipped = self.skipped.iter_mut().map(|(s, _)| s);
-        for old in of_list.chain(broken).chain(skipped) {
+        let untypable = self.untypable.iter_mut().map(|(s, _)| s);
+        for old in of_list.chain(broken).chain(skipped).chain(untypable) {
             if old == source {
                 *old = new.clone();
             }
