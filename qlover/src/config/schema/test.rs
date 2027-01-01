@@ -9,7 +9,11 @@ use test_strategy::proptest;
 
 use super::{CONFIG_LINE, split_line};
 use crate::{
-    config::{Config, ConfigFile, DictionaryConfig, DictionarySource, plugin::PluginFile},
+    config::{
+        Config, ConfigFile, DictionaryConfig, DictionarySource,
+        action::ActionConfig,
+        plugin::{PluginError, PluginFile},
+    },
     model::{
         board::file::{BoardFile, BoardFileError, DrawnKeyboard},
         systems::{data::SystemFile, test::ENGLISH_TOML},
@@ -28,6 +32,45 @@ impl JsonSchema for DictionarySource {
         json_schema!({
             "description": "Path of a file, `system:<path>` for one of the system, `plugin:<plugin>/<name>` for one of a plugin, `builtin:numbers` or `builtin:empty`.",
             "type": "string",
+        })
+    }
+}
+
+impl JsonSchema for ActionConfig {
+    fn schema_name() -> Cow<'static, str> {
+        "ActionConfig".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        let platforms = |value: Value| {
+            json!({
+                "type": "object",
+                "properties": { "linux": value, "windows": value, "macos": value },
+                "additionalProperties": false,
+            })
+        };
+        let keys = json!({
+            "description": "Keys to tap, as a key combination such as `control(c)`.",
+            "type": "string",
+        });
+        let command = json!({
+            "description": "Program and its arguments, run without a shell.",
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1,
+        });
+        json_schema!({
+            "description": "What `{@name}` does: keys, keys of each platform, or `run` a program, which only the configuration of the user can do.",
+            "anyOf": [
+                keys,
+                platforms(keys.clone()),
+                {
+                    "type": "object",
+                    "properties": { "run": { "anyOf": [command, platforms(command.clone())] } },
+                    "required": ["run"],
+                    "additionalProperties": false,
+                },
+            ],
         })
     }
 }
@@ -116,7 +159,11 @@ impl Kind {
     fn reads(self, text: &str) -> bool {
         match self {
             Self::Config => toml::from_str::<ConfigFile>(text).is_ok(),
-            Self::Plugin => PluginFile::from_toml(text).is_ok(),
+            // A schema cannot tell the names of keys.
+            Self::Plugin => matches!(
+                PluginFile::from_toml(text),
+                Ok(_) | Err(PluginError::Keys { .. })
+            ),
             Self::Board => matches!(
                 DrawnKeyboard::from_toml(text),
                 Ok(_) | Err(BoardFileError::Key(_))

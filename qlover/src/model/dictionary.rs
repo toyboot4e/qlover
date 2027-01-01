@@ -12,7 +12,7 @@ use serde::{
 use std::{borrow::Cow, fmt};
 
 use crate::model::{
-    formatting::writes_only,
+    formatting::{actions, writes_only},
     keys::{self, DigitNotation, StenoKeyboardLayout, Stroke},
 };
 
@@ -384,14 +384,22 @@ impl StenoDictionary {
         outlines.push(outline);
     }
 
-    /// _O(n)_ Counts the entries that write characters without a key, by a test of the characters
-    /// with one, or returns `None` if there are none.
+    /// _O(n)_ Counts the entries that write characters without a key or do actions that are not
+    /// there, by tests of the characters with a key and of the names of the actions, or returns
+    /// `None` if there are none.
     ///
     /// It leaves out what is spelled by banks of keys.
-    pub fn untypable(&self, has_key: impl Fn(char) -> bool) -> Option<Untypable> {
+    pub fn untypable(
+        &self,
+        has_key: impl Fn(char) -> bool,
+        has_action: impl Fn(&str) -> bool,
+    ) -> Option<Untypable> {
         let outputs = self.entries.values().chain(self.sustained.values());
         let texts = outputs.map(|Output::String(text)| text);
-        let mut found = texts.filter(|text| !writes_only(text, &has_key));
+        let can_type = |text: &&String| {
+            writes_only(text, &has_key) && actions(text).iter().all(|name| has_action(name))
+        };
+        let mut found = texts.filter(|text| !can_type(text));
         let first = found.next()?;
         let (count, example) = found.fold((1, first), |(n, least), text| (n + 1, least.min(text)));
         Some(Untypable {

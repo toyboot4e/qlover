@@ -316,7 +316,7 @@ impl KeyEvents for X11Output {
 
 impl Output for X11Output {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
-        Ok(output::tap_linux_keys(self, strokes)?)
+        Ok(output::tap_keys(self, strokes)?)
     }
 
     fn layout_chars(&self) -> Option<output::layout::LayoutChars> {
@@ -335,13 +335,9 @@ impl Output for X11Output {
 }
 
 /// Returns the keysym that a spare key gets for a [`Key`], or `None` if it gets none.
-///
-/// The keys that switch the input method get none, as [`tap_linux_keys`](output::tap_linux_keys)
-/// tells by the keyboard whether one toggles it.
 fn spare_keysym(key: Key) -> Option<u32> {
     match key {
         Key::Char(c) | Key::Press(c) => char_to_keysym(c),
-        Key::ImeOn | Key::ImeOff => None,
         key => key.keysym(),
     }
 }

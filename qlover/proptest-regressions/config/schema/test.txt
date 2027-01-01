@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7d5b8903dfcf0437e2a7555efef83598371a2210f9b45f0467e1586c599912df # shrinks to input = _SchemasAgreeWithTheReadersArgs { kind: Plugin, path: [Index(7378697629483820647), Index(0)], new: Some(String("word")) }

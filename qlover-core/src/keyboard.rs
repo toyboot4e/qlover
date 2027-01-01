@@ -164,7 +164,7 @@ impl<'a> Keyboard<'a> {
 
 /// Returns the [`Event`]s of an [`OutputCommand`].
 ///
-/// A key combination that does not parse does nothing.
+/// A key combination that does not parse, and an action, do nothing.
 pub fn events(command: OutputCommand) -> Vec<Event> {
     let typed = |text: String| {
         let taps = text.chars().map(|c| (char_key(c), Modifiers::empty()));
@@ -177,6 +177,8 @@ pub fn events(command: OutputCommand) -> Vec<Event> {
         OutputCommand::Text(text) | OutputCommand::Type(text) => typed(text),
         OutputCommand::KeyCombo(combo) => key_combo::parse(&combo).unwrap_or_default(),
         OutputCommand::Command(name) => return alloc::vec![Event::Command(name)],
+        // Keyboards have no configuration to find the keys in.
+        OutputCommand::Action(_) => return Vec::new(),
     };
     let event = |(key, modifiers)| match (Tap::of(key, modifiers), key) {
         (Some(tap), _) => Some(Event::Tap(tap)),

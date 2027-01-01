@@ -360,7 +360,6 @@ impl KeyEvents for UinputOutput {
                 _ => return None,
             },
             Key::KeypadEnter => KeyCode::KEY_KPENTER,
-            Key::ImeOn => KeyCode::KEY_HIRAGANA,
             Key::Char(c) | Key::Press(c) => return self.keys.chars.get(&c).copied(),
             key => return Some((*self.keys.keysyms.get(&key.keysym()?)?, Level::PLAIN)),
         };
@@ -398,9 +397,9 @@ impl Output for UinputOutput {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
         if self.has_unicode_input() {
             let spelled = self.spell_missing(strokes);
-            return Ok(output::tap_linux_keys(self, &spelled)?);
+            return Ok(output::tap_keys(self, &spelled)?);
         }
-        Ok(output::tap_linux_keys(self, strokes)?)
+        Ok(output::tap_keys(self, strokes)?)
     }
 
     fn layout_chars(&self) -> Option<layout::LayoutChars> {

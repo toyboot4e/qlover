@@ -165,7 +165,7 @@ fn apply(text: &mut String, commands: &[OutputCommand]) {
                 *text = text.chars().take(len - n).collect();
             }
             OutputCommand::Text(s) | OutputCommand::Type(s) => text.push_str(s),
-            OutputCommand::KeyCombo(_) | OutputCommand::Command(_) => {}
+            OutputCommand::KeyCombo(_) | OutputCommand::Command(_) | OutputCommand::Action(_) => {}
         }
     }
 }
@@ -545,6 +545,7 @@ fn to_plover_json(commands: &[OutputCommand]) -> Value {
             OutputCommand::Text(s) | OutputCommand::Type(s) => json!(["s", s]),
             OutputCommand::KeyCombo(combo) => json!(["c", combo]),
             OutputCommand::Command(command) => json!(["e", command]),
+            OutputCommand::Action(name) => json!(["a", name]),
         })
         .collect()
 }

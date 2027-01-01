@@ -14,7 +14,9 @@ fn apply(text: &str, commands: &[OutputCommand]) -> String {
         match command {
             OutputCommand::Backspace(n) => chars.truncate(chars.len().checked_sub(*n).unwrap()),
             OutputCommand::Text(s) | OutputCommand::Type(s) => chars.extend(s.chars()),
-            OutputCommand::KeyCombo(_) | OutputCommand::Command(_) => chars.push('|'),
+            OutputCommand::KeyCombo(_) | OutputCommand::Command(_) | OutputCommand::Action(_) => {
+                chars.push('|');
+            }
         }
     }
     chars.into_iter().collect()

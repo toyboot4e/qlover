@@ -69,20 +69,17 @@ fn keys_without_characters_are_found_by_their_keysyms() {
         keys.named.get(&Key::ZenkakuHankaku),
         Some(&(MIN_KEYCODE + 1))
     );
-    assert_eq!(keys.named.get(&Key::ImeOff), Some(&(MIN_KEYCODE + 1)));
     assert_eq!(keys.named.get(&Key::Muhenkan), None);
     assert_eq!(keys.spares.len(), 1);
 }
 
 #[test]
-fn spare_keys_take_any_key_but_those_of_the_input_method() {
+fn spare_keys_take_characters_and_keys_without_them() {
     assert_eq!(spare_keysym(Key::Char('a')), Some(u32::from('a')));
     assert_eq!(spare_keysym(Key::Press('あ')), Some(0x0100_3042));
     assert_eq!(spare_keysym(Key::Char('\u{7}')), None);
     assert_eq!(spare_keysym(Key::Henkan), Some(0xFF23));
     assert_eq!(spare_keysym(Key::AudioMute), Some(0x1008_FF12));
-    assert_eq!(spare_keysym(Key::ImeOn), None);
-    assert_eq!(spare_keysym(Key::ImeOff), None);
 }
 
 /// Checks that a spare key given a key without a character keeps it when the mapping is read

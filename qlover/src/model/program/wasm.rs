@@ -40,7 +40,7 @@ use crate::model::{
 };
 
 /// Version of the interface between qlover and programs.
-pub const ABI: i32 = 1;
+pub const ABI: i32 = 2;
 
 /// Fuel for a call, about one unit for each instruction, which lasts about a second.
 const FUEL: u64 = 500_000_000;

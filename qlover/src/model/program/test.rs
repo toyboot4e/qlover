@@ -127,7 +127,7 @@ fn apply(text: &mut String, commands: &[OutputCommand]) {
                 *text = text.chars().take(len - n).collect();
             }
             OutputCommand::Text(s) | OutputCommand::Type(s) => text.push_str(s),
-            OutputCommand::KeyCombo(_) | OutputCommand::Command(_) => {}
+            OutputCommand::KeyCombo(_) | OutputCommand::Command(_) | OutputCommand::Action(_) => {}
         }
     }
 }

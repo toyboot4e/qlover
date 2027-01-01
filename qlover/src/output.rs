@@ -62,10 +62,9 @@ impl PlatformError {
 ///
 /// A key combination that does not parse, and a command that is no
 /// [`EngineRequest`](crate::EngineRequest), are skipped with a warning. The requests are left to
-/// the frontend.
+/// the frontend, and actions to [`Engine::send`](crate::Engine::send).
 ///
-/// With a delay, it waits after each key, for applications that miss keys typed too fast. Keys that
-/// share held modifiers go together, so that the modifiers stay down between them.
+/// With a delay, it waits after each key, as [`tap`] does.
 ///
 /// Returns the keys that the backend cannot type, as [`Output::send_keys`] does.
 ///
@@ -105,13 +104,32 @@ pub fn send(
                     log::warn!("skipping command {name:?}: not supported");
                 }
             }
+            OutputCommand::Action(_) => {}
         }
     }
+    tap(output, &keys, delay)
+}
+
+/// Taps keys with an [`Output`] backend.
+///
+/// With a delay, it waits after each key, for applications that miss keys typed too fast. Keys that
+/// share held modifiers go together, so that the modifiers stay down between them.
+///
+/// Returns the keys that the backend cannot type, as [`Output::send_keys`] does.
+///
+/// # Errors
+///
+/// Returns a [`PlatformError`] if the backend fails to send a key.
+pub fn tap(
+    output: &mut dyn Output,
+    keys: &[(Key, Modifiers)],
+    delay: Duration,
+) -> Result<Vec<Key>> {
     if keys.is_empty() {
         return Ok(Vec::new());
     }
     if delay.is_zero() {
-        return output.send_keys(&keys);
+        return output.send_keys(keys);
     }
     let mut missing = Vec::new();
     for group in keys.chunk_by(|a, b| a.1 == b.1 && !a.1.is_empty()) {
@@ -297,34 +315,6 @@ pub(crate) fn tap_keys<K: KeyEvents>(
     change_modifiers(keys, held, Modifiers::empty())?;
     keys.flush()?;
     Ok(missing)
-}
-
-/// Taps keys as [`tap_keys`] does, on Linux, where the key of [`Key::ImeOff`] is a toggle.
-///
-/// It turns the input method off only after [`Key::ImeOn`], which is not tapped if the keyboard
-/// layout has no key to go off again.
-///
-/// # Errors
-///
-/// Returns the first error of the backend.
-#[cfg(any(test, target_os = "linux"))]
-#[cfg_attr(
-    not(target_os = "linux"),
-    allow(dead_code, reason = "only the Linux backends use it")
-)]
-fn tap_linux_keys<K: KeyEvents>(
-    keys: &mut K,
-    strokes: &[(Key, Modifiers)],
-) -> std::result::Result<Vec<Key>, K::Error> {
-    let has_off = keys.key_code(Key::ImeOff, Modifiers::empty()).is_some();
-    let strokes = strokes
-        .iter()
-        .flat_map(|&stroke| {
-            let on = (stroke.0 == Key::ImeOff && has_off).then_some((Key::ImeOn, stroke.1));
-            on.into_iter().chain([stroke])
-        })
-        .collect::<Vec<_>>();
-    tap_keys(keys, &strokes)
 }
 
 /// Releases the modifiers held only in the first [`Modifiers`] and presses those only in the

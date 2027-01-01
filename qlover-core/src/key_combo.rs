@@ -2,8 +2,7 @@
 //!
 //! A combination lists keys separated by spaces. A key followed by `(…)` is held while the keys
 //! inside are pressed, as in `control(shift(a) b)`. Names are X11 keysym names in any case, such as
-//! `Henkan_Mode` and `XF86AudioMute`, and `ime_on` and `ime_off` for the keys that switch the
-//! Japanese input method.
+//! `Henkan_Mode` and `XF86AudioMute`.
 
 #[cfg(test)]
 mod test;
@@ -94,8 +93,7 @@ fn modifier(name: &str) -> Option<Modifiers> {
     })
 }
 
-/// Lowercase X11 names of the keys that type no character, but the function keys, and `ime_on` and
-/// `ime_off`.
+/// Lowercase X11 names of the keys that type no character, but the function keys.
 const KEY_NAMES: &[(&str, Key)] = &[
     ("backspace", Key::Backspace),
     ("return", Key::Return),
@@ -155,8 +153,6 @@ const KEY_NAMES: &[(&str, Key)] = &[
     ("eisu_toggle", Key::EisuToggle),
     ("hangul", Key::Hangul),
     ("hangul_hanja", Key::HangulHanja),
-    ("ime_on", Key::ImeOn),
-    ("ime_off", Key::ImeOff),
 ];
 
 /// Looks up the [`Key`] of a lowercase name.

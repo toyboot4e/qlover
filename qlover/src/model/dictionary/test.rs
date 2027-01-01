@@ -580,3 +580,27 @@ fn entries_that_do_not_fit_are_counted() {
     let other = r#"[{"keys": "T-", "outputs": {"T": "t"}}, {"keys": "Q-", "outputs": {"Q": "q"}}]"#;
     assert_eq!(banks(other), Some((2, 2, "Q-".to_owned())));
 }
+
+#[test]
+fn entries_that_do_actions_not_there_are_not_typable() {
+    let entries = [("A", "a{@on}"), ("B", "b"), ("C", "{@off}"), ("D", "é")];
+    let dict = StenoDictionary::new(
+        entries
+            .into_iter()
+            .map(|(steno, text)| (outline(steno), Output::String(text.to_owned())))
+            .collect(),
+    );
+    let count = |has_key: fn(char) -> bool, has_action: fn(&str) -> bool| {
+        dict.untypable(has_key, has_action)
+            .map(|u| (u.count, u.example))
+    };
+    assert_eq!(count(|_| true, |_| true), None);
+    assert_eq!(
+        count(|_| true, |name| name == "on"),
+        Some((1, "{@off}".to_owned()))
+    );
+    assert_eq!(
+        count(|c| c.is_ascii(), |_| false),
+        Some((3, "a{@on}".to_owned()))
+    );
+}

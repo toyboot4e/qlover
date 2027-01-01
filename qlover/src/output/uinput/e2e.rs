@@ -83,7 +83,7 @@ fn types_strokes_with_the_virtual_keyboard() {
 
 #[test]
 #[ignore = "reads the keyboard layouts of the system"]
-fn only_a_japanese_layout_turns_input_methods_off() {
+fn keys_without_characters_are_found_by_their_keysyms() {
     let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
     let flags = xkb::KEYMAP_COMPILE_NO_FLAGS;
     let keymap = |layout| {
@@ -92,8 +92,11 @@ fn only_a_japanese_layout_turns_input_methods_off() {
     };
     let (us, jp) = (keymap("us"), keymap("jp"));
     let key = |keys: &Keys, key: Key| keys.keysyms.get(&key.keysym().unwrap()).copied();
-    assert_eq!(key(&us, Key::ImeOff), None);
-    assert_eq!(key(&jp, Key::ImeOff), Some(KeyCode::KEY_GRAVE.code()));
+    assert_eq!(key(&us, Key::ZenkakuHankaku), None);
+    assert_eq!(
+        key(&jp, Key::ZenkakuHankaku),
+        Some(KeyCode::KEY_GRAVE.code())
+    );
     assert_eq!(key(&jp, Key::Henkan), Some(KeyCode::KEY_HENKAN.code()));
     assert_eq!(key(&jp, Key::Muhenkan), Some(KeyCode::KEY_MUHENKAN.code()));
     assert_eq!(key(&us, Key::AudioMute), Some(KeyCode::KEY_MUTE.code()));

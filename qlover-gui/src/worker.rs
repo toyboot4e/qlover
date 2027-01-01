@@ -132,7 +132,7 @@ impl Worker {
         if let EngineCommand::Translated { output, .. } = &command {
             if let Some(backend) = &mut self.output {
                 let failure = match self.engine.send(backend.as_mut(), output) {
-                    Ok(missing) => output::describe_missing(&missing),
+                    Ok(missing) => missing.describe(),
                     Err(e) => Some(format!("failed to type: {e}")),
                 };
                 events.extend(failure.map(Event::OutputFailed));

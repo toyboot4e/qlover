@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -16,6 +17,7 @@ use super::{
     schema::split_line,
     xdg_dir,
 };
+use crate::action::Action;
 use crate::cli::{Args, ConfigLocation, Report};
 use crate::input::{
     DeviceInfo, Machine,
@@ -31,6 +33,7 @@ use crate::model::{
         test::{ENGLISH_TOML, english},
     },
 };
+use crate::output::{Key, Modifiers};
 
 /// Returns the path of a file in `testdata`.
 pub(crate) fn testdata(name: &str) -> PathBuf {
@@ -241,6 +244,47 @@ fn a_system_is_found_with_the_user_first(
     }
 }
 
+/// Checks that the actions of the configuration win over those of the plugin of the system, and
+/// that those of other plugins are not there.
+#[test]
+fn actions_are_those_of_the_user_and_of_the_plugin_of_the_system() {
+    let elsewhere = if cfg!(windows) { "linux" } else { "windows" };
+    let (dir, path) = write_config(&format!(
+        "[profiles.default]\nsystem = \"p/mine\"\n\n[actions]\nb = \"Muhenkan\"\n\
+         c = {{ run = [\"true\"] }}\nd = {{ macos = \"a\", windows = \"a\", linux = \"a\" }}\n\
+         e = {{ run = {{ {elsewhere} = [\"true\"] }} }}\nf = \"nokey\"\n",
+    ));
+    write_plugin(&dir.path().join("plugins/p"));
+    let plugin = dir.path().join("plugins/p/plugin.toml");
+    let mut toml = fs::read_to_string(&plugin).unwrap();
+    toml += "\n[actions]\na = \"Hangul\"\nb = \"Henkan\"\ne = \"Kanji\"\n";
+    fs::write(&plugin, toml).unwrap();
+    write_plugin(&dir.path().join("plugins/other"));
+    let other = dir.path().join("plugins/other/plugin.toml");
+    let mut toml = fs::read_to_string(&other).unwrap();
+    toml += "\n[actions]\nz = \"Hangul\"\n";
+    fs::write(&other, toml).unwrap();
+
+    let mut config = Config::load(Some(&path)).unwrap();
+    let problems = config.take_problems();
+    let is_f =
+        |p: &Arc<ConfigError>| matches!(&**p, ConfigError::Action { name, .. } if name == "f");
+    assert!(
+        matches!(problems.as_slice(), [p] if is_f(p)),
+        "{problems:?}"
+    );
+    let actions = config.actions(&config.profile("default").unwrap());
+    let keys = |key| Action::Keys(vec![(key, Modifiers::empty())]);
+    let mut names = actions.keys().map(String::as_str).collect::<Vec<_>>();
+    names.sort_unstable();
+    // The configuration has `e` do nothing here, in place of what the plugin has it do.
+    assert_eq!(names, ["a", "b", "c", "d"]);
+    assert_eq!(actions["a"], keys(Key::Hangul));
+    assert_eq!(actions["b"], keys(Key::Muhenkan));
+    assert_eq!(actions["c"], Action::Run(vec!["true".into()]));
+    assert_eq!(actions["d"], keys(Key::Char('a')));
+}
+
 #[test]
 fn a_system_is_found_by_the_name_in_its_file() {
     let (dir, path) = write_config("");
@@ -383,7 +427,7 @@ fn a_system_comes_with_its_program() {
     assert_eq!(config.check(None).len(), 1);
     let program = r#"(module
         (memory (export "memory") 1)
-        (func (export "qlover_abi") (result i32) (i32.const 1))
+        (func (export "qlover_abi") (result i32) (i32.const 2))
         (func (export "qlover_alloc") (param i32) (result i32) (i32.const 0))
         (func (export "qlover_translate") (param i32 i32) (result i64) (i64.const 0)))"#;
     fs::write(&module, wat::parse_str(program).unwrap()).unwrap();

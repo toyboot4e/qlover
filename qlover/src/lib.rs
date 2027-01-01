@@ -9,6 +9,7 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+pub mod action;
 pub mod cli;
 pub mod config;
 pub mod input;
@@ -187,6 +188,31 @@ impl Connection {
     }
 }
 
+/// What [`Engine::send`] could not do.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Missing {
+    /// Keys that the keyboard layout lacks.
+    pub keys: Vec<output::Key>,
+    /// Actions that are not defined on this platform.
+    pub actions: Vec<String>,
+}
+
+impl Missing {
+    /// Describes what could not be done, or returns `None` if nothing.
+    pub fn describe(&self) -> Option<String> {
+        let actions = (!self.actions.is_empty()).then(|| {
+            let names = self.actions.iter().map(|name| format!("{{@{name}}}"));
+            format!(
+                "cannot do {}: no such action here",
+                names.collect::<Vec<_>>().join(" ")
+            )
+        });
+        let parts = [output::describe_missing(&self.keys), actions];
+        let parts = parts.into_iter().flatten().collect::<Vec<_>>();
+        (!parts.is_empty()).then(|| parts.join("; "))
+    }
+}
+
 /// Steno engine that turns the chords of devices into [`EngineCommand`]s.
 pub struct Engine {
     /// Dictionaries that translate outlines.
@@ -200,8 +226,12 @@ pub struct Engine {
     /// Whether to type characters without a key by their code points, for
     /// [`Output::set_unicode_input`](output::Output::set_unicode_input).
     pub unicode_input: bool,
+    /// What `{@name}` does, by the names of the actions.
+    actions: action::Actions,
     /// Keys that [`Engine::send`] told as missing since the keyboard layout changed.
     missing_keys: Vec<output::Key>,
+    /// Actions that [`Engine::send`] told as missing since the actions changed.
+    missing_actions: Vec<String>,
     /// Whether [`Engine::count_untypable`] has yet to count for the dictionaries and the layout.
     pub(crate) untypable_is_stale: bool,
     /// Turns the key states of [`Engine::update_keys`] into chords.
@@ -254,7 +284,9 @@ impl Engine {
             key_delay: std::time::Duration::ZERO,
             keyboard_layout: None,
             unicode_input: false,
+            actions: action::Actions::new(),
             missing_keys: Vec::new(),
+            missing_actions: Vec::new(),
             untypable_is_stale: true,
             chords: ChordDetector::new(mode),
             log: StrokeLog::default(),
@@ -282,11 +314,13 @@ impl Engine {
         }
     }
 
-    /// Types edits with a backend, by the keyboard layout and with the delay of the settings.
+    /// Types edits with a backend, by the keyboard layout and with the delay of the settings, and
+    /// does their actions in turn.
     ///
-    /// Returns the keys that the layout lacks, for [`output::describe_missing`], but each only once
-    /// until the layout changes. [`Key::Press`](output::Key::Press) is returned as
-    /// [`Key::Char`](output::Key::Char).
+    /// Returns the keys that the layout lacks, but each only once until the layout changes, and the
+    /// actions that are not defined on this platform, each once until the actions change.
+    /// [`Key::Press`](output::Key::Press) is returned as [`Key::Char`](output::Key::Char). A program
+    /// of an action that does not start is skipped with a warning.
     ///
     /// # Errors
     ///
@@ -296,9 +330,24 @@ impl Engine {
         &mut self,
         backend: &mut dyn output::Output,
         edits: &[OutputCommand],
-    ) -> output::Result<Vec<output::Key>> {
+    ) -> output::Result<Missing> {
         self.configure(backend)?;
-        let missing = output::send(backend, edits, self.key_delay)?;
+        let mut missing = Vec::new();
+        let mut actions = Vec::new();
+        let is_action = |edit: &OutputCommand| matches!(edit, OutputCommand::Action(_));
+        for part in edits.split_inclusive(is_action) {
+            missing.extend(output::send(backend, part, self.key_delay)?);
+            if let Some(OutputCommand::Action(name)) = part.last() {
+                match self.act(backend, name)? {
+                    Some(keys) => missing.extend(keys),
+                    None if !self.missing_actions.contains(name) => {
+                        self.missing_actions.push(name.clone());
+                        actions.push(name.clone());
+                    }
+                    None => {}
+                }
+            }
+        }
         let told = &mut self.missing_keys;
         let first = told.len();
         for key in missing {
@@ -310,7 +359,46 @@ impl Engine {
                 told.push(key);
             }
         }
-        Ok(told[first..].to_vec())
+        Ok(Missing {
+            keys: told[first..].to_vec(),
+            actions,
+        })
+    }
+
+    /// Does an action by its name, and returns the keys that the backend cannot type, or `None` if
+    /// there is no such action.
+    fn act(
+        &self,
+        backend: &mut dyn output::Output,
+        name: &str,
+    ) -> output::Result<Option<Vec<output::Key>>> {
+        match self.actions.get(name) {
+            Some(action::Action::Keys(keys)) => {
+                output::tap(backend, keys, self.key_delay).map(Some)
+            }
+            #[cfg(not(target_family = "wasm"))]
+            Some(action::Action::Run(command)) => {
+                if let [program, args @ ..] = command.as_slice()
+                    && let Err(e) = action::run(program, args)
+                {
+                    log::warn!("skipping action {name:?}: cannot run {program}: {e}");
+                }
+                Ok(Some(Vec::new()))
+            }
+            #[cfg(target_family = "wasm")]
+            Some(action::Action::Run(_)) => Ok(Some(Vec::new())),
+            None => Ok(None),
+        }
+    }
+
+    /// Sets what `{@name}` does, which counts the entries that do actions not there anew, and tells
+    /// of them again.
+    pub fn set_actions(&mut self, actions: action::Actions) {
+        if self.actions != actions {
+            self.actions = actions;
+            self.missing_actions.clear();
+            self.untypable_is_stale = true;
+        }
     }
 
     /// Sets how a backend types, by the settings.
@@ -324,10 +412,10 @@ impl Engine {
     }
 
     /// Counts the entries of each dictionary that a backend lacks keys for, by the keyboard layout
-    /// of the settings.
+    /// of the settings, or that do actions not defined on this platform.
     ///
-    /// Returns `None` if nothing changed since the last time. Nothing is counted if the backend
-    /// types any character, or if there is no such layout.
+    /// Returns `None` if nothing changed since the last time. Characters count for nothing if the
+    /// backend types any character, or if there is no such layout.
     pub fn count_untypable(
         &mut self,
         backend: &mut dyn output::Output,
@@ -337,11 +425,11 @@ impl Engine {
         }
         let configured = self.configure(backend);
         self.untypable_is_stale = false;
-        let Some(chars) = configured.ok().and_then(|()| backend.layout_chars()) else {
-            return Some(Vec::new());
-        };
+        let chars = configured.ok().and_then(|()| backend.layout_chars());
+        let has_key = |c| chars.as_ref().is_none_or(|chars| chars.contains(c));
+        let has_action = |name: &str| self.actions.contains_key(name);
         let dicts = self.dictionaries().stack.iter();
-        Some(dicts.map(|d| d.untypable(|c| chars.contains(c))).collect())
+        Some(dicts.map(|d| d.untypable(has_key, has_action)).collect())
     }
 
     /// Returns whether translations are typed.

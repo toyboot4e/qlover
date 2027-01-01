@@ -93,8 +93,8 @@ impl Tap {
             Key::Henkan => (0x8A, false),
             Key::Muhenkan => (0x8B, false),
             // `LANG1` to `LANG5`.
-            Key::ImeOn | Key::Hangul => (0x90, false),
-            Key::ImeOff | Key::HangulHanja => (0x91, false),
+            Key::Hangul => (0x90, false),
+            Key::HangulHanja => (0x91, false),
             Key::Katakana => (0x92, false),
             Key::Hiragana => (0x93, false),
             Key::ZenkakuHankaku => (0x94, false),

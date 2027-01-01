@@ -20,6 +20,9 @@
 //! `dictionaries` has dictionaries for any system with their keys, by their names. A profile names
 //! one as `plugin:<plugin>/<name>`.
 //!
+//! `actions` are keys that `{@name}` taps in the systems of the plugin, as [`ActionConfig`] reads
+//! them, but never programs to run, which only the configuration of the user can have.
+//!
 //! `sources` are git repositories with files that the others name as `<source>:<path>`, so that a
 //! plugin needs no copy of them. [`PluginCommand`] fetches them into `sources/<source>` in the
 //! folder. `rev` is a full commit hash. One that is `optional` is fetched only when the user asks
@@ -45,7 +48,7 @@ use std::{
 use serde::Deserialize;
 use thiserror::Error;
 
-use super::{ConfigError, PluginsDir};
+use super::{ConfigError, PluginsDir, action::ActionConfig};
 use crate::model::systems::data::PluginDictionary;
 
 /// Name of the file that defines a plugin in its folder.
@@ -69,6 +72,18 @@ pub enum PluginError {
     /// The commit of a source is not a full hash.
     #[error("{0:?} is not a full commit hash")]
     Rev(String),
+    /// The keys of an action do not parse.
+    #[error("action {action:?} has keys that do not parse")]
+    Keys {
+        /// Name of the action.
+        action: String,
+        /// What is wrong with the keys.
+        #[source]
+        source: crate::output::key_combo::KeyComboError,
+    },
+    /// An action runs a program, which only the configuration of the user can do.
+    #[error("action {0:?} runs a program, which only the configuration of the user can do")]
+    Run(String),
 }
 
 /// Contents of `plugin.toml`.
@@ -85,6 +100,9 @@ pub(super) struct PluginFile {
     /// Sources by their names.
     #[serde(default)]
     sources: BTreeMap<String, Source>,
+    /// Actions of its systems by their names.
+    #[serde(default)]
+    actions: BTreeMap<String, ActionConfig>,
 }
 
 /// Git repository with files for the systems and dictionaries of a plugin.
@@ -128,6 +146,8 @@ pub struct Plugin {
     dictionaries: BTreeMap<String, String>,
     /// Sources by their names.
     sources: BTreeMap<String, Source>,
+    /// Actions of its systems by their names.
+    pub(super) actions: BTreeMap<String, ActionConfig>,
     /// Names of the sources that were there when the plugin was read.
     fetched: HashSet<String>,
     /// Web page of the repository that it was cloned from.
@@ -205,6 +225,7 @@ impl Plugin {
             systems: file.systems,
             dictionaries: file.dictionaries,
             sources: file.sources,
+            actions: file.actions,
         })
     }
 
@@ -307,6 +328,15 @@ impl PluginFile {
             if !is_hash {
                 return Err(PluginError::Rev(source.rev.clone()));
             }
+        }
+        for (name, action) in &file.actions {
+            if action.runs() {
+                return Err(PluginError::Run(name.clone()));
+            }
+            action.check().map_err(|source| PluginError::Keys {
+                action: name.clone(),
+                source,
+            })?;
         }
         Ok(file)
     }

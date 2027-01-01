@@ -36,6 +36,25 @@ fn invalid_plugins_are_errors() {
 }
 
 #[test]
+fn plugins_have_actions_of_keys_but_run_no_programs() {
+    let keys = "[actions]\nime_on = { linux = \"Hangul\", macos = \"Hiragana\" }\n";
+    let file = PluginFile::from_toml(keys).unwrap();
+    assert_eq!(file.actions.keys().collect::<Vec<_>>(), ["ime_on"]);
+    for run in [
+        "[actions]\nlock = { run = [\"loginctl\", \"lock-session\"] }\n",
+        "[actions]\nlock = { run = { linux = [\"loginctl\"] } }\n",
+    ] {
+        let read = PluginFile::from_toml(run);
+        assert!(
+            matches!(read, Err(PluginError::Run(name)) if name == "lock"),
+            "{run}"
+        );
+    }
+    let bad = PluginFile::from_toml("[actions]\nime_on = { macos = \"nokey\" }\n");
+    assert!(matches!(bad, Err(PluginError::Keys { action, .. }) if action == "ime_on"));
+}
+
+#[test]
 fn what_cannot_be_read_does_not_hide_the_other_plugins() {
     let dir = tempfile::tempdir().unwrap();
     let plugins = dir.path().join("plugins");

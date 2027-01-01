@@ -25,7 +25,6 @@ fn event_flags_maps_each_modifier() {
 fn named_keys_have_keycodes_of_their_own() {
     let keycodes = Key::NAMED
         .iter()
-        .filter(|&&key| !matches!(key, Key::ImeOn | Key::ImeOff))
         .filter_map(|&key| named_keycode(key))
         .collect::<Vec<_>>();
     let distinct = keycodes.iter().collect::<std::collections::BTreeSet<_>>();
@@ -34,7 +33,7 @@ fn named_keys_have_keycodes_of_their_own() {
     assert_eq!(named_keycode(Key::F(12)), Some(KeyCode::F12));
     assert_eq!(named_keycode(Key::F(20)), Some(0x5A));
     assert_eq!(named_keycode(Key::Keypad('0')), Some(0x52));
-    assert_eq!(named_keycode(Key::ImeOn), named_keycode(Key::Hiragana));
+    assert_eq!(named_keycode(Key::Hiragana), Some(JIS_KANA));
     assert_eq!(named_keycode(Key::F(0)), None);
     assert_eq!(named_keycode(Key::F(21)), None);
     assert_eq!(named_keycode(Key::Keypad('x')), None);

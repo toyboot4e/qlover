@@ -42,6 +42,7 @@ fn only_written_text_is_tested() {
         "a",
         "{^a}",
         "{#x}",
+        "{@x}",
         "{PLOVER:x}",
         "{=x/a/b}",
         "{-|}",

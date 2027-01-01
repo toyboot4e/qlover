@@ -81,6 +81,7 @@ impl Typist {
             Keys::Text(text) => OutputCommand::Text(text),
             Keys::Type(text) => OutputCommand::Type(text),
             Keys::Press(combo) => OutputCommand::KeyCombo(combo),
+            Keys::Action(name) => OutputCommand::Action(name),
         }));
         if !end {
             let typed = request.text.chars().count().saturating_sub(reply.held);

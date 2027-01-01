@@ -107,10 +107,8 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
 ## Added
 
 - `{:erase:<n>}` erases the last characters and attaches the next text, for the programs of systems. Undo restores them.
-- `{#ime_on}` and `{#ime_off}` press the keys that switch the input method: `かな` and `英数` on macOS, `VK_IME_ON` and
-  `VK_IME_OFF` on Windows. On Linux they press `Hiragana`, and then `Zenkaku_Hankaku` to turn it off, which only
-  Japanese keyboard layouts have. They are a guess for Japanese input methods, tested only with IBus and Mozc and with
-  the input method of Windows, and may do otherwise with others, whose keys their settings decide.
+- `{@name}` does an action: keys that a plugin has for each platform, or keys or a program of the configuration. See
+  [plugins.md](plugins.md#actions) and [config.md](config.md#actions).
 - Key names of the keys that Windows and macOS have, such as `Henkan_Mode`, `KP_Add` and `F24`, where Plover has only
   some of them there.
 

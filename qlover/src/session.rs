@@ -66,6 +66,8 @@ pub struct Settings {
     pub keyboard_layout: Option<String>,
     /// Whether characters without a key are typed by their code points.
     pub unicode_input: bool,
+    /// What `{@name}` does, apart, as a change of the session carries the settings.
+    pub actions: Box<crate::action::Actions>,
     /// What to log and where.
     pub log: LogOptions,
 }
@@ -86,6 +88,7 @@ impl Settings {
             key_delay: Duration::from_millis(profile.key_delay_ms),
             keyboard_layout: profile.keyboard_layout.clone(),
             unicode_input: profile.unicode_input,
+            actions: Box::new(config.actions(profile)),
             log: profile.log_options(config.dir()),
         }
     }
@@ -103,6 +106,7 @@ impl Settings {
         engine.key_delay = self.key_delay;
         engine.keyboard_layout = self.keyboard_layout;
         engine.unicode_input = self.unicode_input;
+        engine.set_actions(*self.actions);
         engine.log.set_options(self.log);
     }
 }

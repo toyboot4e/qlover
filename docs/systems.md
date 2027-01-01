@@ -106,7 +106,7 @@ Qlover asks the program for a stroke that no dictionary translates, so that the 
 
 The program also learns whether its own text is right before the cursor, and whether there is anything to undo. It keeps nothing itself: the same request has the same answer.
 
-Two functions are optional. One turns the text to type into keys, as an input method reads keys and not text, and can hold back the end of it until more follows. The other finds the outlines of a text.
+Two functions are optional. One turns the text to type into keys, as an input method reads keys and not text, and can hold back the end of it until more follows, and can do [actions](plugins.md#actions) in between. The other finds the outlines of a text.
 
 Requests and replies are JSON. [`wasm.rs`](../qlover/src/model/program/wasm.rs) lists the functions, and [`program.rs`](../qlover-core/src/program.rs) the fields. A program declares the version of the interface that it is for, and another one does not load. It imports nothing, so it reaches neither files nor the network. It has up to 64 MB of memory, and a call that runs for about a second is stopped, which leaves the stroke untranslated.
 

@@ -82,6 +82,8 @@ pub(super) enum Command<'a> {
     EndWord,
     /// Presses a key combination.
     Press(&'a str),
+    /// Does a named action, as `{@name}`.
+    Act(&'a str),
     /// Runs a command of the engine.
     Run(&'a str),
     /// Writes one of two texts by whether the text after them matches a pattern.
@@ -123,6 +125,7 @@ impl<'a> Command<'a> {
             (Some(',' | ':' | ';'), "") => Self::from_name("comma", inside),
             (Some('$'), "") => Self::EndWord,
             (Some('#'), _) => Self::Press(rest),
+            (Some('@'), _) => Self::Act(rest.trim()),
             (Some('='), _) => Self::choose(rest),
             (Some('&'), _) => Self::Glue(rest),
             _ if inside.starts_with("~|") || inside.starts_with("^~|") => Self::opening(inside),
@@ -153,6 +156,7 @@ impl<'a> Command<'a> {
             | Self::Mode(_)
             | Self::EndWord
             | Self::Press(_)
+            | Self::Act(_)
             | Self::Run(_)
             | Self::Unknown => ["", ""],
         }

@@ -111,6 +111,55 @@ fn types_edits_by_the_layout_of_the_settings(
     prop_assert_eq!(backend.keys, expected);
 }
 
+/// Checks that actions tap their keys between the other edits, and that those not defined are
+/// skipped.
+#[test]
+fn actions_tap_their_keys_in_turn() {
+    let mut engine = engine();
+    let none = Modifiers::empty();
+    engine.set_actions(
+        [
+            ("on", crate::action::Action::Keys(vec![(Key::Hangul, none)])),
+            (
+                "off",
+                crate::action::Action::Keys(vec![(Key::HangulHanja, Modifiers::CTRL)]),
+            ),
+        ]
+        .into_iter()
+        .map(|(name, action)| (name.to_owned(), action))
+        .collect(),
+    );
+    let mut backend = LayoutRecorder::default();
+    let action = |name: &str| OutputCommand::Action(name.to_owned());
+    let edits = [
+        OutputCommand::Text("a".to_owned()),
+        action("on"),
+        OutputCommand::Text("a".to_owned()),
+        action("missing"),
+        action("off"),
+    ];
+    let missing = engine.send(&mut backend, &edits).unwrap();
+    let keys = backend.keys.drain(..).map(|(_, key)| key);
+    let expected = [
+        Key::Char('a'),
+        Key::Hangul,
+        Key::Char('a'),
+        Key::HangulHanja,
+    ];
+    assert_eq!(keys.collect::<Vec<_>>(), expected);
+    assert_eq!(missing.actions, ["missing"]);
+    let message = "cannot type Hangul HangulHanja: not in the keyboard layout; \
+                   cannot do {@missing}: no such action here";
+    assert_eq!(missing.describe().as_deref(), Some(message));
+    // Each is told once, until the actions change.
+    let again = engine.send(&mut backend, &[action("missing")]).unwrap();
+    assert_eq!(again, crate::Missing::default());
+    assert_eq!(again.describe(), None);
+    engine.set_actions(crate::action::Actions::new());
+    let after = engine.send(&mut backend, &[action("missing")]).unwrap();
+    assert_eq!(after.actions, ["missing"]);
+}
+
 /// Checks that each missing key is told once until the layout changes, whatever the edits.
 #[proptest]
 fn tells_missing_keys_once_for_each_layout(#[strategy("[a-d]{0,8}")] text: String) {
@@ -127,7 +176,7 @@ fn tells_missing_keys_once_for_each_layout(#[strategy("[a-d]{0,8}")] text: Strin
                 OutputCommand::Text(part.to_owned()),
                 OutputCommand::Type(part.replace('a', "")),
             ];
-            told.extend(engine.send(&mut backend, &edits).unwrap());
+            told.extend(engine.send(&mut backend, &edits).unwrap().keys);
         }
         let mut chars = told
             .iter()
@@ -401,6 +450,7 @@ fn macros_and_prefix_strokes_match_plover(
                 OutputCommand::Text(s) | OutputCommand::Type(s) => json!(["s", s]),
                 OutputCommand::KeyCombo(combo) => json!(["c", combo]),
                 OutputCommand::Command(command) => json!(["e", command]),
+                OutputCommand::Action(name) => json!(["a", name]),
             })
             .collect::<Value>();
         prop_assert_eq!(output, expected, "{}", steno);

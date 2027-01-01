@@ -151,7 +151,7 @@ impl Cli {
                 println!("{stroke}  {}", output::summary(&output));
                 match self.engine.send(self.output.as_mut(), &output) {
                     Ok(missing) => {
-                        if let Some(message) = output::describe_missing(&missing) {
+                        if let Some(message) = missing.describe() {
                             log::warn!("{message}");
                         }
                     }

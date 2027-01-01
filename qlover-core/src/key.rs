@@ -106,14 +106,6 @@ pub enum Key {
     Hangul,
     /// `한자` of a Korean keyboard.
     HangulHanja,
-    /// Key that turns the Japanese input method on, as `かな` of a Japanese keyboard does.
-    ///
-    /// It is a guess at the key of the platform, which an input method may read otherwise.
-    ImeOn,
-    /// Key that turns the Japanese input method off, as `英数` of a Japanese keyboard does.
-    ///
-    /// It is a guess at the key of the platform, which an input method may read otherwise.
-    ImeOff,
     /// Key that types a character, with the shift it needs.
     ///
     /// Some backends type the character without its key, which input methods do not read.
@@ -126,7 +118,7 @@ pub enum Key {
 
 impl Key {
     /// Keys that type no character, in no particular order.
-    pub const NAMED: [Key; 81] = [
+    pub const NAMED: [Key; 79] = [
         Key::Backspace,
         Key::Return,
         Key::Tab,
@@ -206,8 +198,6 @@ impl Key {
         Key::EisuToggle,
         Key::Hangul,
         Key::HangulHanja,
-        Key::ImeOn,
-        Key::ImeOff,
     ];
 
     /// Returns the X11 keysym of a key that types no character, or `None` for [`Key::Char`],
@@ -258,12 +248,10 @@ impl Key {
             Key::Kanji => 0xFF21,
             Key::Muhenkan => 0xFF22,
             Key::Henkan => 0xFF23,
-            // It is also that of `Key::ImeOn`, and `Zenkaku_Hankaku` that of `Key::ImeOff`, which
-            // turns it on and off in turn.
-            Key::Hiragana | Key::ImeOn => 0xFF25,
+            Key::Hiragana => 0xFF25,
             Key::Katakana => 0xFF26,
             Key::HiraganaKatakana => 0xFF27,
-            Key::ZenkakuHankaku | Key::ImeOff => 0xFF2A,
+            Key::ZenkakuHankaku => 0xFF2A,
             Key::EisuToggle => 0xFF30,
             Key::Hangul => 0xFF31,
             Key::HangulHanja => 0xFF34,

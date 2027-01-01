@@ -51,6 +51,9 @@ pub enum OutputCommand {
     Type(String),
     /// Presses a key combination, in Plover's notation such as `control(c)`.
     KeyCombo(String),
+    /// Does an action by its name, as `{@name}`, which the configuration and the plugin of the
+    /// system define.
+    Action(String),
     /// Runs a command of the engine.
     Command(String),
 }
@@ -61,6 +64,7 @@ impl fmt::Display for OutputCommand {
             Self::Backspace(n) => write!(f, "⌫{n}"),
             Self::Text(s) | Self::Type(s) => write!(f, "{s:?}"),
             Self::KeyCombo(combo) => write!(f, "{{#{combo}}}"),
+            Self::Action(name) => write!(f, "{{@{name}}}"),
             Self::Command(command) => write!(f, "{{PLOVER:{command}}}"),
         }
     }
@@ -476,6 +480,12 @@ impl Formatter {
                     pen: last,
                 };
             }
+            Command::Act(name) => {
+                return Mark {
+                    step: Step::Act(name.to_owned()),
+                    pen: last,
+                };
+            }
             Command::Run(command) => {
                 return Mark {
                     step: Step::Run(command.to_owned()),
@@ -642,6 +652,7 @@ impl Formatter {
                     continue;
                 }
                 Step::Press(combo) => Some(OutputCommand::KeyCombo(combo.clone())),
+                Step::Act(name) => Some(OutputCommand::Action(name.clone())),
                 Step::Run(command) => Some(OutputCommand::Command(command.clone())),
                 Step::Turn => None,
             };
@@ -679,6 +690,18 @@ pub fn conditional_patterns(text: &str) -> Vec<String> {
         }
     });
     commands.collect()
+}
+
+/// Returns the names of the actions that dictionary text does, as `ime_on` of `{@ime_on}`.
+pub fn actions(text: &str) -> Vec<String> {
+    let actions = pieces(text).into_iter().filter_map(|piece| {
+        let inside = piece.trim_matches(' ').strip_prefix('{')?;
+        match Command::parse(&unescape(inside.strip_suffix('}')?)) {
+            Command::Act(name) => Some(name.to_owned()),
+            _ => None,
+        }
+    });
+    actions.collect()
 }
 
 /// Returns whether all characters that dictionary text may write pass a test, such as `é` of

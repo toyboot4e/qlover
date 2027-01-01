@@ -58,6 +58,8 @@ fn parses_commands() {
         (":word_end", Command::EndWord),
         ("#control(c)", Command::Press("control(c)")),
         (":key_combo:control(c)", Command::Press("control(c)")),
+        ("@ime_on", Command::Act("ime_on")),
+        ("@ ime_off ", Command::Act("ime_off")),
         ("plover:toggle", Command::Run("toggle")),
         (":command:toggle", Command::Run("toggle")),
         ("mode:caps", caps.clone()),

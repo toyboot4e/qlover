@@ -24,6 +24,9 @@ pinchord = "pinchord/system.toml"
 numbers = "numbers/two-digits.json"
 emoji = "emoji-data:dictionaries/emoji.json"
 
+[actions]
+ime_on = { linux = "Hangul", windows = "Hangul", macos = "Hiragana" }
+
 [sources.lapwing-aio]
 git = "https://github.com/aerickt/plover-lapwing-aio"
 rev = "ba917719aedd6c781794251a7ae555addd434b48"
@@ -54,6 +57,10 @@ If several plugins fit, Qlover picks none, and the error lists the full names. T
 `[dictionaries]` has dictionaries for any system with their keys, such as one of numbers or emoji. A profile names one as `plugin:<plugin>/<name>`, or `plugin:<name>` if no other plugin has the name. Outlines with keys that the system lacks are left out, and counted in the list of the dictionaries.
 
 Dictionaries of plugins take no new entries, so that an update can replace them.
+
+## Actions
+
+`[actions]` has what `{@name}` does in the systems of the plugin, as keys in the syntax of `{#…}`, on every platform or on `linux`, `windows` and `macos` each. A plugin cannot run a program: only the [configuration](config.md#actions) of the user can, and its actions replace those of the plugin.
 
 ## Sources
 

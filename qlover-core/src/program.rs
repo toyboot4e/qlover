@@ -80,6 +80,8 @@ pub enum Keys {
     Type(String),
     /// Key combination to press, as in `{#…}`.
     Press(String),
+    /// Action to do, as in `{@…}`.
+    Action(String),
 }
 
 /// Logic of a steno system that translates the strokes that no dictionary does.

@@ -30,6 +30,9 @@
 //! [keymap.english.keyboard]
 //! "*" = ["t", "g", "b"]
 //!
+//! [actions]
+//! ime_on = { run = ["fcitx5-remote", "-o"] }
+//!
 //! [app]
 //! appearance = "system"
 //! layout = "rows"
@@ -61,8 +64,12 @@
 //! system share. It changes which keys of `plover-hid`, `gemini-pr` or `keyboard` press the steno
 //! keys it lists, as in [`DeviceKeys::remap`](crate::model::keymap::DeviceKeys::remap).
 //!
+//! `actions` has what `{@name}` does, as [`ActionConfig`] reads it, for every system, in place of
+//! the actions of the plugin of the system.
+//!
 //! `app` holds the [`AppSettings`], which all profiles share and only the GUI follows.
 
+pub mod action;
 pub mod app;
 pub mod command;
 mod lenient;
@@ -95,7 +102,9 @@ use serde::{
 use thiserror::Error;
 
 use crate::{
+    action::Actions,
     config::{
+        action::ActionConfig,
         app::{AppSetting, AppSettings},
         plugin::{PLUGIN_FILE, Plugin, PluginError},
     },
@@ -193,6 +202,19 @@ pub enum ConfigError {
         line: usize,
         /// What is wrong.
         message: String,
+    },
+
+    /// An action of the configuration file has keys that do not parse, and reads as if it was not
+    /// there.
+    #[error("action {name:?} of {} is ignored", path.display())]
+    Action {
+        /// Configuration file.
+        path: PathBuf,
+        /// Name of the action.
+        name: String,
+        /// What is wrong with its keys.
+        #[source]
+        source: crate::output::key_combo::KeyComboError,
     },
 
     /// The configuration file is not valid TOML, found while editing it.
@@ -473,6 +495,9 @@ struct ConfigFile {
     /// name of the system.
     #[serde(default)]
     keymap: IndexMap<String, Keymaps>,
+    /// Actions that `{@name}` does by their names, in place of those of the plugins.
+    #[serde(default)]
+    actions: IndexMap<String, ActionConfig>,
 }
 
 /// Settings of one setup.
@@ -1720,11 +1745,23 @@ impl Config {
             }),
             message: e.message().to_owned(),
         };
-        let problems = errors.into_iter().map(ignored).map(Arc::new).collect();
+        let mut problems = errors.into_iter().map(ignored).collect::<Vec<_>>();
+        let mut file: ConfigFile = file;
+        file.actions.retain(|name, action| match action.check() {
+            Ok(()) => true,
+            Err(source) => {
+                problems.push(ConfigError::Action {
+                    path: path.clone(),
+                    name: name.clone(),
+                    source,
+                });
+                false
+            }
+        });
         Ok(Self {
             path,
             file,
-            problems,
+            problems: problems.into_iter().map(Arc::new).collect(),
         })
     }
 
@@ -1988,6 +2025,26 @@ impl Config {
                 install: !has_default,
             }
         }))
+    }
+
+    /// Returns what the actions do on this platform with the system of a profile: those of the
+    /// configuration, and of the plugin of the system that the configuration lacks.
+    ///
+    /// An action that does nothing on this platform is left out.
+    pub fn actions(&self, profile: &Profile) -> Actions {
+        let plugin = self
+            .find_system(&profile.system)
+            .ok()
+            .and_then(|s| s.plugin);
+        let of_plugin = plugin.iter().flat_map(|plugin| plugin.actions.iter());
+        let mut actions = Actions::new();
+        for (name, action) in of_plugin.chain(&self.file.actions) {
+            match action.action() {
+                Some(action) => actions.insert(name.clone(), action),
+                None => actions.remove(name),
+            };
+        }
+        actions
     }
 
     /// Returns the full name of a system, as [`systems`](Self::systems) lists it, or the source as

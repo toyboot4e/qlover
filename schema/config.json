@@ -3,6 +3,84 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "definitions": {
+    "ActionConfig": {
+      "anyOf": [
+        {
+          "description": "Keys to tap, as a key combination such as `control(c)`.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "linux": {
+              "description": "Keys to tap, as a key combination such as `control(c)`.",
+              "type": "string"
+            },
+            "macos": {
+              "description": "Keys to tap, as a key combination such as `control(c)`.",
+              "type": "string"
+            },
+            "windows": {
+              "description": "Keys to tap, as a key combination such as `control(c)`.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "run": {
+              "anyOf": [
+                {
+                  "description": "Program and its arguments, run without a shell.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "linux": {
+                      "description": "Program and its arguments, run without a shell.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "macos": {
+                      "description": "Program and its arguments, run without a shell.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "windows": {
+                      "description": "Program and its arguments, run without a shell.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "What `{@name}` does: keys, keys of each platform, or `run` a program, which only the configuration of the user can do."
+    },
     "AppSettings": {
       "additionalProperties": false,
       "description": "Settings of the application, in the table `app` of the configuration file.",
@@ -390,6 +468,13 @@
   },
   "description": "Contents of the configuration file.",
   "properties": {
+    "actions": {
+      "additionalProperties": {
+        "$ref": "#/definitions/ActionConfig"
+      },
+      "description": "Actions that `{@name}` does by their names, in place of those of the plugins.",
+      "type": "object"
+    },
     "app": {
       "allOf": [
         {

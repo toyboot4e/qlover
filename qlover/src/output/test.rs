@@ -29,8 +29,6 @@ struct Recorder {
     flushes: usize,
     /// Keys that [`tap_keys`] returned.
     missing: Vec<Key>,
-    /// Whether it has no key for [`Key::ImeOff`].
-    no_ime_off: bool,
 }
 
 impl KeyEvents for Recorder {
@@ -47,7 +45,6 @@ impl KeyEvents for Recorder {
             }
             Key::Char('@') => Some((Code::Char('q'), ALTGR)),
             Key::Char(_) | Key::Press(_) => None,
-            Key::ImeOff if self.no_ime_off => None,
             special => Some((Code::Special(special), Level::PLAIN)),
         }
     }
@@ -187,8 +184,8 @@ fn no_key_is_skipped_silently(
 #[test]
 fn missing_keys_are_described_on_one_line() {
     assert_eq!(describe_missing(&[]), None);
-    let keys = [Key::Char('é'), Key::Press('あ'), Key::ImeOff];
-    let expected = "cannot type é あ ImeOff: not in the keyboard layout";
+    let keys = [Key::Char('é'), Key::Press('あ'), Key::Henkan];
+    let expected = "cannot type é あ Henkan: not in the keyboard layout";
     assert_eq!(describe_missing(&keys).as_deref(), Some(expected));
 }
 
@@ -223,37 +220,9 @@ fn releases_everything_it_presses(
     prop_assert!(held.is_empty(), "left held: {held:?}");
 }
 
-/// Checks that Linux turns an input method off from on only, and not at all without the key for it.
-#[proptest]
-fn linux_turns_input_methods_off_from_on(
-    #[strategy(prop::collection::vec(prop_oneof![
-        stroke_strategy(),
-        Just((Key::ImeOff, Modifiers::empty())),
-    ], 0..8))]
-    strokes: Vec<(Key, Modifiers)>,
-    no_ime_off: bool,
-) {
-    let mut recorder = Recorder {
-        no_ime_off,
-        ..Recorder::default()
-    };
-    let Ok(_) = tap_linux_keys(&mut recorder, &strokes);
-    let expected = strokes.iter().flat_map(|&(key, mods)| match key {
-        Key::ImeOff if no_ime_off => vec![],
-        Key::ImeOff => vec![(Key::ImeOn, mods), (key, mods)],
-        _ => vec![(key, mods)],
-    });
-    let expected = record(&expected.collect::<Vec<_>>());
-    prop_assert_eq!(recorder.events, expected.events);
-}
-
 #[test]
 fn keysyms_are_those_of_x11() {
-    // Those of the input method are those of `Hiragana` and `Zenkaku_Hankaku`.
-    let keys = Key::NAMED
-        .into_iter()
-        .filter(|key| !matches!(key, Key::ImeOn | Key::ImeOff));
-    let keysyms = keys.map(|key| key.keysym().unwrap()).collect::<Vec<_>>();
+    let keysyms = Key::NAMED.map(|key| key.keysym().unwrap());
     let distinct = keysyms.iter().collect::<std::collections::BTreeSet<_>>();
     assert_eq!(distinct.len(), keysyms.len());
     let (xf86, misc) = (0x1008_FF00..=0x1008_FFFF, 0xFF00..=0xFFFF);
@@ -268,8 +237,7 @@ fn keysyms_are_those_of_x11() {
     assert_eq!(Key::Keypad('=').keysym(), Some(0xFFBD));
     assert_eq!(Key::Henkan.keysym(), Some(0xFF23));
     assert_eq!(Key::AudioMute.keysym(), Some(0x1008_FF12));
-    assert_eq!(Key::ImeOn.keysym(), Key::Hiragana.keysym());
-    assert_eq!(Key::ImeOff.keysym(), Key::ZenkakuHankaku.keysym());
+    assert_eq!(Key::ZenkakuHankaku.keysym(), Some(0xFF2A));
     assert_eq!(Key::F(0).keysym(), None);
     assert_eq!(Key::F(25).keysym(), None);
     assert_eq!(Key::Keypad('x').keysym(), None);

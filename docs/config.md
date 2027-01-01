@@ -56,6 +56,9 @@ log_file = "strokes.log" # for both, relative to this file
 "*" = ["t", "g", "b"]
 A- = ["c", "space"]
 
+[actions] # what `{@name}` does, in place of the plugin of the system
+ime_on = { run = ["fcitx5-remote", "-o"] }
+
 [app] # GUI, whichever profile is in use
 appearance = "system" # or "light", "dark"
 layout = "rows" # or "columns", which needs a wide window, or "auto" by the shape of the window
@@ -98,6 +101,20 @@ The folder of plugins is:
 Dictionary files are Plover JSON, relative to the configuration file. Qlover creates new ones in `dict` next to it, and lists the files right in that folder among those to add. A `.modal` file of the plugin `plover-modal-dictionary` and a `.banks` file, which spells strokes by banks of keys, work too. `system:<file>` is a dictionary in the folder of the system, which takes no new entries. `plugin:<plugin>/<name>` is one that a plugin has for any system with its keys, or `plugin:<name>` if no other plugin has the name, and takes none either. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`, and `builtin:empty` has no entries. Without `dictionaries`, the default dictionaries of the system are used. Picking another system in Qlover puts all of its default dictionaries, in their order, in the place of those of the system before it, or after the others if there are none. A dictionary written as `{ path = "main.json", enabled = false }` is read but does not translate.
 
 Copy Plover's `american_english_words.txt` into the configuration directory to spell suffixes as Plover does with its word list, as in `{^able}` choosing between `-able` and `-ible`.
+
+## Actions
+
+`{@name}` in a dictionary, or from the program of a system, does the action of that name. The plugin of the system can have one, as the Mejiro systems have `ime_on` and `ime_off`, and `[actions]` replaces it for every system:
+
+```toml
+[actions]
+ime_on = "Hangul"                                                            # keys, as in `{#…}`
+ime_off = { linux = "Hangul_Hanja", windows = "Hangul_Hanja", macos = "Eisu_toggle" } # keys of each platform
+lock = { run = ["loginctl", "lock-session"] }                                # a program and its arguments
+calc = { run = { linux = ["gnome-calculator"], macos = ["open", "-a", "Calculator"] } } # a program of each platform
+```
+
+A program runs without a shell, so that no shell slows it: write `["sh", "-c", "…"]` for one. Typing waits until it ends, for up to a second, so that the text after it reaches what it changed. An action that is not there, or does nothing on the platform, is skipped: the Messages tab, or the log without a window, tells it once, and the row of a dictionary counts the entries that name one.
 
 ## Other configurations
 

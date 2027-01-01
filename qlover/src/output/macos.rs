@@ -202,8 +202,8 @@ fn named_keycode(key: Key) -> Option<CGKeyCode> {
             _ => return None,
         },
         Key::KeypadEnter => 0x4C,
-        Key::Hiragana | Key::ImeOn => JIS_KANA,
-        Key::EisuToggle | Key::ImeOff => JIS_EISU,
+        Key::Hiragana => JIS_KANA,
+        Key::EisuToggle => JIS_EISU,
         // Media keys are events of their own, and the rest are keys of PCs.
         Key::AudioMute
         | Key::AudioLowerVolume

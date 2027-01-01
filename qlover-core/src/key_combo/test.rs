@@ -45,13 +45,6 @@ fn parses_plover_key_combinations() {
             ]),
         ),
         (
-            "ime_on IME_OFF",
-            Ok(vec![
-                (Key::ImeOn, Modifiers::empty()),
-                (Key::ImeOff, Modifiers::empty()),
-            ]),
-        ),
-        (
             "F13 f24 KP_0 kp_enter kp_add Kp_Separator",
             Ok(vec![
                 (Key::F(13), Modifiers::empty()),
@@ -83,6 +76,7 @@ fn parses_plover_key_combinations() {
                 (Key::Print, Modifiers::empty()),
             ]),
         ),
+        ("ime_on", Err(KeyComboError::UnknownKey("ime_on".into()))),
         ("f25", Err(KeyComboError::UnknownKey("f25".into()))),
         ("kp_a", Err(KeyComboError::UnknownKey("kp_a".into()))),
         (

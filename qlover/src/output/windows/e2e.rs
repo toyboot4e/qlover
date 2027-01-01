@@ -507,7 +507,8 @@ fn ime_reads_the_keys_while_it_is_on() {
             .collect::<Vec<_>>()
     };
     let clear = vec![(Key::Char('a'), Modifiers::CTRL), (Key::Delete, none)];
-    let (on, off) = (vec![(Key::ImeOn, none)], vec![(Key::ImeOff, none)]);
+    // The keys that Mejiro sends, which the input method of Windows reads as on and off.
+    let (on, off) = (vec![(Key::Hangul, none)], vec![(Key::HangulHanja, none)]);
     let enter = vec![(Key::Return, none)];
     let mut results = Vec::new();
     for (name, keys, expected) in [

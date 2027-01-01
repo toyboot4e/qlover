@@ -2252,7 +2252,7 @@ impl App {
                 if let Some(backend) = &mut self.output {
                     match self.engine.send(backend.as_mut(), &output) {
                         Ok(missing) => {
-                            if let Some(message) = output::describe_missing(&missing) {
+                            if let Some(message) = missing.describe() {
                                 self.error(message);
                             }
                         }

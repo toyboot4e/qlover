@@ -37,7 +37,8 @@ fn untypable_problem(untypable: &Untypable) -> DictionaryProblem {
         short: text.clone(),
         text,
         why: format!(
-            "The keyboard layout lacks keys for characters of some entries, such as {}",
+            "The keyboard layout lacks keys for characters of some entries, or no action here does \
+             what they name, such as {}",
             untypable.example
         ),
         is_whole: false,

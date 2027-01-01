@@ -124,6 +124,8 @@ pub(super) enum Step {
     Choose(Edit, Box<Choice>),
     /// Presses a key combination.
     Press(String),
+    /// Does a named action.
+    Act(String),
     /// Runs a command of the engine.
     Run(String),
     /// Changes only the [`Pen`].
@@ -144,7 +146,7 @@ impl Mark {
     pub(super) fn edit(&self) -> Option<&Edit> {
         match &self.step {
             Step::Write(edit) | Step::Choose(edit, _) => Some(edit),
-            Step::Press(_) | Step::Run(_) | Step::Turn => None,
+            Step::Press(_) | Step::Act(_) | Step::Run(_) | Step::Turn => None,
         }
     }
 

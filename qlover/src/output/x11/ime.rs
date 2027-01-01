@@ -22,6 +22,11 @@ use crate::{
     output::{Output, send, test::poll_until, uinput},
 };
 
+/// Keys that turn Mozc of `IBus` on: it starts at hiragana whatever it was.
+const ON: &str = "Hiragana";
+/// Keys that turn Mozc of `IBus` off, as `Zenkaku_Hankaku` toggles it, which it does from on.
+const OFF: &str = "Hiragana Zenkaku_Hankaku";
+
 /// Text field that prints its text and what the input method composes, as in `はな|せ`.
 struct Field {
     /// Process of the field.
@@ -91,7 +96,7 @@ impl Field {
     /// focus, and leaves it off.
     fn wait_for_input_method(&mut self, output: &mut X11Output) {
         let on = [
-            OutputCommand::KeyCombo("ime_on".to_owned()),
+            OutputCommand::KeyCombo(ON.to_owned()),
             OutputCommand::Type("a".to_owned()),
         ];
         for _ in 0..10 {
@@ -100,7 +105,7 @@ impl Field {
             send(output, &[OutputCommand::Backspace(1)], Duration::ZERO).unwrap();
             self.expect("|");
             if composes {
-                let off = OutputCommand::KeyCombo("ime_off".to_owned());
+                let off = OutputCommand::KeyCombo(OFF.to_owned());
                 send(output, &[off], Duration::ZERO).unwrap();
                 return;
             }
@@ -128,7 +133,7 @@ fn an_input_method_reads_the_keys() {
     // Each part ends in a state of its own, as the field may be read before the last key.
     for (command, expected) in [
         (typed("a"), "a|"),
-        (pressed("ime_on"), "a|"),
+        (pressed(ON), "a|"),
         (typed("hanasu"), "a|はなす"),
         // A stroke of Mejiro erases by kana, whatever romaji they are of.
         (OutputCommand::Backspace(1), "a|はな"),
@@ -137,12 +142,12 @@ fn an_input_method_reads_the_keys() {
         (typed("kyatta"), "a|はなきゃった"),
         (OutputCommand::Backspace(4), "a|はな"),
         (pressed("Return"), "aはな|"),
-        (pressed("ime_off"), "aはな|"),
+        (pressed(OFF), "aはな|"),
         (typed("ka"), "aはなka|"),
         // Turning it off again leaves it off.
-        (pressed("ime_off"), "aはなka|"),
+        (pressed(OFF), "aはなka|"),
         (typed("b"), "aはなkab|"),
-        (pressed("ime_on ime_on"), "aはなkab|"),
+        (pressed(&format!("{ON} {ON}")), "aはなkab|"),
         (typed("ka"), "aはなkab|か"),
     ] {
         send(&mut output, &[command], Duration::ZERO).unwrap();
