@@ -71,12 +71,6 @@ function strokeSpan(index: number): Span {
   return { from, until: from + strokeLength };
 }
 
-/** The length of the commands up to the URL, which the terminal starts with. */
-function enteredLength(commands: readonly string[]): number {
-  const url = commands.findIndex((line) => line.includes("https://"));
-  return commands.slice(0, url + 1).join("\n").length;
-}
-
 interface DesktopProps {
   /** The commands of the terminal. */
   readonly commands: readonly string[];
@@ -94,10 +88,8 @@ export function Desktop({ commands }: DesktopProps): ReactElement {
           <Window className={styles.terminal} title="Terminal">
             <pre>
               <b>$ </b>
-              <span data-typed="0.6" data-entered={enteredLength(commands)}>
-                {commands.join("\n")}
-              </span>
-              <Part from={0.65}>100% ━━━━━━━━━━━━━━━━━━━━━━━━</Part>
+              {commands.join("\n")}
+              <div data-typed="0.7">━━━━━━━━━━━━━━━━━━━━━━━━ 100%</div>
               <Part from={0.8}>
                 <b>$ </b>▊
               </Part>
