@@ -62,13 +62,30 @@ The GUI and the TUI change the settings and save them to `config.toml`, where ev
 
 ### Setup
 
-On macOS and Linux, install [Nix](https://nixos.org/download) and [nix-direnv](https://github.com/nix-community/nix-direnv), and run `direnv allow` in this repository. The shell then has all tools whenever you are in it. On Windows:
+#### macOS and Linux
 
-1. Install the [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with C++, and [Git for Windows](https://gitforwindows.org).
-2. [Install mise](https://mise.jdx.dev/installing-mise.html#windows), and [activate it](https://mise.jdx.dev/shell-setup.html) in Git Bash. The recipes of `just` need its `sh`.
-3. Run `mise trust` and `mise install` in this repository. It also installs Rust, through [rustup](https://rustup.rs).
+Install [Nix](https://nixos.org/download) and [nix-direnv](https://github.com/nix-community/nix-direnv), then run this in the repository:
 
-[`mise.toml`](mise.toml) has neither treefmt nor nixfmt, so do not install the commit hook of hk on Windows.
+```sh
+direnv allow
+```
+
+#### Windows
+
+Install these:
+
+- [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with C++
+- [Git for Windows](https://gitforwindows.org)
+- [mise](https://mise.jdx.dev/installing-mise.html#windows), [activated](https://mise.jdx.dev/shell-setup.html) in Git Bash
+
+Then run this in the repository, in Git Bash:
+
+```sh
+mise trust
+mise install
+```
+
+Do not install the commit hook of hk, as it needs treefmt and nixfmt, which [`mise.toml`](mise.toml) lacks.
 
 ### Fast debug build
 
