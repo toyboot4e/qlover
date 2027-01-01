@@ -91,34 +91,44 @@ impl Environment {
     }
 }
 
+/// Writes a list in Markdown, which the [`Report`](super::Report) goes on with.
 impl fmt::Display for Environment {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "os: {}", self.os)?;
+        writeln!(f, "- OS: {}", self.os)?;
         if let Some(session) = &self.session {
-            writeln!(f, "session: {session}")?;
+            writeln!(f, "- Session: {session}")?;
         }
         if let Some(layout) = &self.layout {
-            writeln!(f, "keyboard layout: {layout}")?;
+            writeln!(f, "- Keyboard layout: `{layout}`")?;
         }
-        writeln!(f, "profile: {}", self.profile)?;
-        writeln!(f, "steno system: {}", self.system)?;
-        writeln!(f, "machines: {}", self.inputs.label())?;
+        writeln!(f, "- Profile: `{}`", self.profile)?;
+        writeln!(f, "- Steno system: `{}`", self.system)?;
+        writeln!(f, "- Machines: {}", self.inputs.label())?;
         for device in &self.devices {
-            writeln!(f, "device: {device}")?;
+            writeln!(f, "  - `{device}`")?;
+        }
+        if !self.missing.is_empty() {
+            writeln!(f, "- Missing permissions:")?;
         }
         for permission in &self.missing {
-            writeln!(f, "missing: {permission}")?;
+            writeln!(f, "  - {permission}")?;
+        }
+        if !self.plugins_dirs.is_empty() {
+            writeln!(f, "- Plugin folders:")?;
         }
         for dir in &self.plugins_dirs {
             let note = if dir.is_dir() { "" } else { " (not found)" };
-            writeln!(f, "plugins: {}{note}", dir.display())?;
+            writeln!(f, "  - `{}`{note}", dir.display())?;
+        }
+        if !self.plugins.is_empty() {
+            writeln!(f, "- Plugins:")?;
         }
         for (dir, commit) in &self.plugins {
-            let commit = commit.as_ref().map(|commit| format!(" at {commit}"));
-            writeln!(f, "plugin: {}{}", dir.display(), commit.unwrap_or_default())?;
+            let commit = commit.as_ref().map(|commit| format!(" at `{commit}`"));
+            writeln!(f, "  - `{}`{}", dir.display(), commit.unwrap_or_default())?;
         }
         if let Some(state) = &self.state {
-            writeln!(f, "state: {}", state.display())?;
+            writeln!(f, "- State: `{}`", state.display())?;
         }
         Ok(())
     }

@@ -243,7 +243,7 @@ instead of the folders of the user.";
             Some(Command::Doctor) => {
                 let report = Report::new(self);
                 let environment = environment::Environment::new(self);
-                let text = format!("{}\n{environment}{report}", Self::VERSION);
+                let text = format!("- Version: {}\n{environment}{report}", Self::VERSION);
                 let home = dirs::home_dir();
                 let hidden = home.map(|home| environment::hide_home(&text, &home));
                 print!("{}", hidden.unwrap_or(text));
@@ -354,13 +354,23 @@ impl Report {
     }
 }
 
+/// Writes Markdown, so that it reads well in an issue.
 impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.path {
-            Some(path) if self.exists => writeln!(f, "config: {}", path.display())?,
-            Some(path) => writeln!(f, "config: {} (not found, using defaults)", path.display())?,
-            None => writeln!(f, "config: none")?,
+            Some(path) if self.exists => writeln!(f, "- Config: `{}`", path.display())?,
+            Some(path) => {
+                let path = path.display();
+                writeln!(f, "- Config: `{path}` (not found, using defaults)")?;
+            }
+            None => writeln!(f, "- Config: none")?,
         }
+        match self.problems.len() {
+            0 => return writeln!(f, "\nNo problems found."),
+            1 => writeln!(f, "\n1 problem found:")?,
+            n => writeln!(f, "\n{n} problems found:")?,
+        }
+        writeln!(f, "\n```text")?;
         for problem in &self.problems {
             writeln!(f, "error: {problem}")?;
             let mut source = std::error::Error::source(&**problem);
@@ -369,11 +379,7 @@ impl fmt::Display for Report {
                 source = e.source();
             }
         }
-        match self.problems.len() {
-            0 => writeln!(f, "no problems found"),
-            1 => writeln!(f, "1 problem found"),
-            n => writeln!(f, "{n} problems found"),
-        }
+        writeln!(f, "```")
     }
 }
 

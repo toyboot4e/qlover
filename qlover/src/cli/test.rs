@@ -128,7 +128,7 @@ fn report_of_a_valid_config_has_no_problems() {
     assert!(report.is_ok());
     assert_eq!(
         report.to_string(),
-        format!("config: {}\nno problems found\n", path.display())
+        format!("- Config: `{}`\n\nNo problems found.\n", path.display())
     );
 }
 
@@ -149,11 +149,11 @@ fn report_of_an_invalid_file_has_every_error() {
     ));
     let text = report.to_string();
     assert!(text.starts_with(&format!(
-        "config: {}\nerror: line 1 of {} is ignored: ",
+        "- Config: `{}`\n\n2 problems found:\n\n```text\nerror: line 1 of {} is ignored: ",
         path.display(),
         path.display()
     )));
-    assert!(text.ends_with("\n2 problems found\n"));
+    assert!(text.ends_with("\n```\n"));
 }
 
 #[proptest]
@@ -209,7 +209,7 @@ fn report_of_a_missing_file_says_that_the_defaults_apply() {
     assert_eq!(
         report.to_string(),
         format!(
-            "config: {} (not found, using defaults)\nno problems found\n",
+            "- Config: `{}` (not found, using defaults)\n\nNo problems found.\n",
             dir.path().join(CONFIG_FILE).display()
         )
     );

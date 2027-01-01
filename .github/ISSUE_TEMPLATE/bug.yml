@@ -13,7 +13,6 @@ body:
     id: doctor
     attributes:
       label: Output of `qlover doctor`
-      description: It tells the version, the platform, the devices, the plugins and the problems of the configuration. Remove what you do not want to publish.
-      render: text
+      description: Paste it as it is, in Markdown. It tells the version, the platform, the devices, the plugins and the problems of the configuration. Remove what you do not want to publish.
     validations:
       required: true

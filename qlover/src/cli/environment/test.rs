@@ -29,18 +29,21 @@ fn every_line_names_what_it_tells() {
         state: Some("state.toml".into()),
     };
     let expected = "\
-os: Debian (x86_64)
-session: Wayland, GNOME
-keyboard layout: German
-profile: main
-steno system: qlover-defaults/english
-machines: Plover HID
-device: Uni v4 (Plover HID)
-missing: no write access to /dev/uinput to use the keyboard
-plugins: no-such-folder (not found)
-plugin: p/a at 0123abc
-plugin: p/b
-state: state.toml
+- OS: Debian (x86_64)
+- Session: Wayland, GNOME
+- Keyboard layout: `German`
+- Profile: `main`
+- Steno system: `qlover-defaults/english`
+- Machines: Plover HID
+  - `Uni v4 (Plover HID)`
+- Missing permissions:
+  - no write access to /dev/uinput to use the keyboard
+- Plugin folders:
+  - `no-such-folder` (not found)
+- Plugins:
+  - `p/a` at `0123abc`
+  - `p/b`
+- State: `state.toml`
 ";
     assert_eq!(environment.to_string(), expected);
 }

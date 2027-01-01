@@ -113,4 +113,4 @@ Problems do not keep Qlover from starting. It runs with the rest and shows the e
 - A file that is not TOML starts Qlover with the default settings, and is not written to until it is fixed. If Qlover runs already, it keeps the settings it has.
 - A missing or invalid system or dictionary is left out.
 
-`qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any. Before them, it prints what a bug report needs: the version, platform, keyboard layout, devices, missing permissions and plugins, with `~` for the home directory.
+`qlover doctor` checks the configuration and every system and dictionary it names, prints the problems and exits with status 1 if there are any. Before them, it prints in Markdown what a bug report needs: the version, platform, keyboard layout, devices, missing permissions and plugins, with `~` for the home directory.
