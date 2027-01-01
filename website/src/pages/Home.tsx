@@ -56,13 +56,15 @@ const steps: readonly Step[] = [
   {
     scene: "hello",
     title: "Say hello",
-    text: <p>Two strokes, two words.</p>,
+    text: <p>It takes four strokes.</p>,
   },
 ];
 
 export function Home(): ReactElement {
   return (
     <Layout title={undefined} description={site.tagline} path="/">
+      {/* biome-ignore lint/performance/noSyncScripts: a later script shows this page first */}
+      <script src="/platform.js" />
       <Platforms path="/" />
       <div className={styles.tour}>
         <div className={styles.stage}>
