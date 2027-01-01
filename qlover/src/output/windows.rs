@@ -1,22 +1,25 @@
 //! Emits key presses with the Win32 `SendInput` function.
 //!
 //! Characters are typed as Unicode input, independent of the keyboard layout. A character held
-//! with a modifier other than shift is typed as the virtual key that the current layout maps it
-//! to, so that shortcuts such as Ctrl-C reach the application.
+//! with a modifier other than shift is typed as the virtual key that the layout of the focused
+//! window maps it to, so that shortcuts such as Ctrl-C reach the application.
 //!
 //! Windows refuses input to windows of higher integrity, such as those run as administrator.
 
 #![expect(unsafe_code, reason = "sending input needs the Win32 API")]
 
-use std::io;
+use std::{io, ptr};
 
 use thiserror::Error;
+use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardLayoutNameW, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE,
-    VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_IME_OFF, VK_IME_ON, VK_INSERT, VK_LEFT, VK_LWIN,
-    VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP, VkKeyScanW,
+    GetKeyboardLayout, GetKeyboardLayoutNameW, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK,
+    VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_IME_OFF, VK_IME_ON,
+    VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB,
+    VK_UP, VkKeyScanExW,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 use crate::output::{self, Key, KeyEvents, Level, Modifiers, Output, PlatformError};
 
@@ -124,7 +127,7 @@ impl KeyEvents for WindowsOutput {
             Key::ImeOff => VK_IME_OFF,
             Key::Char(c) | Key::Press(c) => {
                 if (matches!(key, Key::Press(_)) || !(modifiers - Modifiers::SHIFT).is_empty())
-                    && let Some(found) = virtual_key(c)
+                    && let Some(found) = virtual_key(c, focused_layout())
                 {
                     return Some(found);
                 }
@@ -200,17 +203,32 @@ const EXTENDED_KEYS: [VIRTUAL_KEY; 10] = [
     VK_DELETE, VK_INSERT, VK_HOME, VK_END, VK_PRIOR, VK_NEXT, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN,
 ];
 
-/// Looks up the virtual key that the current layout maps a character to, with its [`Level`].
+/// Returns the keyboard layout of the focused window.
+fn focused_layout() -> HKL {
+    // SAFETY: the function takes no arguments.
+    layout_of(unsafe { GetForegroundWindow() })
+}
+
+/// Returns the keyboard layout of a window, or that of this thread if there is none.
+fn layout_of(window: HWND) -> HKL {
+    // SAFETY: the process ID is optional. The result is 0 without a window, which also stands for
+    // this thread below.
+    let thread = unsafe { GetWindowThreadProcessId(window, ptr::null_mut()) };
+    // SAFETY: the function only reads its argument.
+    unsafe { GetKeyboardLayout(thread) }
+}
+
+/// Looks up the virtual key that a keyboard layout maps a character to, with its [`Level`].
 ///
 /// Returns `None` for a character outside the layout or one that needs Ctrl or Alt, such as one
 /// typed with the right Alt key.
-fn virtual_key(c: char) -> Option<(WinKey, Level)> {
+fn virtual_key(c: char, layout: HKL) -> Option<(WinKey, Level)> {
     let mut buf = [0; 2];
     let [unit] = c.encode_utf16(&mut buf) else {
         return None;
     };
-    // SAFETY: `VkKeyScanW` only reads its argument.
-    let scan = unsafe { VkKeyScanW(*unit) };
+    // SAFETY: the function only reads its arguments.
+    let scan = unsafe { VkKeyScanExW(*unit, layout) };
     if scan == -1 {
         return None;
     }

@@ -20,7 +20,7 @@ Strokes do not depend on the keyboard layout of the computer, but output does wh
 | Platform       | Plain text          | Shortcuts, and text for an input method | Layout used for key presses                                                  |
 |----------------|---------------------|-----------------------------------------|------------------------------------------------------------------------------|
 | macOS          | Unicode, any layout | key presses                             | the current one, or else US                                                  |
-| Windows        | Unicode, any layout | key presses                             | the current one                                                              |
+| Windows        | Unicode, any layout | key presses                             | that of the focused window                                                   |
 | Linux, X11     | key presses         | key presses                             | that of the X server                                                         |
 | Linux, Wayland | key presses         | key presses                             | `keyboard_layout`, else that of the compositor, else of `XKB_DEFAULT_LAYOUT` |
 
