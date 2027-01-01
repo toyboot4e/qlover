@@ -1,9 +1,10 @@
 // Plays the scene of the step in view, as far as the page is scrolled through that step.
 const steps = [...document.querySelectorAll("[data-step]")];
+const texts = steps.map((step) => step.querySelector("[data-text]"));
 const desktop = document.querySelector("[data-desktop]");
 const scenes = [...desktop.querySelectorAll("[data-scene]")];
-// The height in the window, as a part of it, at which a step starts.
-const startLine = 0.6;
+// The pixels from where a text sticks over which it fades, so that it never shows far from there.
+const fadeDistance = 48;
 // The part of a step after which its scene rests.
 const playedPart = 0.85;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -38,7 +39,12 @@ function play(scene, progress) {
 }
 
 function update() {
-  const line = innerHeight * startLine;
+  const sticksAt = Number.parseFloat(getComputedStyle(texts[0]).top);
+  for (const text of texts) {
+    const distance = Math.abs(text.getBoundingClientRect().top - sticksAt);
+    text.style.opacity = clamp(1 - distance / fadeDistance);
+  }
+  const line = sticksAt + fadeDistance;
   const step = steps.findLast((other) => other.getBoundingClientRect().top <= line) ?? steps[0];
   const { top, height } = step.getBoundingClientRect();
   let progress = 1;

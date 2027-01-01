@@ -2,8 +2,14 @@
 declare const styles: {
   readonly actions: string;
   readonly button: string;
-  readonly hero: string;
+  readonly number: string;
+  readonly platforms: string;
   readonly primary: string;
+  readonly stage: string;
+  readonly step: string;
+  readonly steps: string;
   readonly tagline: string;
+  readonly text: string;
+  readonly tour: string;
 };
 export default styles;

@@ -1,18 +1,18 @@
 .keyboard {
-  margin: 2.5rem auto;
-  max-width: 32rem;
+  margin: 2.5em auto;
+  max-width: 32em;
 }
 
 .keys {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
-  gap: 0.35rem;
+  gap: 0.35em;
 }
 
 .key {
   display: grid;
   place-items: center;
-  min-height: 2.5rem;
+  min-height: 2.5em;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -43,8 +43,8 @@
 }
 
 .stroke {
-  font-size: 1.25rem;
-  margin: 1.5rem 0 0;
+  font-size: 1.25em;
+  margin: 1.2em 0 0;
   text-align: center;
 
   & kbd {

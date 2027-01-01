@@ -3,7 +3,8 @@
   top: 0;
   z-index: 2;
   background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  /* Takes no height, unlike a border. */
+  box-shadow: 0 1px var(--border);
 }
 
 .bar {
@@ -16,6 +17,10 @@
   min-height: var(--header-height);
   margin: 0 auto;
   padding: 0.5rem 1.25rem;
+
+  @media (width < 32rem) {
+    height: 4.5rem;
+  }
 
   & nav {
     margin-left: auto;

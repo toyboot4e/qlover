@@ -37,7 +37,7 @@ export interface Span {
   readonly until?: number;
 }
 
-/** Shows during a part of its step. Without the script, what the step ends with shows. */
+/** Shows during a part of its step. Until the script runs, what the step ends with shows. */
 export function Part({ from = 0, until, className, children }: PartProps): ReactElement {
   return (
     <div

@@ -15,7 +15,7 @@ export interface NavItem {
 export const firstDoc = "/docs/configuration/";
 
 export const nav: readonly NavItem[] = [
-  { href: "/download/", section: "/download/", label: "Get started" },
+  { href: "/download/", section: "/download/", label: "Download" },
   { href: firstDoc, section: "/docs/", label: "Docs" },
   { href: "/demo/", section: "/demo/", label: "Demo" },
 ];
