@@ -71,6 +71,9 @@ const LEAST_LETTERS: usize = 2;
 /// Space between that dot and the name of what is connected.
 const DOT_GAP: f32 = 6.0;
 
+/// How much wider than its space egui lets a cut text get.
+const CUT_SLACK: f32 = 0.5;
+
 /// Space that a missing permission has at least in a narrow bar.
 const PERMISSION_WIDTH: f32 = 76.0;
 
@@ -429,8 +432,9 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
     };
     let text = capitalized(&text);
     let fits = status_width(ui, &text) <= ui.available_width();
+    let space = ui.available_width() - if fits { 0.0 } else { CUT_SLACK };
     let start = String::from_iter(text.chars().take(LEAST_LETTERS).chain(['…']));
-    let is_cut = !fits && status_width(ui, &start) <= ui.available_width();
+    let is_cut = !fits && status_width(ui, &start) <= space;
     let is_told = app.failure.is_some() && ui.available_width() > 2.0 * DOT_BUTTON;
     let button = if is_told {
         problem(&text)
@@ -446,6 +450,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
     let color = health_color(ui, Some(health));
     // The list stays open whatever shows before it.
     ui.push_id("devices", |ui| {
+        ui.set_max_width(space);
         let stays = egui::PopupCloseBehavior::CloseOnClickOutside;
         let menu = MenuButton::from_button(button).config(MenuConfig::new().close_behavior(stays));
         let response = soft(ui, false, |ui| {
