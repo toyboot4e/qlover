@@ -36,7 +36,20 @@ const steps: readonly Step[] = [
       </p>
     ),
   },
-  { scene: "permission", title: "Let it type", text: <p>Allow Qlover in Accessibility.</p> },
+  {
+    scene: "permission",
+    title: "Let it type",
+    text: (
+      <>
+        <p>Allow Qlover in Accessibility.</p>
+        <p>
+          <small>
+            Plover HID keyboard not read? Allow Qlover in Input Monitoring too, and open it again.
+          </small>
+        </p>
+      </>
+    ),
+  },
   {
     scene: "system",
     title: "Select your system",
