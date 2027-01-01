@@ -83,7 +83,7 @@ type Event = (usize, bool, bool, bool);
 
 /// Any press or release.
 fn event() -> impl Strategy<Value = Event> {
-    // With few keys, presses meet their releases.
+    // With few keys, presses meet their releases. `z` is not a steno key.
     (
         prop::sample::select(vec![12, 13, 24, 36]),
         any::<bool>(),
