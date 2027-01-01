@@ -1,0 +1,54 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Name the strokes and the dictionary entries if a translation is wrong.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS
+        - Windows
+        - Linux, X11
+        - Linux, Wayland
+        - Firmware of a keyboard
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `qlover --version` prints, and the commit if you built it yourself.
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Steno machine
+      description: The keyboard and its protocol.
+      placeholder: Uni v4, Plover HID
+  - type: input
+    id: layout
+    attributes:
+      label: Keyboard layout of the computer
+      description: Only if the typed text is wrong.
+      placeholder: German
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `qlover doctor`
+      description: It shows paths on your computer, so remove what you do not want to publish.
+      render: text
+  - type: textarea
+    id: messages
+    attributes:
+      label: Messages
+      description: What the Messages tab or the terminal shows. Strokes tell what you typed, so leave out private text.
+      render: text

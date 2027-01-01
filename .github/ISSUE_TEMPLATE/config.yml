@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Permissions
+    url: https://github.com/toyboot4e/qlover/blob/main/docs/trouble_shooting.md
+    about: Qlover does not type, or does not read a device.
+  - name: Steno systems and their dictionaries
+    url: https://github.com/toyboot4e/qlover-defaults/issues
+    about: Problems with English Stenotype, Lapwing, Pinchord or Mejiro itself.

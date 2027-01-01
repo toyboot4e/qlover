@@ -1,0 +1,20 @@
+name: Feature request
+description: Something that Qlover should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The problem, and how you work around it now.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+  - type: textarea
+    id: plover
+    attributes:
+      label: How Plover does it
+      description: Only if Plover or one of its plugins has it. Link to its documentation.

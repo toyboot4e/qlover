@@ -4,3 +4,6 @@ disable = ["MD013"]
 [MD060]
 enabled = true
 style = "aligned-no-space"
+
+[per-file-ignores]
+".github/pull_request_template.md" = ["MD041"]
