@@ -18,7 +18,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP, VkKeyScanW,
 };
 
-use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError};
+use crate::output::{self, Key, KeyEvents, Level, Modifiers, Output, PlatformError};
 
 #[cfg(test)]
 mod e2e;
@@ -90,7 +90,7 @@ impl KeyEvents for WindowsOutput {
     type Code = WinKey;
     type Error = WindowsError;
 
-    fn key_code(&self, key: Key, modifiers: Modifiers) -> Option<(WinKey, bool)> {
+    fn key_code(&self, key: Key, modifiers: Modifiers) -> Option<(WinKey, Level)> {
         let vk = match key {
             Key::Backspace => VK_BACK,
             Key::Return => VK_RETURN,
@@ -116,10 +116,10 @@ impl KeyEvents for WindowsOutput {
                 {
                     return Some(found);
                 }
-                return Some((WinKey::Unicode(c), false));
+                return Some((WinKey::Unicode(c), Level::PLAIN));
             }
         };
-        Some((WinKey::Virtual(vk), false))
+        Some((WinKey::Virtual(vk), Level::PLAIN))
     }
 
     fn modifier_code(&self, modifier: Modifiers) -> Option<WinKey> {
@@ -188,12 +188,11 @@ const EXTENDED_KEYS: [VIRTUAL_KEY; 10] = [
     VK_DELETE, VK_INSERT, VK_HOME, VK_END, VK_PRIOR, VK_NEXT, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN,
 ];
 
-/// Looks up the virtual key that the current layout maps a character to, and whether it needs
-/// shift.
+/// Looks up the virtual key that the current layout maps a character to, with its [`Level`].
 ///
 /// Returns `None` for a character outside the layout or one that needs Ctrl or Alt, such as one
 /// typed with the right Alt key.
-fn virtual_key(c: char) -> Option<(WinKey, bool)> {
+fn virtual_key(c: char) -> Option<(WinKey, Level)> {
     let mut buf = [0; 2];
     let [unit] = c.encode_utf16(&mut buf) else {
         return None;
@@ -205,8 +204,8 @@ fn virtual_key(c: char) -> Option<(WinKey, bool)> {
     }
     let [vk, shift_state] = scan.to_le_bytes();
     match shift_state {
-        0 => Some((WinKey::Virtual(VIRTUAL_KEY::from(vk)), false)),
-        1 => Some((WinKey::Virtual(VIRTUAL_KEY::from(vk)), true)),
+        0 => Some((WinKey::Virtual(VIRTUAL_KEY::from(vk)), Level::PLAIN)),
+        1 => Some((WinKey::Virtual(VIRTUAL_KEY::from(vk)), Level::SHIFT)),
         _ => None,
     }
 }

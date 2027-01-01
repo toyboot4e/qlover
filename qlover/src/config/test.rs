@@ -1374,6 +1374,7 @@ pub(super) fn setting() -> impl Strategy<Value = Setting> {
         prop::sample::select(&SpacePlacement::ALL).prop_map(Setting::SpacePlacement),
         any::<bool>().prop_map(Setting::StartCapitalized),
         any::<bool>().prop_map(Setting::StartAttached),
+        any::<bool>().prop_map(Setting::UnicodeInput),
         any::<bool>().prop_map(Setting::DoubleTapRepeat),
         ms.clone().prop_map(Setting::RepeatDelayMs),
         ms.clone().prop_map(Setting::RepeatIntervalMs),
@@ -1406,7 +1407,9 @@ fn saved_settings_read_back_and_leave_the_rest(
         config.save_setting("a", setting.clone()).unwrap();
         setting.clone().apply(&mut expected);
         let is_shown = match setting {
-            Setting::KeyboardLayout(_) => crate::output::layout::is_used(),
+            Setting::KeyboardLayout(_) | Setting::UnicodeInput(_) => {
+                crate::output::layout::is_used()
+            }
             _ => true,
         };
         prop_assert_eq!(expected.settings().contains(setting), is_shown);
@@ -1467,7 +1470,8 @@ fn a_user_interface_names_each_setting_and_its_value() {
     let shown = Profile::default().settings();
     let shown = shown.iter().map(|s| format!("{}: {s}", s.label()));
     // Whether there is a keyboard layout to set depends on the session of the tests.
-    let shown = shown.filter(|text| !text.starts_with("Keyboard layout: "));
+    let of_layout = ["Keyboard layout: ", "Unicode input by "];
+    let shown = shown.filter(|text| !of_layout.iter().any(|start| text.starts_with(start)));
     assert_eq!(
         shown.collect::<Vec<_>>(),
         [

@@ -80,12 +80,13 @@ impl output::Output for LayoutRecorder {
         Ok(missing.filter(|&key| key != Key::Char('a')).collect())
     }
 
-    fn set_layout(&mut self, layout: Option<&str>) -> output::Result<()> {
+    fn set_layout(&mut self, layout: Option<&str>) -> output::Result<bool> {
         if layout.is_some_and(|layout| layout != "de") {
             return Err(output::PlatformError::Unsupported);
         }
+        let changed = self.layout.as_deref() != layout;
         self.layout = layout.map(str::to_owned);
-        Ok(())
+        Ok(changed)
     }
 }
 

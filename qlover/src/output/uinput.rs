@@ -3,9 +3,10 @@
 //! It works under Wayland, X11 and the console alike, as the kernel sees a real keyboard. Writing
 //! to `/dev/uinput` needs permission, usually granted to the `input` group by a udev rule.
 //!
-//! The device sends evdev keycodes, so characters are looked up in the XKB keymap that
-//! the profile names, or else `XKB_DEFAULT_LAYOUT` and the other `XKB_DEFAULT_*` variables, US by
-//! default. It must match the layout of the session.
+//! The device sends evdev keycodes, which the session turns into characters by its XKB keymap. So
+//! characters are looked up in the keymap that the profile names, or else that of the Wayland
+//! compositor, or else that of `XKB_DEFAULT_LAYOUT` and the other `XKB_DEFAULT_*` variables, US by
+//! default.
 
 use std::{collections::HashMap, fs, io, path::Path, thread, time::Duration};
 
@@ -13,16 +14,28 @@ use evdev::{AttributeSet, EventType, InputEvent, KeyCode, uinput::VirtualDevice}
 use thiserror::Error;
 use xkbcommon::xkb;
 
-use crate::output::{self, Key, KeyEvents, Modifiers, Output, PlatformError, layout};
+use crate::output::{
+    self, Key, KeyEvents, Level, Modifiers, Output, PlatformError, layout, uinput::wayland::Keymaps,
+};
 
 #[cfg(test)]
 mod e2e;
+mod wayland;
 
 /// Name of the virtual keyboard.
 pub(crate) const DEVICE_NAME: &str = "qlover virtual keyboard";
 
 /// Offset from an XKB keycode to the evdev keycode of the same key.
 const XKB_TO_EVDEV: u32 = 8;
+
+/// Last key of the virtual keyboard, as X11 has no higher keycodes.
+const LAST_KEY: KeyCode = KeyCode::KEY_MICMUTE;
+
+/// Keycode in XKB of the right Alt key, which is `AltGr` in most layouts that have one.
+const RIGHT_ALT: u32 = 108;
+
+/// Characters that type any other by its code point.
+const UNICODE_INPUT_CHARS: &str = "0123456789abcdefu ";
 
 /// Time for the session to pick up a new device.
 ///
@@ -53,10 +66,24 @@ pub struct UinputOutput {
     device: VirtualDevice,
     /// Layout that the profile names, if any.
     layout: Option<String>,
-    /// Evdev keycode of each character, and whether it needs shift.
-    char_to_keycode: HashMap<char, (u16, bool)>,
-    /// Evdev keycode of [`Key::ImeOff`], or `None` if the keymap has none, as most but Japanese
-    /// ones.
+    /// Keymaps of the Wayland session, or `None` without one.
+    session: Option<Keymaps>,
+    /// Last keymap of the session.
+    session_keymap: Option<String>,
+    /// Keys of the keymap in use.
+    keys: Keys,
+    /// Whether characters without a key are typed by their code points.
+    unicode_input: bool,
+}
+
+/// Keys of an XKB keymap, by their evdev keycodes.
+#[derive(Debug, Default)]
+struct Keys {
+    /// Key of each character.
+    chars: HashMap<char, (u16, Level)>,
+    /// Key that is `AltGr`, or `None` if the keymap has none.
+    altgr: Option<u16>,
+    /// Key of [`Key::ImeOff`], or `None` if the keymap has none, as most but Japanese ones.
     ime_off: Option<u16>,
 }
 
@@ -69,10 +96,11 @@ impl UinputOutput {
     ///
     /// Returns a [`UinputError`] if the device cannot be created or the keymap does not compile.
     pub fn new() -> Result<Self, UinputError> {
-        let keymap = keymap_of(None)?;
+        let default = Keys::new(&keymap_of(None)?);
+        let session = Keymaps::watch();
 
         let mut keys = AttributeSet::<KeyCode>::new();
-        for code in 1..=KeyCode::KEY_MICMUTE.code() {
+        for code in 1..=LAST_KEY.code() {
             keys.insert(KeyCode::new(code));
         }
         let device = VirtualDevice::builder()?
@@ -81,13 +109,76 @@ impl UinputOutput {
             .build()?;
         thread::sleep(DEVICE_SETTLE_TIME);
 
-        Ok(Self {
+        let mut output = Self {
             device,
             layout: None,
-            char_to_keycode: char_to_keycode(&keymap),
-            ime_off: ime_off(&keymap),
-        })
+            session,
+            session_keymap: None,
+            keys: default,
+            unicode_input: false,
+        };
+        output.change_layout(None)?;
+        Ok(output)
     }
+
+    /// Reads the keys of a layout, or that of the session, and returns whether they may have
+    /// changed.
+    fn change_layout(&mut self, layout: Option<&str>) -> Result<bool, UinputError> {
+        let latest = self.session.as_ref().and_then(Keymaps::latest);
+        let is_new = latest.is_some() && latest != self.session_keymap;
+        if is_new {
+            self.session_keymap = latest;
+        }
+        if self.layout.as_deref() == layout && !(is_new && layout.is_none()) {
+            return Ok(false);
+        }
+        let of_session = self.session_keymap.as_deref().filter(|_| layout.is_none());
+        let keymap = match of_session.and_then(compile) {
+            Some(keymap) => keymap,
+            None => keymap_of(layout)?,
+        };
+        self.keys = Keys::new(&keymap);
+        self.layout = layout.map(str::to_owned);
+        Ok(true)
+    }
+
+    /// Returns whether every character can be typed by its code point.
+    fn has_unicode_input(&self) -> bool {
+        let has_key = |c| self.keys.chars.contains_key(&c);
+        self.unicode_input && UNICODE_INPUT_CHARS.chars().all(has_key)
+    }
+
+    /// Spells the characters without a key with [`spell`].
+    fn spell_missing(&self, strokes: &[(Key, Modifiers)]) -> Vec<(Key, Modifiers)> {
+        let mut spelled = Vec::new();
+        for &(key, mods) in strokes {
+            match key {
+                Key::Char(c) | Key::Press(c)
+                    if mods.is_empty() && !self.keys.chars.contains_key(&c) =>
+                {
+                    spelled.extend(spell(c));
+                }
+                _ => spelled.push((key, mods)),
+            }
+        }
+        spelled
+    }
+}
+
+/// Returns the keys that type a character through an input method: `Ctrl+Shift+U`, the code point
+/// in hexadecimal and a space, which `IBus` and Fcitx read by default.
+pub(super) fn spell(c: char) -> Vec<(Key, Modifiers)> {
+    let code = format!("{:x} ", u32::from(c));
+    let code = code.chars().map(|c| (Key::Char(c), Modifiers::empty()));
+    let start = (Key::Char('u'), Modifiers::CTRL | Modifiers::SHIFT);
+    [start].into_iter().chain(code).collect()
+}
+
+/// Compiles the text of an XKB keymap.
+fn compile(text: &str) -> Option<xkb::Keymap> {
+    let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    let (format, flags) = (xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS);
+    xkb::Keymap::new_from_string(&context, text.to_owned(), format, flags)
 }
 
 /// Compiles the XKB keymap of a layout as [`layout::split`] reads it, or the default one.
@@ -112,50 +203,75 @@ pub(super) fn layout_list() -> Option<String> {
         .find_map(|dir| fs::read_to_string(Path::new(dir).join("rules/evdev.lst")).ok())
 }
 
-/// Finds the evdev keycode of the key of [`Key::ImeOff`] in a keymap.
-///
-/// Japanese keymaps have it at the place of the grave accent, whatever its name in evdev.
-fn ime_off(keymap: &xkb::Keymap) -> Option<u16> {
-    (keymap.min_keycode().raw()..=keymap.max_keycode().raw())
-        .find(|&raw| {
-            let syms = keymap.key_get_syms_by_level(xkb::Keycode::new(raw), 0, 0);
-            syms.iter()
-                .any(|sym| Some(sym.raw()) == Key::ImeOff.keysym())
-        })
-        .and_then(|raw| u16::try_from(raw.checked_sub(XKB_TO_EVDEV)?).ok())
+/// Returns the evdev keycode of a keycode of XKB, or `None` if the virtual keyboard lacks the key.
+fn evdev_code(keycode: u32) -> Option<u16> {
+    let code = u16::try_from(keycode.checked_sub(XKB_TO_EVDEV)?).ok()?;
+    (1..=LAST_KEY.code()).contains(&code).then_some(code)
 }
 
-/// Maps each character of an XKB keymap to its evdev keycode and whether it needs shift.
-///
-/// Only the first two levels of the first layout are read, as they are the unshifted and the
-/// shifted symbol of a key.
-fn char_to_keycode(keymap: &xkb::Keymap) -> HashMap<char, (u16, bool)> {
-    let mut map = HashMap::new();
-    for raw in keymap.min_keycode().raw()..=keymap.max_keycode().raw() {
-        let Some(evdev) = raw
-            .checked_sub(XKB_TO_EVDEV)
-            .and_then(|c| u16::try_from(c).ok())
-        else {
-            continue;
-        };
-        let keycode = xkb::Keycode::new(raw);
-        let levels = keymap.num_levels_for_key(keycode, 0).min(2);
-        for level in 0..levels {
-            for &sym in keymap.key_get_syms_by_level(keycode, 0, level) {
-                if let Some(c) = char::from_u32(xkb::keysym_to_utf32(sym)).filter(|&c| c != '\0') {
-                    map.entry(c).or_insert((evdev, level == 1));
+/// Finds the keycode in XKB of the key that has a keysym without modifiers, by its first one.
+fn find_key(keymap: &xkb::Keymap, keysym: u32) -> Option<u32> {
+    let keycodes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
+    // Keymaps also have a key for `AltGr` that no keyboard has.
+    [RIGHT_ALT].into_iter().chain(keycodes).find(|&raw| {
+        let syms = keymap.key_get_syms_by_level(xkb::Keycode::new(raw), 0, 0);
+        syms.iter().any(|sym| sym.raw() == keysym)
+    })
+}
+
+impl Keys {
+    /// Reads the keys of the first layout of a keymap.
+    fn new(keymap: &xkb::Keymap) -> Self {
+        let shift = find_key(keymap, xkb::keysyms::KEY_Shift_L);
+        let altgr = find_key(keymap, xkb::keysyms::KEY_ISO_Level3_Shift);
+        let mut chars = HashMap::new();
+        // Those that need fewer keys come first, as each character takes its first one.
+        for (is_shifted, has_altgr) in [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let mut state = xkb::State::new(keymap);
+            let held = [(is_shifted, shift), (has_altgr, altgr)];
+            if held.iter().any(|&(holds, key)| holds && key.is_none()) {
+                continue;
+            }
+            for (_, key) in held.into_iter().filter(|&(holds, _)| holds) {
+                state.update_key(
+                    xkb::Keycode::new(key.unwrap_or_default()),
+                    xkb::KeyDirection::Down,
+                );
+            }
+            let level = Level {
+                shift: is_shifted,
+                altgr: has_altgr,
+            };
+            for raw in keymap.min_keycode().raw()..=keymap.max_keycode().raw() {
+                let sym = state.key_get_one_sym(xkb::Keycode::new(raw));
+                // What the keypad types with shift depends on Num Lock.
+                let is_keypad =
+                    (xkb::keysyms::KEY_KP_Space..=xkb::keysyms::KEY_KP_Equal).contains(&sym.raw());
+                let c = char::from_u32(xkb::keysym_to_utf32(sym)).filter(|c| !c.is_control());
+                if let Some(c) = c
+                    && let Some(code) = evdev_code(raw)
+                    && (level == Level::PLAIN || !is_keypad)
+                {
+                    chars.entry(c).or_insert((code, level));
                 }
             }
         }
+        // Japanese keymaps have it at the place of the grave accent, whatever its name in evdev.
+        let ime_off = Key::ImeOff.keysym().and_then(|sym| find_key(keymap, sym));
+        Self {
+            chars,
+            altgr: altgr.and_then(evdev_code),
+            ime_off: ime_off.and_then(evdev_code),
+        }
     }
-    map
 }
 
 impl KeyEvents for UinputOutput {
     type Code = u16;
     type Error = UinputError;
 
-    fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(u16, bool)> {
+    fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(u16, Level)> {
         let code = match key {
             Key::Backspace => KeyCode::KEY_BACKSPACE,
             Key::Return => KeyCode::KEY_ENTER,
@@ -187,10 +303,14 @@ impl KeyEvents for UinputOutput {
             ]
             .get(usize::from(n).checked_sub(1)?)?,
             Key::ImeOn => KeyCode::KEY_HIRAGANA,
-            Key::ImeOff => return Some((self.ime_off?, false)),
-            Key::Char(c) | Key::Press(c) => return self.char_to_keycode.get(&c).copied(),
+            Key::ImeOff => return Some((self.keys.ime_off?, Level::PLAIN)),
+            Key::Char(c) | Key::Press(c) => return self.keys.chars.get(&c).copied(),
         };
-        Some((code.code(), false))
+        Some((code.code(), Level::PLAIN))
+    }
+
+    fn altgr_code(&self) -> Option<u16> {
+        self.keys.altgr
     }
 
     fn modifier_code(&self, modifier: Modifiers) -> Option<u16> {
@@ -218,22 +338,23 @@ impl KeyEvents for UinputOutput {
 
 impl Output for UinputOutput {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
+        if self.has_unicode_input() {
+            let spelled = self.spell_missing(strokes);
+            return Ok(output::tap_linux_keys(self, &spelled)?);
+        }
         Ok(output::tap_linux_keys(self, strokes)?)
     }
 
-    fn layout_chars(&self) -> Option<output::layout::LayoutChars> {
-        let chars = self.char_to_keycode.keys().copied();
-        Some(output::layout::LayoutChars::new(chars))
+    fn layout_chars(&self) -> Option<layout::LayoutChars> {
+        let chars = self.keys.chars.keys().copied();
+        (!self.has_unicode_input()).then(|| layout::LayoutChars::new(chars))
     }
 
-    fn set_layout(&mut self, layout: Option<&str>) -> output::Result<()> {
-        if self.layout.as_deref() == layout {
-            return Ok(());
-        }
-        let keymap = keymap_of(layout)?;
-        self.char_to_keycode = char_to_keycode(&keymap);
-        self.ime_off = ime_off(&keymap);
-        self.layout = layout.map(str::to_owned);
-        Ok(())
+    fn set_layout(&mut self, layout: Option<&str>) -> output::Result<bool> {
+        Ok(self.change_layout(layout)?)
+    }
+
+    fn set_unicode_input(&mut self, on: bool) {
+        self.unicode_input = on;
     }
 }

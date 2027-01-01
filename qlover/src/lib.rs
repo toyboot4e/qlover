@@ -197,8 +197,11 @@ pub struct Engine {
     pub key_delay: std::time::Duration,
     /// Keyboard layout to type by, for [`Output::set_layout`](output::Output::set_layout).
     pub keyboard_layout: Option<String>,
-    /// Keys that [`Engine::send`] told as missing, and the keyboard layout that lacks them.
-    missing_keys: (Option<String>, Vec<output::Key>),
+    /// Whether to type characters without a key by their code points, for
+    /// [`Output::set_unicode_input`](output::Output::set_unicode_input).
+    pub unicode_input: bool,
+    /// Keys that [`Engine::send`] told as missing since the keyboard layout changed.
+    missing_keys: Vec<output::Key>,
     /// Whether [`Engine::count_untypable`] has yet to count for the dictionaries and the layout.
     pub(crate) untypable_is_stale: bool,
     /// Turns the key states of [`Engine::update_keys`] into chords.
@@ -250,7 +253,8 @@ impl Engine {
             system,
             key_delay: std::time::Duration::ZERO,
             keyboard_layout: None,
-            missing_keys: (None, Vec::new()),
+            unicode_input: false,
+            missing_keys: Vec::new(),
             untypable_is_stale: true,
             chords: ChordDetector::new(mode),
             log: StrokeLog::default(),
@@ -293,12 +297,9 @@ impl Engine {
         backend: &mut dyn output::Output,
         edits: &[OutputCommand],
     ) -> output::Result<Vec<output::Key>> {
-        backend.set_layout(self.keyboard_layout.as_deref())?;
+        self.configure(backend)?;
         let missing = output::send(backend, edits, self.key_delay)?;
-        if self.missing_keys.0 != self.keyboard_layout {
-            self.missing_keys = (self.keyboard_layout.clone(), Vec::new());
-        }
-        let told = &mut self.missing_keys.1;
+        let told = &mut self.missing_keys;
         let first = told.len();
         for key in missing {
             let key = match key {
@@ -312,22 +313,33 @@ impl Engine {
         Ok(told[first..].to_vec())
     }
 
+    /// Sets how a backend types, by the settings.
+    fn configure(&mut self, backend: &mut dyn output::Output) -> output::Result<()> {
+        backend.set_unicode_input(self.unicode_input);
+        if backend.set_layout(self.keyboard_layout.as_deref())? {
+            self.missing_keys.clear();
+            self.untypable_is_stale = true;
+        }
+        Ok(())
+    }
+
     /// Counts the entries of each dictionary that a backend lacks keys for, by the keyboard layout
     /// of the settings.
     ///
-    /// Returns `None` if nothing changed since the last time, or if the backend types any
-    /// character. Nothing is counted if there is no such layout.
+    /// Returns `None` if nothing changed since the last time. Nothing is counted if the backend
+    /// types any character, or if there is no such layout.
     pub fn count_untypable(
         &mut self,
         backend: &mut dyn output::Output,
     ) -> Option<Vec<Option<Untypable>>> {
-        if !std::mem::take(&mut self.untypable_is_stale) {
+        if !self.untypable_is_stale {
             return None;
         }
-        if backend.set_layout(self.keyboard_layout.as_deref()).is_err() {
+        let configured = self.configure(backend);
+        self.untypable_is_stale = false;
+        let Some(chars) = configured.ok().and_then(|()| backend.layout_chars()) else {
             return Some(Vec::new());
-        }
-        let chars = backend.layout_chars()?;
+        };
         let dicts = self.dictionaries().stack.iter();
         Some(dicts.map(|d| d.untypable(|c| chars.contains(c))).collect())
     }

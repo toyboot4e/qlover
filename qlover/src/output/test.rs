@@ -5,17 +5,24 @@ use test_strategy::proptest;
 
 use super::*;
 
+/// Level of a key pressed with `AltGr`.
+const ALTGR: Level = Level {
+    shift: false,
+    altgr: true,
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Code {
     Char(char),
     Special(Key),
     Mod(Modifiers),
+    AltGr,
 }
 
 /// [`KeyEvents`] backend that records its events and flushes.
 ///
-/// It types lowercase ASCII as is, uppercase ASCII with shift and every special key, but no other
-/// character.
+/// It types lowercase ASCII as is, uppercase ASCII with shift, `@` with `AltGr` and every special
+/// key, but no other character.
 #[derive(Default)]
 struct Recorder {
     events: Vec<(Code, bool)>,
@@ -30,16 +37,23 @@ impl KeyEvents for Recorder {
     type Code = Code;
     type Error = Infallible;
 
-    fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(Code, bool)> {
+    fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(Code, Level)> {
         match key {
-            Key::Char(c) | Key::Press(c) if c.is_ascii_lowercase() => Some((Code::Char(c), false)),
-            Key::Char(c) | Key::Press(c) if c.is_ascii_uppercase() => {
-                Some((Code::Char(c.to_ascii_lowercase()), true))
+            Key::Char(c) | Key::Press(c) if c.is_ascii_lowercase() => {
+                Some((Code::Char(c), Level::PLAIN))
             }
+            Key::Char(c) | Key::Press(c) if c.is_ascii_uppercase() => {
+                Some((Code::Char(c.to_ascii_lowercase()), Level::SHIFT))
+            }
+            Key::Char('@') => Some((Code::Char('q'), ALTGR)),
             Key::Char(_) | Key::Press(_) => None,
             Key::ImeOff if self.no_ime_off => None,
-            special => Some((Code::Special(special), false)),
+            special => Some((Code::Special(special), Level::PLAIN)),
         }
+    }
+
+    fn altgr_code(&self) -> Option<Code> {
+        Some(Code::AltGr)
     }
 
     fn modifier_code(&self, modifier: Modifiers) -> Option<Code> {
@@ -141,6 +155,22 @@ fn skips_keys_the_backend_cannot_type() {
     assert_eq!(r.missing, [Key::Char('é')]);
 }
 
+#[test]
+fn holds_altgr_for_the_characters_that_need_it() {
+    let keys = ['a', '@', '@', 'A'].map(|c| (Key::Char(c), Modifiers::empty()));
+    let shift = Code::Mod(Modifiers::SHIFT);
+    let expected = [
+        &tap(Code::Char('a'))[..],
+        &[(Code::AltGr, true)],
+        &tap(Code::Char('q')),
+        &tap(Code::Char('q')),
+        &[(shift, true), (Code::AltGr, false)],
+        &tap(Code::Char('a')),
+        &[(shift, false)],
+    ];
+    assert_eq!(record(&keys).events, expected.concat());
+}
+
 /// Checks that each key is either tapped or returned as missing.
 #[proptest]
 fn no_key_is_skipped_silently(
@@ -150,7 +180,7 @@ fn no_key_is_skipped_silently(
     let presses = r
         .events
         .iter()
-        .filter(|(code, press)| *press && !matches!(code, Code::Mod(_)));
+        .filter(|(code, press)| *press && !matches!(code, Code::Mod(_) | Code::AltGr));
     prop_assert_eq!(presses.count() + r.missing.len(), strokes.len());
 }
 
@@ -165,6 +195,7 @@ fn missing_keys_are_described_on_one_line() {
 fn stroke_strategy() -> impl Strategy<Value = (Key, Modifiers)> {
     let key = prop_oneof![
         any::<char>().prop_map(Key::Char),
+        prop::char::range('?', 'B').prop_map(Key::Char),
         Just(Key::Backspace),
         Just(Key::Return),
         Just(Key::Tab),

@@ -62,8 +62,10 @@ pub struct Settings {
     pub undo_levels: usize,
     /// Time to wait after each key typed.
     pub key_delay: Duration,
-    /// Keyboard layout to type by, or `None` for that of the environment.
+    /// Keyboard layout to type by, or `None` for that of the session.
     pub keyboard_layout: Option<String>,
+    /// Whether characters without a key are typed by their code points.
+    pub unicode_input: bool,
     /// What to log and where.
     pub log: LogOptions,
 }
@@ -83,6 +85,7 @@ impl Settings {
             undo_levels: profile.undo_levels.get(),
             key_delay: Duration::from_millis(profile.key_delay_ms),
             keyboard_layout: profile.keyboard_layout.clone(),
+            unicode_input: profile.unicode_input,
             log: profile.log_options(config.dir()),
         }
     }
@@ -99,6 +102,7 @@ impl Settings {
         engine.set_undo_levels(self.undo_levels);
         engine.key_delay = self.key_delay;
         engine.keyboard_layout = self.keyboard_layout;
+        engine.unicode_input = self.unicode_input;
         engine.log.set_options(self.log);
     }
 }
@@ -151,7 +155,7 @@ impl Update {
     /// Applies the update to an [`Engine`] that every earlier update of the [`Session`] was applied
     /// to.
     pub fn apply(self, engine: &mut Engine) {
-        let layout = engine.keyboard_layout.clone();
+        let layout = (engine.keyboard_layout.clone(), engine.unicode_input);
         let keeps_entries = matches!(self, Self::Settings(_) | Self::EnableDictionary(..));
         match self {
             Self::System(start) => {
@@ -170,7 +174,8 @@ impl Update {
             Self::MoveDictionary(from, to) => engine.move_dictionary(from, to),
             Self::EditEntries(index, changes) => engine.edit_entries(index, changes),
         }
-        engine.untypable_is_stale |= !keeps_entries || engine.keyboard_layout != layout;
+        let changed = layout != (engine.keyboard_layout.clone(), engine.unicode_input);
+        engine.untypable_is_stale |= !keeps_entries || changed;
     }
 }
 

@@ -508,6 +508,7 @@ fn step(setting: Setting, up: bool, systems: &[SystemSource]) -> Setting {
         Setting::Keyboard(on) => Setting::Keyboard(!on),
         Setting::StartCapitalized(on) => Setting::StartCapitalized(!on),
         Setting::StartAttached(on) => Setting::StartAttached(!on),
+        Setting::UnicodeInput(on) => Setting::UnicodeInput(!on),
         Setting::DoubleTapRepeat(on) => Setting::DoubleTapRepeat(!on),
         Setting::RepeatDelayMs(ms) => Setting::RepeatDelayMs(number(ms, 10)),
         Setting::RepeatIntervalMs(ms) => Setting::RepeatIntervalMs(number(ms, 5)),

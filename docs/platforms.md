@@ -11,26 +11,29 @@ Output works on:
 | macOS          | Quartz events | [Accessibility permission](trouble_shooting.md#permissions)                                   |
 | Windows        | `SendInput`   |                                                                                               |
 | Linux, X11     | XTEST         |                                                                                               |
-| Linux, Wayland | uinput        | [write access to `/dev/uinput`](trouble_shooting.md#permissions), `keyboard_layout` if not US |
+| Linux, Wayland | uinput        | [write access to `/dev/uinput`](trouble_shooting.md#permissions)                              |
 
 ### Keyboard layouts
 
 Strokes do not depend on the keyboard layout of the computer, but output does wherever it is sent as key presses: a press names a key, and the system turns it into a character by its layout. Shortcuts and input methods need key presses on every platform, and on Linux all text is sent so.
 
-| Platform       | Plain text                 | Shortcuts, and text for an input method | Layout used for key presses                   |
-|----------------|----------------------------|-----------------------------------------|-----------------------------------------------|
-| macOS          | Unicode, any layout        | key presses                             | always US                                     |
-| Windows        | Unicode, any layout        | key presses                             | the current one                               |
-| Linux, X11     | key presses                | key presses                             | that of the X server when Qlover starts       |
-| Linux, Wayland | key presses                | key presses                             | `keyboard_layout`, else `XKB_DEFAULT_LAYOUT`  |
+| Platform       | Plain text          | Shortcuts, and text for an input method | Layout used for key presses                                                  |
+|----------------|---------------------|-----------------------------------------|------------------------------------------------------------------------------|
+| macOS          | Unicode, any layout | key presses                             | the current one, or else US                                                  |
+| Windows        | Unicode, any layout | key presses                             | the current one                                                              |
+| Linux, X11     | key presses         | key presses                             | that of the X server                                                         |
+| Linux, Wayland | key presses         | key presses                             | `keyboard_layout`, else that of the compositor, else of `XKB_DEFAULT_LAYOUT` |
+
+What happens to a character that the layout has no key for depends on the platform:
+
+- On X11, Qlover gives it to a key that the keyboard does not have, and takes it back at the end.
+- On Wayland, it is dropped. On US, these are `é`, `—`, emoji, kana and kanji among others. The Messages tab, or the log without a window, tells each one once, and the row of a dictionary counts the entries that write any.
+- With `unicode_input`, Wayland types it as `Ctrl+Shift+U` and its code point instead. That needs IBus or Fcitx, and an application that does not use `Ctrl+Shift+U` itself. Qlover cannot tell whether it worked, so it is off at first.
 
 Known problems:
 
-- On macOS with another layout, shortcuts and text for an input method press the wrong keys. On AZERTY, `Cmd-A` arrives as `Cmd-Q`.
-- On Wayland, all text comes out wrong if `keyboard_layout` differs from the layout of the session, such as `z` for `y` between US and German. Qlover does not detect the layout.
-- On Linux, characters without a key in the layout are dropped. The Messages tab, or the log without a window, tells each one once, and the row of a dictionary counts the entries that write any. On US, these are `é`, `—`, emoji, kana and kanji among others.
-- On Linux, characters that need AltGr are dropped too, such as `@` on German.
-- On X11, Qlover does not follow a change of the layout while it runs.
+- On Linux, Qlover reads the first layout of a session that has several. Wayland tells only windows in focus which one is active.
+- On macOS, text for an input method that is not in the layout, or needs Option, is typed as it is.
 
 ## Machines
 

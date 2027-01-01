@@ -407,6 +407,7 @@ pub(super) fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
             draw_switch(app, ui, setting, on, Setting::StartCapitalized)
         }
         Setting::StartAttached(on) => draw_switch(app, ui, setting, on, Setting::StartAttached),
+        Setting::UnicodeInput(on) => draw_switch(app, ui, setting, on, Setting::UnicodeInput),
         Setting::DoubleTapRepeat(on) => draw_switch(app, ui, setting, on, Setting::DoubleTapRepeat),
         Setting::RepeatDelayMs(n) => draw_number(app, ui, setting, n, Setting::RepeatDelayMs),
         Setting::RepeatIntervalMs(n) => draw_number(app, ui, setting, n, Setting::RepeatIntervalMs),

@@ -518,17 +518,28 @@ pub struct Profile {
     pub undo_levels: NonZeroUsize,
     /// Milliseconds to wait after each key typed.
     pub key_delay_ms: u64,
-    /// Keyboard layout of the session, such as `de` or `de(neo)`, or `None` for that of
-    /// `XKB_DEFAULT_LAYOUT`.
+    /// Keyboard layout of the session, such as `de` or `de(neo)`, or `None` to find it: that of
+    /// the Wayland compositor, or else of `XKB_DEFAULT_LAYOUT`.
     ///
     /// Only output through uinput on Linux depends on it.
     #[cfg_attr(
         test,
         schemars(
-            description = "Keyboard layout of the session, such as `de` or `de(neo)`, that of `XKB_DEFAULT_LAYOUT` if left out. Only output through uinput on Linux depends on it."
+            description = "Keyboard layout of the session, such as `de` or `de(neo)`, if the one that Qlover finds is wrong. Only output through uinput on Linux depends on it."
         )
     )]
     pub keyboard_layout: Option<String>,
+    /// Whether characters that the keyboard layout lacks are typed as Ctrl+Shift+U and their code
+    /// point, which `IBus` and Fcitx read.
+    ///
+    /// Only output through uinput on Linux depends on it.
+    #[cfg_attr(
+        test,
+        schemars(
+            description = "Whether characters that the keyboard layout lacks are typed as Ctrl+Shift+U and their code point, which IBus and Fcitx read. Only output through uinput on Linux depends on it."
+        )
+    )]
+    pub unicode_input: bool,
     /// Whether strokes are logged to the file.
     pub log_strokes: bool,
     /// Whether translations are logged to the file.
@@ -557,6 +568,7 @@ impl Default for Profile {
             undo_levels: const { NonZeroUsize::new(UNDO_LEVELS).unwrap() },
             key_delay_ms: 0,
             keyboard_layout: None,
+            unicode_input: false,
             log_strokes: false,
             log_translations: false,
             log_file: "strokes.log".into(),
@@ -595,8 +607,10 @@ pub enum Setting {
     UndoLevels(NonZeroUsize),
     /// Milliseconds to wait after each key typed.
     KeyDelayMs(u64),
-    /// Keyboard layout to type by, or `None` for that of the environment.
+    /// Keyboard layout to type by, or `None` for that of the session.
     KeyboardLayout(Option<String>),
+    /// Whether characters without a key are typed by their code points.
+    UnicodeInput(bool),
     /// Whether strokes are logged to the file.
     LogStrokes(bool),
     /// Whether translations are logged to the file.
@@ -622,6 +636,7 @@ impl Setting {
             Self::UndoLevels(_) => "undo_levels",
             Self::KeyDelayMs(_) => "key_delay_ms",
             Self::KeyboardLayout(_) => "keyboard_layout",
+            Self::UnicodeInput(_) => "unicode_input",
             Self::LogStrokes(_) => "log_strokes",
             Self::LogTranslations(_) => "log_translations",
         }
@@ -645,6 +660,7 @@ impl Setting {
             Self::UndoLevels(_) => "Strokes to undo",
             Self::KeyDelayMs(_) => "Delay after each key (ms)",
             Self::KeyboardLayout(_) => "Keyboard layout",
+            Self::UnicodeInput(_) => "Unicode input by Ctrl+Shift+U",
             Self::LogStrokes(_) => "Log strokes to a file",
             Self::LogTranslations(_) => "Log translations to a file",
         }
@@ -666,7 +682,8 @@ impl Setting {
             | Self::StartAttached(_)
             | Self::UndoLevels(_)
             | Self::KeyDelayMs(_)
-            | Self::KeyboardLayout(_) => "Output",
+            | Self::KeyboardLayout(_)
+            | Self::UnicodeInput(_) => "Output",
             Self::LogStrokes(_) | Self::LogTranslations(_) => "Log files",
         }
     }
@@ -694,7 +711,7 @@ impl Setting {
         }
     }
 
-    /// Returns the keyboard layouts to pick from: that of the environment, those of the system, and
+    /// Returns the keyboard layouts to pick from: that of the session, those of the system, and
     /// the one in use if the system does not list it.
     pub fn keyboard_layouts(current: Option<&str>) -> Vec<Option<String>> {
         let mut layouts = crate::output::layout::installed();
@@ -727,6 +744,7 @@ impl Setting {
             Self::UndoLevels(levels) => profile.undo_levels = levels,
             Self::KeyDelayMs(ms) => profile.key_delay_ms = ms,
             Self::KeyboardLayout(layout) => profile.keyboard_layout = layout,
+            Self::UnicodeInput(on) => profile.unicode_input = on,
             Self::LogStrokes(on) => profile.log_strokes = on,
             Self::LogTranslations(on) => profile.log_translations = on,
         }
@@ -747,6 +765,7 @@ impl Setting {
             | Self::Keyboard(on)
             | Self::StartCapitalized(on)
             | Self::StartAttached(on)
+            | Self::UnicodeInput(on)
             | Self::DoubleTapRepeat(on)
             | Self::LogStrokes(on)
             | Self::LogTranslations(on) => on.into(),
@@ -761,7 +780,7 @@ impl fmt::Display for Setting {
         match self {
             Self::System(source) => write!(f, "{source}"),
             Self::KeyboardLayout(layout) => {
-                f.write_str(layout.as_deref().unwrap_or("of the environment"))
+                f.write_str(layout.as_deref().unwrap_or("of the session"))
             }
             Self::Board(shape) => f.write_str(shape.label()),
             Self::ChordMode(mode) => f.write_str(mode.name()),
@@ -771,6 +790,7 @@ impl fmt::Display for Setting {
             | Self::Keyboard(on)
             | Self::StartCapitalized(on)
             | Self::StartAttached(on)
+            | Self::UnicodeInput(on)
             | Self::DoubleTapRepeat(on)
             | Self::LogStrokes(on)
             | Self::LogTranslations(on) => f.write_str(if *on { "on" } else { "off" }),
@@ -937,11 +957,15 @@ impl SpacePlacement {
 impl Profile {
     /// Returns the settings that a user interface changes, in the order that it lists them.
     ///
-    /// The keyboard layout is among them only where
+    /// The keyboard layout and the input of characters without a key are among them only where
     /// [`layout::is_used`](crate::output::layout::is_used).
     pub fn settings(&self) -> Vec<Setting> {
-        let keyboard_layout = crate::output::layout::is_used()
-            .then(|| Setting::KeyboardLayout(self.keyboard_layout.clone()));
+        let of_layout = crate::output::layout::is_used().then(|| {
+            [
+                Setting::KeyboardLayout(self.keyboard_layout.clone()),
+                Setting::UnicodeInput(self.unicode_input),
+            ]
+        });
         [
             Setting::PloverHid(self.plover_hid),
             Setting::GeminiPr(self.gemini_pr),
@@ -959,7 +983,7 @@ impl Profile {
             Setting::KeyDelayMs(self.key_delay_ms),
         ]
         .into_iter()
-        .chain(keyboard_layout)
+        .chain(of_layout.into_iter().flatten())
         .chain([
             Setting::LogStrokes(self.log_strokes),
             Setting::LogTranslations(self.log_translations),

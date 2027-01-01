@@ -19,7 +19,7 @@ use x11rb::{
 use super::X11Output;
 use crate::{
     model::formatting::OutputCommand,
-    output::{send, test::poll_until},
+    output::{Output, send, test::poll_until, uinput},
 };
 
 /// Text field that prints its text and what the input method composes, as in `はな|せ`.
@@ -35,9 +35,8 @@ struct Field {
 impl Field {
     /// Opens the field and gives it the input focus.
     fn open(output: &X11Output) -> Self {
-        let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/output/x11/ime.py");
         let mut process = Command::new("python3")
-            .arg(script)
+            .args(["-c", include_str!("ime.py")])
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
@@ -146,6 +145,23 @@ fn an_input_method_reads_the_keys() {
         (typed("ka"), "aはなkab|か"),
     ] {
         send(&mut output, &[command], Duration::ZERO).unwrap();
+        field.expect(expected);
+    }
+}
+
+/// Checks that an application reads the characters of spare keys, and those spelled for an input
+/// method by their code points.
+#[test]
+#[ignore = "types into an input method, which it needs"]
+fn a_field_takes_characters_without_a_key() {
+    let mut output = X11Output::new().unwrap();
+    let mut field = Field::open(&output);
+    field.wait_for_input_method(&mut output);
+    let text = OutputCommand::Text("aéあ語🙂b".to_owned());
+    send(&mut output, &[text], Duration::ZERO).unwrap();
+    field.expect("aéあ語🙂b|");
+    for (c, expected) in [('é', "aéあ語🙂bé|"), ('語', "aéあ語🙂bé語|")] {
+        output.send_keys(&uinput::spell(c)).unwrap();
         field.expect(expected);
     }
 }

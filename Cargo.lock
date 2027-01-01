@@ -4080,6 +4080,7 @@ dependencies = [
  "toml_edit",
  "wasmi",
  "wat",
+ "wayland-client",
  "windows-sys 0.101.0",
  "x11rb 0.14.0",
  "xkbcommon",

@@ -1155,12 +1155,13 @@ impl output::Output for Letters {
         Ok(Vec::new())
     }
 
-    fn set_layout(&mut self, layout: Option<&str>) -> output::Result<()> {
+    fn set_layout(&mut self, layout: Option<&str>) -> output::Result<bool> {
         if layout == Some("missing") {
             return Err(output::PlatformError::Unsupported);
         }
+        let changed = self.0.as_deref() != layout;
         self.0 = layout.map(str::to_owned);
-        Ok(())
+        Ok(changed)
     }
 
     fn layout_chars(&self) -> Option<LayoutChars> {

@@ -263,7 +263,7 @@
           "type": "boolean"
         },
         "keyboard_layout": {
-          "description": "Keyboard layout of the session, such as `de` or `de(neo)`, that of `XKB_DEFAULT_LAYOUT` if left out. Only output through uinput on Linux depends on it.",
+          "description": "Keyboard layout of the session, such as `de` or `de(neo)`, if the one that Qlover finds is wrong. Only output through uinput on Linux depends on it.",
           "type": "string"
         },
         "log_file": {
@@ -339,6 +339,11 @@
           "description": "Number of strokes that undo can erase at least.",
           "minimum": 1,
           "type": "integer"
+        },
+        "unicode_input": {
+          "default": false,
+          "description": "Whether characters that the keyboard layout lacks are typed as Ctrl+Shift+U and their code point, which IBus and Fcitx read. Only output through uinput on Linux depends on it.",
+          "type": "boolean"
         }
       },
       "type": "object"

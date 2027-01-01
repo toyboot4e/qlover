@@ -153,22 +153,57 @@ pub trait Output {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> Result<Vec<Key>>;
 
     /// Types by the keys of a keyboard layout, such as `de` or `de(neo)`, or `None` for that of the
-    /// environment.
+    /// session.
     ///
-    /// Backends that type whatever the layout ignore it.
+    /// Returns whether other characters may have keys now, as the session can change its layout
+    /// too. Backends that find the layout by themselves ignore the name.
     ///
     /// # Errors
     ///
     /// Returns a [`PlatformError`] if there is no such layout, and changes nothing.
-    fn set_layout(&mut self, _layout: Option<&str>) -> Result<()> {
-        Ok(())
+    fn set_layout(&mut self, _layout: Option<&str>) -> Result<bool> {
+        Ok(false)
     }
+
+    /// Sets whether to type characters without a key by their code points, for an input method to
+    /// read. Backends that type them otherwise ignore it.
+    fn set_unicode_input(&mut self, _on: bool) {}
 
     /// Returns the characters that the keyboard layout has keys for, or `None` if the backend types
     /// any character.
     fn layout_chars(&self) -> Option<layout::LayoutChars> {
         None
     }
+}
+
+/// Keys to hold for a symbol of a key, apart from the [`Modifiers`] of a stroke.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(
+    not(any(windows, target_os = "linux")),
+    allow(dead_code, reason = "only the Windows and Linux backends tap keys")
+)]
+pub(crate) struct Level {
+    /// Whether to hold shift.
+    pub shift: bool,
+    /// Whether to hold `AltGr`.
+    pub altgr: bool,
+}
+
+#[cfg_attr(
+    not(any(windows, target_os = "linux")),
+    allow(dead_code, reason = "only the Windows and Linux backends tap keys")
+)]
+impl Level {
+    /// Level of a key pressed alone.
+    pub(crate) const PLAIN: Self = Self {
+        shift: false,
+        altgr: false,
+    };
+    /// Level of a key pressed with shift.
+    pub(crate) const SHIFT: Self = Self {
+        shift: true,
+        altgr: false,
+    };
 }
 
 /// Backend that presses and releases keys by their platform codes, driven by [`tap_keys`].
@@ -182,10 +217,23 @@ pub(crate) trait KeyEvents {
     /// Error of the backend.
     type Error;
 
-    /// Resolves a [`Key`] held with [`Modifiers`] to its code and whether it needs shift.
+    /// Resolves a [`Key`] held with [`Modifiers`] to its code and the [`Level`] of its symbol.
     ///
-    /// Returns `None` if the platform cannot type the key.
-    fn key_code(&self, key: Key, modifiers: Modifiers) -> Option<(Self::Code, bool)>;
+    /// Returns `None` if the platform has no such key.
+    fn key_code(&self, key: Key, modifiers: Modifiers) -> Option<(Self::Code, Level)>;
+
+    /// Makes a key for a [`Key`] that has none, or returns `None` if it cannot.
+    fn make_key(
+        &mut self,
+        _key: Key,
+    ) -> std::result::Result<Option<(Self::Code, Level)>, Self::Error> {
+        Ok(None)
+    }
+
+    /// Returns the code of `AltGr`, which a backend has if any [`Level`] of its keys needs it.
+    fn altgr_code(&self) -> Option<Self::Code> {
+        None
+    }
 
     /// Resolves a single modifier bit of [`Modifiers`] to its code.
     fn modifier_code(&self, modifier: Modifiers) -> Option<Self::Code>;
@@ -217,16 +265,34 @@ pub(crate) fn tap_keys<K: KeyEvents>(
 ) -> std::result::Result<Vec<Key>, K::Error> {
     let mut missing = Vec::new();
     let mut held = Modifiers::empty();
+    let mut holds_altgr = false;
     for &(key, mods) in strokes {
-        let Some((code, shift)) = keys.key_code(key, mods) else {
+        let found = match keys.key_code(key, mods) {
+            Some(found) => Some(found),
+            None => keys.make_key(key)?,
+        };
+        let Some((code, level)) = found else {
             missing.push(key);
             continue;
         };
-        let mods = if shift { mods | Modifiers::SHIFT } else { mods };
+        let mods = if level.shift {
+            mods | Modifiers::SHIFT
+        } else {
+            mods
+        };
         change_modifiers(keys, held, mods)?;
         held = mods;
+        if level.altgr != holds_altgr
+            && let Some(altgr) = keys.altgr_code()
+        {
+            keys.key_event(altgr, level.altgr)?;
+            holds_altgr = level.altgr;
+        }
         keys.key_event(code, true)?;
         keys.key_event(code, false)?;
+    }
+    if holds_altgr && let Some(altgr) = keys.altgr_code() {
+        keys.key_event(altgr, false)?;
     }
     change_modifiers(keys, held, Modifiers::empty())?;
     keys.flush()?;

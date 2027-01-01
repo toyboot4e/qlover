@@ -833,6 +833,7 @@ fn every_setting_steps_there_and_back_by_each_key() {
             | Setting::SpacePlacement(_)
             | Setting::StartCapitalized(_)
             | Setting::StartAttached(_)
+            | Setting::UnicodeInput(_)
             | Setting::DoubleTapRepeat(_)
             | Setting::LogStrokes(_)
             | Setting::LogTranslations(_) => 2,

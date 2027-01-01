@@ -1,3 +1,17 @@
 [profile.default]
-# The first needs an input method, which only the `ime` job of CI sets up, and the second a keyboard.
-default-filter = "not (test(/^output::x11::ime::/) + binary(device))"
+# The first needs an input method and the second a compositor, which `nix/e2e` sets up, and the last a keyboard.
+default-filter = """
+not (
+    test(/^output::x11::ime::/)
+    + test(/^output::uinput::e2e::a_wayland_/)
+    + binary(device)
+)
+"""
+
+[test-groups]
+x11 = { max-threads = 1 }
+
+# They take the input focus of one display, and change its layout.
+[[profile.default.overrides]]
+filter = "test(/^output::x11::e2e::/)"
+test-group = "x11"

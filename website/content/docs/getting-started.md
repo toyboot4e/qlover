@@ -19,7 +19,7 @@ dictionaries and types the result into the focused window.
 | macOS          | Quartz events | Accessibility permission                                      |
 | Windows        | `SendInput`   |                                                               |
 | Linux, X11     | XTEST         |                                                               |
-| Linux, Wayland | uinput        | Write access to `/dev/uinput`, `keyboard_layout` if not US    |
+| Linux, Wayland | uinput        | Write access to `/dev/uinput`                                 |
 
 On Linux, reading `/dev/hidraw*` may need a udev rule granting your user access to the device.
 
