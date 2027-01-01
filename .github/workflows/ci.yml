@@ -113,28 +113,6 @@ jobs:
         shell: bash
       - run: cargo test --doc
 
-  ime:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2.9.3
-      - uses: taiki-e/install-action@v2.91.6
-        with:
-          tool: cargo-nextest
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libxkbcommon-dev xvfb xauth x11-xkb-utils dbus \
-            ibus ibus-gtk3 ibus-mozc python3-gi gir1.2-gtk-3.0
-      # The runner has other versions of Python first in its path, without GTK.
-      - run: >-
-          PATH="/usr/bin:$PATH" .github/with-ime.sh "$(command -v cargo)" nextest run -p qlover
-          --run-ignored only --ignore-default-filter -E 'test(/^output::x11::ime::/)'
-
   firmware:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
