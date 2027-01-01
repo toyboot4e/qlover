@@ -868,23 +868,23 @@ fn a_board_and_a_system_show_at_once() {
     stroke(&mut app, "KAT");
     let before = app.board.clone();
     press(&mut app, KeyCode::Char('e'));
-    for _ in 0..2 {
-        press(&mut app, KeyCode::Down);
-    }
-    let next = |app: &mut App| {
-        for key in [KeyCode::Down, KeyCode::Enter, KeyCode::Down, KeyCode::Enter] {
+    let pick_next = |app: &mut App, to: KeyCode| {
+        for key in [to; 8] {
+            press(app, key);
+        }
+        for key in [KeyCode::Enter, KeyCode::Down, KeyCode::Enter] {
             press(app, key);
         }
     };
-    next(&mut app);
+    pick_next(&mut app, KeyCode::Down);
     assert_ne!(app.board, before);
     assert_ne!(app.paper, "");
 
     let english = app.board.clone();
-    next(&mut app);
+    pick_next(&mut app, KeyCode::Up);
     assert_ne!(app.board, english);
     assert_eq!(app.paper, "");
-    assert_eq!(app.window, Some(Window::Settings { selected: 4 }));
+    assert_eq!(app.window, Some(Window::Settings { selected: 0 }));
 }
 
 #[test]

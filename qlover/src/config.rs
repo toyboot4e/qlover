@@ -967,15 +967,15 @@ impl Profile {
             ]
         });
         [
-            Setting::PloverHid(self.plover_hid),
-            Setting::GeminiPr(self.gemini_pr),
-            Setting::Keyboard(self.keyboard),
-            Setting::Board(self.board),
             Setting::System(self.system.clone()),
             Setting::ChordMode(self.chord_mode),
             Setting::DoubleTapRepeat(self.double_tap_repeat),
             Setting::RepeatDelayMs(self.repeat_delay_ms),
             Setting::RepeatIntervalMs(self.repeat_interval_ms),
+            Setting::PloverHid(self.plover_hid),
+            Setting::GeminiPr(self.gemini_pr),
+            Setting::Keyboard(self.keyboard),
+            Setting::Board(self.board),
             Setting::SpacePlacement(self.space_placement),
             Setting::StartCapitalized(self.start_capitalized),
             Setting::StartAttached(self.start_attached),

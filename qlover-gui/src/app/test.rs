@@ -944,7 +944,6 @@ fn each_system_has_a_row_in_the_settings(
     }
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    gui.click("System");
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
@@ -2020,7 +2019,6 @@ fn a_board_is_picked_without_the_settings() {
     let uni = gui.app().board.clone();
     assert_ne!(uni, before);
     gui.click("Settings");
-    gui.click("System");
     gui.click("other");
     assert_ne!(gui.app().board, uni);
     assert_eq!(gui.worker.engine.system.name(), "Other Steno");
@@ -2245,7 +2243,10 @@ fn settings_tell_which_devices_they_are_for() {
     gui.open_settings();
     let settings = gui.app().session.settings();
     for section in ["System", "Output", "Log files"] {
-        gui.click(section);
+        // The first one is open, with a heading of the same name.
+        if section != "System" {
+            gui.click(section);
+        }
         let notes = gui
             .harness
             .query_all_by_label(view::settings::NOT_FOR_GEMINI_PR);
@@ -2739,7 +2740,6 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     fs::write(&path, format!("{config}chord_mode = \"all-keys-up\"\n")).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    gui.click("System");
     let picked = |gui: &Gui| {
         ChordMode::ALL.map(|mode| {
             let label = view::settings::value_label(&Setting::ChordMode(mode));
@@ -2761,7 +2761,6 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
-    gui.click("System");
     let app = gui.app();
     let (old, new, what) = if profile {
         let what = Reading::Profile("quiet".to_owned());
@@ -4999,9 +4998,10 @@ fn every_control_has_a_name() {
         check(&gui);
     }
     gui.click("Settings");
+    check(&gui);
     for page in [
-        "System",
         "Dictionaries",
+        "Devices",
         "Output",
         "Log files",
         "Keymaps",
@@ -5291,7 +5291,6 @@ fn a_system_that_cannot_be_read_is_marked() {
         gui.click("Dictionaries");
         assert!(gui.harness.query_by_label(status).is_some());
         gui.open_settings();
-        gui.click("System");
         assert!(gui.harness.query_all_by_label(status).next().is_some());
         gui.click_page(SettingsPage::Keymaps);
         gui.harness
@@ -5910,7 +5909,6 @@ fn each_column_of_the_settings_scrolls_by_itself() {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Profiles);
-    gui.click("System");
     gui.harness.set_size(vec2(1000.0, 360.0));
     gui.run();
     let top = |gui: &Gui, label: &str| gui.harness.get_by_label(label).rect().top();
@@ -6091,16 +6089,28 @@ fn the_settings_of_a_profile_lead_to_its_dictionaries() {
     assert_eq!(gui.app().session.dictionaries().len(), 3);
 }
 
-/// Checks that the names of the sections of a profile fit on one line in the narrowest window.
+/// Checks that the names of the sections of a profile are in order, on one line also in the
+/// narrowest window, and that the first one is open.
 #[proptest(cases = 16)]
 fn the_sections_of_a_profile_fit_on_one_line(#[strategy(420.0..1400.0f32)] width: f32) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.harness.set_size(vec2(width, 900.0));
     gui.open_settings();
-    let tops = ["Devices", "System", "Dictionaries", "Output", "Log files"];
-    let tops = tops.map(|name| gui.harness.get_by_label(name).rect().top());
-    prop_assert!(tops.iter().all(|top| *top == tops[0]), "{tops:?}");
+    prop_assert!(gui.shows("Chord mode"));
+    let names = ["System", "Dictionaries", "Devices", "Output", "Log files"];
+    let names = names.map(|name| {
+        let mut labels = gui.harness.get_all_by_label(name);
+        labels.next().unwrap().rect()
+    });
+    prop_assert!(
+        names.iter().all(|name| name.top() == names[0].top()),
+        "{names:?}"
+    );
+    prop_assert!(
+        names.is_sorted_by(|a, b| a.right() <= b.left()),
+        "{names:?}"
+    );
 }
 
 /// Checks that the window of entries goes to another dictionary with the same filter, and stays

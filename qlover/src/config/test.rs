@@ -1475,15 +1475,15 @@ fn a_user_interface_names_each_setting_and_its_value() {
     assert_eq!(
         shown.collect::<Vec<_>>(),
         [
-            "Use Plover HID keyboards: on",
-            "Use Gemini PR keyboards: off",
-            "Use ordinary keyboards: off",
-            "Keyboard display: Steno machine",
             "System: english",
             "Chord mode: first-up",
             "Repeat a chord tapped and held: off",
             "Delay before repeating (ms): 200",
             "Time between repeats (ms): 30",
+            "Use Plover HID keyboards: on",
+            "Use Gemini PR keyboards: off",
+            "Use ordinary keyboards: off",
+            "Keyboard display: Steno machine",
             "Spaces go: before words",
             "Capitalize the first word: off",
             "Attach the first word: off",
@@ -1919,7 +1919,7 @@ fn the_settings_of_a_section_are_listed_together(
     let settings = profile.settings();
     let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
     sections.dedup();
-    prop_assert_eq!(sections, ["Devices", "System", "Output", "Log files"]);
+    prop_assert_eq!(sections, ["System", "Devices", "Output", "Log files"]);
 }
 
 #[proptest]

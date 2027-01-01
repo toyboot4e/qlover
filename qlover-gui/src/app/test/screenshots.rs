@@ -83,7 +83,6 @@ const SCREENS: &[Screen] = &[
             gui.harness.state_mut().dismiss_welcome();
             gui.run();
             gui.click("Settings");
-            gui.click("System");
         },
     },
     Screen {
@@ -193,7 +192,6 @@ const SCREENS: &[Screen] = &[
         start: Gui::new,
         open: |gui| {
             gui.click("Settings");
-            gui.click("System");
         },
     },
     Screen {
