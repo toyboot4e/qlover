@@ -76,8 +76,6 @@ jobs:
       # The uinput test needs root to open `/dev/uinput` and the event device that it creates.
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/.github/run-as-root.sh
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/.github/run-as-root.sh
-      # A window of the system keeps the focus on the runner `windows-11-arm`, so the text box never gets it.
-      TESTS: ${{ matrix.os == 'windows-11-arm' && 'not test(a_text_box_receives_the_text)' || 'all()' }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -111,7 +109,11 @@ jobs:
       - if: runner.os == 'Linux'
         run: echo "PLOVER_SRC=$GITHUB_WORKSPACE/plover-src" >> "$GITHUB_ENV"
       - run: cargo clippy --all-targets -- -D warnings
-      - run: $XVFB_RUN cargo nextest run --run-ignored all --no-fail-fast -E "$TESTS"
+      - name: Clear the desktop for the tests that take the focus
+        if: matrix.os == 'windows-11-arm'
+        run: .github/clear-desktop.ps1
+        shell: pwsh
+      - run: $XVFB_RUN cargo nextest run --run-ignored all --no-fail-fast
         shell: bash
       - run: cargo test --doc
 
