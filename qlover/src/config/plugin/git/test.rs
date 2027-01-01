@@ -10,7 +10,7 @@ use super::{
     InstallError, fetch_needed, fetch_sources, git, install, plugin_dir, plugin_name, reinstall,
     unfetch, uninstall, update,
 };
-use crate::config::ConfigError;
+use crate::config::{ConfigError, plugin::Plugin};
 
 /// Runs git in a folder and returns what it prints.
 fn output(dir: &Path, args: &[&str]) -> String {
@@ -94,6 +94,9 @@ fn an_installed_plugin_has_its_sources_and_updates_with_them() {
     assert_eq!(repositories.installed(), "old");
     let installed = repositories.plugins().join("steno");
     assert_eq!(output(&installed, &["status", "--porcelain"]), "");
+    let plugin = Plugin::read("steno".to_owned(), installed.clone()).unwrap();
+    let head = output(&installed, &["rev-parse", "HEAD"]);
+    assert!(head.starts_with(&plugin.commit().unwrap()));
 
     repositories.release("new");
     fetch_needed(&installed, &installed).unwrap();

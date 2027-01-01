@@ -489,6 +489,20 @@ fn fetch_source(name: &str, source: &Source, sources: &Path) -> Result<(), Insta
     }
 }
 
+impl Plugin {
+    /// Returns the short hash of the commit that the plugin is at, if it is a git checkout.
+    pub fn commit(&self) -> Option<String> {
+        // Git would look for a repository in the folders above.
+        if !self.dir.join(".git").exists() {
+            return None;
+        }
+        let args = ["rev-parse", "--quiet", "--verify", "--short", "HEAD"];
+        let output = git(&self.dir).args(args).output().ok()?;
+        let commit = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        (!commit.is_empty()).then_some(commit)
+    }
+}
+
 /// Returns whether a git repository is at a commit.
 fn is_at(dir: &Path, rev: &str) -> Result<bool, InstallError> {
     let output = git(dir)

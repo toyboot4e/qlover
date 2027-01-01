@@ -3,13 +3,16 @@
 #[cfg(test)]
 mod test;
 
-use std::{env, fmt, path::Path};
+use std::{
+    env, fmt,
+    path::{Path, PathBuf},
+};
 
 use hidapi::HidApi;
 
 use super::Args;
 use crate::{
-    config::{Profile, SystemSource},
+    config::{Config, PluginsDir, Profile, SystemSource},
     input::{self, DeviceInfo, Inputs, Machine},
     output::layout,
     permission::{self, Permission},
@@ -34,6 +37,12 @@ pub struct Environment {
     pub devices: Vec<DeviceInfo>,
     /// Permissions that qlover lacks.
     pub missing: Vec<Permission>,
+    /// Folder that plugins install into, and the others with plugins that exist.
+    pub plugins_dirs: Vec<PathBuf>,
+    /// Folders of the plugins, with the commits of those that are git checkouts.
+    pub plugins: Vec<(PathBuf, Option<String>)>,
+    /// File that keeps what the frontends remember, which may not exist.
+    pub state: Option<PathBuf>,
 }
 
 impl Environment {
@@ -47,6 +56,15 @@ impl Environment {
         let profile = profile.unwrap_or_default();
         let system = config.as_ref().map(|c| c.full_name(&profile.system));
         let inputs = Profile::inputs(&profile);
+
+        let dirs = config
+            .as_ref()
+            .map(Config::plugins_dirs)
+            .into_iter()
+            .flatten();
+        let dirs = dirs.filter(|dir| matches!(dir, PluginsDir::User(_)) || dir.path().is_dir());
+        let plugins = config.as_ref().map(Config::plugins).into_iter().flatten();
+        let plugins = plugins.map(|plugin| (plugin.dir().to_owned(), plugin.commit()));
 
         let mut missing = Vec::from_iter(permission::missing_for_output());
         let mut devices = Vec::new();
@@ -66,6 +84,9 @@ impl Environment {
             inputs,
             devices,
             missing,
+            plugins_dirs: dirs.map(|dir| dir.path().to_owned()).collect(),
+            plugins: plugins.collect(),
+            state: Config::default_state_path(),
         }
     }
 }
@@ -87,6 +108,17 @@ impl fmt::Display for Environment {
         }
         for permission in &self.missing {
             writeln!(f, "missing: {permission}")?;
+        }
+        for dir in &self.plugins_dirs {
+            let note = if dir.is_dir() { "" } else { " (not found)" };
+            writeln!(f, "plugins: {}{note}", dir.display())?;
+        }
+        for (dir, commit) in &self.plugins {
+            let commit = commit.as_ref().map(|commit| format!(" at {commit}"));
+            writeln!(f, "plugin: {}{}", dir.display(), commit.unwrap_or_default())?;
+        }
+        if let Some(state) = &self.state {
+            writeln!(f, "state: {}", state.display())?;
         }
         Ok(())
     }

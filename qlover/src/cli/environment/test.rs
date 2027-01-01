@@ -21,6 +21,12 @@ fn every_line_names_what_it_tells() {
             path: "/dev/hidraw0".to_owned(),
         }],
         missing: vec![Permission::Uinput],
+        plugins_dirs: vec!["no-such-folder".into()],
+        plugins: vec![
+            ("p/a".into(), Some("0123abc".to_owned())),
+            ("p/b".into(), None),
+        ],
+        state: Some("state.toml".into()),
     };
     let expected = "\
 os: Debian (x86_64)
@@ -31,6 +37,10 @@ steno system: qlover-defaults/english
 machines: Plover HID
 device: Uni v4 (Plover HID)
 missing: no write access to /dev/uinput to use the keyboard
+plugins: no-such-folder (not found)
+plugin: p/a at 0123abc
+plugin: p/b
+state: state.toml
 ";
     assert_eq!(environment.to_string(), expected);
 }
@@ -43,6 +53,9 @@ fn the_profile_is_that_of_the_arguments() {
     });
     assert!(!environment.profile.is_empty());
     assert_eq!(environment.system.to_string(), "test/english");
+    // The repository that the plugin is in is not its own.
+    let plugin = (testdata("plugins").join("test"), None);
+    assert!(environment.plugins.contains(&plugin), "{environment}");
     assert!(
         environment
             .os
