@@ -29,7 +29,7 @@
 .screen::before {
   position: absolute;
   right: 0.6em;
-  bottom: 2.4em;
+  bottom: 0.8em;
   width: 5.8em;
   height: 5.8em;
   background: rgb(255 255 255);
@@ -185,6 +185,11 @@
     radial-gradient(circle at 75% 45%, rgb(40 110 160), rgb(0 55 105) 40%, rgb(0 16 45))
   );
   font-family: "Segoe UI", system-ui, sans-serif;
+
+  /* Above the taskbar. */
+  &::before {
+    bottom: 2.4em;
+  }
 
   & .terminal pre {
     height: 100%;
