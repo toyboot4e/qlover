@@ -311,6 +311,12 @@
           inherit qlover-tui;
           qlover = withFastProfile self.packages.${system}.qlover;
           treefmt = treefmtFor.${system}.check self;
+          home-manager = import ./nix/home-manager-test.nix {
+            pkgs = pkgsFor.${system};
+            module = self.homeModules.default;
+            package = self.packages.${system}.default;
+            plugin = ./qlover/testdata/plugins/test;
+          };
           plugins =
             let
               pkgs = pkgsFor.${system};
