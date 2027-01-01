@@ -1,4 +1,4 @@
-use std::path::MAIN_SEPARATOR_STR;
+use std::{fs, path::MAIN_SEPARATOR_STR};
 
 use proptest::prelude::*;
 use test_strategy::proptest;
@@ -23,8 +23,18 @@ fn every_line_names_what_it_tells() {
         missing: vec![Permission::Uinput],
         plugins_dirs: vec!["no-such-folder".into()],
         plugins: vec![
-            ("p/a".into(), Some("0123abc".to_owned())),
-            ("p/b".into(), None),
+            PluginInfo {
+                dir: "p/a".into(),
+                commit: Some("0123abc".to_owned()),
+                fetched: vec!["x".to_owned(), "y".to_owned()],
+                not_fetched: vec!["z".to_owned()],
+            },
+            PluginInfo {
+                dir: "p/b".into(),
+                commit: None,
+                fetched: Vec::new(),
+                not_fetched: Vec::new(),
+            },
         ],
         state: Some("state.toml".into()),
     };
@@ -42,6 +52,8 @@ fn every_line_names_what_it_tells() {
   - `no-such-folder` (not found)
 - Plugins:
   - `p/a` at `0123abc`
+    - Optional sources installed: `x`, `y`
+    - Optional sources not installed: `z`
   - `p/b`
 - State: `state.toml`
 ";
@@ -57,13 +69,42 @@ fn the_profile_is_that_of_the_arguments() {
     assert!(!environment.profile.is_empty());
     assert_eq!(environment.system.to_string(), "test/english");
     // The repository that the plugin is in is not its own.
-    let plugin = (testdata("plugins").join("test"), None);
-    assert!(environment.plugins.contains(&plugin), "{environment}");
+    let dir = testdata("plugins").join("test");
+    let plugin = environment.plugins.iter().find(|plugin| plugin.dir == dir);
+    assert_eq!(plugin.unwrap().commit, None);
     assert!(
         environment
             .os
             .ends_with(&format!("({})", env::consts::ARCH))
     );
+}
+
+#[proptest]
+fn only_optional_sources_are_listed_by_whether_they_are_fetched(
+    #[strategy(prop::collection::btree_map("[a-z]{1,6}", any::<(bool, bool)>(), 0..5))]
+    sources: std::collections::BTreeMap<String, (bool, bool)>,
+) {
+    // These names have another meaning.
+    let reserved = ["builtin", "system", "plugin"];
+    prop_assume!(reserved.iter().all(|name| !sources.contains_key(*name)));
+    let dir = tempfile::tempdir().unwrap();
+    let mut toml = String::new();
+    for (name, (optional, fetched)) in &sources {
+        let rev = "0".repeat(40);
+        toml += &format!("[sources.{name}]\ngit = \"\"\nrev = \"{rev}\"\noptional = {optional}\n");
+        if *fetched {
+            fs::create_dir_all(dir.path().join("sources").join(name)).unwrap();
+        }
+    }
+    fs::write(dir.path().join("plugin.toml"), toml).unwrap();
+    let plugin = Plugin::read("test".to_owned(), dir.path().to_owned()).unwrap();
+    let info = PluginInfo::new(&plugin);
+    let names = |fetched| {
+        let of_kind = sources.iter().filter(|(_, s)| **s == (true, fetched));
+        of_kind.map(|(name, _)| name.clone()).collect::<Vec<_>>()
+    };
+    prop_assert_eq!(info.fetched, names(true));
+    prop_assert_eq!(info.not_fetched, names(false));
 }
 
 #[proptest]

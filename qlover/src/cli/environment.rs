@@ -12,11 +12,45 @@ use hidapi::HidApi;
 
 use super::Args;
 use crate::{
-    config::{Config, PluginsDir, Profile, SystemSource},
+    config::{
+        Config, PluginsDir, Profile, SystemSource,
+        plugin::{OptionalSource, Plugin},
+    },
     input::{self, DeviceInfo, Inputs, Machine},
     output::layout,
     permission::{self, Permission},
 };
+
+/// Plugin, as far as a bug report needs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginInfo {
+    /// Folder of the plugin.
+    pub dir: PathBuf,
+    /// Commit that it is at, if it is a git checkout.
+    pub commit: Option<String>,
+    /// Names of the optional sources that are fetched.
+    pub fetched: Vec<String>,
+    /// Names of the optional sources that are not.
+    pub not_fetched: Vec<String>,
+}
+
+impl PluginInfo {
+    /// Creates the [`PluginInfo`] of a plugin.
+    fn new(plugin: &Plugin) -> Self {
+        let (fetched, not_fetched) = plugin
+            .optional_sources()
+            .partition::<Vec<_>, _>(|s| s.fetched);
+        let names = |sources: Vec<OptionalSource<'_>>| {
+            sources.into_iter().map(|s| s.name.to_owned()).collect()
+        };
+        Self {
+            dir: plugin.dir().to_owned(),
+            commit: plugin.commit(),
+            fetched: names(fetched),
+            not_fetched: names(not_fetched),
+        }
+    }
+}
 
 /// Computer that qlover runs on, and what the profile in use reads there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,8 +73,8 @@ pub struct Environment {
     pub missing: Vec<Permission>,
     /// Folder that plugins install into, and the others with plugins that exist.
     pub plugins_dirs: Vec<PathBuf>,
-    /// Folders of the plugins, with the commits of those that are git checkouts.
-    pub plugins: Vec<(PathBuf, Option<String>)>,
+    /// Valid plugins.
+    pub plugins: Vec<PluginInfo>,
     /// File that keeps what the frontends remember, which may not exist.
     pub state: Option<PathBuf>,
 }
@@ -64,7 +98,7 @@ impl Environment {
             .flatten();
         let dirs = dirs.filter(|dir| matches!(dir, PluginsDir::User(_)) || dir.path().is_dir());
         let plugins = config.as_ref().map(Config::plugins).into_iter().flatten();
-        let plugins = plugins.map(|plugin| (plugin.dir().to_owned(), plugin.commit()));
+        let plugins = plugins.map(|plugin| PluginInfo::new(&plugin));
 
         let mut missing = Vec::from_iter(permission::missing_for_output());
         let mut devices = Vec::new();
@@ -123,9 +157,21 @@ impl fmt::Display for Environment {
         if !self.plugins.is_empty() {
             writeln!(f, "- Plugins:")?;
         }
-        for (dir, commit) in &self.plugins {
-            let commit = commit.as_ref().map(|commit| format!(" at `{commit}`"));
-            writeln!(f, "  - `{}`{}", dir.display(), commit.unwrap_or_default())?;
+        for plugin in &self.plugins {
+            let dir = plugin.dir.display();
+            let commit = plugin
+                .commit
+                .as_ref()
+                .map(|commit| format!(" at `{commit}`"));
+            writeln!(f, "  - `{dir}`{}", commit.unwrap_or_default())?;
+            for (label, names) in [
+                ("Optional sources installed", &plugin.fetched),
+                ("Optional sources not installed", &plugin.not_fetched),
+            ] {
+                if !names.is_empty() {
+                    writeln!(f, "    - {label}: `{}`", names.join("`, `"))?;
+                }
+            }
         }
         if let Some(state) = &self.state {
             writeln!(f, "- State: `{}`", state.display())?;
