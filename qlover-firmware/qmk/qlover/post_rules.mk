@@ -31,7 +31,7 @@ OPT_DEFS += -DCH_CFG_USE_WAITEXIT=TRUE
 ifneq ($(QLOVER_FLASH_SIZE),)
     # The settings that QMK keeps are at the end of the flash.
     EXTRALDFLAGS += -Wl,--defsym=FLASH_LEN=$(QLOVER_FLASH_SIZE)-65536
-    OPT_DEFS += -DWEAR_LEVELING_RP2040_FLASH_SIZE=$(QLOVER_FLASH_SIZE)
+    OPT_DEFS += -DPICO_FLASH_SIZE_BYTES=$(QLOVER_FLASH_SIZE)
 endif
 
 # Cargo knows whether the library is up to date.
