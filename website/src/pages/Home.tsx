@@ -118,12 +118,6 @@ export function Home(): ReactElement {
           {steps.map((step, index) => (
             <li key={step.scene} id={step.scene} className={styles.step} data-step={step.scene}>
               <div className={styles.text} data-text="">
-                {index === 0 && (
-                  <div className={styles.intro}>
-                    <h1>{site.name}</h1>
-                    <p>{site.tagline}</p>
-                  </div>
-                )}
                 <span className={styles.number}>
                   {index + 1}/{steps.length}
                   {index === 0 && " · scroll ↓"}

@@ -61,10 +61,6 @@
     min-height: 200vh;
   }
 
-  & h1 {
-    margin: 0;
-  }
-
   & h2 {
     margin: 0 0 0.5rem;
   }
@@ -118,24 +114,5 @@
     &:disabled {
       opacity: 0.6;
     }
-  }
-}
-
-.intro {
-  color: var(--muted);
-  margin-bottom: 1.5rem;
-
-  & h1 {
-    color: var(--fg);
-  }
-
-  /* Only for screen readers, as the step would not fit below the desktop. */
-  @media (width < 56rem) {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-    margin: 0;
   }
 }
