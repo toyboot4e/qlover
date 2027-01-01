@@ -33,7 +33,6 @@ jobs:
         run: |
           nix flake check --no-build
           nix build --no-link --print-build-logs .#checks.x86_64-linux.treefmt
-      # Types into X11, Wayland and IBus in a virtual machine.
       - if: runner.os == 'Linux'
         run: nix build --no-link --print-build-logs .#checks.x86_64-linux.e2e
       # CI has clippy, the tests and the docs.

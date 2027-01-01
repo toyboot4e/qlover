@@ -12,7 +12,7 @@ let
     harfbuzz
     pango.out
   ];
-  # Only NixOS has the configuration where it looks for it.
+  # `dbus-run-session` looks for its configuration where only NixOS has it.
   dbusRunSession = pkgs.writeShellScriptBin "dbus-run-session" ''
     exec ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf "$@"
   '';

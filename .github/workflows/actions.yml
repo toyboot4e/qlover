@@ -16,8 +16,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Fails when `actions.lock` is out of sync with the workflows or a locked commit no longer
-  # verifies upstream. Run `gh actions-lock` to update it.
   verify-lock:
     runs-on: ubuntu-slim
     steps:

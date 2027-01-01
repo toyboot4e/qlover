@@ -1,6 +1,6 @@
 [profile.default]
-# The first needs an input method and the third a compositor, which `nix/e2e` sets up, the second xterm, the fourth the
-# Japanese input method of Windows, and the last a keyboard.
+# These need, in this order, an input method, xterm, a compositor, the Japanese input method of Windows and a keyboard.
+# `nix/e2e` sets up the first and the third.
 default-filter = """
 not (
     test(/^output::x11::ime::/)

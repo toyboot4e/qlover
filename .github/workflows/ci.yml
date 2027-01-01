@@ -35,7 +35,7 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       # Only the library builds for wasm, without the code that reads devices.
       - run: cargo clippy -p qlover --lib --target wasm32-unknown-unknown -- -D warnings
-      # RP2040 keyboards have the least of the processors that the engine runs on.
+      # The RP2040 has the fewest instructions of the processors that the engine runs on.
       - run: cargo clippy -p qlover-firmware --lib --target thumbv6m-none-eabi -- -D warnings
 
   website:
@@ -73,7 +73,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
-      # The uinput test opens `/dev/uinput` and the event device it creates.
+      # The uinput test needs root to open `/dev/uinput` and the event device that it creates.
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/.github/run-as-root.sh
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/.github/run-as-root.sh
     steps:
@@ -109,7 +109,6 @@ jobs:
       - if: runner.os == 'Linux'
         run: echo "PLOVER_SRC=$GITHUB_WORKSPACE/plover-src" >> "$GITHUB_ENV"
       - run: cargo clippy --all-targets -- -D warnings
-      # The ignored tests are the end-to-end tests of the keyboard and the output backends.
       - run: $XVFB_RUN cargo nextest run --run-ignored all --no-fail-fast
         shell: bash
       - run: cargo test --doc

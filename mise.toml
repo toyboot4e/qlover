@@ -1,9 +1,8 @@
-# For Windows
-# Install mise: https://mise.jdx.dev/installing-mise.html#windows
 [settings]
 # Rust is that of `rust-toolchain.toml`.
 idiomatic_version_file_enable_tools = ["rust"]
 
+# Other systems get the tools from the Nix shell.
 [tools]
 actionlint = { version = "latest", os = ["windows"] }
 ast-grep = { version = "latest", os = ["windows"] }

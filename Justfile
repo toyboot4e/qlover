@@ -128,7 +128,7 @@ schema:
 many-tests *args:
     PROPTEST_CASES=10000 cargo nextest run {{ args }}
 
-# Options that skip what this system does not compile or test. `.cargo/mutants.toml` has the other excludes.
+# cargo-mutants ignores `cfg`, so these skip what this system does not compile or test. `.cargo/mutants.toml` has the other excludes.
 [private]
 mutants_excludes := (if os() == "macos" { "" } else { not_macos }) + (if os() == "linux" { "" } else { not_linux }) + (if os() == "windows" { on_windows } else { "" })
 
