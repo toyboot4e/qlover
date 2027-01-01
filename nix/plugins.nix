@@ -57,7 +57,9 @@ in
     in
     pkgs.runCommand "${package.pname}-with-plugins"
       {
-        nativeBuildInputs = [ pkgs.makeWrapper ];
+        # macOS asks for permissions in the name of the program that the application started as, which is the shell if the
+        # wrapper is a script.
+        nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
         meta = { inherit (package.meta) description mainProgram; };
       }
       ''

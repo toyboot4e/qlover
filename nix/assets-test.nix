@@ -20,6 +20,8 @@ let
         icns2png -l $contents/Resources/qlover.icns | grep 1024x1024
         test "$(readlink -f $contents/MacOS/qlover)" = ${package}/bin/qlover
         test -x $contents/MacOS/qlover
+        # A script would get its permissions as the shell.
+        test "$(head -c 2 $contents/MacOS/qlover)" != '#!'
       ''
     else
       package: ''

@@ -22,6 +22,8 @@ macOS lets an application type into others and read the keyboard only with the A
 
 The permission belongs to the application that started Qlover. With `cargo run` that is usually the terminal, so another terminal needs it again.
 
+Qlover from Nix may need it again after an update, as macOS cannot tell that the new program is the same application. If it is on in the list but Qlover still asks, remove it there with the minus button and add it again.
+
 ### Permissions on Linux
 
 Qlover suggests a command, but never runs it. It is a possible solution, not the only one: your distribution may have its own way to grant the access, which is better then. The command uses `sudo` because it changes the system, while Qlover itself needs no root.
