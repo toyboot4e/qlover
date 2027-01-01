@@ -1,18 +1,15 @@
 :root {
-  --bg: light-dark(rgb(236 247 239), rgb(11 26 20));
-  --fg: light-dark(rgb(27 38 33), rgb(228 236 231));
-  --muted: light-dark(rgb(74 94 84), rgb(154 176 165));
-  --border: light-dark(rgb(196 218 204), rgb(40 64 53));
-  --surface: light-dark(rgb(220 238 226), rgb(20 42 33));
+  --bg: light-dark(rgb(251 251 250), rgb(15 17 21));
+  --fg: light-dark(rgb(31 35 40), rgb(230 232 235));
+  --muted: light-dark(rgb(89 99 110), rgb(154 164 175));
+  --border: light-dark(rgb(216 222 228), rgb(45 51 59));
+  --surface: light-dark(rgb(240 242 244), rgb(24 27 33));
   --accent: light-dark(rgb(14 116 92), rgb(104 211 165));
-  --accent-fg: light-dark(rgb(255 255 255), rgb(13 19 17));
+  --accent-fg: light-dark(rgb(255 255 255), rgb(15 17 21));
   /* Buttons below the pointer look as in the GUI, whose colors these are. */
   --hover: light-dark(rgb(31 127 209), rgb(108 184 245));
   --hover-bg: color-mix(in srgb, var(--bg), var(--hover) 20%);
   --active-bg: color-mix(in srgb, var(--bg), var(--hover) 30%);
-  /* Without the green of the page, which would change the colors of the code. */
-  --code-bg: light-dark(rgb(240 242 244), rgb(24 27 33));
-  --code-border: light-dark(rgb(216 222 228), rgb(45 51 59));
   --radius: 8px;
   --width: 66rem;
   --header-height: 4rem;
@@ -50,6 +47,21 @@ body {
   line-height: 1.6;
 }
 
+/* The bird of the icon, as faint and as large as in the GUI. */
+body::after {
+  position: fixed;
+  z-index: -1;
+  right: 1rem;
+  bottom: 1rem;
+  width: min(28vmin, 20rem);
+  aspect-ratio: 1;
+  background: var(--accent);
+  content: "";
+  mask: url("../../../qlover-gui/icons/mark.svg") center / contain no-repeat;
+  opacity: 0.06;
+  pointer-events: none;
+}
+
 a {
   color: var(--accent);
 }
@@ -61,7 +73,7 @@ pre {
 }
 
 :not(pre) > code {
-  background: var(--code-bg);
+  background: var(--surface);
   border-radius: 4px;
   padding: 0.1em 0.35em;
 }
@@ -74,8 +86,8 @@ main {
 }
 
 pre {
-  background: var(--code-bg);
-  border: 1px solid var(--code-border);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow-x: auto;
   padding: 0.75rem 1rem;

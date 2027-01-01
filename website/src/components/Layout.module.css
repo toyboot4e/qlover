@@ -2,9 +2,9 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--bg);
+  background: light-dark(rgb(214 238 224), rgb(16 46 36));
   /* Takes no height, unlike a border. */
-  box-shadow: 0 1px var(--border);
+  box-shadow: 0 1px light-dark(rgb(178 214 194), rgb(34 76 61));
 }
 
 .bar {

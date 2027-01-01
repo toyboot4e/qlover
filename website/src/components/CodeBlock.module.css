@@ -6,8 +6,8 @@
   position: absolute;
   top: 0.4rem;
   right: 0.4rem;
-  background: var(--code-bg);
-  border: 1px solid var(--code-border);
+  background: var(--bg);
+  border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--muted);
   cursor: pointer;
