@@ -215,7 +215,7 @@ watch *args:
 
 # Prints every docstring with its item path.
 docs-list:
-    scripts/list-docs.sh
+    scripts/list-docs.ts
 
 # Prints every comment that is not a docstring, in all files or the given ones.
 comments-list *paths:
@@ -271,7 +271,11 @@ firmware target:
 
 # Runs the engine with a table of `qlover export` in QEMU, and compares it with this computer.
 emulate table target="thumbv7em-none-eabihf":
-    qlover-firmware/emulator/run.sh {{ quote(table) }} {{ target }}
+    qlover-firmware/emulator/run.ts {{ quote(table) }} {{ target }}
+
+# Puts the engine on a plugged-in Uni v4 through QMK, tests it there, and restores the keyboard. Quit qlover first.
+test-uni-v4-qmk command="all" *table:
+    qlover-firmware/uni-v4-test/run.ts {{ command }} {{ table }}
 
 # Prints the size, dependencies, build time and loading speed of the release build as JSON.
 metrics:

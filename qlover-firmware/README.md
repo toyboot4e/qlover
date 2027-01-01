@@ -10,5 +10,6 @@ The steno engine of Qlover for the firmware of keyboards. [docs/firmware.md](../
 | [`zmk`](zmk)                           | Module for ZMK, which finds it by [`zephyr/module.yml`](../zephyr)      |
 | [`rmk`](rmk)                           | Crate for RMK, which uses `qlover-core` directly, in its own workspace  |
 | [`emulator`](emulator)                 | Test that compares the engine in QEMU with the desktop (`just emulate`) |
+| [`uni-v4-test`](uni-v4-test)           | Test on a real Uni v4, through QMK (`just test-uni-v4-qmk`)             |
 
 Pins, key matrices and flash chips are up to the firmware of each keyboard.
