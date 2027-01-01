@@ -143,10 +143,10 @@
 }
 
 .part {
-  height: 170vh;
+  height: 200vh;
 
   &:last-child {
-    height: 250vh;
+    height: 280vh;
   }
 }
 

@@ -6,16 +6,17 @@ const texts = [...textList.querySelectorAll("[data-text]")];
 const desktop = document.querySelector("[data-desktop]");
 const scenes = [...desktop.querySelectorAll("[data-scene]")];
 // The part of a step after which its scene rests, and the next text comes.
-const playedPart = 0.7;
+const playedPart = 0.6;
 // The parts of that rest in which the next text fades in below, and after which it takes the place.
 const fadedInPart = 0.25;
-const leavingPart = 0.55;
+const leavingPart = 0.3;
 const waitingOpacity = 0.45;
 const textGap = 28;
-// A text that has left stays readable above the current one, until these parts of the next scene.
-const leftOpacity = 0.65;
-const fadesFromPart = 0.45;
-const fadedOutPart = 0.65;
+// A text that has left moves on at the same speed, and fades out over these pixels.
+const leftOpacity = 0.75;
+const fadeDistance = 96;
+// The part of the move of the texts after which the scene changes, unless it scrolls.
+const sceneFadesFrom = 0.5;
 // The part of a change of scenes after which the next one covers the other.
 const coveredPart = 0.6;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -39,7 +40,7 @@ function clamp(value) {
 function showScenes(current, moved) {
   const scene = scenes[current];
   // A scene that scrolls to what the next one shows is only then replaced.
-  const fadesFrom = Number(scene.dataset.scrolls ?? 0);
+  const fadesFrom = Number(scene.dataset.scrolls ?? sceneFadesFrom);
   const fade = clamp((moved - fadesFrom) / (1 - fadesFrom));
   for (const [index, other] of scenes.entries()) {
     const isNext = index === current + 1 && fade > 0;
@@ -54,7 +55,7 @@ function showScenes(current, moved) {
   if (fade > coveredPart) {
     scene.style.opacity = (1 - fade) / (1 - coveredPart);
   }
-  scene.style.setProperty("--scrolled", clamp(moved / (fadesFrom || 1)));
+  scene.style.setProperty("--scrolled", clamp(moved / fadesFrom));
 }
 
 function play(scene, progress) {
@@ -70,8 +71,15 @@ function play(scene, progress) {
   }
 }
 
+// Returns how far a text has moved on, `scrolled` pixels after the next one took its place.
+function driftOf(index, scrolled) {
+  const distance = texts[index].offsetHeight + textGap;
+  const length = steps[index].offsetHeight * (1 - playedPart) * (1 - leavingPart);
+  return (scrolled * distance) / length;
+}
+
 // Scrolls from a text to the next one in the rest of a step, which goes from 0 to 1.
-function showTexts(current, progress, rest, moved) {
+function showTexts(current, scrolled, rest, moved) {
   const distance = texts[current].offsetHeight + textGap;
   for (const [index, text] of texts.entries()) {
     let opacity = 0;
@@ -80,8 +88,9 @@ function showTexts(current, progress, rest, moved) {
       offset = -moved * distance;
       opacity = 1 - moved * (1 - leftOpacity);
     } else if (index === current - 1) {
-      offset = -(text.offsetHeight + textGap) - moved * distance;
-      opacity = leftOpacity * clamp((fadedOutPart - progress) / (fadedOutPart - fadesFromPart));
+      const drift = driftOf(index, scrolled);
+      offset = -(text.offsetHeight + textGap) - drift;
+      opacity = leftOpacity * clamp(1 - drift / fadeDistance);
     } else if (index === current + 1) {
       offset = (1 - moved) * distance;
       opacity = clamp(rest / fadedInPart) * waitingOpacity + moved * (1 - waitingOpacity);
@@ -109,7 +118,11 @@ function update() {
   if (reducedMotion.matches || current === steps.length - 1) {
     moved = 0;
   }
-  showTexts(current, progress, rest, moved);
+  let scrolled = line - top;
+  if (reducedMotion.matches) {
+    scrolled = Number.POSITIVE_INFINITY;
+  }
+  showTexts(current, scrolled, rest, moved);
   showScenes(current, moved);
   for (const bar of bars) {
     bar.toggleAttribute("data-on", bar.dataset.bar === step.dataset.step);
