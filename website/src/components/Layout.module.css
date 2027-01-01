@@ -50,16 +50,6 @@
   }
 }
 
-.theme {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.875rem;
-  padding: 0.2rem 0.4rem;
-}
-
 .external {
   fill: none;
   margin-left: 0.3rem;

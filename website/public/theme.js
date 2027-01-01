@@ -13,11 +13,20 @@ function apply(theme) {
 apply(localStorage.getItem(key));
 
 document.addEventListener("DOMContentLoaded", () => {
-  const select = document.querySelector("#theme");
-  select.value = root.dataset.theme ?? "system";
-  select.hidden = false;
-  select.addEventListener("change", () => {
-    localStorage.setItem(key, select.value);
-    apply(select.value);
-  });
+  const choices = [...document.querySelectorAll("[data-theme-choice]")];
+  function mark() {
+    for (const choice of choices) {
+      const isChosen = choice.dataset.themeChoice === (root.dataset.theme ?? "system");
+      choice.setAttribute("aria-pressed", isChosen);
+    }
+  }
+  for (const choice of choices) {
+    choice.addEventListener("click", () => {
+      localStorage.setItem(key, choice.dataset.themeChoice);
+      apply(choice.dataset.themeChoice);
+      mark();
+    });
+  }
+  mark();
+  document.querySelector("#theme").hidden = false;
 });

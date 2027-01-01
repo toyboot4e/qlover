@@ -4,6 +4,5 @@ declare const styles: {
   readonly external: string;
   readonly header: string;
   readonly name: string;
-  readonly theme: string;
 };
 export default styles;

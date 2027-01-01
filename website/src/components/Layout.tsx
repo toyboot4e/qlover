@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 import { currentPage, nav, site } from "../site.ts";
 import "../styles/base.css";
 import styles from "./Layout.module.css";
+import { ThemeSwitch } from "./ThemeSwitch.tsx";
 
 interface LayoutProps {
   /** The page title, or `undefined` for the home page. */
@@ -73,17 +74,7 @@ export function Layout({ title, description, path, children }: LayoutProps): Rea
                 </li>
               </ul>
             </nav>
-            <select
-              id="theme"
-              className={styles.theme}
-              aria-label="Theme"
-              autoComplete="off"
-              hidden={true}
-            >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
+            <ThemeSwitch />
           </div>
         </header>
         <main>{children}</main>
