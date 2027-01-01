@@ -15,7 +15,9 @@ const typed = [...desktop.querySelectorAll("[data-typed]")].map((element) => {
   const rest = document.createElement("span");
   rest.style.visibility = "hidden";
   element.replaceChildren(shown, rest);
-  return { text, shown, rest, scene: element.closest("[data-scene]"), end: element.dataset.typed };
+  const { typed: end, entered } = element.dataset;
+  const scene = element.closest("[data-scene]");
+  return { text, shown, rest, scene, end: Number(end), entered: Number(entered) };
 });
 
 function clamp(value) {
@@ -31,8 +33,8 @@ function play(scene, progress) {
     const { from, until = Number.POSITIVE_INFINITY } = part.dataset;
     part.toggleAttribute("data-on", progress >= Number(from) && progress < Number(until));
   }
-  for (const { text, shown, rest, end } of typed.filter((item) => item.scene === scene)) {
-    const length = Math.round(clamp(progress / Number(end)) * text.length);
+  for (const { text, shown, rest, end, entered } of typed.filter((item) => item.scene === scene)) {
+    const length = entered + Math.round(clamp(progress / end) * (text.length - entered));
     shown.textContent = text.slice(0, length);
     rest.textContent = text.slice(length);
   }
@@ -47,9 +49,11 @@ function update() {
   const line = sticksAt + fadeDistance;
   const step = steps.findLast((other) => other.getBoundingClientRect().top <= line) ?? steps[0];
   const { top, height } = step.getBoundingClientRect();
+  // The first step starts where the page does, which is above the line.
+  const start = Math.min(line, top + scrollY);
   let progress = 1;
   if (!reducedMotion.matches) {
-    progress = clamp((line - top) / (height * playedPart));
+    progress = clamp((start - top) / (height * playedPart - (line - start)));
   }
   play(
     scenes.find((scene) => scene.dataset.scene === step.dataset.step),

@@ -1,18 +1,18 @@
 .keyboard {
-  margin: 2.5em auto;
-  max-width: 32em;
+  margin: 2.5rem auto;
+  max-width: 36rem;
 }
 
 .keys {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
-  gap: 0.35em;
+  gap: 0.35rem;
 }
 
 .key {
   display: grid;
   place-items: center;
-  min-height: 2.5em;
+  min-height: 2.75rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -33,25 +33,5 @@
 
   &.rightThumb {
     grid-column: 6;
-  }
-
-  &.pressed {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-fg);
-  }
-}
-
-.stroke {
-  font-size: 1.25em;
-  margin: 1.2em 0 0;
-  text-align: center;
-
-  & kbd {
-    font-family: var(--font-mono);
-  }
-
-  & span {
-    color: var(--muted);
   }
 }

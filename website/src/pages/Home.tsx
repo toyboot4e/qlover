@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 import { CodeBlock } from "../components/CodeBlock.tsx";
 import { Layout } from "../components/Layout.tsx";
 import { macos } from "../install.ts";
-import { firstDoc, site } from "../site.ts";
+import { site } from "../site.ts";
 import { Desktop } from "../tour/Desktop.tsx";
 import styles from "./Home.module.css";
 
@@ -115,26 +115,18 @@ export function Home(): ReactElement {
           <Desktop commands={macos} />
         </div>
         <ol className={styles.steps}>
-          <li className={styles.step} data-step="welcome">
-            <div className={styles.text} data-text="">
-              <h1>{site.name}</h1>
-              <p className={styles.tagline}>{site.tagline}</p>
-              <p className={styles.actions}>
-                <a className={`${styles.button} ${styles.primary}`} href="/download/">
-                  Download
-                </a>
-                <a className={styles.button} href={firstDoc}>
-                  Read the docs
-                </a>
-              </p>
-              <p className={styles.number}>Scroll to get started ↓</p>
-            </div>
-          </li>
           {steps.map((step, index) => (
             <li key={step.scene} id={step.scene} className={styles.step} data-step={step.scene}>
               <div className={styles.text} data-text="">
+                {index === 0 && (
+                  <div className={styles.intro}>
+                    <h1>{site.name}</h1>
+                    <p>{site.tagline}</p>
+                  </div>
+                )}
                 <span className={styles.number}>
                   {index + 1}/{steps.length}
+                  {index === 0 && " · scroll ↓"}
                 </span>
                 <h2>{step.title}</h2>
                 {step.text}

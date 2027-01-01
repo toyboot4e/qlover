@@ -81,34 +81,22 @@
   }
 }
 
-.welcome {
-  top: 4.5em;
-  left: 6em;
-  width: 38em;
-  height: 26em;
-
-  & > :last-child {
-    margin-top: 1.8em;
-  }
-}
-
 .terminal {
   top: 5em;
-  left: 4em;
-  width: 42em;
+  left: 2em;
+  width: 46em;
   height: 24em;
 
   & pre {
     background: none;
     border: 0;
     border-radius: 0;
-    font-size: 1em;
+    font-size: 0.85em;
     line-height: 1.7;
     margin: 0;
     overflow: hidden;
     padding: 1em 1.2em;
-    white-space: pre-wrap;
-    word-break: break-all;
+    white-space: pre;
   }
 
   & b {

@@ -19,6 +19,5 @@ declare const styles: {
   readonly switch: string;
   readonly switched: string;
   readonly terminal: string;
-  readonly welcome: string;
 };
 export default styles;

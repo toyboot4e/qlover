@@ -1,5 +1,4 @@
 import type { ReactElement, ReactNode } from "react";
-import { StenoKeyboard, type Stroke } from "../components/StenoKeyboard.tsx";
 import styles from "./Desktop.module.css";
 import { flag } from "./flag.ts";
 import { AppIcon, Cursor, Part, Picture, Qlover, type Span, Window } from "./parts.tsx";
@@ -53,13 +52,6 @@ function Finder(): ReactElement {
   );
 }
 
-/** In the dictionaries of both Plover and qlover-defaults. */
-const greeting: Stroke = {
-  steno: "WELG",
-  keys: ["W-", "-E", "-L", "-G"],
-  translation: "welcome",
-};
-
 /** What the strokes of the pictures `hello-0` to `hello-5` have typed. */
 const typed = ["", "", "Hello", "Hello,", "Hello, world", "Hello, world!"] as const;
 const strokeLength = 0.15;
@@ -85,16 +77,13 @@ export function Desktop({ commands }: DesktopProps): ReactElement {
   return (
     <div className={styles.desktop} data-desktop="" aria-hidden="true">
       <div className={styles.screen}>
-        <Scene name="welcome" app="Qlover" isFirst={true}>
-          <Window className={styles.welcome} title="Steno keyboard">
-            <StenoKeyboard stroke={greeting} />
-          </Window>
-        </Scene>
-        <Scene name="download" app="Terminal">
+        <Scene name="download" app="Terminal" isFirst={true}>
           <Window className={styles.terminal} title="Terminal">
             <pre>
               <b>$ </b>
-              <span data-typed="0.6">{commands.join("\n")}</span>
+              <span data-typed="0.6" data-entered={commands[0]?.length}>
+                {commands.join("\n")}
+              </span>
               <Part from={0.65}>100% ━━━━━━━━━━━━━━━━━━━━━━━━</Part>
               <Part from={0.8}>
                 <b>$ </b>▊
