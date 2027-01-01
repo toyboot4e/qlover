@@ -11,7 +11,7 @@ not (
 [test-groups]
 x11 = { max-threads = 1 }
 
-# They take the input focus of one display, and change its layout.
+# They take the input focus of one display, and some change its layout.
 [[profile.default.overrides]]
-filter = "test(/^output::x11::e2e::/)"
+filter = "test(/^output::x11::(e2e|ime)::/)"
 test-group = "x11"
