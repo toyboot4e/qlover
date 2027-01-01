@@ -2,7 +2,6 @@
 declare const styles: {
   readonly bar: string;
   readonly commands: string;
-  readonly next: string;
   readonly number: string;
   readonly part: string;
   readonly stage: string;

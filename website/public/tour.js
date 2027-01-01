@@ -5,8 +5,15 @@ const textList = document.querySelector("[data-texts]");
 const texts = [...textList.querySelectorAll("[data-text]")];
 const desktop = document.querySelector("[data-desktop]");
 const scenes = [...desktop.querySelectorAll("[data-scene]")];
-// The part of a step after which its scene rests, and its text tells of the next one.
-const playedPart = 0.75;
+// The part of a step after which its scene rests, and the next text comes.
+const playedPart = 0.7;
+// The parts of that rest in which the next text fades in below, and after which it takes the place.
+const fadedInPart = 0.25;
+const leavingPart = 0.55;
+const waitingOpacity = 0.45;
+const textGap = 28;
+// The pixels over which a text that leaves fades out.
+const fadeDistance = 56;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const typed = [...desktop.querySelectorAll("[data-typed]")].map((element) => {
@@ -40,6 +47,32 @@ function play(scene, progress) {
   }
 }
 
+// Scrolls from a text to the next one in the rest of a step, which goes from 0 to 1.
+function showTexts(current, rest) {
+  const distance = texts[current].offsetHeight + textGap;
+  let moved = clamp((rest - leavingPart) / (1 - leavingPart));
+  if (reducedMotion.matches) {
+    moved = 0;
+  }
+  for (const [index, text] of texts.entries()) {
+    let opacity = 0;
+    let offset = 0;
+    if (index === current) {
+      // The last text has no next one to make place for.
+      if (current < texts.length - 1) {
+        offset = -moved * distance;
+      }
+      opacity = clamp(1 + offset / fadeDistance);
+    } else if (index === current + 1) {
+      offset = (1 - moved) * distance;
+      opacity = clamp(rest / fadedInPart) * waitingOpacity + moved * (1 - waitingOpacity);
+    }
+    text.toggleAttribute("data-active", index === current);
+    text.style.opacity = opacity;
+    text.style.transform = `translateY(${offset}px)`;
+  }
+}
+
 function update() {
   const line = Number.parseFloat(getComputedStyle(textList).top);
   const step = steps.findLast((other) => other.getBoundingClientRect().top <= line) ?? steps[0];
@@ -50,11 +83,8 @@ function update() {
   if (!reducedMotion.matches) {
     progress = clamp((start - top) / (height * playedPart - (line - start)));
   }
-  for (const text of texts) {
-    const isActive = text.dataset.text === step.dataset.step;
-    text.toggleAttribute("data-active", isActive);
-    text.toggleAttribute("data-played", isActive && progress === 1);
-  }
+  const playedLength = height * playedPart - (line - start);
+  showTexts(steps.indexOf(step), clamp((start - top - playedLength) / (height * (1 - playedPart))));
   for (const bar of bars) {
     bar.toggleAttribute("data-on", bar.dataset.bar === step.dataset.step);
   }

@@ -79,7 +79,7 @@
   }
 }
 
-/* The texts stay in place over the track, whose parts are what scrolls. */
+/* The texts stick over the track, whose parts are what scrolls. */
 .story {
   display: grid;
 }
@@ -90,6 +90,7 @@
   z-index: 1;
   top: 36vh;
   display: grid;
+  align-items: start;
   align-self: start;
   margin: 0;
   padding: 0;
@@ -107,13 +108,10 @@
 
 .text {
   grid-area: 1 / 1;
-  /* Once the one before is gone. */
-  transition: opacity 0.2s 0.15s;
 
   &:not([data-active]) {
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.15s;
   }
 
   & h2 {
@@ -122,16 +120,6 @@
 
   & p {
     margin: 0.5rem 0;
-  }
-
-  & .next {
-    color: var(--muted);
-    margin-top: 1rem;
-    transition: opacity 0.3s;
-  }
-
-  &:not([data-played]) .next {
-    opacity: 0;
   }
 
   @media (scripting: none) {

@@ -60,18 +60,6 @@ const steps: readonly Step[] = [
   },
 ];
 
-/** Tells of the step that replaces the text once scrolled further. */
-function Next({ step }: { readonly step: Step | undefined }): ReactElement | undefined {
-  if (step === undefined) {
-    return undefined;
-  }
-  return (
-    <p className={styles.next} aria-hidden="true">
-      Next: {step.title} ↓
-    </p>
-  );
-}
-
 export function Home(): ReactElement {
   return (
     <Layout title={undefined} description={site.tagline} path="/">
@@ -103,7 +91,6 @@ export function Home(): ReactElement {
                 </span>
                 <h2>{step.title}</h2>
                 {step.text}
-                <Next step={steps[index + 1]} />
               </li>
             ))}
           </ol>
