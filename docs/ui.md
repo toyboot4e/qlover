@@ -91,6 +91,7 @@ A state has the same color wherever it shows. The dot of a device and that of th
 
 - The buttons below the profiles have smaller text and padding, to fit on one line.
 - "Install" has no "…", though it asks if the plugin is there already.
+- A new version shows over the bottom of the window, as a missing permission does, and not in a dialog, so that it interrupts nobody who strokes. Its button acts at once, as it names all that it does. It stays until the user puts it off. (`the_notice_stays_in_the_window`, `a_version_is_installed_once_the_user_asks`)
 - While files from another application are over the window, all of it tells what dropping them does (`show_drop_target`). (`files_dragged_from_another_application_become_dictionaries`)
 - While files are read, a line runs along the top edge of the window over whatever is open (`show_loading`). Nothing else changes its look, as the window can still be used: another profile takes the place of the one being read, and a change waits for the profile that shows (`when_in_use`). Only the rows of the dictionaries, the entries and Undo are disabled, as they are about to be others. (`reading_files_shows_everywhere`, `the_window_can_be_used_while_a_profile_is_read`)
 - A path shows `~` for the home directory, and the file of a plugin shows from the name of the plugin on (`shorten_home`, `file_hint`).

@@ -92,6 +92,10 @@ boot.kernelModules = [ "uinput" ];
 
 After `nixos-rebuild switch`, plug the device in again. For a serial port or the keyboards in `/dev/input`, add the group to `users.users.<name>.extraGroups`, then log out and in again.
 
+## macOS does not open Qlover
+
+Qlover is signed, but not by a certificate of Apple, so macOS blocks it the first time. Open it once, then click Open Anyway in System Settings → Privacy & Security. Versions that Qlover installs itself open without that, and keep the Accessibility permission.
+
 ## Wrong letters, or text left after an undo
 
 Some applications, such as Notepad on Windows 11, lose keys that come too fast, so Qlover waits 20 ms after each key. Have it wait longer, or type faster with a shorter wait, by `Delay after each key (ms)` in the settings or in the configuration file:

@@ -10,8 +10,12 @@ export function Download(): ReactElement {
       <Prose>
         <h1>Download</h1>
         <p>
-          There are no prebuilt binaries yet. They will be published on the{" "}
-          <a href={`${site.repository}/releases`}>releases page</a>.
+          The <a href={`${site.repository}/releases`}>releases page</a> has Qlover for macOS,
+          Windows and Linux. It tells you of new versions, and updates itself once you confirm.
+        </p>
+        <p>
+          On macOS, move Qlover to the Applications folder and open it once. Then click Open Anyway
+          in System Settings → Privacy &amp; Security.
         </p>
         <h2>Nix</h2>
         <p>Run the GUI or the terminal frontend without installing:</p>

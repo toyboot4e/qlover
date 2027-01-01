@@ -23,6 +23,14 @@ It can also translate on the keyboard itself, with QMK, ZMK or RMK, though only 
 
 ## Running
 
+Download it from the [releases](https://github.com/toyboot4e/qlover/releases/latest). This is the only form that [updates itself](docs/updates.md), once you confirm it.
+
+| Platform            | File                                      | To install                                                                                                         |
+|---------------------|-------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
+| macOS 11 or later   | `Qlover-…-macos.zip`                      | Move `Qlover.app` to the Applications folder, then [allow it](docs/trouble_shooting.md#macos-does-not-open-qlover) |
+| Windows 10 or later | `Qlover-…-windows-….zip`                  | Unpack it to a folder that you can write to                                                                        |
+| Linux               | `Qlover-…-linux-….tar.gz`, for glibc 2.36 | Unpack it to a folder that you can write to. It needs `libxkbcommon`, and `curl` to update                         |
+
 Install with `cargo`:
 
 ```sh
@@ -100,6 +108,12 @@ Debug builds link the large dependencies of the GUI dynamically, except on Windo
 `just run-test` runs the GUI with the test configuration and dictionaries in `qlover/testdata`. `just run-as windows` runs it with its window as on Windows, or on `linux` or `macos`: only what Qlover draws changes, not the frame of the window, the tray, the dialogs or typing. `just run-new` runs it as for a new user, without configuration or plugins, and `just run-without-git` does so without `git` too.
 
 `just screenshots` saves pictures of every screen of the GUI to `screenshots`, wide and narrow, dark and light, without opening a window. `just screenshots-ci` takes those that differ by platform on GitHub, from the pushed `main`, and downloads them to `screenshots/ci`.
+
+### Releasing
+
+Run `just release-keys` once. It creates the key and the certificate that releases are signed by, and gives them to the workflow on GitHub. Back up the folder that it names, and commit `qlover-update/release.pub`.
+
+`just release 0.2.0` commits and tags a version. Push `main` and the tag, and the [workflow](.github/workflows/release.yml) drafts a release. Qlover offers it to users once you publish the draft as the latest release.
 
 ## License
 

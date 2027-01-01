@@ -12,6 +12,7 @@ Notes for Qlover's developers. User documentation lives in [`website/`](../websi
 - [systems.md](systems.md): how to write a steno system, and its program
 - [trouble_shooting.md](trouble_shooting.md): the permissions that Qlover needs, which it links to when it lacks one
 - [ui.md](ui.md): the rules that the window of the GUI follows, and the tests that check them
+- [updates.md](updates.md): how Qlover updates itself, and what it connects to for that
 
 `just outdated` reports outdated dependencies and tools, and `just update` updates them without committing. That includes breaking updates, after which the code may need fixes.
 
