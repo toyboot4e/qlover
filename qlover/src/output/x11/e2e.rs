@@ -179,6 +179,41 @@ fn spare_keys_type_other_characters() {
     assert_eq!(read(), before);
 }
 
+/// Checks that keys that type no character reach the window by their keysyms, and that those the
+/// keyboard lacks are typed by spare keys.
+#[test]
+#[ignore = "takes the input focus of the X11 display"]
+fn keys_without_characters_have_their_keysyms() {
+    let window = FocusedWindow::new();
+    let keys = [
+        Key::F(24),
+        Key::Keypad('+'),
+        Key::KeypadEnter,
+        Key::Henkan,
+        Key::HangulHanja,
+        Key::AudioMute,
+    ];
+    let mut output = X11Output::new().unwrap();
+    let taps = keys.map(|key| (key, Modifiers::empty()));
+    assert_eq!(output.send_keys(&taps).unwrap(), []);
+
+    let (mut presses, mut releases) = (Vec::new(), Vec::new());
+    poll_until(|| {
+        window.read_events(&mut presses, &mut releases);
+        releases.len() >= keys.len()
+    });
+    let keysyms = FocusedWindow::mapping(&window.conn).0;
+    let symbols = |keycode: u8| {
+        let first = usize::from(keycode - window.min_keycode) * window.keysyms_per_keycode;
+        &keysyms[first..first + window.keysyms_per_keycode]
+    };
+    assert_eq!(presses.len(), keys.len());
+    for (&(keycode, _), key) in presses.iter().zip(keys) {
+        let keysym = key.keysym().unwrap();
+        assert!(symbols(keycode).contains(&keysym), "{key:?}");
+    }
+}
+
 /// Checks that a stroke after another client changes the layout types by the new one.
 #[test]
 #[ignore = "takes the input focus of the X11 display and changes its layout for a moment"]

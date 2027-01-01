@@ -81,7 +81,8 @@ struct Keys {
     named: HashMap<Key, u8>,
     /// Keys of the modifiers that the keyboard has.
     modifiers: HashMap<Modifiers, u8>,
-    /// Keycodes without a symbol, to give characters without a key. The one to use next is first.
+    /// Keycodes without a symbol, to give keys that the keyboard lacks. The one to use next is
+    /// first.
     spares: VecDeque<SpareKey>,
 }
 
@@ -90,8 +91,8 @@ struct Keys {
 struct SpareKey {
     /// Keycode.
     keycode: u8,
-    /// Character that it types now, if any.
-    c: Option<char>,
+    /// Keysym that it has now, if any.
+    keysym: Option<u32>,
     /// When it was pressed last.
     used: Option<Instant>,
 }
@@ -103,16 +104,16 @@ impl Keys {
         let mut keys = Self::default();
         let symbols = || (min_keycode..=u8::MAX).zip(keysyms.chunks(keysyms_per_keycode.max(1)));
         for (keycode, symbols) in symbols() {
-            let old = old.spares.iter().find(|spare| {
-                let keysym = spare.c.and_then(char_to_keysym);
-                spare.keycode == keycode && keysym.as_ref() == symbols.first()
-            });
+            let old = old
+                .spares
+                .iter()
+                .find(|spare| spare.keycode == keycode && spare.keysym.as_ref() == symbols.first());
             if let Some(&spare) = old {
                 keys.spares.push_back(spare);
             } else if symbols.iter().all(|&keysym| keysym == 0) {
                 keys.spares.push_back(SpareKey {
                     keycode,
-                    c: None,
+                    keysym: None,
                     used: None,
                 });
             } else {
@@ -230,7 +231,11 @@ impl X11Output {
 
 impl Drop for X11Output {
     fn drop(&mut self) {
-        let given = self.keys.spares.iter().filter(|spare| spare.c.is_some());
+        let given = self
+            .keys
+            .spares
+            .iter()
+            .filter(|spare| spare.keysym.is_some());
         let given = given.copied().collect::<Vec<_>>();
         // The server may be gone, which nobody is left to tell.
         let _ = self.wait_for_readers(given.iter().filter_map(|spare| spare.used).max());
@@ -246,24 +251,24 @@ impl KeyEvents for X11Output {
     type Error = X11Error;
 
     fn key_code(&self, key: Key, _modifiers: Modifiers) -> Option<(u8, Level)> {
-        let keycode = match key {
-            Key::Char(c) | Key::Press(c) => {
-                if let Some(&found) = self.keys.chars.get(&c) {
-                    return Some(found);
-                }
-                let mut spares = self.keys.spares.iter();
-                spares.find(|spare| spare.c == Some(c))?.keycode
-            }
-            key => *self.keys.named.get(&key)?,
+        let found = match key {
+            Key::Char(c) | Key::Press(c) => self.keys.chars.get(&c).copied(),
+            key => self
+                .keys
+                .named
+                .get(&key)
+                .map(|&keycode| (keycode, Level::PLAIN)),
         };
-        Some((keycode, Level::PLAIN))
+        found.or_else(|| {
+            let keysym = spare_keysym(key)?;
+            let mut spares = self.keys.spares.iter();
+            let spare = spares.find(|spare| spare.keysym == Some(keysym))?;
+            Some((spare.keycode, Level::PLAIN))
+        })
     }
 
     fn make_key(&mut self, key: Key) -> Result<Option<(u8, Level)>> {
-        let (Key::Char(c) | Key::Press(c)) = key else {
-            return Ok(None);
-        };
-        let Some(keysym) = char_to_keysym(c) else {
+        let Some(keysym) = spare_keysym(key) else {
             return Ok(None);
         };
         let Some(spare) = self.keys.spares.front().copied() else {
@@ -273,7 +278,7 @@ impl KeyEvents for X11Output {
         // The same with shift and Caps Lock, which would type an uppercase letter otherwise.
         self.conn
             .change_keyboard_mapping(1, spare.keycode, 2, &[keysym; 2])?;
-        self.keys.spares[0].c = Some(c);
+        self.keys.spares[0].keysym = Some(keysym);
         Ok(Some((spare.keycode, Level::PLAIN)))
     }
 
@@ -326,6 +331,18 @@ impl Output for X11Output {
             self.read_keys()?;
         }
         Ok(changed)
+    }
+}
+
+/// Returns the keysym that a spare key gets for a [`Key`], or `None` if it gets none.
+///
+/// The keys that switch the input method get none, as [`tap_linux_keys`](output::tap_linux_keys)
+/// tells by the keyboard whether one toggles it.
+fn spare_keysym(key: Key) -> Option<u32> {
+    match key {
+        Key::Char(c) | Key::Press(c) => char_to_keysym(c),
+        Key::ImeOn | Key::ImeOff => None,
+        key => key.keysym(),
     }
 }
 

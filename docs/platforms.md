@@ -35,6 +35,23 @@ Known problems:
 - On Linux, Qlover reads the first layout of a session that has several. Wayland tells only windows in focus which one is active.
 - On macOS, text for an input method that is not in the layout, or needs Option, is typed as it is.
 
+### Keys without characters
+
+Key combinations `{#…}` name these keys by their X11 keysyms, in any case, on every platform. A key that a platform lacks is skipped and told as a character without a key is.
+
+| Keys                                                                                                                       | Linux | Windows                                    | macOS                                   |
+|----------------------------------------------------------------------------------------------------------------------------|-------|--------------------------------------------|-----------------------------------------|
+| `BackSpace` `Return` `Tab` `Escape` `Delete` `Insert` `Home` `End` `Prior` `Next` `Left` `Right` `Up` `Down`               | yes   | yes                                        | yes, `Insert` as Help                   |
+| `F1` to `F24`                                                                                                              | yes   | yes                                        | to `F20`                                |
+| `KP_0` to `KP_9`, `KP_Add` `KP_Subtract` `KP_Multiply` `KP_Divide` `KP_Decimal` `KP_Separator` `KP_Equal` `KP_Enter`       | yes   | but `KP_Equal`, and `KP_Enter` as `Return` | yes, `KP_Separator` as the comma of JIS |
+| `Menu` `Print` `Pause` `Scroll_Lock` `Num_Lock` `Caps_Lock`                                                                | yes   | yes                                        | no                                      |
+| `AudioMute` `AudioLowerVolume` `AudioRaiseVolume` `AudioPlay` `AudioStop` `AudioPrev` `AudioNext`, also as `XF86AudioMute` | yes   | yes                                        | no                                      |
+| `Henkan_Mode` (`Henkan`) `Muhenkan` `Kanji` `Hangul` `Hangul_Hanja`                                                        | yes   | yes                                        | no                                      |
+| `Hiragana` `Eisu_toggle`                                                                                                   | yes   | no                                         | yes, as `かな` and `英数`               |
+| `Katakana` `Hiragana_Katakana` `Zenkaku_Hankaku`                                                                           | yes   | no                                         | no                                      |
+
+On Linux a key is found by its keysym in the keyboard layout, and X11 gives one that the layout lacks to a key that the keyboard does not have, as it does characters. Wayland skips it, as it does `F13` to `F24` of most layouts, which give those keys to launchers. The digits and the decimal point of the keypad type what Num Lock makes them type, as the keys themselves do. Windows has the Japanese keys that switch the input method as virtual keys of each keyboard maker, which input methods read as they like, so only `Kanji` is among them.
+
 ## Machines
 
 Strokes come from all of these machines at once, each with its own chords and [keymap](keys.md):

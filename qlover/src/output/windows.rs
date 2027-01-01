@@ -15,9 +15,13 @@ use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyboardLayout, GetKeyboardLayoutNameW, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, ToUnicodeEx, VIRTUAL_KEY,
-    VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_IME_OFF,
-    VK_IME_ON, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT,
-    VK_SHIFT, VK_TAB, VK_UP, VkKeyScanExW,
+    VK_ADD, VK_APPS, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_CONVERT, VK_DECIMAL, VK_DELETE, VK_DIVIDE,
+    VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HANGUL, VK_HANJA, VK_HOME, VK_IME_OFF, VK_IME_ON,
+    VK_INSERT, VK_KANJI, VK_LEFT, VK_LWIN, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE,
+    VK_MEDIA_PREV_TRACK, VK_MEDIA_STOP, VK_MENU, VK_MULTIPLY, VK_NEXT, VK_NONCONVERT, VK_NUMLOCK,
+    VK_NUMPAD0, VK_PAUSE, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SCROLL, VK_SEPARATOR, VK_SHIFT,
+    VK_SNAPSHOT, VK_SUBTRACT, VK_TAB, VK_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
+    VkKeyScanExW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
@@ -121,10 +125,47 @@ impl KeyEvents for WindowsOutput {
             Key::Right => VK_RIGHT,
             Key::Up => VK_UP,
             Key::Down => VK_DOWN,
-            Key::F(n @ 1..=12) => VK_F1 + VIRTUAL_KEY::from(n - 1),
+            Key::F(n @ 1..=24) => VK_F1 + VIRTUAL_KEY::from(n - 1),
             Key::F(_) => return None,
+            Key::Keypad(c) => match c {
+                '0'..='9' => VK_NUMPAD0 + VIRTUAL_KEY::try_from(c.to_digit(10)?).ok()?,
+                '*' => VK_MULTIPLY,
+                '+' => VK_ADD,
+                ',' => VK_SEPARATOR,
+                '-' => VK_SUBTRACT,
+                '.' => VK_DECIMAL,
+                '/' => VK_DIVIDE,
+                _ => return None,
+            },
+            // Windows tells the two apart only by their scan codes.
+            Key::KeypadEnter => VK_RETURN,
+            Key::Menu => VK_APPS,
+            Key::Print => VK_SNAPSHOT,
+            Key::Pause => VK_PAUSE,
+            Key::ScrollLock => VK_SCROLL,
+            Key::NumLock => VK_NUMLOCK,
+            Key::CapsLock => VK_CAPITAL,
+            Key::AudioMute => VK_VOLUME_MUTE,
+            Key::AudioLowerVolume => VK_VOLUME_DOWN,
+            Key::AudioRaiseVolume => VK_VOLUME_UP,
+            Key::AudioPlay => VK_MEDIA_PLAY_PAUSE,
+            Key::AudioStop => VK_MEDIA_STOP,
+            Key::AudioPrev => VK_MEDIA_PREV_TRACK,
+            Key::AudioNext => VK_MEDIA_NEXT_TRACK,
+            Key::Henkan => VK_CONVERT,
+            Key::Muhenkan => VK_NONCONVERT,
+            Key::Kanji => VK_KANJI,
+            Key::Hangul => VK_HANGUL,
+            Key::HangulHanja => VK_HANJA,
             Key::ImeOn => VK_IME_ON,
             Key::ImeOff => VK_IME_OFF,
+            // The keys of Japanese keyboards send virtual keys of their makers, which input
+            // methods read as they like.
+            Key::Hiragana
+            | Key::Katakana
+            | Key::HiraganaKatakana
+            | Key::ZenkakuHankaku
+            | Key::EisuToggle => return None,
             Key::Char(c) | Key::Press(c) => {
                 let found = if !(modifiers - Modifiers::SHIFT).is_empty() {
                     virtual_key(c, focused_layout()).or_else(|| letter_key(c))

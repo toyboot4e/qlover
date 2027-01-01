@@ -249,16 +249,30 @@ fn linux_turns_input_methods_off_from_on(
 
 #[test]
 fn keysyms_are_those_of_x11() {
-    let keysyms = Key::NAMED.map(|key| key.keysym().unwrap());
+    // Those of the input method are those of `Hiragana` and `Zenkaku_Hankaku`.
+    let keys = Key::NAMED
+        .into_iter()
+        .filter(|key| !matches!(key, Key::ImeOn | Key::ImeOff));
+    let keysyms = keys.map(|key| key.keysym().unwrap()).collect::<Vec<_>>();
     let distinct = keysyms.iter().collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(distinct.len(), Key::NAMED.len());
-    assert!(keysyms.iter().all(|k| (0xFF00..=0xFFFF).contains(k)));
+    assert_eq!(distinct.len(), keysyms.len());
+    let (xf86, misc) = (0x1008_FF00..=0x1008_FFFF, 0xFF00..=0xFFFF);
+    assert!(keysyms.iter().all(|k| misc.contains(k) || xf86.contains(k)));
 
     assert_eq!(Key::Backspace.keysym(), Some(0xFF08));
     assert_eq!(Key::F(1).keysym(), Some(0xFFBE));
     assert_eq!(Key::F(12).keysym(), Some(0xFFC9));
+    assert_eq!(Key::F(24).keysym(), Some(0xFFD5));
+    assert_eq!(Key::Keypad('0').keysym(), Some(0xFFB0));
+    assert_eq!(Key::Keypad('9').keysym(), Some(0xFFB9));
+    assert_eq!(Key::Keypad('=').keysym(), Some(0xFFBD));
+    assert_eq!(Key::Henkan.keysym(), Some(0xFF23));
+    assert_eq!(Key::AudioMute.keysym(), Some(0x1008_FF12));
+    assert_eq!(Key::ImeOn.keysym(), Key::Hiragana.keysym());
+    assert_eq!(Key::ImeOff.keysym(), Key::ZenkakuHankaku.keysym());
     assert_eq!(Key::F(0).keysym(), None);
-    assert_eq!(Key::F(13).keysym(), None);
+    assert_eq!(Key::F(25).keysym(), None);
+    assert_eq!(Key::Keypad('x').keysym(), None);
     assert_eq!(Key::Char('a').keysym(), None);
 }
 

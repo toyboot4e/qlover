@@ -22,16 +22,23 @@ fn event_flags_maps_each_modifier() {
 }
 
 #[test]
-fn every_named_key_has_a_keycode_of_its_own() {
+fn named_keys_have_keycodes_of_their_own() {
     let keycodes = Key::NAMED
         .iter()
-        .map(|&key| named_keycode(key).unwrap())
-        .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(keycodes.len(), Key::NAMED.len());
+        .filter(|&&key| !matches!(key, Key::ImeOn | Key::ImeOff))
+        .filter_map(|&key| named_keycode(key))
+        .collect::<Vec<_>>();
+    let distinct = keycodes.iter().collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(distinct.len(), keycodes.len());
     assert_eq!(named_keycode(Key::Delete), Some(KeyCode::FORWARD_DELETE));
     assert_eq!(named_keycode(Key::F(12)), Some(KeyCode::F12));
+    assert_eq!(named_keycode(Key::F(20)), Some(0x5A));
+    assert_eq!(named_keycode(Key::Keypad('0')), Some(0x52));
+    assert_eq!(named_keycode(Key::ImeOn), named_keycode(Key::Hiragana));
     assert_eq!(named_keycode(Key::F(0)), None);
-    assert_eq!(named_keycode(Key::F(13)), None);
+    assert_eq!(named_keycode(Key::F(21)), None);
+    assert_eq!(named_keycode(Key::Keypad('x')), None);
+    assert_eq!(named_keycode(Key::Henkan), None);
     assert_eq!(named_keycode(Key::Char('a')), None);
     assert_eq!(named_keycode(Key::Press('a')), None);
 }

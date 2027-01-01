@@ -2,7 +2,7 @@ use test_strategy::proptest;
 
 use crate::{
     key::{Key, Modifiers},
-    key_combo::{KeyComboError, LATIN1_NAMES, named_char, parse},
+    key_combo::{KEY_NAMES, KeyComboError, LATIN1_NAMES, named_char, parse},
 };
 
 /// Result of [`parse`].
@@ -51,7 +51,45 @@ fn parses_plover_key_combinations() {
                 (Key::ImeOff, Modifiers::empty()),
             ]),
         ),
-        ("f13", Err(KeyComboError::UnknownKey("f13".into()))),
+        (
+            "F13 f24 KP_0 kp_enter kp_add Kp_Separator",
+            Ok(vec![
+                (Key::F(13), Modifiers::empty()),
+                (Key::F(24), Modifiers::empty()),
+                (Key::Keypad('0'), Modifiers::empty()),
+                (Key::KeypadEnter, Modifiers::empty()),
+                (Key::Keypad('+'), Modifiers::empty()),
+                (Key::Keypad(','), Modifiers::empty()),
+            ]),
+        ),
+        (
+            "Henkan_Mode Henkan Muhenkan Zenkaku_Hankaku Eisu_toggle Hangul_Hanja",
+            Ok(vec![
+                (Key::Henkan, Modifiers::empty()),
+                (Key::Henkan, Modifiers::empty()),
+                (Key::Muhenkan, Modifiers::empty()),
+                (Key::ZenkakuHankaku, Modifiers::empty()),
+                (Key::EisuToggle, Modifiers::empty()),
+                (Key::HangulHanja, Modifiers::empty()),
+            ]),
+        ),
+        (
+            "AudioMute XF86AudioRaiseVolume xf86_audionext control(Menu) Print",
+            Ok(vec![
+                (Key::AudioMute, Modifiers::empty()),
+                (Key::AudioRaiseVolume, Modifiers::empty()),
+                (Key::AudioNext, Modifiers::empty()),
+                (Key::Menu, Modifiers::CTRL),
+                (Key::Print, Modifiers::empty()),
+            ]),
+        ),
+        ("f25", Err(KeyComboError::UnknownKey("f25".into()))),
+        ("kp_a", Err(KeyComboError::UnknownKey("kp_a".into()))),
+        (
+            "xf86menu",
+            Err(KeyComboError::UnknownKey("xf86menu".into())),
+        ),
+        ("menu(a)", Err(KeyComboError::HeldKey("menu".into()))),
         ("", Ok(vec![])),
         ("nokey", Err(KeyComboError::UnknownKey("nokey".into()))),
         ("a(b)", Err(KeyComboError::HeldKey("a".into()))),
@@ -61,6 +99,20 @@ fn parses_plover_key_combinations() {
     ];
     for (combo, expected) in cases {
         assert_eq!(&parse(combo), expected, "{combo}");
+    }
+}
+
+/// Checks that every key that types no character has a name, and that its names are those of its
+/// keysym.
+#[test]
+fn every_named_key_has_a_name_of_its_keysym() {
+    for key in Key::NAMED {
+        let named = KEY_NAMES.iter().any(|&(_, k)| k == key);
+        assert!(named || matches!(key, Key::F(_)), "{key:?}");
+    }
+    for &(name, key) in KEY_NAMES {
+        assert_eq!(parse(name), Ok(vec![(key, Modifiers::empty())]), "{name}");
+        assert!(Key::NAMED.contains(&key), "{name}");
     }
 }
 

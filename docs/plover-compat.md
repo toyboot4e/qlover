@@ -34,7 +34,8 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
   `regex` crate, which lacks lookarounds and backreferences; such a pattern never matches, where Plover would accept it.
   A backslash that escapes neither `/` nor `\` is plain text, so `\w` works in a pattern, where Plover splits the
   argument at it.
-- Typing into the focused application, with key combinations `{#…}` in Plover's key names. `{PLOVER:resume}`,
+- Typing into the focused application, with key combinations `{#…}` in Plover's key names, which are those of X11
+  keysyms. [platforms.md](platforms.md#keys-without-characters) lists the keys that type no character. `{PLOVER:resume}`,
   `{PLOVER:suspend}` and `{PLOVER:toggle}` switch typing on and off, as do the TUI and the GUI; the switch is not saved.
   `{PLOVER:quit}` quits, even while typing is off. Other engine commands are skipped.
 - Reloading: `{PLOVER:reload_dictionaries}` reads the dictionaries of the profile again, keeping the translations
@@ -108,7 +109,10 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
 - `{:erase:<n>}` erases the last characters and attaches the next text, for the programs of systems. Undo restores them.
 - `{#ime_on}` and `{#ime_off}` press the keys that switch the input method: `かな` and `英数` on macOS, `VK_IME_ON` and
   `VK_IME_OFF` on Windows. On Linux they press `Hiragana`, and then `Zenkaku_Hankaku` to turn it off, which only
-  Japanese keyboard layouts have.
+  Japanese keyboard layouts have. They are a guess for Japanese input methods, tested only with IBus and Mozc and with
+  the input method of Windows, and may do otherwise with others, whose keys their settings decide.
+- Key names of the keys that Windows and macOS have, such as `Henkan_Mode`, `KP_Add` and `F24`, where Plover has only
+  some of them there.
 
 ## Dropped
 
@@ -118,6 +122,7 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
 | Digit rendering      | `#S` rendered as `1`                                               | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries.      |
 | Feral number key     | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE                | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
 | RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software               | Qlover reads Plover JSON dictionaries only.                                                                    |
+| Other key names      | Every X11 keysym on Linux, as `dead_acute` or `XF86Calculator`     | Each key name works on every platform, or is skipped and told. A character is written as itself.               |
 | Undo with no history | Deletes the previous word with `Ctrl-BackSpace` or `Alt-BackSpace` | Undo does nothing when there is nothing to take back.                                                          |
 
 ## Not yet

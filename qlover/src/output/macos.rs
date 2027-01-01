@@ -39,9 +39,6 @@ pub enum MacError {
     /// Creating an event source or an event failed.
     #[error("failed to create a Quartz event")]
     Event,
-    /// The keyboard has no key for a [`Key`].
-    #[error("no keycode for {0:?}")]
-    NoKey(Key),
 }
 
 /// Returns the name of the keyboard layout in use, or `None` on a thread other than the main one.
@@ -108,6 +105,7 @@ impl Output for MacOutput {
         };
         let needs_layout = strokes.iter().any(|&(key, mods)| is_pressed(key, mods));
         let layout = needs_layout.then(|| self.layout.keys().clone());
+        let mut missing = Vec::new();
         for &(key, mods) in strokes {
             let flags = event_flags(mods);
             let keycode_of = |c| {
@@ -130,19 +128,21 @@ impl Output for MacOutput {
                         self.tap(UNICODE_CARRIER, flags, Some(c.encode_utf8(&mut buf)))?;
                     }
                 },
-                key => {
-                    let keycode = named_keycode(key).ok_or(MacError::NoKey(key))?;
-                    self.tap(keycode, flags, None)?;
-                }
+                key => match named_keycode(key) {
+                    Some(keycode) => self.tap(keycode, flags, None)?,
+                    None => missing.push(key),
+                },
             }
         }
-        Ok(Vec::new())
+        Ok(missing)
     }
 }
 
-/// Looks up the keycode of a key that types no character, or `None` for a function key past F12.
+/// Looks up the keycode of a key that types no character, or `None` for one that Macs lack.
+///
+/// The keycodes are the `kVK_` constants of Carbon.
 fn named_keycode(key: Key) -> Option<CGKeyCode> {
-    const FUNCTION_KEYCODES: [CGKeyCode; 12] = [
+    const FUNCTION_KEYCODES: [CGKeyCode; 20] = [
         KeyCode::F1,
         KeyCode::F2,
         KeyCode::F3,
@@ -155,6 +155,14 @@ fn named_keycode(key: Key) -> Option<CGKeyCode> {
         KeyCode::F10,
         KeyCode::F11,
         KeyCode::F12,
+        0x69,
+        0x6B,
+        0x71,
+        0x6A,
+        0x40,
+        0x4F,
+        0x50,
+        0x5A,
     ];
     Some(match key {
         Key::Backspace => KeyCode::DELETE,
@@ -172,9 +180,54 @@ fn named_keycode(key: Key) -> Option<CGKeyCode> {
         Key::Up => KeyCode::UP_ARROW,
         Key::Down => KeyCode::DOWN_ARROW,
         Key::F(n) => *FUNCTION_KEYCODES.get(usize::from(n).checked_sub(1)?)?,
-        Key::ImeOn => JIS_KANA,
-        Key::ImeOff => JIS_EISU,
-        Key::Char(_) | Key::Press(_) => return None,
+        Key::Keypad(c) => match c {
+            '0' => 0x52,
+            '1' => 0x53,
+            '2' => 0x54,
+            '3' => 0x55,
+            '4' => 0x56,
+            '5' => 0x57,
+            '6' => 0x58,
+            '7' => 0x59,
+            '8' => 0x5B,
+            '9' => 0x5C,
+            '.' => 0x41,
+            '*' => 0x43,
+            '+' => 0x45,
+            '/' => 0x4B,
+            '-' => 0x4E,
+            '=' => 0x51,
+            // `kVK_JIS_KeypadComma`.
+            ',' => 0x5F,
+            _ => return None,
+        },
+        Key::KeypadEnter => 0x4C,
+        Key::Hiragana | Key::ImeOn => JIS_KANA,
+        Key::EisuToggle | Key::ImeOff => JIS_EISU,
+        // Media keys are events of their own, and the rest are keys of PCs.
+        Key::AudioMute
+        | Key::AudioLowerVolume
+        | Key::AudioRaiseVolume
+        | Key::AudioPlay
+        | Key::AudioStop
+        | Key::AudioPrev
+        | Key::AudioNext
+        | Key::Menu
+        | Key::Print
+        | Key::Pause
+        | Key::ScrollLock
+        | Key::NumLock
+        | Key::CapsLock
+        | Key::Henkan
+        | Key::Muhenkan
+        | Key::Kanji
+        | Key::Katakana
+        | Key::HiraganaKatakana
+        | Key::ZenkakuHankaku
+        | Key::Hangul
+        | Key::HangulHanja
+        | Key::Char(_)
+        | Key::Press(_) => return None,
     })
 }
 

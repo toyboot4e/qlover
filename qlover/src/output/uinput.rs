@@ -92,8 +92,9 @@ struct Keys {
     chars: HashMap<char, (u16, Level)>,
     /// Key that is `AltGr`, or `None` if the keymap has none.
     altgr: Option<u16>,
-    /// Key of [`Key::ImeOff`], or `None` if the keymap has none, as most but Japanese ones.
-    ime_off: Option<u16>,
+    /// Key of each keysym without modifiers, for the keys that type no character and have no
+    /// evdev keycode of their own here.
+    keysyms: HashMap<u32, u16>,
 }
 
 impl UinputOutput {
@@ -284,12 +285,21 @@ impl Keys {
                 }
             }
         }
-        // Japanese keymaps have it at the place of the grave accent, whatever its name in evdev.
-        let ime_off = Key::ImeOff.keysym().and_then(|sym| find_key(keymap, sym));
+        // Japanese keymaps have `Zenkaku_Hankaku` at the place of the grave accent, whatever its
+        // name in evdev, so keys are found by their keysyms.
+        let mut keysyms = HashMap::new();
+        for raw in keymap.min_keycode().raw()..=keymap.max_keycode().raw() {
+            let syms = keymap.key_get_syms_by_level(xkb::Keycode::new(raw), 0, 0);
+            if let Some(code) = evdev_code(raw) {
+                for sym in syms {
+                    keysyms.entry(sym.raw()).or_insert(code);
+                }
+            }
+        }
         Self {
             chars,
             altgr: altgr.and_then(evdev_code),
-            ime_off: ime_off.and_then(evdev_code),
+            keysyms,
         }
     }
 }
@@ -314,7 +324,7 @@ impl KeyEvents for UinputOutput {
             Key::Right => KeyCode::KEY_RIGHT,
             Key::Up => KeyCode::KEY_UP,
             Key::Down => KeyCode::KEY_DOWN,
-            Key::F(n) => *[
+            Key::F(n @ 1..=12) => [
                 KeyCode::KEY_F1,
                 KeyCode::KEY_F2,
                 KeyCode::KEY_F3,
@@ -327,11 +337,32 @@ impl KeyEvents for UinputOutput {
                 KeyCode::KEY_F10,
                 KeyCode::KEY_F11,
                 KeyCode::KEY_F12,
-            ]
-            .get(usize::from(n).checked_sub(1)?)?,
+            ][usize::from(n - 1)],
+            // The digits are not in the keymap without Num Lock.
+            Key::Keypad(c) => match c {
+                '0' => KeyCode::KEY_KP0,
+                '1' => KeyCode::KEY_KP1,
+                '2' => KeyCode::KEY_KP2,
+                '3' => KeyCode::KEY_KP3,
+                '4' => KeyCode::KEY_KP4,
+                '5' => KeyCode::KEY_KP5,
+                '6' => KeyCode::KEY_KP6,
+                '7' => KeyCode::KEY_KP7,
+                '8' => KeyCode::KEY_KP8,
+                '9' => KeyCode::KEY_KP9,
+                '+' => KeyCode::KEY_KPPLUS,
+                '-' => KeyCode::KEY_KPMINUS,
+                '*' => KeyCode::KEY_KPASTERISK,
+                '/' => KeyCode::KEY_KPSLASH,
+                '.' => KeyCode::KEY_KPDOT,
+                ',' => KeyCode::KEY_KPCOMMA,
+                '=' => KeyCode::KEY_KPEQUAL,
+                _ => return None,
+            },
+            Key::KeypadEnter => KeyCode::KEY_KPENTER,
             Key::ImeOn => KeyCode::KEY_HIRAGANA,
-            Key::ImeOff => return Some((self.keys.ime_off?, Level::PLAIN)),
             Key::Char(c) | Key::Press(c) => return self.keys.chars.get(&c).copied(),
+            key => return Some((*self.keys.keysyms.get(&key.keysym()?)?, Level::PLAIN)),
         };
         Some((code.code(), Level::PLAIN))
     }

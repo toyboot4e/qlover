@@ -11,7 +11,7 @@ use xkbcommon::xkb;
 
 use super::{Keys, RIGHT_ALT, UinputOutput, evdev_code, keymap_of, layout_list};
 use crate::output::{
-    Level, Output, layout,
+    Key, Level, Output, layout,
     test::{E2E_STROKES, poll_until},
 };
 
@@ -86,12 +86,19 @@ fn types_strokes_with_the_virtual_keyboard() {
 fn only_a_japanese_layout_turns_input_methods_off() {
     let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
     let flags = xkb::KEYMAP_COMPILE_NO_FLAGS;
-    let ime_off = |layout| {
+    let keymap = |layout| {
         let keymap = xkb::Keymap::new_from_names(&context, "", "", layout, "", None, flags);
-        Keys::new(&keymap.unwrap()).ime_off
+        Keys::new(&keymap.unwrap())
     };
-    assert_eq!(ime_off("us"), None);
-    assert_eq!(ime_off("jp"), Some(KeyCode::KEY_GRAVE.code()));
+    let (us, jp) = (keymap("us"), keymap("jp"));
+    let key = |keys: &Keys, key: Key| keys.keysyms.get(&key.keysym().unwrap()).copied();
+    assert_eq!(key(&us, Key::ImeOff), None);
+    assert_eq!(key(&jp, Key::ImeOff), Some(KeyCode::KEY_GRAVE.code()));
+    assert_eq!(key(&jp, Key::Henkan), Some(KeyCode::KEY_HENKAN.code()));
+    assert_eq!(key(&jp, Key::Muhenkan), Some(KeyCode::KEY_MUHENKAN.code()));
+    assert_eq!(key(&us, Key::AudioMute), Some(KeyCode::KEY_MUTE.code()));
+    // Keymaps give the keys past F12 to launchers, such as `XF86Tools`.
+    assert_eq!(key(&us, Key::F(13)), None);
 }
 
 #[test]

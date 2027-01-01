@@ -1,8 +1,9 @@
 //! Key combinations in Plover's notation, as in `{#control(c)}`.
 //!
 //! A combination lists keys separated by spaces. A key followed by `(…)` is held while the keys
-//! inside are pressed, as in `control(shift(a) b)`. Names are X11 keysym names in any case, and
-//! `ime_on` and `ime_off` for the keys that switch the input method.
+//! inside are pressed, as in `control(shift(a) b)`. Names are X11 keysym names in any case, such as
+//! `Henkan_Mode` and `XF86AudioMute`, and `ime_on` and `ime_off` for the keys that switch the
+//! Japanese input method.
 
 #[cfg(test)]
 mod test;
@@ -93,40 +94,94 @@ fn modifier(name: &str) -> Option<Modifiers> {
     })
 }
 
+/// Lowercase X11 names of the keys that type no character, but the function keys, and `ime_on` and
+/// `ime_off`.
+const KEY_NAMES: &[(&str, Key)] = &[
+    ("backspace", Key::Backspace),
+    ("return", Key::Return),
+    ("tab", Key::Tab),
+    ("escape", Key::Escape),
+    ("delete", Key::Delete),
+    ("insert", Key::Insert),
+    ("home", Key::Home),
+    ("end", Key::End),
+    ("prior", Key::PageUp),
+    ("page_up", Key::PageUp),
+    ("next", Key::PageDown),
+    ("page_down", Key::PageDown),
+    ("left", Key::Left),
+    ("right", Key::Right),
+    ("up", Key::Up),
+    ("down", Key::Down),
+    ("kp_0", Key::Keypad('0')),
+    ("kp_1", Key::Keypad('1')),
+    ("kp_2", Key::Keypad('2')),
+    ("kp_3", Key::Keypad('3')),
+    ("kp_4", Key::Keypad('4')),
+    ("kp_5", Key::Keypad('5')),
+    ("kp_6", Key::Keypad('6')),
+    ("kp_7", Key::Keypad('7')),
+    ("kp_8", Key::Keypad('8')),
+    ("kp_9", Key::Keypad('9')),
+    ("kp_add", Key::Keypad('+')),
+    ("kp_subtract", Key::Keypad('-')),
+    ("kp_multiply", Key::Keypad('*')),
+    ("kp_divide", Key::Keypad('/')),
+    ("kp_decimal", Key::Keypad('.')),
+    ("kp_separator", Key::Keypad(',')),
+    ("kp_equal", Key::Keypad('=')),
+    ("kp_enter", Key::KeypadEnter),
+    ("menu", Key::Menu),
+    ("print", Key::Print),
+    ("pause", Key::Pause),
+    ("scroll_lock", Key::ScrollLock),
+    ("num_lock", Key::NumLock),
+    ("caps_lock", Key::CapsLock),
+    ("audiomute", Key::AudioMute),
+    ("audiolowervolume", Key::AudioLowerVolume),
+    ("audioraisevolume", Key::AudioRaiseVolume),
+    ("audioplay", Key::AudioPlay),
+    ("audiostop", Key::AudioStop),
+    ("audioprev", Key::AudioPrev),
+    ("audionext", Key::AudioNext),
+    ("henkan_mode", Key::Henkan),
+    ("henkan", Key::Henkan),
+    ("muhenkan", Key::Muhenkan),
+    ("kanji", Key::Kanji),
+    ("hiragana", Key::Hiragana),
+    ("katakana", Key::Katakana),
+    ("hiragana_katakana", Key::HiraganaKatakana),
+    ("zenkaku_hankaku", Key::ZenkakuHankaku),
+    ("eisu_toggle", Key::EisuToggle),
+    ("hangul", Key::Hangul),
+    ("hangul_hanja", Key::HangulHanja),
+    ("ime_on", Key::ImeOn),
+    ("ime_off", Key::ImeOff),
+];
+
 /// Looks up the [`Key`] of a lowercase name.
 fn key(name: &str) -> Option<Key> {
-    Some(match name {
-        "backspace" => Key::Backspace,
-        "return" => Key::Return,
-        "tab" => Key::Tab,
-        "escape" => Key::Escape,
-        "delete" => Key::Delete,
-        "insert" => Key::Insert,
-        "home" => Key::Home,
-        "end" => Key::End,
-        "prior" | "page_up" => Key::PageUp,
-        "next" | "page_down" => Key::PageDown,
-        "left" => Key::Left,
-        "right" => Key::Right,
-        "up" => Key::Up,
-        "down" => Key::Down,
-        "ime_on" => Key::ImeOn,
-        "ime_off" => Key::ImeOff,
-        _ if let Some(n) = name
-            .strip_prefix('f')
-            .and_then(|n| n.parse::<u8>().ok())
-            .filter(|n| (1..=12).contains(n)) =>
-        {
-            Key::F(n)
-        }
-        _ => {
-            let mut chars = name.chars();
-            match (chars.next(), chars.next()) {
-                (Some(c), None) => Key::Char(c),
-                _ => Key::Char(named_char(name)?),
-            }
-        }
-    })
+    // The media keys of X11 are named as `XF86AudioMute`, and as `AudioMute` in Plover.
+    let unprefixed = name
+        .strip_prefix("xf86")
+        .map(|rest| rest.strip_prefix('_').unwrap_or(rest))
+        .filter(|rest| rest.starts_with("audio"));
+    let lookup = unprefixed.unwrap_or(name);
+    if let Some(&(_, key)) = KEY_NAMES.iter().find(|&&(n, _)| n == lookup) {
+        return Some(key);
+    }
+    if let Some(n) = name
+        .strip_prefix('f')
+        .and_then(|n| n.parse::<u8>().ok())
+        .filter(|n| (1..=24).contains(n))
+    {
+        return Some(Key::F(n));
+    }
+    let mut chars = name.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) => Some(Key::Char(c)),
+        _ => named_char(name).map(Key::Char),
+    }
 }
 
 /// Parses a key combination into the keys to tap with their modifiers.
