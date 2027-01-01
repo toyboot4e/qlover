@@ -19,6 +19,8 @@ const fadeDistance = 96;
 const sceneFadesFrom = 0.5;
 // The part of a change of scenes after which the next one covers the other.
 const coveredPart = 0.6;
+// How long an arrow key scrolls, in milliseconds.
+const keyDuration = 1800;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const typed = [...desktop.querySelectorAll("[data-typed]")].map((element) => {
@@ -141,6 +143,76 @@ function schedule() {
   }
 }
 
+// Where the page starts, and where each step has played.
+function stops() {
+  const line = Number.parseFloat(getComputedStyle(textList).top);
+  const played = steps.map((step) => {
+    const { top, height } = step.getBoundingClientRect();
+    return Math.ceil(scrollY + top - line + height * playedPart);
+  });
+  const end = document.documentElement.scrollHeight - innerHeight;
+  return [0, ...played.map((stop) => Math.min(stop, end))];
+}
+
+// The way that an arrow key scrolls, or nothing.
+let way;
+
+function follow(time) {
+  if (way === undefined) {
+    return;
+  }
+  way.since ??= time;
+  const part = clamp((time - way.since) / keyDuration);
+  scrollTo({ top: way.from + (way.to - way.from) * part, behavior: "instant" });
+  if (part === 1) {
+    way = undefined;
+  } else {
+    requestAnimationFrame(follow);
+  }
+}
+
+// Goes to the next stop, or to the one before, and plays what is between.
+function go(isForward) {
+  const from = way?.to ?? scrollY;
+  let to = stops().findLast((stop) => stop < from - 1);
+  if (isForward) {
+    to = stops().find((stop) => stop > from + 1);
+  }
+  if (to === undefined) {
+    return;
+  }
+  if (reducedMotion.matches) {
+    scrollTo({ top: to, behavior: "instant" });
+    return;
+  }
+  const isMoving = way !== undefined;
+  way = { from: scrollY, to };
+  if (!isMoving) {
+    requestAnimationFrame(follow);
+  }
+}
+
+addEventListener("keydown", (event) => {
+  const isArrow = event.key === "ArrowRight" || event.key === "ArrowLeft";
+  const hasModifier = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+  // Long commands scroll sideways themselves.
+  if (isArrow && !hasModifier && !event.target.closest("pre, nav")) {
+    event.preventDefault();
+    if (!event.repeat) {
+      go(event.key === "ArrowRight");
+    }
+  } else {
+    leave();
+  }
+});
+
+function leave() {
+  way = undefined;
+}
+
+for (const type of ["wheel", "touchstart", "pointerdown"]) {
+  addEventListener(type, leave, { passive: true });
+}
 addEventListener("scroll", schedule, { passive: true });
 addEventListener("resize", schedule);
 reducedMotion.addEventListener("change", schedule);

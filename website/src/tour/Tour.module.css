@@ -4,6 +4,7 @@
  */
 .tour {
   --bar-height: 5.5rem;
+  --bar-font: 0.8em;
 
   /* As large as the height of the window allows, as the desktop is 4:3. */
   --stage-width: min(100vw - 18rem, 46rem, max(18rem, (100vh - 11rem - var(--bar-height)) * 4 / 3));
@@ -38,6 +39,7 @@
 /* Has room for a line more. */
 .tall {
   --bar-height: 6.75rem;
+  --bar-font: 0.77em;
 }
 
 .stage {
@@ -66,7 +68,7 @@
   height: var(--bar-height);
 
   & pre {
-    font-size: 0.8em;
+    font-size: var(--bar-font);
     margin: 0;
   }
 }
@@ -159,4 +161,10 @@
 .number {
   color: var(--muted);
   font-family: var(--font-mono);
+}
+
+.keys {
+  @media (hover: none) {
+    display: none;
+  }
 }
