@@ -13,11 +13,6 @@
       url = "github:toyboot4e/qlover-defaults";
       flake = false;
     };
-    # The differential tests compare qlover with these sources.
-    plover = {
-      url = "github:openstenoproject/plover/d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3";
-      flake = false;
-    };
   };
 
   outputs =
@@ -26,7 +21,6 @@
       nixpkgs,
       crane,
       rust-overlay,
-      plover,
       qlover-defaults,
       ...
     }:
@@ -60,12 +54,36 @@
         system: pkgsFor.${system}.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml
       );
 
+      # The packages need only the compiler, without the linters and the targets of other platforms.
+      packageToolchainFor = forAllSystems (
+        system:
+        pkgsFor.${system}.rust-bin.fromRustupToolchain {
+          inherit ((fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain) channel;
+          profile = "minimal";
+        }
+      );
+
+      # The differential tests compare qlover with these sources. As an input, they would be in the lock files of users.
+      ploverFor = forAllSystems (
+        system:
+        pkgsFor.${system}.fetchFromGitHub {
+          owner = "openstenoproject";
+          repo = "plover";
+          rev = "d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3";
+          hash = "sha256-2KWvrICRbUaoUnUoOSq63i2GFkmM3792QMcRVWWmrMI=";
+        }
+      );
+
       ploverStrokePythonFor = forAllSystems (
         system: pkgsFor.${system}.python3.withPackages (ps: [ ps.plover-stroke ])
       );
 
       craneLibFor = forAllSystems (
         system: (crane.mkLib pkgsFor.${system}).overrideToolchain (_: toolchainFor.${system})
+      );
+
+      packageCraneLibFor = forAllSystems (
+        system: (crane.mkLib pkgsFor.${system}).overrideToolchain (_: packageToolchainFor.${system})
       );
 
       commonArgsFor = forAllSystems (
@@ -82,18 +100,12 @@
             fileset = pkgs.lib.fileset.unions [
               (craneLib.fileset.commonCargoSources ./.)
               ./qlover-gui/icons
-              ./qlover-tui/src/view/snapshots
-              ./qlover/testdata
             ];
           };
           strictDeps = true;
           # The uinput backend reads the keyboard layout with libxkbcommon.
           buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.libxkbcommon ];
         }
-      );
-
-      cargoArtifactsFor = forAllSystems (
-        system: craneLibFor.${system}.buildDepsOnly commonArgsFor.${system}
       );
 
       guiRuntimeLibsFor = forAllSystems (
@@ -117,15 +129,21 @@
       );
 
       crateFor = forAllSystems (
-        system: name: description: extraArgs:
+        system: name: description: cargoExtraArgs: extraArgs:
         let
-          package = craneLibFor.${system}.buildPackage (
-            commonArgsFor.${system}
+          craneLib = packageCraneLibFor.${system};
+          args = commonArgsFor.${system} // {
+            pname = name;
+            inherit cargoExtraArgs;
+            doCheck = false;
+          };
+          package = craneLib.buildPackage (
+            args
             // {
-              pname = name;
-              cargoArtifacts = cargoArtifactsFor.${system};
-              cargoExtraArgs = "--locked -p qlover-app --no-default-features";
-              doCheck = false;
+              # By default, this also checks the dependencies, which the build does not need.
+              cargoArtifacts = craneLib.buildDepsOnly (
+                args // { buildPhaseCargoCommand = "cargoWithProfile build ${cargoExtraArgs}"; }
+              );
               passthru.withPlugins = plugins.withPlugins pkgsFor.${system} package;
 
               meta = {
@@ -148,7 +166,9 @@
           fileset = nixpkgs.lib.fileset.unions [
             (nixpkgs.lib.fileset.fromSource commonArgsFor.${system}.src)
             ./docs
+            ./qlover-tui/src/view/snapshots
             ./qlover/src/output/x11/ime.py
+            ./qlover/testdata
             ./schema
           ];
         }
@@ -187,35 +207,34 @@
 
       qloverFor = forAllSystems (
         system:
-        crateFor.${system} "qlover" "A stenography engine in Rust" (
-          let
-            pkgs = pkgsFor.${system};
-            libs = guiRuntimeLibsFor.${system};
-            # Wayland finds the icon of a window by the name of this file, which is the ID of the application.
-            desktopItem = pkgs.makeDesktopItem {
-              name = "qlover";
-              desktopName = "Qlover";
-              comment = "Stenography engine";
-              exec = "qlover";
-              icon = "qlover";
-              categories = [ "Utility" ];
-            };
-          in
-          {
-            # The dynamic library is only for debug builds.
-            cargoExtraArgs = "--locked -p qlover-app --no-default-features --features gui";
-          }
-          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-            postInstall = ''
-              install -Dm644 -t $out/share/applications ${desktopItem}/share/applications/*
-              install -Dm644 ${./qlover-gui/icons/app.png} $out/share/icons/hicolor/256x256/apps/qlover.png
-              install -Dm644 ${./qlover-gui/icons/app.svg} $out/share/icons/hicolor/scalable/apps/qlover.svg
-            '';
-            postFixup = ''
-              patchelf --add-rpath ${pkgs.lib.makeLibraryPath libs} $out/bin/qlover
-            '';
-          }
-        )
+        # The dynamic library is only for debug builds.
+        crateFor.${system} "qlover" "A stenography engine in Rust"
+          "--locked -p qlover-app --no-default-features --features gui"
+          (
+            let
+              pkgs = pkgsFor.${system};
+              libs = guiRuntimeLibsFor.${system};
+              # Wayland finds the icon of a window by the name of this file, which is the ID of the application.
+              desktopItem = pkgs.makeDesktopItem {
+                name = "qlover";
+                desktopName = "Qlover";
+                comment = "Stenography engine";
+                exec = "qlover";
+                icon = "qlover";
+                categories = [ "Utility" ];
+              };
+            in
+            pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+              postInstall = ''
+                install -Dm644 -t $out/share/applications ${desktopItem}/share/applications/*
+                install -Dm644 ${./qlover-gui/icons/app.png} $out/share/icons/hicolor/256x256/apps/qlover.png
+                install -Dm644 ${./qlover-gui/icons/app.svg} $out/share/icons/hicolor/scalable/apps/qlover.svg
+              '';
+              postFixup = ''
+                patchelf --add-rpath ${pkgs.lib.makeLibraryPath libs} $out/bin/qlover
+              '';
+            }
+          )
       );
     in
     {
@@ -224,7 +243,10 @@
         {
           default = self.packages.${system}.qlover;
           qlover = qloverFor.${system};
-          qlover-tui = crateFor.${system} "qlover-tui" "A stenography engine in Rust, without the GUI" { };
+          qlover-tui =
+            crateFor.${system} "qlover-tui" "A stenography engine in Rust, without the GUI"
+              "--locked -p qlover-app --no-default-features"
+              { };
           qlover-gui = self.packages.${system}.qlover;
           with-defaults = self.packages.${system}.qlover.withPlugins { inherit qlover-defaults; };
           tui-with-defaults = self.packages.${system}.qlover-tui.withPlugins { inherit qlover-defaults; };
@@ -279,7 +301,7 @@
               ++ pkgs.lib.optional hasMbx mbx;
             LD_LIBRARY_PATH = pkgsFor.${system}.lib.makeLibraryPath guiRuntimeLibsFor.${system};
             PLOVER_STROKE_PYTHON = pkgsFor.${system}.lib.getExe ploverStrokePythonFor.${system};
-            PLOVER_SRC = "${plover}";
+            PLOVER_SRC = "${ploverFor.${system}}";
             shellHook = ''
               if git rev-parse --git-dir >/dev/null 2>&1; then
                 hk install --quiet >/dev/null
@@ -305,7 +327,7 @@
             CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
           };
           # The packages need neither the checked dependencies nor those of the tests, which take most of the time.
-          packageArtifacts = craneLib.buildDepsOnly (
+          packageArtifacts = packageCraneLibFor.${system}.buildDepsOnly (
             commonArgsFor.${system}
             // fastProfile
             // {
@@ -356,10 +378,10 @@
               # The tests install plugins with `git`.
               nativeCheckInputs = [ pkgsFor.${system}.gitMinimal ];
               PLOVER_STROKE_PYTHON = pkgsFor.${system}.lib.getExe ploverStrokePythonFor.${system};
-              PLOVER_SRC = "${plover}";
+              PLOVER_SRC = "${ploverFor.${system}}";
             }
           );
-          doctest = craneLib.cargoDocTest args;
+          doctest = craneLib.cargoDocTest (args // { src = testSrc; });
           doc = craneLib.cargoDoc (args // { cargoDocExtraArgs = "--no-deps --document-private-items"; });
         }
         // nixpkgs.lib.optionalAttrs (e2eFor ? ${system}) {

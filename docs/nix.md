@@ -4,13 +4,19 @@ Qlover comes without steno systems. The packages of its flake take plugins that 
 
 ```nix
 {
-  inputs.qlover.url = "github:toyboot4e/qlover";
+  inputs.qlover = {
+    url = "github:toyboot4e/qlover";
+    inputs.nixpkgs.follows = "nixpkgs";
+    inputs.qlover-defaults.follows = "qlover-defaults";
+  };
   inputs.qlover-defaults = {
     url = "github:toyboot4e/qlover-defaults";
     flake = false;
   };
 }
 ```
+
+The `follows` are optional. They keep a second nixpkgs, with its own copies of the libraries, and a second qlover-defaults out of your system.
 
 `nix run github:toyboot4e/qlover#with-defaults` runs Qlover with that plugin, without any setup. The package `tui-with-defaults` leaves out the GUI. Both have the version of the plugin in the `flake.lock` of Qlover.
 

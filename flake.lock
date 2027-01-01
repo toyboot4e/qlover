@@ -31,23 +31,6 @@
         "type": "github"
       }
     },
-    "plover": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797680297,
-        "narHash": "sha256-2KWvrICRbUaoUnUoOSq63i2GFkmM3792QMcRVWWmrMI=",
-        "owner": "openstenoproject",
-        "repo": "plover",
-        "rev": "d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3",
-        "type": "github"
-      },
-      "original": {
-        "owner": "openstenoproject",
-        "repo": "plover",
-        "rev": "d231dc2901a15248b1f8e1a2e68b2a4cfa8935a3",
-        "type": "github"
-      }
-    },
     "qlover-defaults": {
       "flake": false,
       "locked": {
@@ -68,7 +51,6 @@
       "inputs": {
         "crane": "crane",
         "nixpkgs": "nixpkgs",
-        "plover": "plover",
         "qlover-defaults": "qlover-defaults",
         "rust-overlay": "rust-overlay"
       }

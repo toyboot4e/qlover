@@ -26,7 +26,7 @@ type Groups = Record<string, string | undefined>;
 
 interface FlakeNode {
   locked?: { rev: string };
-  original?: { owner: string; repo: string; ref?: string; rev?: string };
+  original?: { owner: string; repo: string; ref?: string };
 }
 interface FlakeLock {
   nodes: Record<string, FlakeNode>;
@@ -125,11 +125,10 @@ function show({ title }: Source, found: Outdated[]): void {
   }
 }
 
-/** Leaves out the inputs that `flake.nix` pins to a commit. */
 function findInputs(): Promise<Outdated[]> {
   const { nodes }: FlakeLock = JSON.parse(read("flake.lock"));
   const inputs = Object.entries(nodes).flatMap(([name, { locked, original }]) => {
-    if (locked && original && original.rev === undefined) {
+    if (locked && original) {
       return [{ name, locked, original }];
     }
     return [];
