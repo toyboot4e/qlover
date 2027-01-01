@@ -1,6 +1,6 @@
 # Keyboards
 
-Qlover can translate on the keyboard itself, so that it types on any computer without software there. The firmware takes the same engine as the desktop, and the dictionaries of a profile in one file. None of this has run on a real keyboard yet: the engine is tested in an emulator, and the adapters only build. `just test-uni-v4-qmk` is a test on a real Uni v4.
+Qlover can translate on the keyboard itself, so that it types on any computer without software there. The firmware takes the same engine as the desktop, and the dictionaries of a profile in one file. With QMK, it is tested on a real Uni v4 by `just test-uni-v4-qmk`. ZMK and RMK have not run on a real keyboard yet: the engine is tested in an emulator, and their adapters only build.
 
 ## The table
 
