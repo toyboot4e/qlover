@@ -1,0 +1,193 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # Builds the files without signing or publishing them.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: linux (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-24.04 }
+          - { arch: aarch64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    # Programs need at least the glibc that they were built with, so an old one reaches more systems.
+    container: debian:12@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6
+    timeout-minutes: 45
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl git libxkbcommon-dev pkg-config unzip
+          curl --proto '=https' --fail --silent --show-error --location https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: website/package.json
+          no-cache: true
+      - run: scripts/release.ts version "$TAG"
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+      - run: cargo build --locked --release -p qlover-app --no-default-features --features self-update
+      - run: scripts/release.ts pack "linux-$ARCH" target/release/qlover dist
+        env:
+          ARCH: ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: windows (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, os: windows-2025 }
+          - { arch: aarch64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Otherwise, Windows without the runtime of Visual C++ cannot start the program.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: website/package.json
+          no-cache: true
+      - run: cargo build --locked --release -p qlover-app --no-default-features --features self-update
+      - run: bun scripts/release.ts pack "windows-$ARCH" target/release/qlover.exe dist
+        env:
+          ARCH: ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: website/package.json
+          no-cache: true
+      - run: >-
+          cargo build --locked --release -p qlover-app --no-default-features --features self-update
+          --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: >-
+          scripts/release.ts app dist
+          target/aarch64-apple-darwin/release/qlover target/x86_64-apple-darwin/release/qlover
+      # Artifacts lose the permission to run the program.
+      - run: tar -cf app.tar -C dist Qlover.app
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: app
+          path: app.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  # Build scripts must not read the keys, so this is apart from `macos`.
+  sign:
+    if: github.event_name == 'push'
+    needs: macos
+    runs-on: macos-15
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: website/package.json
+          no-cache: true
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: app
+      - run: tar -xf app.tar
+      - run: scripts/release.ts sign Qlover.app dist
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-macos
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # Qlover only finds the release once someone publishes the draft.
+  draft:
+    if: github.event_name == 'push'
+    needs: [linux, windows, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: website/package.json
+          no-cache: true
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - uses: cachix/install-nix-action@v32.1.1
+      - run: scripts/release.ts manifest dist
+      - name: Sign the manifest
+        run: |
+          (umask 077 && printenv MINISIGN_KEY > "$RUNNER_TEMP/minisign.key")
+          minisign() { nix shell --inputs-from . nixpkgs#minisign --command minisign "$@"; }
+          minisign -S -W -s "$RUNNER_TEMP/minisign.key" -m dist/latest.json -x dist/latest.json.minisig
+          rm "$RUNNER_TEMP/minisign.key"
+          minisign -V -p qlover-update/release.pub -m dist/latest.json -x dist/latest.json.minisig
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+      - run: gh release create "$TAG" --draft --verify-tag --generate-notes --title "Qlover ${TAG#v}" dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}

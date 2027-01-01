@@ -112,6 +112,8 @@ icons:
     resvg -w 640 qlover-gui/icons/mark.svg qlover-gui/icons/mark.png
     resvg -w 96 qlover-gui/icons/app.svg qlover-gui/icons/about.png
     cp qlover-gui/icons/app.svg website/public/favicon.svg
+    for size in 16 24 32 48 256; do resvg -w $size -h $size qlover-gui/icons/app.svg "${TMPDIR:-/tmp}/qlover-$size.png"; done
+    scripts/ico.ts qlover-app/windows/qlover.ico "${TMPDIR:-/tmp}"/qlover-{16,24,32,48,256}.png
 
 # Runs the tests with nextest, then the doctests, which nextest cannot run.
 test *args:
@@ -306,6 +308,24 @@ update:
 update-defaults:
     nix flake update qlover-defaults
     git diff --quiet flake.lock || git commit -m "build: update qlover-defaults" flake.lock
+
+# Creates the keys that releases are signed by, once, and gives them to the workflow on GitHub.
+release-keys *args:
+    @scripts/release-keys.ts {{ args }}
+
+# Commits and tags a version, as in `just release 0.2.0`. Once pushed, the tag makes GitHub draft the release.
+release version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version={{ quote(version) }}
+    [ "$(git branch --show-current)" = main ] || { echo "not on main" >&2; exit 1; }
+    git diff --quiet HEAD || { echo "commit or stash your changes first" >&2; exit 1; }
+    if [ "$(scripts/release.ts version)" != "$version" ]; then
+        cargo set-version --workspace "$version"
+        git commit -m "chore: release $version" Cargo.toml Cargo.lock '*/Cargo.toml'
+    fi
+    git tag --annotate "v$version" --message "Qlover $version"
+    echo "now: git push origin main v$version, then publish the draft on the releases page"
 
 # Applies the formatters and lint fixes of the commit hook to all files.
 fix:
