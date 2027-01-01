@@ -125,6 +125,8 @@ Run `just release-keys` once. It creates the key and the certificate that releas
 
 `just release 0.2.0` commits and tags a version. Push `main` and the tag, and the [workflow](.github/workflows/release.yml) builds it. Approve its two jobs that use the keys, first to sign and then to draft the release. Qlover offers it to users once you publish the draft as the latest release.
 
+Publishing the draft also starts the [workflow](.github/workflows/crates.yml) that publishes the crates to crates.io, once you approve it. A version there cannot be replaced, only yanked. crates.io knows the workflow as a [trusted publisher](https://crates.io/docs/trusted-publishing), which only a crate that exists can have, so publish the first version by hand with `cargo publish --workspace`. Then add the workflow `crates.yml` with the environment `release` to the settings of each crate.
+
 ## License
 
 [CC0 1.0](LICENSE). Steno systems have licenses of their own.

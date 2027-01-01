@@ -1,8 +1,10 @@
 [package]
 name = "qlover-tui"
+description = "The TUI of Qlover"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [lints]
 workspace = true

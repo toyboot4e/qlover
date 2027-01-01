@@ -1,9 +1,10 @@
 [package]
 name = "qlover-gui-dylib"
+description = "The large dependencies of the GUI of Qlover as a dynamic library, for debug builds"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish = false
+repository.workspace = true
 
 [lib]
 crate-type = ["dylib"]

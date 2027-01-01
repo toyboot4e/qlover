@@ -7,6 +7,7 @@ default-members = ["qlover", "qlover-core", "qlover-app", "qlover-firmware", "ql
 version = "0.1.0"
 edition = "2024"
 license = "CC0-1.0"
+repository = "https://github.com/toyboot4e/qlover"
 
 [profile.dev]
 # Backtraces need only the lines, and full debug information slows down linking.

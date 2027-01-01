@@ -1,8 +1,10 @@
 [package]
 name = "qlover"
+description = "A stenography engine, compatible with Plover dictionaries"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [features]
 default = ["uinput", "x11"]
