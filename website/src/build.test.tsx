@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Glob } from "bun";
 import { renderSite } from "./build.tsx";
+import { pictures } from "./tour/pictures.ts";
 
 const attributePattern = /\s(?:href|src)="(?<url>[^"]*)"/gu;
 const idPattern = /\sid="(?<id>[^"]*)"/gu;
@@ -11,7 +12,12 @@ const outputs = await renderSite();
 const publicFiles = await Array.fromAsync(
   new Glob("**").scan({ cwd: new URL("../public/", import.meta.url).pathname }),
 );
-const servedPaths = new Set([...outputs.map((output) => output.path), ...publicFiles, "site.css"]);
+const servedPaths = new Set([
+  ...outputs.map((output) => output.path),
+  ...publicFiles,
+  ...pictures.keys(),
+  "site.css",
+]);
 
 /** The file under `dist/` that a root-relative URL is served from. */
 function servedPath(url: string): string {

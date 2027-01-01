@@ -94,7 +94,7 @@ tour plugin=(env("XDG_DATA_HOME", home_directory() / ".local/share") / "qlover/p
     set -euo pipefail
     home=$(mktemp -d)
     trap 'rm -rf "$home"' EXIT
-    mkdir -p "$home/qlover-data/plugins" website/public/tour
+    mkdir -p "$home/qlover-data/plugins"
     take() {
         env -u QLOVER_PLUGINS QLOVER_FAKE_PROGRAM_DIR="$home" QLOVER_SCREENSHOTS="$home/png" \
             cargo test --quiet -p qlover-gui --features screenshots "screenshots::tour_$1" -- --ignored
@@ -102,12 +102,9 @@ tour plugin=(env("XDG_DATA_HOME", home_directory() / ".local/share") / "qlover/p
     take welcome
     ln -s {{ quote(plugin) }} "$home/qlover-data/plugins/qlover-defaults"
     take hello
-    rm -f website/public/tour/*.webp
-    # Lossy ones differ around the same text, which then shimmers from one to the next.
-    for picture in "$home"/png/*.png; do
-        magick "$picture" -define webp:lossless=true "website/public/tour/$(basename "$picture" .png).webp"
-    done
-    echo "saved to website/public/tour"
+    rm -rf website/pictures
+    cp -R "$home/png" website/pictures
+    echo "saved to website/pictures"
 
 # Takes the screenshots that differ by platform on GitHub, from the pushed `main`, and downloads them.
 screenshots-ci to="screenshots/ci":

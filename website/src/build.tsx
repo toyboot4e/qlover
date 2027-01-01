@@ -10,6 +10,7 @@ import { Home } from "./pages/Home.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
 import { Cargo, LinuxWayland, LinuxX11, Nix, Windows } from "./pages/platform.tsx";
 import { site } from "./site.ts";
+import { convertPicture, pictures } from "./tour/pictures.ts";
 
 const publicDir = new URL("../public/", import.meta.url);
 
@@ -74,12 +75,23 @@ export async function bundleStylesheet(): Promise<Blob> {
 
 /** Builds the site into `dist/` and returns the number of files written, besides `public/`. */
 export async function build(): Promise<number> {
-  const [outputs, stylesheet] = await Promise.all([renderSite(), bundleStylesheet()]);
+  const [outputs, stylesheet, converted] = await Promise.all([
+    renderSite(),
+    bundleStylesheet(),
+    Promise.all(
+      Array.from(pictures, async ([path, source]) => ({
+        path,
+        content: await convertPicture(source),
+      })),
+    ),
+  ]);
   await rm(distDir, { recursive: true, force: true });
   await cp(publicDir, distDir, { recursive: true });
   await Promise.all([
     write(new URL("site.css", distDir), stylesheet),
-    ...outputs.map(async (output) => write(new URL(output.path, distDir), output.content)),
+    ...[...outputs, ...converted].map(async (output) =>
+      write(new URL(output.path, distDir), output.content),
+    ),
   ]);
-  return outputs.length + 1;
+  return outputs.length + converted.length + 1;
 }
