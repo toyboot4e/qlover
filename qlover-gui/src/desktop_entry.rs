@@ -36,7 +36,7 @@ pub(crate) fn add_for_user() -> io::Result<()> {
     let dirs = env::var_os("XDG_DATA_DIRS").filter(|dirs| !dirs.is_empty());
     let dirs = dirs.unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     let dirs = env::split_paths(&dirs).collect::<Vec<_>>();
-    add(&home, &dirs, &startup::stable_path(env::current_exe()?))
+    add(&home, &dirs, &startup::program()?)
 }
 
 /// Adds an entry for a program to the data folder of the user, or removes it if another data folder

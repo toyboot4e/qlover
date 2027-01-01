@@ -30,7 +30,7 @@ inputs.qlover.packages.${system}.default.withPlugins {
 }
 ```
 
-With the GUI, it has a desktop entry with the icon. It sets `$QLOVER_PLUGINS`, unless that is set already. Plugins in the folder of the user work too, but those of the package come first.
+With the GUI, it has a desktop entry with the icon on Linux, and `Applications/Qlover.app` on macOS, which Home Manager adds to the applications of the user. It sets `$QLOVER_PLUGINS`, unless that is set already. Plugins in the folder of the user work too, but those of the package come first.
 
 ## Home Manager
 

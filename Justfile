@@ -105,6 +105,9 @@ screenshots-ci to="screenshots/ci":
 icons:
     resvg -w 256 qlover-gui/icons/app.svg qlover-gui/icons/app.png
     resvg -w 1024 qlover-gui/icons/app-macos.svg qlover-gui/icons/app-macos.png
+    mkdir -p target
+    for size in 16 32 128 256 512 1024; do resvg -w $size qlover-gui/icons/app-macos.svg target/app-macos-$size.png; done
+    png2icns qlover-gui/icons/app-macos.icns target/app-macos-*.png
     resvg -w 36 qlover-gui/icons/tray.svg qlover-gui/icons/tray.png
     resvg -w 640 qlover-gui/icons/mark.svg qlover-gui/icons/mark.png
     resvg -w 96 qlover-gui/icons/app.svg qlover-gui/icons/about.png

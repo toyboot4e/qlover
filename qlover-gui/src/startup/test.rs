@@ -55,6 +55,20 @@ fn commands_are_quoted(
     prop_assert_eq!(strings.collect::<Vec<_>>(), command);
 }
 
+/// Checks that only a path to a file counts as a wrapper, not a name that the shell looked up.
+#[test]
+fn a_wrapper_is_named_by_its_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("qlover");
+    assert_eq!(wrapper(path.as_os_str()), None);
+    fs::write(&path, "").unwrap();
+    assert_eq!(wrapper(path.as_os_str()), Some(path));
+    // The tests run in the folder of the crate.
+    assert_eq!(wrapper(OsStr::new("Cargo.toml")), None);
+    let manifest = env::current_dir().unwrap().join("Cargo.toml");
+    assert_eq!(wrapper(OsStr::new("./Cargo.toml")), Some(manifest));
+}
+
 /// Checks that the entry starts what runs now, with absolute paths, and goes away again.
 #[test]
 fn the_entry_comes_and_goes() {

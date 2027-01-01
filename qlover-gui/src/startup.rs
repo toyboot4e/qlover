@@ -4,7 +4,9 @@
 mod test;
 
 use std::{
-    env, fs, io,
+    env,
+    ffi::OsStr,
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -39,7 +41,7 @@ impl Startup {
     /// Returns the entry of the user, which starts this program with the configuration and profile
     /// that the [`Args`] pick, or `None` if there is no place for one.
     pub(crate) fn of_user(args: &Args) -> Option<Self> {
-        let program = stable_path(env::current_exe().ok()?);
+        let program = program().ok()?;
         Some(Self::new(Place::of_user()?, &program, args))
     }
 
@@ -121,10 +123,30 @@ impl Place {
     }
 }
 
+/// Returns the path that starts this program, which is that of its wrapper if it has one.
+///
+/// # Errors
+///
+/// Returns an error if the path of the program is unknown.
+pub(crate) fn program() -> io::Result<PathBuf> {
+    let wrapper = env::args_os().next().and_then(|name| wrapper(&name));
+    Ok(stable_path(wrapper.map_or_else(env::current_exe, Ok)?))
+}
+
+/// Returns the program that the first argument names by a path, if any.
+///
+/// The wrappers of Nix, which set the plugins, pass their own path there.
+fn wrapper(name: &OsStr) -> Option<PathBuf> {
+    let path = Path::new(name);
+    path.parent().filter(|dir| *dir != Path::new(""))?;
+    let path = std::path::absolute(path).ok()?;
+    path.is_file().then_some(path)
+}
+
 /// Returns the path in `PATH` that leads to a program, if any, or else its own.
 ///
 /// Package managers such as Nix keep each version at a path of its own, which goes away later.
-pub(crate) fn stable_path(program: PathBuf) -> PathBuf {
+fn stable_path(program: PathBuf) -> PathBuf {
     let Some((name, actual)) = program.file_name().zip(program.canonicalize().ok()) else {
         return program;
     };

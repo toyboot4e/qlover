@@ -39,4 +39,4 @@ jobs:
       # CI has clippy, the tests and the docs.
       - run: >-
           nix build --no-link --keep-going --print-build-logs --impure
-          --expr 'with builtins.getAttr builtins.currentSystem (builtins.getFlake ("git+file://" + toString ./. + "?shallow=1")).checks; [ qlover plugins ]'
+          --expr 'with builtins.getAttr builtins.currentSystem (builtins.getFlake ("git+file://" + toString ./. + "?shallow=1")).checks; [ assets qlover plugins ]'

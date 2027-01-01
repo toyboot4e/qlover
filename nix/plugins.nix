@@ -61,10 +61,19 @@ in
         meta = { inherit (package.meta) description mainProgram; };
       }
       ''
+        # Entries that start Qlover later have to start the wrapper, which it knows only by this name.
         makeWrapper ${lib.getExe package} $out/bin/qlover \
+          --inherit-argv0 \
           --set-default QLOVER_PLUGINS ${pkgs.linkFarm "qlover-plugins" folders}
         if [ -d ${package}/share ]; then
           ln -s ${package}/share $out/share
+        fi
+        # The application has to start the wrapper, or it would not find the plugins.
+        if [ -d ${package}/Applications ]; then
+          contents=$out/Applications/Qlover.app/Contents
+          mkdir -p $contents/MacOS
+          cp -r ${package}/Applications/Qlover.app/Contents/{Info.plist,Resources} $contents
+          ln -s $out/bin/qlover $contents/MacOS/qlover
         fi
       '';
 }

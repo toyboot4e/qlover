@@ -222,6 +222,20 @@
                 exec = "qlover";
                 icon = "qlover";
                 categories = [ "Utility" ];
+                startupWMClass = "qlover";
+              };
+              infoPlist = (pkgs.formats.plist { }).generate "Info.plist" {
+                CFBundleDisplayName = "Qlover";
+                CFBundleExecutable = "qlover";
+                CFBundleIconFile = "qlover";
+                CFBundleIdentifier = "io.github.toyboot4e.qlover";
+                CFBundleInfoDictionaryVersion = "6.0";
+                CFBundleName = "Qlover";
+                CFBundlePackageType = "APPL";
+                CFBundleShortVersionString = commonArgsFor.${system}.version;
+                CFBundleVersion = commonArgsFor.${system}.version;
+                LSApplicationCategoryType = "public.app-category.utilities";
+                NSHighResolutionCapable = true;
               };
             in
             pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
@@ -232,6 +246,15 @@
               '';
               postFixup = ''
                 patchelf --add-rpath ${pkgs.lib.makeLibraryPath libs} $out/bin/qlover
+              '';
+            }
+            // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+              postInstall = ''
+                contents=$out/Applications/Qlover.app/Contents
+                install -Dm644 ${infoPlist} $contents/Info.plist
+                install -Dm644 ${./qlover-gui/icons/app-macos.icns} $contents/Resources/qlover.icns
+                mkdir $contents/MacOS
+                ln -s $out/bin/qlover $contents/MacOS/qlover
               '';
             }
           )
@@ -289,6 +312,7 @@
                 hk
                 jq
                 just
+                libicns
                 lychee
                 nixfmt
                 resvg
@@ -352,6 +376,12 @@
             pkgs = pkgsFor.${system};
             module = self.homeModules.default;
             package = self.packages.${system}.default;
+            plugin = ./qlover/testdata/plugins/test;
+          };
+          assets = import ./nix/assets-test.nix {
+            pkgs = pkgsFor.${system};
+            package = withFastProfile self.packages.${system}.qlover;
+            inherit (plugins) withPlugins;
             plugin = ./qlover/testdata/plugins/test;
           };
           plugins =
