@@ -65,6 +65,7 @@ layout = "rows" # or "columns", which needs a wide window, or "auto" by the shap
 always_on_top = false
 start_minimized = false
 keep_running = false # or true, to stay in the menu bar or the system tray once the window closes, not on Wayland
+check_updates = true # or false, to not look for new versions, which only the downloads of GitHub Releases do
 ```
 
 The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. Qlover writes it into a new file. A tag in place of `main` picks the fields of that version.

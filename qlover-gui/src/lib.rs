@@ -1,6 +1,8 @@
 //! The GUI frontend of qlover.
 
 mod app;
+#[cfg(windows)]
+mod console;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 #[cfg(target_os = "macos")]
@@ -17,7 +19,16 @@ mod type_ahead;
 mod view;
 mod worker;
 
-use std::{env, io, path::Path};
+use std::{
+    env, io,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
 
 use eframe::egui::{self, os::OperatingSystem};
 use qlover::{
@@ -30,7 +41,12 @@ use qlover::{
 #[cfg(all(feature = "dynamic", debug_assertions, not(windows)))]
 use qlover_gui_dylib as _;
 
-use crate::{app::App, startup::Startup, tray::Tray};
+pub use crate::app::update::{FindRelease, InstallRelease, Release};
+use crate::{
+    app::{App, update::Updates},
+    startup::Startup,
+    tray::Tray,
+};
 
 /// Icon of the application, as a PNG.
 ///
@@ -46,6 +62,20 @@ const LISTENER: &str = "qlover-gui";
 
 /// Environment variable that makes the window of debug builds look as on another system.
 const FAKE_OS: &str = "QLOVER_FAKE_OS";
+
+/// Environment variable of a GUI that starts while the one that it takes the place of ends.
+pub const RESTARTED: &str = "QLOVER_RESTARTED";
+
+/// Time that such a GUI waits for the other one to end.
+const RESTART_TIME: Duration = Duration::from_secs(10);
+
+/// What replaces the program with a new version.
+pub struct Updater {
+    /// Looks for a new version.
+    pub find: FindRelease,
+    /// Starts the new version, with [`RESTARTED`] set, as this one ends.
+    pub restart: Box<dyn Fn() -> io::Result<()>>,
+}
 
 /// The [`App`] with its tray icon.
 struct Frontend {
@@ -93,9 +123,19 @@ impl eframe::App for Frontend {
 
 /// Listens for another GUI that starts with the same configuration directory.
 ///
-/// Returns `None` if one runs already, whose window then shows instead.
-fn listen_or_show(dir: &Path) -> io::Result<Option<Remote>> {
-    match Remote::listen_as(dir, LISTENER) {
+/// Returns `None` if one runs already, whose window then shows instead. One that is to end is
+/// waited for until an [`Instant`].
+fn listen_or_show(dir: &Path, wait: Instant) -> io::Result<Option<Remote>> {
+    let is_taken = |remote: &io::Result<Remote>| {
+        let error = remote.as_ref().err();
+        error.is_some_and(|e| e.kind() == io::ErrorKind::AddrInUse)
+    };
+    let mut remote = Remote::listen_as(dir, LISTENER);
+    while is_taken(&remote) && Instant::now() < wait {
+        thread::sleep(Duration::from_millis(50));
+        remote = Remote::listen_as(dir, LISTENER);
+    }
+    match remote {
         Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
             remote::send_to(dir, LISTENER, "focus")?;
             Ok(None)
@@ -119,16 +159,23 @@ fn look() -> anyhow::Result<OperatingSystem> {
 
 /// Shows the window with the configuration that [`Args`] pick until the user quits.
 ///
-/// If a GUI with the same configuration directory runs already, its window shows instead.
+/// If a GUI with the same configuration directory runs already, its window shows instead. The
+/// [`Updater`] is for programs that no package manager updates.
 ///
 /// # Errors
 ///
 /// Returns an error if the configuration cannot be read or the window cannot open.
-pub fn run(args: &Args) -> anyhow::Result<()> {
+pub fn run(args: &Args, updater: Option<Updater>) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    console::close_own();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let os = look()?;
     let config = args.start_config()?;
-    let other_guis = match listen_or_show(config.dir()) {
+    let mut wait = Instant::now();
+    if env::var_os(RESTARTED).is_some() {
+        wait += RESTART_TIME;
+    }
+    let other_guis = match listen_or_show(config.dir(), wait) {
         Ok(None) => {
             log::info!("Qlover runs already, and shows its window");
             return Ok(());
@@ -170,6 +217,10 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
         log::warn!("taskbars may show no icon for the window: {e}");
     }
     let startup = Startup::of_user(args);
+    let restarts = Arc::new(AtomicBool::new(false));
+    let updates = updater
+        .as_ref()
+        .map(|updater| Updates::new(updater.find.clone(), restarts.clone()));
     let options = eframe::NativeOptions {
         viewport,
         #[cfg(target_os = "macos")]
@@ -193,6 +244,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
             let tray = Tray::new(&cc.egui_ctx);
             let mut app = App::new(session, events, controls);
             app.set_startup(startup);
+            app.updates = updates;
             app.has_tray = tray.as_ref().is_some_and(Tray::shows_window);
             app.greet();
             if let Some(path) = Config::default_state_path() {
@@ -212,5 +264,8 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
             }))
         }),
     )?;
+    if let Some(updater) = updater.filter(|_| restarts.load(Ordering::Relaxed)) {
+        (updater.restart)()?;
+    }
     Ok(())
 }

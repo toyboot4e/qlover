@@ -2,6 +2,7 @@
 
 #[cfg(test)]
 mod test;
+pub(crate) mod update;
 
 use std::{
     cell::Cell,
@@ -44,6 +45,7 @@ use qlover::{
     state::AppState,
 };
 
+use self::update::Updates;
 use crate::{
     startup::Startup,
     worker::{Control, Event},
@@ -316,6 +318,8 @@ pub(crate) struct App {
     /// Entry of the system that starts Qlover at login, if it can have one, and whether it is
     /// there.
     pub startup: Option<(Startup, bool)>,
+    /// New versions, or `None` if something else updates Qlover, as a package manager.
+    pub updates: Option<Updates>,
     /// Change of the session under way, during which nothing else may change it.
     loading: Option<Loading>,
     /// What to do after that change, in order.
@@ -575,6 +579,7 @@ impl App {
             pick_folder,
             show_folder,
             startup: None,
+            updates: None,
             named_profile: None,
             removing_profile: false,
             resetting_keymap: None,
@@ -772,6 +777,7 @@ impl App {
         self.finish_loading(ctx);
         self.finish_installing();
         self.follow_app(ctx);
+        self.follow_updates(ctx);
         while let Ok(event) = self.events.try_recv() {
             self.event(event, ctx);
         }

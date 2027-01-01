@@ -99,6 +99,11 @@
           "default": "system",
           "description": "Colors."
         },
+        "check_updates": {
+          "default": true,
+          "description": "Whether to look for new versions, which only the downloads of GitHub Releases do.",
+          "type": "boolean"
+        },
         "keep_running": {
           "default": false,
           "description": "Whether closing the window leaves Qlover running in the menu bar or the system tray.",

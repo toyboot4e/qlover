@@ -4,7 +4,10 @@ use egui_system_font_provider::SystemFontProvider;
 use qlover::config::app::{AppSetting, Appearance, WindowLayout};
 
 use super::*;
-use crate::app::Installed;
+use crate::app::{
+    Installed,
+    update::{Release, Updates},
+};
 
 /// State of the window to take pictures of.
 struct Screen {
@@ -363,7 +366,41 @@ const SCREENS: &[Screen] = &[
             gui.run();
         },
     },
+    Screen {
+        name: "update",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            offer_update(gui);
+            gui.run();
+        },
+    },
+    Screen {
+        name: "update-settings",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            offer_update(gui);
+            gui.click("Later");
+            gui.click("Settings");
+            gui.click_page(SettingsPage::Application);
+        },
+    },
 ];
+
+/// Shows a new version, as if it had been looked for.
+fn offer_update(gui: &mut Gui) {
+    let app = gui.harness.state_mut();
+    app.set_app(AppSetting::CheckUpdates(false));
+    let mut updates = Updates::new(Arc::new(|| Ok(None)), Arc::default());
+    updates.release = Some(Release {
+        version: "9.0.0".to_owned(),
+        page: "https://example.com".to_owned(),
+        install: Arc::new(|_| Ok(())),
+    });
+    app.updates = Some(updates);
+    gui.run();
+}
 
 /// Starts the window as for a new user, without the system of the profile.
 fn start_empty(dir: &Path) -> Gui {

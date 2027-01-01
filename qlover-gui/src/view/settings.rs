@@ -19,6 +19,7 @@ use super::{
     keymap::draw_keymap,
     plugins::draw_plugins_page,
     profiles::draw_profiles,
+    update::draw_update_settings,
     widgets::{
         ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title,
         card_with_margin, check_row, choice_name, choice_row, counted, draw_card_line,
@@ -325,6 +326,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     {
         app.start_at_login(on);
     }
+    draw_update_settings(app, ui);
     ui.spacing_mut().item_spacing.y = gap;
     draw_section(ui, "Configuration folder");
     let dir = shorten_home(app.session.config().dir());

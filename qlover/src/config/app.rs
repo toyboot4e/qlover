@@ -61,7 +61,7 @@ impl WindowLayout {
 }
 
 /// Settings of the application, in the table `app` of the configuration file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct AppSettings {
@@ -75,6 +75,21 @@ pub struct AppSettings {
     pub start_minimized: bool,
     /// Whether closing the window leaves Qlover running in the menu bar or the system tray.
     pub keep_running: bool,
+    /// Whether to look for new versions, which only the downloads of GitHub Releases do.
+    pub check_updates: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            appearance: Appearance::default(),
+            layout: WindowLayout::default(),
+            always_on_top: false,
+            start_minimized: false,
+            keep_running: false,
+            check_updates: true,
+        }
+    }
 }
 
 /// Value of one of the [`AppSettings`].
@@ -90,6 +105,8 @@ pub enum AppSetting {
     StartMinimized(bool),
     /// Whether closing the window leaves Qlover running in the menu bar or the system tray.
     KeepRunning(bool),
+    /// Whether to look for new versions.
+    CheckUpdates(bool),
 }
 
 impl AppSetting {
@@ -101,6 +118,7 @@ impl AppSetting {
             Self::AlwaysOnTop(_) => "always_on_top",
             Self::StartMinimized(_) => "start_minimized",
             Self::KeepRunning(_) => "keep_running",
+            Self::CheckUpdates(_) => "check_updates",
         }
     }
 
@@ -112,6 +130,7 @@ impl AppSetting {
             Self::AlwaysOnTop(_) => "Keep above other windows",
             Self::StartMinimized(_) => "Start minimized",
             Self::KeepRunning(_) => "Keep running when the window closes",
+            Self::CheckUpdates(_) => "Look for new versions at start and once a day",
         }
     }
 
@@ -123,6 +142,7 @@ impl AppSetting {
             Self::AlwaysOnTop(on) => app.always_on_top = on,
             Self::StartMinimized(on) => app.start_minimized = on,
             Self::KeepRunning(on) => app.keep_running = on,
+            Self::CheckUpdates(on) => app.check_updates = on,
         }
     }
 
@@ -131,7 +151,10 @@ impl AppSetting {
         match self {
             Self::Appearance(appearance) => appearance.name().into(),
             Self::Layout(layout) => layout.name().into(),
-            Self::AlwaysOnTop(on) | Self::StartMinimized(on) | Self::KeepRunning(on) => on.into(),
+            Self::AlwaysOnTop(on)
+            | Self::StartMinimized(on)
+            | Self::KeepRunning(on)
+            | Self::CheckUpdates(on) => on.into(),
         }
     }
 }
@@ -141,9 +164,10 @@ impl fmt::Display for AppSetting {
         match self {
             Self::Appearance(appearance) => f.write_str(appearance.name()),
             Self::Layout(layout) => f.write_str(layout.name()),
-            Self::AlwaysOnTop(on) | Self::StartMinimized(on) | Self::KeepRunning(on) => {
-                f.write_str(if *on { "on" } else { "off" })
-            }
+            Self::AlwaysOnTop(on)
+            | Self::StartMinimized(on)
+            | Self::KeepRunning(on)
+            | Self::CheckUpdates(on) => f.write_str(if *on { "on" } else { "off" }),
         }
     }
 }

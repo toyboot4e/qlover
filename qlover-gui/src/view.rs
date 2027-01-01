@@ -9,6 +9,7 @@ mod lookup;
 pub(crate) mod plugins;
 mod profiles;
 pub(crate) mod settings;
+mod update;
 pub(crate) mod widgets;
 
 use eframe::egui::{
@@ -27,6 +28,7 @@ use lookup::{draw_lookup, draw_window};
 use plugins::{draw_plugin_removal, draw_plugin_replacement, draw_welcome, draw_welcome_end};
 use profiles::draw_profile_removal;
 use settings::draw_settings;
+use update::draw_update;
 use widgets::{
     ActionButton, BAR_MARGIN, CARD_CORNER, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS,
     ROW, SETTINGS_SHORTCUT, STENO_SHORTCUT, card, counted, draw_tab_row, fixed_area, is_macos,
@@ -122,6 +124,7 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     draw_plugin_replacement(app, &ui.ctx().clone());
     draw_plugin_removal(app, &ui.ctx().clone());
     draw_permissions(app, &ui.ctx().clone());
+    draw_update(app, &ui.ctx().clone());
     show_drop_target(app, ui.ctx());
     show_loading(app, ui.ctx());
     paint_background(ui);

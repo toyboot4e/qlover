@@ -1816,6 +1816,7 @@ pub(crate) fn app_setting() -> impl Strategy<Value = AppSetting> {
         any::<bool>().prop_map(AppSetting::AlwaysOnTop),
         any::<bool>().prop_map(AppSetting::StartMinimized),
         any::<bool>().prop_map(AppSetting::KeepRunning),
+        any::<bool>().prop_map(AppSetting::CheckUpdates),
     ]
 }
 
@@ -1876,6 +1877,7 @@ fn a_user_interface_names_each_app_setting_and_its_value() {
         AppSetting::AlwaysOnTop(true),
         AppSetting::StartMinimized(false),
         AppSetting::KeepRunning(true),
+        AppSetting::CheckUpdates(true),
     ]
     .map(|s| format!("{}: {s}", s.label()));
     assert_eq!(
@@ -1885,7 +1887,8 @@ fn a_user_interface_names_each_app_setting_and_its_value() {
             "Layout: rows",
             "Keep above other windows: on",
             "Start minimized: off",
-            "Keep running when the window closes: on"
+            "Keep running when the window closes: on",
+            "Look for new versions at start and once a day: on"
         ]
     );
 }

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["qlover", "qlover-core", "qlover-app", "qlover-firmware", "qlover-gui", "qlover-gui/dylib", "qlover-tui"]
-default-members = ["qlover", "qlover-core", "qlover-app", "qlover-firmware", "qlover-gui", "qlover-tui"]
+members = ["qlover", "qlover-core", "qlover-app", "qlover-firmware", "qlover-gui", "qlover-gui/dylib", "qlover-tui", "qlover-update"]
+default-members = ["qlover", "qlover-core", "qlover-app", "qlover-firmware", "qlover-gui", "qlover-tui", "qlover-update"]
 
 [workspace.package]
 version = "0.1.0"

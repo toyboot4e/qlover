@@ -36,10 +36,26 @@ pub fn done(command: &str) -> &'static str {
     }
 }
 
+/// Keeps Windows from opening a console for a command of the GUI, which has none. What the command
+/// runs then shares a hidden one.
+fn hide_console(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+
+        /// Flag of a process that opens no console, `CREATE_NO_WINDOW`.
+        const NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
 /// Returns whether `git` runs. On macOS, a program that offers to install it may be in its place.
 fn has_git() -> bool {
     let mut git = Command::new("git");
     git.arg("--version").stdin(Stdio::null());
+    hide_console(&mut git);
     git.output().is_ok_and(|output| output.status.success())
 }
 
@@ -58,7 +74,9 @@ pub fn run_command(
     source: Option<&str>,
     print: &dyn Fn(String),
 ) -> Result<(), CommandError> {
-    let mut child = Command::new(std::env::current_exe()?)
+    let mut process = Command::new(std::env::current_exe()?);
+    hide_console(&mut process);
+    let mut child = process
         .args(["plugin", command])
         .args(Some(target).filter(|target| !target.is_empty()))
         .args(source)

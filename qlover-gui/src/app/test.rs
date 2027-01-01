@@ -62,9 +62,9 @@ use crate::{
 };
 
 /// GUI with an engine on the same thread, with no device and nothing to type with.
-struct Gui {
+pub(super) struct Gui {
     /// Runs the GUI without a screen.
-    harness: Harness<'static, App>,
+    pub(super) harness: Harness<'static, App>,
     /// Engine that the GUI controls.
     worker: Worker,
     /// Sends events to the GUI.
@@ -75,7 +75,7 @@ struct Gui {
 
 impl Gui {
     /// Starts the GUI with the configuration of a directory.
-    fn new(dir: &Path) -> Self {
+    pub(super) fn new(dir: &Path) -> Self {
         Self::on(OperatingSystem::default(), dir)
     }
 
@@ -133,7 +133,7 @@ impl Gui {
     }
 
     /// Draws and passes messages until both sides are done.
-    fn run(&mut self) {
+    pub(super) fn run(&mut self) {
         loop {
             // Changes that wait for each other take more frames than a run may.
             while self.app().loading().is_some() {
@@ -188,7 +188,7 @@ impl Gui {
     }
 
     /// Clicks what has a label.
-    fn click(&mut self, label: &str) {
+    pub(super) fn click(&mut self, label: &str) {
         self.harness.get_by_label(label).click();
         self.run();
     }
@@ -201,7 +201,7 @@ impl Gui {
     }
 
     /// Opens a page of the settings in a window that shows it all.
-    fn open_page(&mut self, page: SettingsPage) {
+    pub(super) fn open_page(&mut self, page: SettingsPage) {
         self.open_settings();
         self.click_page(page);
     }
@@ -305,14 +305,14 @@ impl Gui {
     }
 
     /// Returns whether a label shows that contains a text.
-    fn shows(&self, text: &str) -> bool {
+    pub(super) fn shows(&self, text: &str) -> bool {
         self.harness
             .query_all_by_label_contains(text)
             .next()
             .is_some()
     }
 
-    fn app(&self) -> &App {
+    pub(super) fn app(&self) -> &App {
         self.harness.state()
     }
 
@@ -340,7 +340,7 @@ fn write_systems(dir: &Path) {
 }
 
 /// Creates a directory with a profile of two dictionaries.
-fn directory() -> tempfile::TempDir {
+pub(super) fn directory() -> tempfile::TempDir {
     // The recipe of the screenshots has a folder of plugins.
     if std::env::var_os("QLOVER_SCREENSHOTS").is_none() {
         Config::take_plugins_beside();

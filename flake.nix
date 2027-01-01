@@ -100,6 +100,7 @@
             fileset = pkgs.lib.fileset.unions [
               (craneLib.fileset.commonCargoSources ./.)
               ./qlover-gui/icons
+              ./qlover-update/release.pub
             ];
           };
           strictDeps = true;
@@ -314,6 +315,7 @@
                 just
                 libicns
                 lychee
+                minisign
                 nixfmt
                 resvg
                 rumdl
@@ -405,8 +407,12 @@
             args
             // {
               src = testSrc;
-              # The tests install plugins with `git`.
-              nativeCheckInputs = [ pkgsFor.${system}.gitMinimal ];
+              # The tests install plugins with `git`, and download releases with `curl`.
+              nativeCheckInputs = with pkgsFor.${system}; [
+                curl
+                gitMinimal
+              ];
+              __darwinAllowLocalNetworking = true;
               PLOVER_STROKE_PYTHON = pkgsFor.${system}.lib.getExe ploverStrokePythonFor.${system};
               PLOVER_SRC = "${ploverFor.${system}}";
             }
