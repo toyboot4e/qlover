@@ -2,15 +2,16 @@
 
 Notes for Qlover's developers. User documentation lives in [`website/`](../website/).
 
-- [config.md](config.md): the configuration file, plugins and dictionaries
+- [config.md](config.md): the configuration file, where plugins go, and dictionaries
 - [firmware.md](firmware.md): how to translate on the keyboard itself, with QMK, ZMK or RMK
 - [keys.md](keys.md): how a key press becomes text, and which Plover HID key each key of a keyboard stands for
 - [nix.md](nix.md): how to install Qlover with plugins in Nix and Home Manager
 - [platforms.md](platforms.md): what works on each platform
+- [plugins.md](plugins.md): what a plugin has, and the commands that install and update it
 - [plover-compat.md](plover-compat.md): what Qlover keeps from Plover, and what it drops
+- [systems.md](systems.md): how to write a steno system, and its program
 - [trouble_shooting.md](trouble_shooting.md): the permissions that Qlover needs, which it links to when it lacks one
 - [ui.md](ui.md): the rules that the window of the GUI follows, and the tests that check them
-- [`adr/`](adr/): designs and surveys behind past decisions, to be dropped later
 
 `just outdated` reports outdated dependencies and tools, and `just update` updates them without committing. That includes breaking updates, after which the code may need fixes.
 

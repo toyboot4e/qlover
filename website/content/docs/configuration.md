@@ -57,7 +57,7 @@ qlover plugin update # later
 qlover plugin uninstall qlover-defaults # to remove it
 ```
 
-The Plugins page in the settings of the GUI installs, updates, reinstalls and uninstalls plugins too.
+The Plugins page in the settings of the GUI and the terminal frontend (`u`) install, update, reinstall and uninstall plugins too.
 
 It goes into the folder of plugins:
 
@@ -93,10 +93,11 @@ profile.
 
 ## Command line
 
-| Option             | Overrides              |
-|--------------------|------------------------|
-| `--config <FILE>`  | The configuration file |
-| `--profile <NAME>` | The default profile    |
+| Option               | Overrides                            |
+|----------------------|--------------------------------------|
+| `--config <FILE>`    | The configuration file               |
+| `--config-dir <DIR>` | The directory of `config.toml`       |
+| `--profile <NAME>`   | The default profile                  |
 
 `qlover config-dir` and `qlover config-file` print the directory and the file that Qlover uses, also with these options.
 

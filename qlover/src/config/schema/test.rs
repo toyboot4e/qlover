@@ -129,7 +129,7 @@ impl Kind {
     fn example(self) -> toml::Value {
         let text = match self {
             Self::Config => toml_blocks("config.md").remove(0),
-            Self::Plugin => toml_blocks("adr/plugins.md")
+            Self::Plugin => toml_blocks("plugins.md")
                 .into_iter()
                 .find(|text| text.contains("[sources."))
                 .unwrap(),

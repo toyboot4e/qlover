@@ -42,5 +42,6 @@ frontend. There, `e` opens the settings, `m` switches the chord mode and `q` qui
 
 ## Next
 
-Without a configuration file, Qlover uses the system `english` with the dictionaries of Plover. Read
-[Configuration](/docs/configuration/) to add your own.
+Without a configuration file, Qlover uses the system `english` with its dictionaries, once a plugin has it: the GUI and
+the terminal frontend offer to install qlover-defaults. Read [Configuration](/docs/configuration/) to add dictionaries
+of your own.

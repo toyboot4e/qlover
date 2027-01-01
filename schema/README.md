@@ -2,12 +2,12 @@
 
 [JSON Schemas](https://json-schema.org) of the TOML files that Qlover reads. An editor with a TOML language server, such as Tombi or Taplo, completes and checks a file by them.
 
-| Schema                       | File                                                                     |
-|------------------------------|--------------------------------------------------------------------------|
-| [`config.json`](config.json) | `config.toml`, the [configuration](../docs/config.md)                    |
-| [`plugin.json`](plugin.json) | `plugin.toml` of a [plugin](../docs/config.md#systems-and-plugins)       |
-| [`system.json`](system.json) | `system.toml` of a [steno system](../docs/config.md#systems-and-plugins) |
-| [`board.json`](board.json)   | A drawn keyboard, such as [those built in](../qlover/src/model/board)    |
+| Schema                       | File                                                                  |
+|------------------------------|-----------------------------------------------------------------------|
+| [`config.json`](config.json) | `config.toml`, the [configuration](../docs/config.md)                 |
+| [`plugin.json`](plugin.json) | `plugin.toml` of a [plugin](../docs/plugins.md)                       |
+| [`system.json`](system.json) | `system.toml` of a [steno system](../docs/systems.md)                 |
+| [`board.json`](board.json)   | A drawn keyboard, such as [those built in](../qlover/src/model/board) |
 
 Name the schema in the first line of a file:
 

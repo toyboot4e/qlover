@@ -64,7 +64,7 @@ start_minimized = false
 keep_running = true # in the menu bar or the system tray once the window closes, not on Wayland
 ```
 
-The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. Qlover writes it into a new file. A tag in place of `release`, such as `v0.1.0`, picks the fields of that version.
+The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. Qlover writes it into a new file. A tag in place of `main` picks the fields of that version.
 
 Every Plover HID keyboard is read, so there is nothing to set for one. See [platforms.md](platforms.md#machines) for the others.
 
@@ -82,7 +82,7 @@ qlover plugin update # later
 qlover plugin uninstall qlover-defaults # to remove it
 ```
 
-The Plugins page in the settings of the GUI installs, updates, reinstalls and uninstalls plugins too.
+The Plugins page in the settings of the GUI and the TUI (`u`) install, update, reinstall and uninstall plugins too.
 
 The folder of plugins is:
 
@@ -91,7 +91,7 @@ The folder of plugins is:
 - Windows: `%APPDATA%\qlover\plugins`
 - [Portable](#portable): `qlover-data/plugins` next to the program, instead of the above
 
-`$QLOVER_PLUGINS` names another one to look in first. A system of your own is `my-steno.toml` or `my-steno/system.toml` in `systems` next to the configuration file. See [adr/plugins.md](adr/plugins.md) for plugins, and [adr/systems.md](adr/systems.md) to write a system.
+`$QLOVER_PLUGINS` names another one to look in first. A package can have plugins in `plugins` next to the program, `../share/qlover/plugins` or `../Resources/plugins`, which come last. A system of your own is `my-steno.toml` or `my-steno/system.toml` in `systems` next to the configuration file. See [plugins.md](plugins.md) for what a plugin has, and [systems.md](systems.md) to write a system.
 
 ## Dictionaries
 

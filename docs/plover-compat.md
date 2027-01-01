@@ -126,5 +126,5 @@ Plover features that Qlover lacks but does not drop:
 
 - Dictionaries: Plover's word list is not built in.
 - Application: translated messages.
-- Plugins: Python dictionaries, metas, macros, commands, extensions and the plugin manager, which wait for the choice of
-  a scripting runtime.
+- Plugins: metas, macros, commands and extensions. [Programs](systems.md#programs) of systems cover a part of these. Qlover
+  does not run Python, so Python dictionaries have to be converted.

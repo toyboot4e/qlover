@@ -50,7 +50,7 @@ The GUI and the TUI change the settings and save them to `config.toml`, where ev
 
 ## Usage
 
-`qlover` opens the GUI, and `qlover tui` runs the TUI. `qlover headless` only prints strokes and messages.
+`qlover` opens the GUI, and `qlover tui` runs the TUI. `qlover headless` runs without a window, and prints strokes and messages.
 
 ## Functionalities
 
@@ -77,6 +77,8 @@ In the Nix shell, `cargo` goes through [mbx](https://github.com/jdx/mr-boxington
 Debug builds link the large dependencies of the GUI dynamically, except on Windows, so that rebuilds are faster. `--no-default-features --features gui` links them statically, and `--no-default-features` alone builds Qlover without the GUI.
 
 ### Tests
+
+`just test` runs the tests, and `just e2e` those that type on this computer. `just e2e-linux` runs the ones of Linux in Docker, with X11, Wayland and IBus.
 
 `just run-test` runs the GUI with the test configuration and dictionaries in `qlover/testdata`. `just run-as windows` runs it with its window as on Windows, or on `linux` or `macos`: only what Qlover draws changes, not the frame of the window, the tray, the dialogs or typing. `just run-new` runs it as for a new user, without configuration or plugins, and `just run-without-git` does so without `git` too.
 
