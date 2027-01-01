@@ -27,7 +27,13 @@
     text-decoration: none;
 
     &:hover {
+      background: var(--hover-bg);
+      border-color: var(--hover);
       color: var(--fg);
+    }
+
+    &:active {
+      background: var(--active-bg);
     }
 
     &[aria-current="page"] {

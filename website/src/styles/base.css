@@ -6,6 +6,10 @@
   --surface: light-dark(rgb(220 238 226), rgb(20 42 33));
   --accent: light-dark(rgb(14 116 92), rgb(104 211 165));
   --accent-fg: light-dark(rgb(255 255 255), rgb(13 19 17));
+  /* Buttons below the pointer look as in the GUI, whose colors these are. */
+  --hover: light-dark(rgb(31 127 209), rgb(108 184 245));
+  --hover-bg: color-mix(in srgb, var(--bg), var(--hover) 20%);
+  --active-bg: color-mix(in srgb, var(--bg), var(--hover) 30%);
   /* Without the green of the page, which would change the colors of the code. */
   --code-bg: light-dark(rgb(240 242 244), rgb(24 27 33));
   --code-border: light-dark(rgb(216 222 228), rgb(45 51 59));
