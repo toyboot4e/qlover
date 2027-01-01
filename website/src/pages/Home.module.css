@@ -1,3 +1,9 @@
+/* Otherwise, the desktop bounces with the page when scrolled past its end. */
+:root:has(.tour) {
+  /* biome-ignore lint/suspicious/useBaseline: browsers without it only bounce */
+  overscroll-behavior-y: none;
+}
+
 /*
  * Wider than the other pages, to have room for the desktop beside the steps. Without the padding of
  * `main`, the desktop is where it sticks from the start to the end, so that scrolling never moves it.
