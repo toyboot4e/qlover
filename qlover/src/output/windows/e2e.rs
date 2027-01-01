@@ -19,9 +19,12 @@ use windows_sys::Win32::{
             VK_OEM_2, VK_OEM_4, VK_PACKET, VK_RETURN,
         },
         WindowsAndMessaging::{
-            CallNextHookEx, CreateWindowExW, DestroyWindow, GetMessageW, HC_ACTION, HWND_MESSAGE,
-            KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP, PM_NOREMOVE, PeekMessageW,
-            PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_QUIT,
+            CallNextHookEx, CreateWindowExW, DestroyWindow, DispatchMessageW, ES_AUTOHSCROLL,
+            GetForegroundWindow, GetMessageW, GetWindowTextW, HC_ACTION, HWND_MESSAGE,
+            KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP, PM_NOREMOVE, PM_REMOVE, PeekMessageW,
+            PostThreadMessageW, SendMessageW, SetForegroundWindow, SetWindowsHookExW,
+            TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_CHAR, WM_QUIT, WS_EX_TOPMOST,
+            WS_POPUP, WS_VISIBLE,
         },
     },
 };
@@ -356,4 +359,131 @@ fn the_layout_is_that_of_the_window() {
     thread.join().unwrap();
     assert_ne!(own as usize, italian, "this thread has the layout too");
     assert_eq!(found as usize, italian);
+}
+
+/// Text box in a window of its own, which takes the focus.
+struct TextBox(HWND);
+
+impl TextBox {
+    /// Opens an empty one in front of the other windows.
+    fn open() -> Self {
+        let class = "EDIT\0".encode_utf16().collect::<Vec<_>>();
+        // SAFETY: the class name ends with a null character, and the other pointers may be null.
+        let window = unsafe {
+            CreateWindowExW(
+                WS_EX_TOPMOST,
+                class.as_ptr(),
+                ptr::null(),
+                WS_POPUP | WS_VISIBLE | ES_AUTOHSCROLL as u32,
+                0,
+                0,
+                400,
+                40,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null(),
+            )
+        };
+        assert!(!window.is_null(), "CreateWindowExW failed");
+        let text_box = Self(window);
+        // SAFETY: the window is there.
+        unsafe { SetForegroundWindow(window) };
+        poll_until(|| {
+            text_box.handle_messages();
+            text_box.is_focused()
+        });
+        text_box
+    }
+
+    /// Returns whether input goes to it.
+    fn is_focused(&self) -> bool {
+        // SAFETY: the function takes no arguments.
+        unsafe { GetForegroundWindow() == self.0 }
+    }
+
+    /// Takes in the input that arrived, where Ctrl-A selects the text.
+    fn handle_messages(&self) {
+        /// Message that selects text.
+        const EM_SETSEL: u32 = 0xB1;
+        /// Character that Windows makes of Ctrl-A.
+        const CTRL_A: WPARAM = 1;
+        // SAFETY: the messages are written to a local, and are those of this thread.
+        unsafe {
+            let mut msg = std::mem::zeroed();
+            while PeekMessageW(&mut msg, ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                TranslateMessage(&msg);
+                // A plain text box does not know the shortcut.
+                if msg.message == WM_CHAR && msg.wParam == CTRL_A {
+                    SendMessageW(self.0, EM_SETSEL, 0, -1);
+                } else {
+                    DispatchMessageW(&msg);
+                }
+            }
+        }
+    }
+
+    /// Returns the text in it.
+    fn text(&self) -> String {
+        let mut buf = [0; 256];
+        // SAFETY: the function writes at most as many code units as the array has.
+        let n = unsafe { GetWindowTextW(self.0, buf.as_mut_ptr(), 256) };
+        String::from_utf16_lossy(&buf[..usize::try_from(n).unwrap()])
+    }
+
+    /// Sends keys to it, and returns its text once that is as expected, or after a while.
+    fn type_keys(&self, keys: &[(Key, Modifiers)], expected: &str) -> String {
+        // Otherwise, the keys would go to an application of the user.
+        assert!(self.is_focused(), "the text box is not in front");
+        WindowsOutput::new().send_keys(keys).unwrap();
+        poll_until(|| {
+            self.handle_messages();
+            self.text() == expected
+        });
+        self.text()
+    }
+}
+
+impl Drop for TextBox {
+    fn drop(&mut self) {
+        // SAFETY: this thread created the window.
+        unsafe { DestroyWindow(self.0) };
+    }
+}
+
+#[test]
+#[ignore = "takes the input focus of the desktop"]
+fn a_text_box_receives_the_text() {
+    let text_box = TextBox::open();
+    let none = Modifiers::empty();
+    let mut wrong = Vec::new();
+    // Japanese and Korean are left out, as their input methods would take the keys.
+    for (name, id) in [
+        ("US", "00000409"),
+        ("German", "00000407"),
+        ("French", "0000040c"),
+        ("Swiss German", "00000807"),
+        ("Dvorak", "00010409"),
+        ("Polish", "00000415"),
+        ("Russian", "00000419"),
+    ] {
+        let layout = Layout::load(id);
+        // SAFETY: the layout is loaded.
+        let before = unsafe { ActivateKeyboardLayout(layout.handle, 0) };
+        for (key, text) in [
+            (Key::Char as fn(char) -> Key, "aZ é—Яあ漢한ע😀👍🏽"),
+            (Key::Press, "aZ 19/?@^`~´ÄéЯ"),
+        ] {
+            // The text takes the place of the last one.
+            let mut keys = vec![(Key::Char('a'), Modifiers::CTRL)];
+            keys.extend(text.chars().map(|c| (key(c), none)));
+            let typed = text_box.type_keys(&keys, text);
+            if typed != text {
+                wrong.push((name, text, typed));
+            }
+        }
+        // SAFETY: the layout was active before.
+        unsafe { ActivateKeyboardLayout(before, 0) };
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

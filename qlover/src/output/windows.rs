@@ -127,7 +127,7 @@ impl KeyEvents for WindowsOutput {
             Key::ImeOff => VK_IME_OFF,
             Key::Char(c) | Key::Press(c) => {
                 let found = if !(modifiers - Modifiers::SHIFT).is_empty() {
-                    virtual_key(c, focused_layout())
+                    virtual_key(c, focused_layout()).or_else(|| letter_key(c))
                 } else if matches!(key, Key::Press(_)) {
                     typing_key(c, focused_layout())
                 } else {
@@ -240,6 +240,17 @@ fn virtual_key(c: char, layout: HKL) -> Option<(WinKey, Level)> {
         1 => Some((WinKey::Virtual(VIRTUAL_KEY::from(vk)), Level::SHIFT)),
         _ => None,
     }
+}
+
+/// Returns the virtual key of a Latin letter, which layouts of other scripts have for shortcuts.
+fn letter_key(c: char) -> Option<(WinKey, Level)> {
+    let level = match c {
+        'a'..='z' => Level::PLAIN,
+        'A'..='Z' => Level::SHIFT,
+        _ => return None,
+    };
+    let vk = VIRTUAL_KEY::try_from(u32::from(c.to_ascii_uppercase())).ok()?;
+    Some((WinKey::Virtual(vk), level))
 }
 
 /// Looks up a key as [`virtual_key`] does, but only one that types the character by itself.
