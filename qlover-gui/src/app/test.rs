@@ -5443,17 +5443,22 @@ fn the_buttons_of_a_dictionary_do_not_grab_its_row(
     gui.run();
     let before = gui.dictionaries();
     let area = row(&gui, "user.json").rect();
-    let is_lit = |gui: &Gui| {
-        let shapes = gui.harness.output().shapes.iter();
-        let mut rects = shapes.filter_map(|s| match &s.shape {
-            eframe::egui::Shape::Rect(rect) => Some(rect.rect),
+    // The list may cut a fraction of a point off the row, where the pointer is not on it.
+    let lit = |gui: &Gui| {
+        let mut shapes = gui.harness.output().shapes.iter();
+        shapes.find_map(|s| match &s.shape {
+            eframe::egui::Shape::Rect(rect) if rect.rect == area => {
+                Some(area.intersect(s.clip_rect))
+            }
             _ => None,
-        });
-        rects.any(|rect| rect == area)
+        })
     };
+    let is_lit = |gui: &Gui| lit(gui).is_some();
     gui.harness.hover_at(area.left_center() + vec2(200.0, 0.0));
     gui.run();
-    prop_assert!(is_lit(&gui));
+    let visible = lit(&gui);
+    prop_assert!(visible.is_some());
+    let visible = visible.unwrap();
     let at = gui
         .harness
         .get_all_by_label(button)
@@ -5469,7 +5474,7 @@ fn the_buttons_of_a_dictionary_do_not_grab_its_row(
     prop_assert!(is_lit(&gui));
     gui.harness.hover_at(at + vec2(0.0, moved));
     gui.run();
-    prop_assert_eq!(is_lit(&gui), area.contains(at + vec2(0.0, moved)));
+    prop_assert_eq!(is_lit(&gui), visible.contains(at + vec2(0.0, moved)));
     gui.harness.hover_at(at + vec2(0.0, 100.0));
     gui.run();
     gui.harness.drop_at(at + vec2(0.0, 100.0));
