@@ -1494,8 +1494,7 @@ impl App {
             Some(self.session.keymaps().clone())
         } else {
             let systems = self.session.systems();
-            let mut read = systems.iter().map(|s| self.session.keymaps_of(s));
-            read.find_map(Result::ok)
+            systems.iter().find_map(|s| self.session.keymaps_of(s).ok())
         };
         let Some(keymaps) = keymaps else {
             self.error("no keymap: it needs a system".to_owned());

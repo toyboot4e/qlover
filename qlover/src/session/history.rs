@@ -57,7 +57,7 @@ pub enum Step {
 pub enum HistoryError {
     /// The dictionaries cannot be read, renamed or written.
     #[error(transparent)]
-    Config(#[from] ConfigError),
+    Config(#[from] Box<ConfigError>),
     /// The entry cannot be written.
     #[error(transparent)]
     Entry(#[from] EntryError),
@@ -179,7 +179,7 @@ impl Edited {
         Ok(match self {
             Self::List { before, after } => {
                 let target = if redo { after } else { before };
-                Step::List(session.set_dictionaries(target.clone())?)
+                Step::List(session.set_dictionaries(target.clone()).map_err(Box::new)?)
             }
             Self::Name { before, after } => {
                 let (from, to) = if redo {
@@ -191,7 +191,9 @@ impl Edited {
                     DictionarySource::File(path) => path.file_name().unwrap_or_default(),
                     _ => "".as_ref(),
                 };
-                let to = session.rename_dictionary(from, &name.to_string_lossy())?;
+                let to = session
+                    .rename_dictionary(from, &name.to_string_lossy())
+                    .map_err(Box::new)?;
                 Step::Name {
                     from: from.clone(),
                     to,
