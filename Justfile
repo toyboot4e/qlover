@@ -79,11 +79,12 @@ screenshots which="all" to="screenshots":
     # The pictures do not depend on the plugins of the computer.
     home=$(mktemp -d)
     trap 'rm -rf "$home"' EXIT
-    mkdir -p "$home/qlover/plugins"
-    cp -R qlover/testdata/plugins/test "$home/qlover/plugins/test"
+    # The portable folder takes the place of that of the user on every platform.
+    mkdir -p "$home/qlover-data/plugins"
+    cp -R qlover/testdata/plugins/test "$home/qlover-data/plugins/test"
     # Only a git checkout has the buttons to update it.
-    mkdir "$home/qlover/plugins/test/.git"
-    env -u QLOVER_PLUGINS XDG_DATA_HOME="$home" QLOVER_SCREENSHOTS="$to" \
+    mkdir "$home/qlover-data/plugins/test/.git"
+    env -u QLOVER_PLUGINS QLOVER_FAKE_PROGRAM_DIR="$home" QLOVER_SCREENSHOTS="$to" \
         cargo test --quiet -p qlover-gui --features screenshots {{ quote("screenshots::" + which) }} -- --ignored
     echo "saved to $to"
 

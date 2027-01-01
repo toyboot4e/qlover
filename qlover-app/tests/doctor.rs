@@ -31,6 +31,7 @@ fn doctor_reports_an_invalid_file_and_fails() {
     let path = dir.path().join("qlover").join("config.toml");
     fs::create_dir(path.parent().unwrap()).unwrap();
     fs::write(&path, "default_profile = 1\n").unwrap();
+    fs::create_dir(dir.path().join(PORTABLE_DIR)).unwrap();
     let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../qlover/testdata/plugins");
     let output = Command::new(env!("CARGO_BIN_EXE_qlover"))
         .arg("doctor")
@@ -39,8 +40,10 @@ fn doctor_reports_an_invalid_file_and_fails() {
         // The only configuration in reach is invalid, so that the binary cannot go on to open a
         // device and type, even if it ignores its arguments.
         .env("XDG_CONFIG_HOME", dir.path())
-        // The default system is one of the plugins, whatever the computer has installed.
+        // The default system is one of the plugins, whatever the computer has installed. Windows
+        // has no such variable, but the portable folder takes the place of that of the user.
         .env("XDG_DATA_HOME", dir.path())
+        .env(FAKE_PROGRAM_DIR, dir.path())
         .env(PLUGINS_VAR, plugins)
         .output()
         .unwrap();

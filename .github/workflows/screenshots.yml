@@ -39,13 +39,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev mesa-vulkan-drivers
-      # qlover ignores the XDG variables on Windows, with which the recipe passes the plugin.
-      - name: Install the test plugin
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          mkdir -p "$APPDATA/qlover/plugins"
-          cp -R qlover/testdata/plugins/test "$APPDATA/qlover/plugins/test"
       - run: just screenshots by_platform
         shell: bash
       - uses: actions/upload-artifact@v7.0.2
