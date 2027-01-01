@@ -4,8 +4,9 @@
 //! Accessibility). Without it, macOS drops the events silently.
 //!
 //! Characters are typed as Unicode strings, independent of the keyboard layout. A character held
-//! with a modifier is typed as the key of the ANSI layout that has it, so that shortcuts such as
-//! Command-C reach the application. So is a character for an input method, which reads only keys.
+//! with a modifier is typed as the key that has it in the current layout, or else in the ANSI one,
+//! so that shortcuts such as Command-C reach the application. So is a character for an input
+//! method, which reads only keys.
 
 use core_graphics::{
     event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode, KeyCode},
@@ -13,10 +14,11 @@ use core_graphics::{
 };
 use thiserror::Error;
 
-use crate::output::{self, Key, Modifiers, Output, PlatformError};
+use crate::output::{self, Key, Modifiers, Output, PlatformError, macos::layout::LayoutReader};
 
 #[cfg(test)]
 mod e2e;
+mod layout;
 #[cfg(test)]
 mod test;
 
@@ -52,6 +54,8 @@ impl From<MacError> for PlatformError {
 pub struct MacOutput {
     /// Source that the events are posted from.
     source: CGEventSource,
+    /// Keyboard layout in use.
+    layout: LayoutReader,
 }
 
 impl MacOutput {
@@ -63,7 +67,10 @@ impl MacOutput {
     pub fn new() -> Result<Self, MacError> {
         let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
             .map_err(|()| MacError::Event)?;
-        Ok(Self { source })
+        Ok(Self {
+            source,
+            layout: LayoutReader::default(),
+        })
     }
 
     /// Posts a key down and a key up of a keycode with [`CGEventFlags`], typing a string instead if
@@ -90,14 +97,22 @@ impl MacOutput {
 
 impl Output for MacOutput {
     fn send_keys(&mut self, strokes: &[(Key, Modifiers)]) -> output::Result<Vec<Key>> {
+        let is_pressed = |key, mods: Modifiers| {
+            matches!(key, Key::Press(_))
+                || matches!(key, Key::Char(_)) && !(mods - Modifiers::SHIFT).is_empty()
+        };
+        let needs_layout = strokes.iter().any(|&(key, mods)| is_pressed(key, mods));
+        let layout = needs_layout.then(|| self.layout.keys().clone());
         for &(key, mods) in strokes {
             let flags = event_flags(mods);
+            let keycode_of = |c| {
+                let layout = layout.as_ref().filter(|_| is_pressed(key, mods))?;
+                let found = layout.get(c, mods.contains(Modifiers::SUPER));
+                found.or_else(|| ansi_keycode(c))
+            };
             match key {
-                Key::Char(c) | Key::Press(c) => match ansi_keycode(c) {
-                    Some((keycode, shift))
-                        if matches!(key, Key::Press(_))
-                            || !(mods - Modifiers::SHIFT).is_empty() =>
-                    {
+                Key::Char(c) | Key::Press(c) => match keycode_of(c) {
+                    Some((keycode, shift)) => {
                         let flags = if shift {
                             flags | CGEventFlags::CGEventFlagShift
                         } else {
@@ -105,7 +120,7 @@ impl Output for MacOutput {
                         };
                         self.tap(keycode, flags, None)?;
                     }
-                    _ => {
+                    None => {
                         let mut buf = [0; 4];
                         self.tap(UNICODE_CARRIER, flags, Some(c.encode_utf8(&mut buf)))?;
                     }
