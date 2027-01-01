@@ -28,6 +28,9 @@ const KEY_CHOICE: egui::Vec2 = egui::Vec2::splat(40.0);
 /// Size of the names on these buttons, about that on the keys of the keymap.
 const KEY_CHOICE_TEXT: f32 = 17.0;
 
+/// Strength of the color behind the default one of these buttons.
+const DEFAULT_FILL: f32 = 0.25;
+
 /// Least space between the list of the systems and the button beside it.
 const RESET_GAP: f32 = 20.0;
 
@@ -38,17 +41,21 @@ const RESET: &str = "Reset keymap…";
 const KEY_CHOICES: f32 = 7.0;
 
 /// Draws one of the steno keys to choose among, which looks like a button even if it is not
-/// selected.
-pub(super) fn choice<'a>(
+/// selected. The default has a background of its own until it is selected.
+fn choice<'a>(
     ui: &mut Ui,
     selected: bool,
+    is_default: bool,
     text: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
-    ui.add(
-        egui::Button::selectable(selected, text)
-            .frame_when_inactive(true)
-            .min_size(KEY_CHOICE),
-    )
+    let mut button = egui::Button::selectable(selected, text)
+        .frame_when_inactive(true)
+        .min_size(KEY_CHOICE);
+    if is_default && !selected {
+        // The accent is that of the selected one.
+        button = button.fill(palette(ui).waiting.gamma_multiply(DEFAULT_FILL));
+    }
+    ui.add(button)
 }
 
 /// Draws the list of the protocols whose keymap shows, which changes nothing by itself.
@@ -262,13 +269,10 @@ fn draw_mapped_key(
                 let text = key.map_or_else(|| "Nothing".to_owned(), |key| key.to_string());
                 let is_default = key == of_system;
                 let name = choice_name(text.clone(), is_default);
-                let mut text = RichText::new(text).size(KEY_CHOICE_TEXT);
-                if is_default {
-                    text = text.color(colors.accent);
-                }
+                let text = RichText::new(text).size(KEY_CHOICE_TEXT);
                 // The names of the keys fit in squares, and a word needs space around it.
                 ui.spacing_mut().button_padding.x = if key.is_some() { 2.0 } else { 8.0 };
-                let mut button = choice(ui, key == current, text);
+                let mut button = choice(ui, key == current, is_default, text);
                 set_label(ui, &button, &name);
                 if is_default {
                     button = button.on_hover_text("Default");

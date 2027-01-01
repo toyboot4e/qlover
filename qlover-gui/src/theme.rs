@@ -38,7 +38,7 @@ pub(crate) struct Palette {
     pub weak: Color32,
     /// What works.
     pub good: Color32,
-    /// What waits.
+    /// What waits, and the default among keys to pick.
     pub waiting: Color32,
     /// What failed.
     pub bad: Color32,
