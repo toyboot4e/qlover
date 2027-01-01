@@ -29,8 +29,8 @@ use profiles::draw_profile_removal;
 use settings::draw_settings;
 use widgets::{
     ActionButton, BAR_MARGIN, CARD_CORNER, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS,
-    ROW, SETTINGS_SHORTCUT, card, counted, draw_tab_row, fixed_area, is_macos, palette, set_label,
-    tab_name,
+    ROW, SETTINGS_SHORTCUT, STENO_SHORTCUT, card, counted, draw_tab_row, fixed_area, is_macos,
+    palette, set_label, tab_name,
 };
 
 /// Space around the cards, except below the bar.
@@ -107,6 +107,9 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
     }
     if ui.input_mut(|i| i.consume_shortcut(&SETTINGS_SHORTCUT)) {
         app.show_settings = !app.show_settings;
+    }
+    if ui.input_mut(|i| i.consume_shortcut(&STENO_SHORTCUT)) {
+        app.set_output(!app.output_enabled);
     }
     if ui.input_mut(|i| i.consume_shortcut(&LAYOUT_SHORTCUT)) {
         switch_layout(app, ui.ctx());

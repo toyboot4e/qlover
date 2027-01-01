@@ -18,10 +18,11 @@ use self::layout::Contents;
 use super::{
     has_columns,
     widgets::{
-        BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
-        button_text_width, capitalized, check_row, choice_name, choice_row_with_space, draw_items,
-        draw_link, from_right, hide_frames, is_macos, paint_card_tab, palette, profile_label,
-        profile_systems, set_label, shortcut_text, show_frames, soft_control, tab_padding,
+        BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, STENO_SHORTCUT,
+        TAB_FADE, button_text_width, capitalized, check_row, choice_name, choice_row_with_space,
+        draw_items, draw_link, from_right, hide_frames, is_macos, paint_card_tab, palette,
+        profile_label, profile_systems, set_label, shortcut_text, show_frames, soft_control,
+        tab_padding,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -366,8 +367,10 @@ fn draw_output_switch(app: &mut App, ui: &mut Ui) {
         painter.text(at, Align2::LEFT_CENTER, name, font, color);
         switch
     });
-    let switch =
-        switch.on_hover_text("On: your strokes type text. Off: they only show in this window.");
+    let shortcut = shortcut_text(ui.ctx(), &STENO_SHORTCUT);
+    let switch = switch.on_hover_text(format!(
+        "On: your strokes type text. Off: they only show in this window.\n{shortcut} turns it on and off"
+    ));
     if switch.clicked() {
         app.set_output(!on);
     }

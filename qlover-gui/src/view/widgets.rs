@@ -43,6 +43,10 @@ pub(super) const TAB_FADE: f32 = 0.12;
 pub(super) const SETTINGS_SHORTCUT: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
 
+/// Shortcut that turns steno on and off, as the tray menu enables it.
+pub(super) const STENO_SHORTCUT: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND, Key::E);
+
 /// Shortcut that switches between columns and rows.
 pub(super) const LAYOUT_SHORTCUT: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND, Key::Slash);

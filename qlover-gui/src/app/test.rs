@@ -679,6 +679,20 @@ fn the_output_switch_follows_the_engine() {
     assert!(gui.worker.engine.output_enabled());
 }
 
+/// Checks that the shortcut turns steno off and on again on every system.
+#[proptest(cases = 6)]
+fn a_shortcut_turns_steno_on_and_off(#[strategy(system())] os: OperatingSystem) {
+    let dir = directory();
+    let mut gui = Gui::on(os, dir.path());
+    for on in [false, true] {
+        gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::E);
+        gui.run();
+        prop_assert_eq!(gui.worker.engine.output_enabled(), on);
+        gui.events.send(Event::OutputEnabled(on)).unwrap();
+        gui.run();
+    }
+}
+
 #[test]
 fn steno_stays_disabled_in_the_next_run() {
     let dir = directory();
@@ -2234,7 +2248,11 @@ fn a_shortcut_opens_and_closes_the_settings() {
 fn hints_show_the_symbols_of_shortcuts() {
     let dir = directory();
     let mut gui = Gui::on(OperatingSystem::Windows, dir.path());
-    for (button, hint) in [("Settings", "(Ctrl+,)"), ("Layout", "Ctrl+/ switches")] {
+    for (button, hint) in [
+        ("Settings", "(Ctrl+,)"),
+        ("Layout", "Ctrl+/ switches"),
+        ("Steno", "Ctrl+E turns"),
+    ] {
         let at = gui.harness.get_by_label(button).rect().center();
         gui.harness.hover_at(at);
         gui.harness.run_steps(60);
