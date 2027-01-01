@@ -914,7 +914,10 @@ fn portable_lines(app: &App) -> Vec<Item> {
     let other = app.other_place();
     let mut lines = vec![
         text_line(""),
-        (Line::from("Keep settings and plugins").fg(ACCENT), None),
+        (
+            Line::from("Where to keep settings and plugins").fg(ACCENT),
+            None,
+        ),
     ];
     for (choice, name, key) in [
         (false, "In my user folder", KeyCode::Up),

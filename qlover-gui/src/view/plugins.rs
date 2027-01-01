@@ -137,7 +137,7 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
 fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
     let other = app.other_place();
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
-    draw_group(ui, "Keep settings and plugins", "");
+    draw_group(ui, "Where to keep settings and plugins", "");
     let enabled = !app.is_installing();
     ui.add_enabled_ui(enabled, |ui| {
         ui.spacing_mut().interact_size.y = ROW;

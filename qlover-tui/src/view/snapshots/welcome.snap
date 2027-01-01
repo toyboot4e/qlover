@@ -12,7 +12,7 @@ source: qlover-tui/src/view/test.rs
 "│          A│  qlover-defaults has some to get started.                                │           │"
 "│         ▀▀│  u can install it later                                                  │           │"
 "│           │                                                                          │           │"
-"╰───────────│  Keep settings and plugins                                               │           │"
+"╰───────────│  Where to keep settings and plugins                                      │           │"
 "╭ Dictionari│  ● In my user folder                                                     │           │"
 "│ ● user.jso│    /settings/qlover                                                      │           │"
 "│ ● main.jso│    /data/qlover                                                          │           │"
