@@ -14,6 +14,8 @@ const waitingOpacity = 0.45;
 const textGap = 28;
 // The pixels over which a text that leaves fades out.
 const fadeDistance = 56;
+// The part of a change of scenes after which the next one covers the other.
+const coveredPart = 0.6;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const typed = [...desktop.querySelectorAll("[data-typed]")].map((element) => {
@@ -31,10 +33,29 @@ function clamp(value) {
   return Math.min(Math.max(value, 0), 1);
 }
 
-function play(scene, progress) {
-  for (const other of scenes) {
-    other.toggleAttribute("data-active", other === scene);
+// Shows a scene and, as far as it has moved on to the next one, that one above it.
+function showScenes(current, moved) {
+  const scene = scenes[current];
+  // A scene that scrolls to what the next one shows is only then replaced.
+  const fadesFrom = Number(scene.dataset.scrolls ?? 0);
+  const fade = clamp((moved - fadesFrom) / (1 - fadesFrom));
+  for (const [index, other] of scenes.entries()) {
+    const isNext = index === current + 1 && fade > 0;
+    other.toggleAttribute("data-active", index === current || isNext);
+    other.style.opacity = "";
+    if (isNext) {
+      other.style.opacity = clamp(fade / coveredPart);
+      play(other, 0);
+    }
   }
+  // It leaves once it is covered, as both would let the desktop through.
+  if (fade > coveredPart) {
+    scene.style.opacity = (1 - fade) / (1 - coveredPart);
+  }
+  scene.style.setProperty("--scrolled", clamp(moved / (fadesFrom || 1)));
+}
+
+function play(scene, progress) {
   scene.style.setProperty("--progress", progress);
   for (const part of scene.querySelectorAll("[data-from]")) {
     const { from, until = Number.POSITIVE_INFINITY } = part.dataset;
@@ -48,20 +69,13 @@ function play(scene, progress) {
 }
 
 // Scrolls from a text to the next one in the rest of a step, which goes from 0 to 1.
-function showTexts(current, rest) {
+function showTexts(current, rest, moved) {
   const distance = texts[current].offsetHeight + textGap;
-  let moved = clamp((rest - leavingPart) / (1 - leavingPart));
-  if (reducedMotion.matches) {
-    moved = 0;
-  }
   for (const [index, text] of texts.entries()) {
     let opacity = 0;
     let offset = 0;
     if (index === current) {
-      // The last text has no next one to make place for.
-      if (current < texts.length - 1) {
-        offset = -moved * distance;
-      }
+      offset = -moved * distance;
       opacity = clamp(1 + offset / fadeDistance);
     } else if (index === current + 1) {
       offset = (1 - moved) * distance;
@@ -84,14 +98,18 @@ function update() {
     progress = clamp((start - top) / (height * playedPart - (line - start)));
   }
   const playedLength = height * playedPart - (line - start);
-  showTexts(steps.indexOf(step), clamp((start - top - playedLength) / (height * (1 - playedPart))));
+  const rest = clamp((start - top - playedLength) / (height * (1 - playedPart)));
+  const current = steps.indexOf(step);
+  let moved = clamp((rest - leavingPart) / (1 - leavingPart));
+  if (reducedMotion.matches || current === steps.length - 1) {
+    moved = 0;
+  }
+  showTexts(current, rest, moved);
+  showScenes(current, moved);
   for (const bar of bars) {
     bar.toggleAttribute("data-on", bar.dataset.bar === step.dataset.step);
   }
-  play(
-    scenes.find((scene) => scene.dataset.scene === step.dataset.step),
-    progress,
-  );
+  play(scenes[current], progress);
 }
 
 let isWaiting = false;
@@ -106,13 +124,6 @@ function schedule() {
   }
 }
 
-// A link that the keyboard reaches may be in a text that does not show.
-textList.addEventListener("focusin", ({ target }) => {
-  const text = target.closest("[data-text]");
-  if (!text.hasAttribute("data-active")) {
-    steps[texts.indexOf(text)].scrollIntoView();
-  }
-});
 addEventListener("scroll", schedule, { passive: true });
 addEventListener("resize", schedule);
 reducedMotion.addEventListener("change", schedule);

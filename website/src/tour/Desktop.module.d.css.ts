@@ -13,6 +13,7 @@ declare const styles: {
   readonly raised: string;
   readonly scene: string;
   readonly screen: string;
+  readonly scrolled: string;
   readonly selected: string;
   readonly settings: string;
   readonly sidebar: string;

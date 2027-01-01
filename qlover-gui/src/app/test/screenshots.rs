@@ -462,7 +462,7 @@ fn by_platform() {
 }
 
 /// Strokes of Lapwing for "Hello, world!", the first of which writes the next word with a capital.
-const HELLO: [&str; 2] = ["H-L", "WORLD"];
+const HELLO: [&str; 4] = ["H-L", "KW-BG", "WORLD", "TP-BG"];
 
 /// Saves a picture of the window under the name of a step.
 type SaveStep<'a> = &'a mut dyn FnMut(&mut Gui, &str);
@@ -556,6 +556,6 @@ fn tour_hello() {
             gui.stroke(steno);
             save(gui, &format!("hello-{}", i + 1));
         }
-        assert!(gui.shows("world"));
+        assert!(gui.shows("4 strokes"));
     });
 }

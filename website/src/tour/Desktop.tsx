@@ -9,12 +9,19 @@ interface SceneProps {
   readonly isFirst?: boolean;
   /** The application whose name is in the menu bar. */
   readonly app: string;
+  /** The part of the change to the next scene in which this one scrolls to it, before it fades. */
+  readonly scrolls?: number;
   readonly children: ReactNode;
 }
 
-function Scene({ name, isFirst = false, app, children }: SceneProps): ReactElement {
+function Scene({ name, isFirst = false, app, scrolls, children }: SceneProps): ReactElement {
   return (
-    <div className={styles.scene} data-scene={name} data-active={flag(isFirst)}>
+    <div
+      className={styles.scene}
+      data-scene={name}
+      data-active={flag(isFirst)}
+      data-scrolls={scrolls}
+    >
       <div className={styles.menu}>
         <b>{app}</b>
         <span>File</span>
@@ -52,9 +59,9 @@ function Finder(): ReactElement {
   );
 }
 
-/** What the strokes of the pictures `hello-0` to `hello-2` have typed. */
-const typed = ["", "hello", "hello world"] as const;
-const strokeLength = 0.3;
+/** What the strokes of the pictures `hello-0` to `hello-4` have typed. */
+const typed = ["", "hello", "hello,", "hello, world", "hello, world!"] as const;
+const strokeLength = 0.2;
 
 function strokeSpan(index: number): Span {
   const from = index * strokeLength;
@@ -106,10 +113,14 @@ export function Desktop({ commands }: DesktopProps): ReactElement {
           </Part>
           <Cursor isDouble={true} />
         </Scene>
-        <Scene name="defaults" app="Qlover">
+        <Scene name="defaults" app="Qlover" scrolls={0.7}>
           <Qlover>
             <Picture name="welcome" />
-            <Picture name="installed" from={0.65} />
+            {/* What closing the message scrolls to, which the next step starts with. */}
+            <Picture name="permission" from={0.65} />
+            <Part from={0.65} className={styles.scrolled}>
+              <Picture name="installed" />
+            </Part>
           </Qlover>
           <Cursor />
         </Scene>
