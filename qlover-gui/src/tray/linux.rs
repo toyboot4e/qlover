@@ -72,6 +72,12 @@ impl Item {
     }
 }
 
+/// Returns whether the window is one of Wayland, as winit tells.
+pub(crate) fn is_wayland() -> bool {
+    let is_set = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
+    is_set("WAYLAND_DISPLAY") || is_set("WAYLAND_SOCKET")
+}
+
 /// Returns a menu item that does an action.
 fn item(label: &str, action: TrayAction) -> MenuItem<Item> {
     StandardItem {
@@ -150,10 +156,7 @@ impl ksni::Tray for Item {
 impl Tray {
     /// Adds the icon, or logs why it cannot.
     pub(crate) fn new(ctx: &egui::Context) -> Option<Self> {
-        let is_set = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
-        // As winit tells them apart.
-        let is_wayland = is_set("WAYLAND_DISPLAY") || is_set("WAYLAND_SOCKET");
-        Self::build(ctx, !is_wayland)
+        Self::build(ctx, !is_wayland())
             .inspect_err(|e| log::warn!("no tray icon: {e}"))
             .ok()
     }

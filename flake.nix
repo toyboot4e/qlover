@@ -189,15 +189,30 @@
         system:
         crateFor.${system} "qlover" "A stenography engine in Rust" (
           let
+            pkgs = pkgsFor.${system};
             libs = guiRuntimeLibsFor.${system};
+            # Wayland finds the icon of a window by the name of this file, which is the ID of the application.
+            desktopItem = pkgs.makeDesktopItem {
+              name = "qlover";
+              desktopName = "Qlover";
+              comment = "Stenography engine";
+              exec = "qlover";
+              icon = "qlover";
+              categories = [ "Utility" ];
+            };
           in
           {
             # The dynamic library is only for debug builds.
             cargoExtraArgs = "--locked -p qlover-app --no-default-features --features gui";
           }
-          // pkgsFor.${system}.lib.optionalAttrs (libs != [ ]) {
+          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            postInstall = ''
+              install -Dm644 -t $out/share/applications ${desktopItem}/share/applications/*
+              install -Dm644 ${./qlover-gui/icons/app.png} $out/share/icons/hicolor/256x256/apps/qlover.png
+              install -Dm644 ${./qlover-gui/icons/app.svg} $out/share/icons/hicolor/scalable/apps/qlover.svg
+            '';
             postFixup = ''
-              patchelf --add-rpath ${pkgsFor.${system}.lib.makeLibraryPath libs} $out/bin/qlover
+              patchelf --add-rpath ${pkgs.lib.makeLibraryPath libs} $out/bin/qlover
             '';
           }
         )

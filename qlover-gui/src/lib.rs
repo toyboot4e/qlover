@@ -1,6 +1,8 @@
 //! The GUI frontend of qlover.
 
 mod app;
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 #[cfg(target_os = "macos")]
 mod macos;
 mod startup;
@@ -160,6 +162,13 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     } else {
         viewport
     };
+    #[cfg(target_os = "linux")]
+    if tray::is_wayland()
+        && portable::dir().is_none()
+        && let Err(e) = desktop_entry::add_for_user()
+    {
+        log::warn!("taskbars may show no icon for the window: {e}");
+    }
     let startup = Startup::of_user(args);
     let options = eframe::NativeOptions {
         viewport,

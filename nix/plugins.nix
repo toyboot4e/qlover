@@ -63,5 +63,8 @@ in
       ''
         makeWrapper ${lib.getExe package} $out/bin/qlover \
           --set-default QLOVER_PLUGINS ${pkgs.linkFarm "qlover-plugins" folders}
+        if [ -d ${package}/share ]; then
+          ln -s ${package}/share $out/share
+        fi
       '';
 }

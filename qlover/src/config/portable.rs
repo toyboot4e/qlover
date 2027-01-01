@@ -55,7 +55,7 @@ fn place() -> Option<PathBuf> {
 }
 
 /// Returns the portable folder if it exists.
-pub(super) fn dir() -> Option<PathBuf> {
+pub fn dir() -> Option<PathBuf> {
     place().filter(|dir| dir.is_dir())
 }
 

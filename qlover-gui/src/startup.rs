@@ -124,7 +124,7 @@ impl Place {
 /// Returns the path in `PATH` that leads to a program, if any, or else its own.
 ///
 /// Package managers such as Nix keep each version at a path of its own, which goes away later.
-fn stable_path(program: PathBuf) -> PathBuf {
+pub(crate) fn stable_path(program: PathBuf) -> PathBuf {
     let Some((name, actual)) = program.file_name().zip(program.canonicalize().ok()) else {
         return program;
     };
@@ -163,7 +163,7 @@ fn launch_agent(command: &[String]) -> String {
 }
 
 /// Returns the desktop entry that runs a command.
-fn desktop_entry(command: &[String]) -> String {
+pub(crate) fn desktop_entry(command: &[String]) -> String {
     let quoted = |text: &String| {
         let mut quoted = String::from("\"");
         for c in text.chars() {
