@@ -36,10 +36,10 @@ const ENDINGS: Record<string, string> = {
 };
 
 const INFO_PLIST = "qlover-gui/macos/Info.plist";
-const ICON = "qlover-gui/icons/app-macos.png";
-const ICON_SIZES = ["16", "32", "128", "256", "512"];
-const RETINA = 2;
+const ICON = "qlover-gui/icons/app-macos.icns";
 const EXECUTABLE = 0o755;
+const LIBRARY = /(?<=^\t)\S+/gmu;
+const SYSTEM_LIBRARY = /^\/(?:usr\/lib|System\/Library)\//u;
 
 /** Environment variable with the folder of Windows. */
 const SYSTEM_ROOT = "SystemRoot";
@@ -123,23 +123,21 @@ async function buildApp(directory: string, ...binaries: string[]): Promise<void>
   mkdirSync(resources);
   const program = join(contents, "MacOS", "qlover");
   await run(["lipo", "-create", "-output", program, ...binaries.map((path) => resolve(path))]);
+  await checkLibraries(program);
   copyFileSync(join(ROOT, "LICENSE"), join(resources, "LICENSE"));
   const plist = readFileSync(join(ROOT, INFO_PLIST), "utf8").replaceAll("@VERSION@", version());
   writeFileSync(join(contents, "Info.plist"), plist);
-  await withFolder(async (folder) => {
-    const icons = join(folder, "qlover.iconset");
-    mkdirSync(icons);
-    const draw = (pixels: string, name: string): Promise<string> =>
-      run(["sips", "-z", pixels, pixels, join(ROOT, ICON), "--out", join(icons, name)]);
-    await Promise.all(
-      ICON_SIZES.flatMap((size) => [
-        draw(size, `icon_${size}x${size}.png`),
-        draw(String(Number(size) * RETINA), `icon_${size}x${size}@2x.png`),
-      ]),
-    );
-    await run(["iconutil", "-c", "icns", icons, "-o", join(resources, "qlover.icns")]);
-  });
+  copyFileSync(join(ROOT, ICON), join(resources, "qlover.icns"));
   console.info(app);
+}
+
+/** Checks that a program only needs libraries of macOS, as those of Nix are not on other computers. */
+async function checkLibraries(program: string): Promise<void> {
+  const libraries = (await run(["/usr/bin/otool", "-L", program])).matchAll(LIBRARY);
+  const others = [...libraries].map(([path]) => path).filter((path) => !SYSTEM_LIBRARY.test(path));
+  if (others.length > 0) {
+    throw new Error(`${program} needs ${others.join(", ")}`);
+  }
 }
 
 /**

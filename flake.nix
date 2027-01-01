@@ -225,19 +225,11 @@
                 categories = [ "Utility" ];
                 startupWMClass = "qlover";
               };
-              infoPlist = (pkgs.formats.plist { }).generate "Info.plist" {
-                CFBundleDisplayName = "Qlover";
-                CFBundleExecutable = "qlover";
-                CFBundleIconFile = "qlover";
-                CFBundleIdentifier = "io.github.toyboot4e.qlover";
-                CFBundleInfoDictionaryVersion = "6.0";
-                CFBundleName = "Qlover";
-                CFBundlePackageType = "APPL";
-                CFBundleShortVersionString = commonArgsFor.${system}.version;
-                CFBundleVersion = commonArgsFor.${system}.version;
-                LSApplicationCategoryType = "public.app-category.utilities";
-                NSHighResolutionCapable = true;
-              };
+              infoPlist = pkgs.writeText "Info.plist" (
+                builtins.replaceStrings [ "@VERSION@" ] [ commonArgsFor.${system}.version ] (
+                  builtins.readFile ./qlover-gui/macos/Info.plist
+                )
+              );
             in
             pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
               postInstall = ''
