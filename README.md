@@ -31,6 +31,15 @@ Download it from the [releases](https://github.com/toyboot4e/qlover/releases/lat
 | Windows 10 or later | `Qlover-…-windows-….zip`                  | Unpack it to a folder that you can write to                                                                        |
 | Linux               | `Qlover-…-linux-….tar.gz`, for glibc 2.36 | Unpack it to a folder that you can write to. It needs `libxkbcommon`, and `curl` to update                         |
 
+On macOS, better install it with `curl`. It then opens without Open Anyway, which macOS only asks for after a download by a browser:
+
+```sh
+url=https://github.com/toyboot4e/qlover/releases/latest/download
+version=$(curl -fsSL "$url/latest.json" | sed -n 's/.*"version": "\(.*\)".*/\1/p')
+curl -fL -o /tmp/qlover.zip "$url/Qlover-$version-macos.zip" &&
+  ditto -x -k /tmp/qlover.zip /Applications
+```
+
 Install with `cargo`:
 
 ```sh

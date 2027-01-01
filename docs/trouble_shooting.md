@@ -96,7 +96,7 @@ After `nixos-rebuild switch`, plug the device in again. For a serial port or the
 
 ## macOS does not open Qlover
 
-Qlover is signed, but not by a certificate of Apple, so macOS blocks it the first time. Open it once, then click Open Anyway in System Settings → Privacy & Security. Versions that Qlover installs itself open without that, and keep the Accessibility permission.
+Qlover is signed, but not by a certificate of Apple, so macOS blocks it the first time if a browser downloaded it. Open it once, then click Open Anyway in System Settings → Privacy & Security, or [install it with `curl`](../README.md#running). Versions that Qlover installs itself open without that, and keep the Accessibility permission.
 
 ## Wrong letters, or text left after an undo
 
