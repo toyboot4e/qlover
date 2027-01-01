@@ -1,0 +1,27 @@
+# Releasing
+
+## Once, before the first release
+
+1. Run `just release-keys`, with `gh` logged in as an administrator of the repository. It creates the key and the certificate that releases are signed by, and gives them to the environment `release` on GitHub.
+2. Back up the folder that it names. Without the keys, users have to update by hand.
+3. Commit `qlover-update/release.pub`.
+
+`gh secret list --env release` then shows `MINISIGN_KEY`, `MACOS_CERTIFICATE` and `MACOS_CERTIFICATE_PASSWORD`.
+
+## Each release
+
+1. Run `just release 0.2.0` on `main`, without uncommitted changes. It sets the version, commits and tags it.
+2. Run `git push origin main v0.2.0`. The tag starts the [release workflow](.github/workflows/release.yml).
+3. Approve its two jobs that use the keys, first to sign and then to draft the release.
+4. Check the notes and the files of the draft, then publish it as the latest release. Qlover now offers it to users.
+5. Approve the [crates workflow](.github/workflows/crates.yml), which publishing the draft starts. A version on crates.io cannot be replaced, only yanked.
+
+## The first version on crates.io
+
+The crates workflow logs in as a [trusted publisher](https://crates.io/docs/trusted-publishing), without a secret on GitHub. Only a crate that exists can have one, so publish the first version by hand, and reject the workflow for it:
+
+1. Decide on the names of the crates, which cannot change later.
+2. Create a token on crates.io that may publish new crates, and run `cargo login`.
+3. Run `cargo publish --locked --workspace` on the commit of the tag. If crates.io refuses some crates, as it limits how many new ones come at once, wait and publish those with `-p`.
+4. In the settings of each crate on crates.io, add a trusted publisher: the repository `toyboot4e/qlover`, the workflow `crates.yml` and the environment `release`.
+5. Run `cargo logout`, and revoke the token.
