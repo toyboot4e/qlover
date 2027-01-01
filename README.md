@@ -113,7 +113,7 @@ Debug builds link the large dependencies of the GUI dynamically, except on Windo
 
 Run `just release-keys` once. It creates the key and the certificate that releases are signed by, and gives them to the workflow on GitHub. Back up the folder that it names, and commit `qlover-update/release.pub`.
 
-`just release 0.2.0` commits and tags a version. Push `main` and the tag, and the [workflow](.github/workflows/release.yml) drafts a release. Qlover offers it to users once you publish the draft as the latest release.
+`just release 0.2.0` commits and tags a version. Push `main` and the tag, and the [workflow](.github/workflows/release.yml) builds it. Approve its two jobs that use the keys, first to sign and then to draft the release. Qlover offers it to users once you publish the draft as the latest release.
 
 ## License
 

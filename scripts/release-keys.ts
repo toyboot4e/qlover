@@ -20,6 +20,7 @@ const PRIVATE_FILE = 0o600;
 const DAYS = "10950";
 const PASSWORD_BYTES = 24;
 const ENVIRONMENT = "release";
+const TAGS = "v*";
 
 const CONFIG_HOME = "XDG_CONFIG_HOME";
 const CONFIG = env[CONFIG_HOME] ?? join(homedir(), ".config");
@@ -42,11 +43,34 @@ async function main(): Promise<void> {
   if (process.argv.includes("--local")) {
     return;
   }
-  await run(["gh", "api", "--method", "PUT", `repos/{owner}/{repo}/environments/${ENVIRONMENT}`]);
+  await protectEnvironment();
   await send("MINISIGN_KEY", readFileSync(KEY, "utf8"));
   await send("MACOS_CERTIFICATE", readFileSync(CERTIFICATE).toString("base64"));
   await send("MACOS_CERTIFICATE_PASSWORD", readFileSync(PASSWORD, "utf8"));
   console.info("The workflow has them. Commit qlover-update/release.pub.");
+}
+
+/** Lets only jobs for the tags of releases read the keys, each once the user of `gh` approves it. */
+async function protectEnvironment(): Promise<void> {
+  const environment = `repos/{owner}/{repo}/environments/${ENVIRONMENT}`;
+  const policies = `${environment}/deployment-branch-policies`;
+  const user = (await run(["gh", "api", "user", "--jq", ".id"], "stdout")).trim();
+  const fields = [
+    "reviewers[][type]=User",
+    `reviewers[][id]=${user}`,
+    // The one who pushes the tag is also the one who approves.
+    "prevent_self_review=false",
+    "deployment_branch_policy[protected_branches]=false",
+    "deployment_branch_policy[custom_branch_policies]=true",
+  ];
+  const typed = fields.flatMap((field) => ["-F", field]);
+  await run(["gh", "api", "--method", "PUT", environment, ...typed]);
+  const names = '.branch_policies[] | select(.type == "tag") | .name';
+  const found = await run(["gh", "api", policies, "--jq", names], "stdout");
+  if (!found.split("\n").includes(TAGS)) {
+    const policy = ["-f", `name=${TAGS}`, "-f", "type=tag"];
+    await run(["gh", "api", "--method", "POST", policies, ...policy]);
+  }
 }
 
 async function createCertificate(): Promise<void> {
