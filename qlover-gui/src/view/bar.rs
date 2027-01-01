@@ -21,7 +21,7 @@ use super::{
         BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, TAB_FADE,
         button_text_width, capitalized, check_row, choice_name, choice_row_with_space, draw_items,
         draw_link, from_right, hide_frames, is_macos, paint_card_tab, palette, profile_label,
-        profile_systems, set_label, show_frames, soft_control, tab_padding,
+        profile_systems, set_label, shortcut_text, show_frames, soft_control, tab_padding,
     },
 };
 use crate::app::{App, SettingsPage};
@@ -236,7 +236,7 @@ fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Respon
         paint_card_tab(ui, behind, area);
     }
     let does = if open { "Close" } else { "Show" };
-    let shortcut = ui.ctx().format_shortcut(&SETTINGS_SHORTCUT);
+    let shortcut = shortcut_text(ui.ctx(), &SETTINGS_SHORTCUT);
     let button = button.on_hover_text(format!("{does} the settings ({shortcut})"));
     if button.clicked() {
         app.show_settings = !open;
@@ -285,7 +285,7 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
             }
         });
     });
-    let shortcut = ui.ctx().format_shortcut(&LAYOUT_SHORTCUT);
+    let shortcut = shortcut_text(ui.ctx(), &LAYOUT_SHORTCUT);
     button.on_hover_text(format!(
         "Pick the layout\n{shortcut} switches between columns and rows"
     ))

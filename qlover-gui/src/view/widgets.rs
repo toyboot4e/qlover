@@ -47,6 +47,16 @@ pub(super) const SETTINGS_SHORTCUT: KeyboardShortcut =
 pub(super) const LAYOUT_SHORTCUT: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND, Key::Slash);
 
+/// Returns a shortcut as the keyboard shows it, such as `Ctrl+,`, where egui names the key `Comma`.
+pub(super) fn shortcut_text(ctx: &egui::Context, shortcut: &KeyboardShortcut) -> String {
+    let text = ctx.format_shortcut(shortcut);
+    let key = shortcut.logical_key;
+    match text.strip_suffix(key.name()) {
+        Some(modifiers) => format!("{modifiers}{}", key.symbol_or_name()),
+        None => text,
+    }
+}
+
 /// Returns the colors of the theme in use.
 pub(super) fn palette(ui: &Ui) -> Palette {
     Palette::of(ui.visuals())

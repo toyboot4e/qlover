@@ -2229,6 +2229,19 @@ fn a_shortcut_opens_and_closes_the_settings() {
     }
 }
 
+/// Checks that the hints show the keys as the keyboard does.
+#[test]
+fn hints_show_the_symbols_of_shortcuts() {
+    let dir = directory();
+    let mut gui = Gui::on(OperatingSystem::Windows, dir.path());
+    for (button, hint) in [("Settings", "(Ctrl+,)"), ("Layout", "Ctrl+/ switches")] {
+        let at = gui.harness.get_by_label(button).rect().center();
+        gui.harness.hover_at(at);
+        gui.harness.run_steps(60);
+        assert!(gui.shows(hint), "{button}");
+    }
+}
+
 #[test]
 fn a_profile_is_copied_then_removed_once_confirmed() {
     let dir = directory();

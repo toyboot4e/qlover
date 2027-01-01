@@ -11,7 +11,7 @@ use super::{
     widgets::{
         ActionButton, LongText, ROW, ROW_GAP, button_text_width, check_row, draw_items,
         field_margin, fixed_area, focus_came, focus_field, framed_field, from_right, naming_end,
-        palette, set_label, show_frames, split_row,
+        palette, set_label, shortcut_text, show_frames, split_row,
     },
 };
 use crate::app::{App, DictionaryAction, EMPTY, LogTab, NamedDictionary, NamingEnd, Reading};
@@ -611,7 +611,7 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
     }
     for (label, shortcut, redo) in buttons {
         let edit = app.next_edit(redo);
-        let shortcut = ui.ctx().format_shortcut(&shortcut);
+        let shortcut = shortcut_text(ui.ctx(), &shortcut);
         let hint = format!("{label} ({shortcut}): {}", edit.unwrap_or_default());
         let disabled = if app.loading().is_some() {
             WHILE_READING.to_owned()
