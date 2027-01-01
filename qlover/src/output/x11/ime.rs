@@ -82,7 +82,8 @@ impl Field {
 
     /// Checks that the field comes to show a text.
     fn expect(&mut self, expected: &str) {
-        self.shows(expected);
+        // The input method starts a process for the first code point, which is slow in an emulator.
+        let _ = (0..10).any(|_| self.shows(expected));
         assert_eq!(self.last, expected);
     }
 

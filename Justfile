@@ -167,6 +167,14 @@ mutants-fix since="":
 e2e *args:
     cargo nextest run --run-ignored only {{ args }}
 
+# Runs the end-to-end tests of the output on Linux in Docker, as the `e2e` check of Nix does in a virtual machine.
+e2e-linux:
+    docker run --rm --privileged --network=host \
+        --volume {{ quote(justfile_directory()) }}:/src:ro --volume qlover-nix:/nix \
+        nixos/nix:2.36.1 sh -c ' \
+            git config --global --add safe.directory "*" \
+            && nix --extra-experimental-features "nix-command flakes" run "git+file:///src#e2e"'
+
 # Tests a plugged-in Uni v4 with the Javelin firmware, without touching it. Quit qlover first.
 test-uni-v4-javelin *args:
     cargo nextest run -p qlover --test device --run-ignored only --ignore-default-filter -j 1 -E 'not test(by_hand)' {{ args }}

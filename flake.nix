@@ -140,6 +140,51 @@
         package
       );
 
+      # Only the tests read these, so that changes of them do not rebuild the packages.
+      testSrcFor = forAllSystems (
+        system:
+        nixpkgs.lib.fileset.toSource {
+          root = ./.;
+          fileset = nixpkgs.lib.fileset.unions [
+            (nixpkgs.lib.fileset.fromSource commonArgsFor.${system}.src)
+            ./docs
+            ./qlover/src/output/x11/ime.py
+            ./schema
+          ];
+        }
+      );
+
+      e2eFor = nixpkgs.lib.genAttrs [ "aarch64-linux" "x86_64-linux" ] (
+        system:
+        let
+          craneLib = craneLibFor.${system};
+          args = commonArgsFor.${system} // {
+            pname = "qlover-tests";
+            CARGO_PROFILE = "dev";
+            cargoExtraArgs = "--locked -p qlover";
+          };
+          tests = craneLib.mkCargoDerivation (
+            args
+            // {
+              src = testSrcFor.${system};
+              cargoArtifacts = craneLib.buildDepsOnly args;
+              nativeBuildInputs = [ pkgsFor.${system}.jq ];
+              buildPhaseCargoCommand = ''
+                cargo test --locked -p qlover --lib --no-run --message-format json-render-diagnostics > messages
+              '';
+              installPhaseCommand = ''
+                install -D "$(jq -r 'select(.executable != null).executable' messages)" $out/bin/qlover-tests
+              '';
+              doInstallCargoArtifacts = false;
+            }
+          );
+        in
+        import ./nix/e2e {
+          pkgs = pkgsFor.${system};
+          inherit tests;
+        }
+      );
+
       qloverFor = forAllSystems (
         system:
         crateFor.${system} "qlover" "A stenography engine in Rust" (
@@ -159,15 +204,19 @@
       );
     in
     {
-      packages = forAllSystems (system: {
-        default = self.packages.${system}.qlover;
-        qlover = qloverFor.${system};
-        qlover-tui = crateFor.${system} "qlover-tui" "A stenography engine in Rust, without the GUI" { };
-        qlover-gui = self.packages.${system}.qlover;
-        with-defaults = self.packages.${system}.qlover.withPlugins { inherit qlover-defaults; };
-        tui-with-defaults = self.packages.${system}.qlover-tui.withPlugins { inherit qlover-defaults; };
-        treefmt = treefmtFor.${system};
-      });
+      packages = forAllSystems (
+        system:
+        {
+          default = self.packages.${system}.qlover;
+          qlover = qloverFor.${system};
+          qlover-tui = crateFor.${system} "qlover-tui" "A stenography engine in Rust, without the GUI" { };
+          qlover-gui = self.packages.${system}.qlover;
+          with-defaults = self.packages.${system}.qlover.withPlugins { inherit qlover-defaults; };
+          tui-with-defaults = self.packages.${system}.qlover-tui.withPlugins { inherit qlover-defaults; };
+          treefmt = treefmtFor.${system};
+        }
+        // nixpkgs.lib.optionalAttrs (e2eFor ? ${system}) { e2e = e2eFor.${system}; }
+      );
 
       apps = forAllSystems (system: {
         default = {
@@ -256,15 +305,7 @@
           withFastProfile =
             package: package.overrideAttrs (fastProfile // { cargoArtifacts = packageArtifacts; });
           qlover-tui = withFastProfile self.packages.${system}.qlover-tui;
-          # Only the tests read these, so that changes of them do not rebuild the packages.
-          testSrc = nixpkgs.lib.fileset.toSource {
-            root = ./.;
-            fileset = nixpkgs.lib.fileset.unions [
-              (nixpkgs.lib.fileset.fromSource args.src)
-              ./docs
-              ./schema
-            ];
-          };
+          testSrc = testSrcFor.${system};
         in
         {
           inherit qlover-tui;
@@ -299,6 +340,16 @@
           );
           doctest = craneLib.cargoDocTest args;
           doc = craneLib.cargoDoc (args // { cargoDocExtraArgs = "--no-deps --document-private-items"; });
+        }
+        // nixpkgs.lib.optionalAttrs (e2eFor ? ${system}) {
+          e2e = pkgsFor.${system}.testers.runNixOSTest {
+            name = "qlover-e2e";
+            nodes.machine.boot.kernelModules = [ "uinput" ];
+            testScript = ''
+              machine.wait_for_unit("multi-user.target")
+              machine.succeed("${nixpkgs.lib.getExe e2eFor.${system}} >&2")
+            '';
+          };
         }
       );
     };
