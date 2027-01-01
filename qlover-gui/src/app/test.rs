@@ -1842,7 +1842,7 @@ fn the_welcome_lets_the_user_choose_where_the_settings_are() {
         .start_in(dir.path())
         .unwrap();
     gui.run();
-    assert!(gui.shows("Starts with new settings, and keeps the old"));
+    assert!(gui.shows("Starts with new settings"));
     gui.click(PORTABLE);
     assert_eq!(gui.app().session.config().dir(), place(true));
     assert_eq!(fs::read_to_string(&path).unwrap(), settings);

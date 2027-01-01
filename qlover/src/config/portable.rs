@@ -113,7 +113,7 @@ pub struct OtherPlace {
 pub fn other_place(choice: Option<bool>, config: &Config) -> OtherPlace {
     let has_settings = config.path().exists();
     let (available, note) = match choice {
-        Some(false) if has_settings => (true, Some("Starts with new settings, and keeps the old")),
+        Some(false) if has_settings => (true, Some("Starts with new settings")),
         Some(true) if has_settings => (false, Some("Your settings are in the portable folder")),
         Some(_) => (true, None),
         None if Config::default_path().as_deref() != Some(config.path()) => {

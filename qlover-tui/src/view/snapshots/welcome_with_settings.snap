@@ -17,7 +17,7 @@ source: qlover-tui/src/view/test.rs
 "│ ● user.jso│    /data/qlover                                                          │           │"
 "│ ● main.jso│  ○ Next to Qlover (portable)                                             │           │"
 "╰───────────│    /program/qlover-data                                                  │           │"
-"╭ Suggestion│    Starts with new settings, and keeps the old                           │           │"
+"╭ Suggestion│    Starts with new settings                                              │           │"
 "│ outlines o│                                                                          │           │"
 "│           ╰─────────────────── enter: install it  ↑↓: choose the place  esc: dismiss ╯           │"
 "│                                         ││                                                       │"
