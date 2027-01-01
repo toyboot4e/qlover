@@ -1488,7 +1488,7 @@ fn a_user_interface_names_each_setting_and_its_value() {
             "Capitalize the first word: off",
             "Attach the first word: off",
             "Strokes to undo: 100",
-            "Delay after each key (ms): 0",
+            "Delay after each key (ms): 20",
             "Log strokes to a file: off",
             "Log translations to a file: off",
         ]

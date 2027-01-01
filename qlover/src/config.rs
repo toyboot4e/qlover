@@ -566,7 +566,7 @@ impl Default for Profile {
             start_capitalized: false,
             start_attached: false,
             undo_levels: const { NonZeroUsize::new(UNDO_LEVELS).unwrap() },
-            key_delay_ms: 0,
+            key_delay_ms: 20,
             keyboard_layout: None,
             unicode_input: false,
             log_strokes: false,

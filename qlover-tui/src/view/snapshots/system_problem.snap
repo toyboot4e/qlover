@@ -18,7 +18,7 @@ source: qlover-tui/src/view/test.rs
 "│ ● none  not fou│  Capitalize the first word         off                                   │                │"
 "╰────────────────│  Attach the first word             off                                   │                │"
 "╭ Suggestions ───│  Strokes to undo                   100                                   │                │"
-"│ outlines of you│  Delay after each key (ms)         0                                     │                │"
+"│ outlines of you│  Delay after each key (ms)         20                                    │                │"
 "│                │  Log strokes to a file             off                                   │                │"
 "│                │  Log translations to a file        off                                   │                │"
 "│                │                                                                          │                │"

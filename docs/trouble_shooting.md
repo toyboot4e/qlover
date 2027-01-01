@@ -56,9 +56,9 @@ For the keyboards in `/dev/input` and for serial ports, the command adds you to 
 
 ## Wrong letters, or text left after an undo
 
-Some applications, such as Notepad on Windows 11, lose keys that come too fast. Have Qlover wait after each key, by `Delay after each key (ms)` in the settings or in the configuration file:
+Some applications, such as Notepad on Windows 11, lose keys that come too fast, so Qlover waits 20 ms after each key. Have it wait longer, or type faster with a shorter wait, by `Delay after each key (ms)` in the settings or in the configuration file:
 
 ```toml
 [profiles.default]
-key_delay_ms = 20
+key_delay_ms = 30
 ```
