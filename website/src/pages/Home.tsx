@@ -65,6 +65,8 @@ export function Home(): ReactElement {
     <Layout title={undefined} description={site.tagline} path="/">
       {/* biome-ignore lint/performance/noSyncScripts: a later script shows this page first */}
       <script src="/platform.js" />
+      {/* At the top of the page, so that it does not scroll. */}
+      <span id="macos" />
       <Platforms path="/" />
       <div className={styles.tour}>
         <div className={styles.stage}>

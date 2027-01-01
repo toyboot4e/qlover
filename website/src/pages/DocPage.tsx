@@ -18,6 +18,9 @@ export function DocPage({ doc, docs, content }: DocPageProps): ReactElement {
       <div className={styles.docs}>
         <nav className={styles.nav} aria-label="Docs">
           <ul>
+            <li>
+              <a href="/">Getting started</a>
+            </li>
             {docs.map((other) => (
               <li key={other.slug}>
                 <a
