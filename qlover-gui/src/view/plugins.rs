@@ -9,7 +9,7 @@ use eframe::egui::{self, RichText, TextEdit, Ui};
 use qlover::config::{
     ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, SystemSource,
     plugin::{OptionalSource, Plugin, child::CommandError},
-    portable::PORTABLE_DIR,
+    portable::{self, PORTABLE_DIR},
     shorten_home,
 };
 
@@ -125,21 +125,15 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws where to keep the settings and plugins if the user can choose, or else where the plugins
-/// are.
+/// Draws where to keep the settings and plugins, and why the user cannot choose if so.
 fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
-    let Some(portable) = app.portable_choice() else {
-        let dirs = app.session.config().plugins_dirs();
-        if let Some(PluginsDir::User(dir)) = dirs.iter().find(|d| matches!(d, PluginsDir::User(_)))
-        {
-            let text = RichText::new(format!("Plugins go to {}", shorten_home(dir))).weak();
-            LongText::new(ui, "plugins folder", text).show(ui);
-        }
-        return;
-    };
+    let free = app.portable_choice();
+    let config = app.session.config();
+    let portable = free.unwrap_or_else(|| portable::has(config));
+    let why_fixed = free.is_none().then(|| portable::why_fixed(config));
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
     draw_group(ui, "Keep settings and plugins", "");
-    let enabled = !app.is_installing();
+    let enabled = free.is_some() && !app.is_installing();
     ui.add_enabled_ui(enabled, |ui| {
         ui.spacing_mut().interact_size.y = ROW;
         let in_portable = format!("In {PORTABLE_DIR} beside the program, to carry them together");
@@ -158,16 +152,21 @@ fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
             let folders = (app.portable_folders)(choice);
             let folders = folders.iter().map(|dir| shorten_home(dir));
             let folders = RichText::new(folders.collect::<Vec<_>>().join(" and ")).weak();
+            // A row is as tall as a button otherwise.
+            let row_height = std::mem::replace(&mut ui.spacing_mut().interact_size.y, 0.0);
             ui.horizontal(|ui| {
                 let spacing = ui.spacing();
                 let indent = CARD_MARGIN + spacing.icon_width + spacing.icon_spacing;
                 ui.spacing_mut().item_spacing.x = 0.0;
-                ui.spacing_mut().interact_size.y = 0.0;
                 ui.add_space(indent);
                 LongText::new(ui, ("folders", choice), folders).show(ui);
             });
+            ui.spacing_mut().interact_size.y = row_height;
         }
     });
+    if let Some(why) = why_fixed {
+        ui.weak(why);
+    }
     ui.spacing_mut().item_spacing.y = gap;
     ui.add_space(gap);
 }

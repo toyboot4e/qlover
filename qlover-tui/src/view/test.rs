@@ -211,6 +211,13 @@ fn plugins_match_their_golden_files() {
     press(&mut app, KeyCode::Char('a'));
     assert_screen!("install_plugin", &app, 100, 24);
     app.window = Some(Window::Welcome);
+    app.portable_folders = |portable| match portable {
+        true => vec!["/program/qlover-data".into()],
+        false => vec!["/settings/qlover".into(), "/data/qlover".into()],
+    };
+    assert_screen!("welcome_without_a_choice", &app, 100, 24);
+    std::fs::remove_file(dir.path().join("config.toml")).unwrap();
+    app.portable = Some(false);
     assert_screen!("welcome", &app, 100, 24);
 }
 

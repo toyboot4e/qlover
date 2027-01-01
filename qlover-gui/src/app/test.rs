@@ -1798,8 +1798,13 @@ fn the_welcome_lets_the_user_choose_where_the_settings_are() {
     }
     fs::remove_file(&path).unwrap();
     gui.run();
-    assert!(!gui.shows(PORTABLE));
-    assert!(gui.shows("Plugins go to "));
+    assert!(gui.shows("Qlover was started with another configuration"));
+    gui.click(PORTABLE);
+    assert_eq!(
+        gui.app().session.config().dir(),
+        dir.path(),
+        "it is disabled"
+    );
     let app = gui.harness.state_mut();
     app.portable = Some(false);
     app.portable_folders = |portable| match portable {
@@ -1807,7 +1812,7 @@ fn the_welcome_lets_the_user_choose_where_the_settings_are() {
         false => vec!["/settings/qlover".into(), "/data/qlover".into()],
     };
     gui.run();
-    assert!(!gui.shows("Plugins go to "));
+    assert!(!gui.shows("Qlover was started with another configuration"));
     assert!(gui.shows("/program/qlover-data"));
     assert!(gui.shows("/settings/qlover and /data/qlover"));
 
@@ -1829,11 +1834,11 @@ fn the_welcome_lets_the_user_choose_where_the_settings_are() {
         assert!(gui.shows("Welcome to Qlover"));
     }
 
-    fs::write(&path, "").unwrap();
+    fs::write(&path, "[profiles.default]\nsystem = \"none\"\n").unwrap();
     let dir = dir.path().to_owned();
     gui.harness.state_mut().session.start_in(&dir).unwrap();
     gui.run();
-    assert!(!gui.shows(PORTABLE));
+    assert!(gui.shows("Your settings are saved already, and would stay behind"));
 }
 
 /// Checks that the state of the application goes into the folder that the welcome creates and out

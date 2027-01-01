@@ -7,7 +7,8 @@ use jiff::civil::Time;
 use qlover::{
     EntryField,
     config::{
-        DEFAULT_PLUGIN, DEFAULT_PROFILE, DictionaryConfig, Setting, SystemSource, shorten_home,
+        DEFAULT_PLUGIN, DEFAULT_PROFILE, DictionaryConfig, Setting, SystemSource, portable,
+        shorten_home,
     },
     input::{self, DeviceRow, DeviceState, Health},
     model::{
@@ -908,6 +909,38 @@ fn enter(what: &'static str) -> Hint {
     ("enter", what, Target::Key(KeyCode::Enter))
 }
 
+/// Returns the lines of the places to keep the settings and plugins, and why the user cannot choose
+/// if so.
+fn portable_lines(app: &App) -> Vec<Item> {
+    let free = app.portable_choice();
+    let config = app.session.config();
+    let portable = free.unwrap_or_else(|| portable::has(config));
+    let mut lines = vec![
+        text_line(""),
+        (Line::from("Keep settings and plugins").fg(ACCENT), None),
+    ];
+    for (choice, name, key) in [
+        (false, "In my user folder", KeyCode::Up),
+        (true, "Next to Qlover (portable)", KeyCode::Down),
+    ] {
+        let target = free.map(|_| Target::Key(key));
+        let mark = if choice == portable { "●" } else { "○" };
+        let line = Line::from(format!("{mark} {name}"));
+        let line = if free.is_some() { line } else { line.dim() };
+        lines.push((line, target));
+        for folder in (app.portable_folders)(choice) {
+            let folder = shorten_home(&folder);
+            let parts = split(&folder, NOTE_WIDTH);
+            let indented = parts.map(|part| (Line::from(format!("  {part}")).dim(), target));
+            lines.extend(indented);
+        }
+    }
+    if free.is_none() {
+        lines.push(text_line(portable::why_fixed(config)));
+    }
+    lines
+}
+
 /// Returns the hint of a letter.
 fn letter(key: &'static str, c: char, what: &'static str) -> Hint {
     (key, what, Target::Key(KeyCode::Char(c)))
@@ -1103,7 +1136,7 @@ fn window_content(app: &App, window: &Window) -> Content {
             ("Uninstall plugin", lines, vec![enter("uninstall"), BACK])
         }
         Window::Welcome => {
-            let lines = vec![
+            let mut lines = vec![
                 (
                     Line::from("Qlover needs a steno system to translate strokes."),
                     None,
@@ -1114,7 +1147,13 @@ fn window_content(app: &App, window: &Window) -> Content {
                 ),
                 text_line("u can install it later"),
             ];
-            let hints = vec![enter("install it"), ("esc", "dismiss", CLOSE.2)];
+            lines.extend(portable_lines(app));
+            let mut hints = vec![enter("install it")];
+            if let Some(portable) = app.portable_choice() {
+                let key = if portable { KeyCode::Up } else { KeyCode::Down };
+                hints.push(("↑↓", "choose the place", Target::Key(key)));
+            }
+            hints.push(("esc", "dismiss", CLOSE.2));
             ("Welcome to Qlover", lines, hints)
         }
         Window::PickKey { list, selected } => {

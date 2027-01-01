@@ -19,7 +19,7 @@ qlover-data/
   state.toml # whether steno is on and the welcome was dismissed
 ```
 
-The GUI offers to create it at the first start, if it can write there. To make Qlover portable later, create the folder and move `config.toml`, the dictionaries, `systems` and `plugins` into it. Dictionaries in the folder are written to `config.toml` by relative paths, so they are found wherever it goes. On macOS, the folder is next to the application if the program is in one. `--config` and `--config-dir` still pick another configuration.
+The welcome at the first start of the GUI and the TUI offers to create it, if Qlover can write there. To make Qlover portable later, create the folder and move `config.toml`, the dictionaries, `systems` and `plugins` into it. Dictionaries in the folder are written to `config.toml` by relative paths, so they are found wherever it goes. On macOS, the folder is next to the application if the program is in one. `--config` and `--config-dir` still pick another configuration.
 
 ## Fields
 

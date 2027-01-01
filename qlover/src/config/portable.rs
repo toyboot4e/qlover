@@ -98,6 +98,17 @@ pub fn choice(config: &Config) -> Option<bool> {
     (is_portable || is_writable(place.parent()?)).then_some(is_portable)
 }
 
+/// Returns why a new user without a [`choice`] has none.
+pub fn why_fixed(config: &Config) -> &'static str {
+    if config.path().exists() {
+        "Your settings are saved already, and would stay behind"
+    } else if Config::default_path().as_deref() != Some(config.path()) {
+        "Qlover was started with another configuration"
+    } else {
+        "Qlover cannot write next to its program"
+    }
+}
+
 /// Creates the portable folder, or removes it, and returns the directory of the configuration from
 /// then on.
 ///

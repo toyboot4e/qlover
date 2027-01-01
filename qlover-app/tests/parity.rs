@@ -43,10 +43,6 @@ const ONLY_GUI: &[(&str, &str)] = &[
         "show_app",
         "the settings of the application are about the window",
     ),
-    (
-        "start_in",
-        "the welcome of the GUI can make Qlover portable, which `qlover-data` beside the program does too",
-    ),
     ("system_path", "the GUI shows files in the file manager"),
 ];
 

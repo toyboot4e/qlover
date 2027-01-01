@@ -1671,3 +1671,36 @@ fn the_welcome_installs_the_first_system_until_it_is_dismissed() {
     assert_eq!(app.window, None);
     assert_eq!(start().window, None);
 }
+
+/// Checks that a new user can keep the settings next to the program and go back, unless settings
+/// are saved already.
+#[test]
+fn the_welcome_lets_the_user_choose_where_the_settings_are() {
+    let dir = directory();
+    let mut app = app(dir.path());
+    app.window = Some(Window::Welcome);
+    app.portable = Some(false);
+    app.switch_portable = |_| panic!("the settings would stay behind");
+    press(&mut app, KeyCode::Down);
+    assert_eq!(app.portable_choice(), None);
+
+    fs::remove_file(dir.path().join("config.toml")).unwrap();
+    press(&mut app, KeyCode::Up);
+    assert_eq!(app.portable, Some(false), "it is so already");
+    app.switch_portable = |_| Err(io::ErrorKind::PermissionDenied.into());
+    press(&mut app, KeyCode::Down);
+    assert!(app.problem.is_some());
+    assert_eq!(app.portable, Some(false));
+    assert_eq!(app.session.config().dir(), dir.path());
+
+    // Neither folder exists, as for a new user.
+    let place = |portable| std::env::temp_dir().join(format!("qlover-no-such-folder-{portable}"));
+    app.switch_portable =
+        |portable| Ok(std::env::temp_dir().join(format!("qlover-no-such-folder-{portable}")));
+    for (key, portable) in [(KeyCode::Down, true), (KeyCode::Up, false)] {
+        press(&mut app, key);
+        assert_eq!(app.portable, Some(portable));
+        assert_eq!(app.session.config().dir(), place(portable));
+        assert_eq!(app.window, Some(Window::Welcome));
+    }
+}

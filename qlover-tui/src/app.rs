@@ -5,6 +5,7 @@ pub(crate) mod test;
 
 use std::{
     collections::VecDeque,
+    io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
@@ -17,12 +18,13 @@ use qlover::{
     Engine, EngineCommand, EngineRequest, EntryField,
     cli::Args,
     config::{
-        ConfigError, DEFAULT_PLUGIN_URL, DictionaryConfig, DictionarySource, Setting, Setup,
-        SpacePlacement, SystemSource,
+        Config, ConfigError, DEFAULT_PLUGIN_URL, DictionaryConfig, DictionarySource, Setting,
+        Setup, SpacePlacement, SystemSource,
         plugin::{
             PluginCommand,
             child::{self, CommandError, RunCommand},
         },
+        portable,
     },
     hidapi::HidApi,
     input::{
@@ -428,7 +430,7 @@ pub(crate) enum Window {
     },
     /// Asks to confirm uninstalling the plugin of a folder.
     UninstallPlugin(PathBuf),
-    /// Offers a new user to install the first system.
+    /// Offers a new user to install the first system, and to choose where everything is kept.
     Welcome,
     /// Asks for a dictionary to add.
     AddDictionary {
@@ -580,6 +582,14 @@ pub(crate) struct App {
     pub run_plugin_command: RunCommand,
     /// Returns the folder for the plugin of a URL if something is there. Tests replace it.
     pub taken_dir: fn(&str) -> Option<PathBuf>,
+    /// Whether qlover is portable, or `None` if a new user cannot choose.
+    pub portable: Option<bool>,
+    /// Makes qlover portable or not, and returns the configuration directory from then on. Tests
+    /// replace it.
+    pub switch_portable: fn(bool) -> io::Result<PathBuf>,
+    /// Returns the folders that qlover keeps everything in if it is portable or not. Tests replace
+    /// it.
+    pub portable_folders: fn(bool) -> Vec<PathBuf>,
     /// Whether the user quit.
     pub quit: bool,
 }
@@ -617,6 +627,9 @@ impl App {
             running: None,
             run_plugin_command: child::run_command,
             taken_dir: PluginCommand::taken_dir,
+            portable: None,
+            switch_portable: portable::switch,
+            portable_folders: portable::folders,
             quit: false,
         }
     }
@@ -1083,10 +1096,15 @@ impl App {
                 let name = folder_name(dir);
                 self.run_on_plugins("uninstall", name, None);
             }
-            Window::Welcome if code == KeyCode::Enter => {
-                self.run_on_plugins("install", DEFAULT_PLUGIN_URL.to_owned(), None);
-            }
-            Window::ReplacePlugin { .. } | Window::UninstallPlugin(_) | Window::Welcome => {}
+            Window::Welcome => match code {
+                KeyCode::Enter => {
+                    self.run_on_plugins("install", DEFAULT_PLUGIN_URL.to_owned(), None);
+                }
+                KeyCode::Up | KeyCode::Char('k') => self.set_portable(false),
+                KeyCode::Down | KeyCode::Char('j') => self.set_portable(true),
+                _ => {}
+            },
+            Window::ReplacePlugin { .. } | Window::UninstallPlugin(_) => {}
             Window::PickKey { list, selected } => {
                 let choices = list.choices();
                 match code {
@@ -1299,7 +1317,42 @@ impl App {
     pub(crate) fn welcome(&mut self) {
         let is_dismissed = self.state.as_ref().is_some_and(AppState::welcome_dismissed);
         if !is_dismissed && self.session.needs_default_plugin() {
+            self.portable = portable::choice(self.session.config());
             self.open(Window::Welcome);
+        }
+    }
+
+    /// Returns whether qlover is portable, if the welcome lets the user choose. Settings that are
+    /// saved already would stay behind.
+    pub(crate) fn portable_choice(&self) -> Option<bool> {
+        self.portable
+            .filter(|_| !self.session.config().path().exists())
+    }
+
+    /// Keeps the settings and plugins next to the program, or in the folders of the user, if the
+    /// welcome lets the user choose.
+    fn set_portable(&mut self, portable: bool) {
+        // A plugin may be on its way into the other folder.
+        if self.running.is_some() || self.portable_choice().is_none_or(|is| is == portable) {
+            return;
+        }
+        let dir = match (self.switch_portable)(portable) {
+            Ok(dir) => dir,
+            Err(e) => return self.fail("place of the settings not changed", e),
+        };
+        self.portable = Some(portable);
+        if let (Some(state), Some(path)) = (&mut self.state, Config::default_state_path())
+            && let Err(e) = state.move_to(path)
+        {
+            self.fail("state not saved", e);
+        }
+        match self.session.start_in(&dir) {
+            Ok((update, problems)) => {
+                self.reload(Ok(update), "configuration");
+                self.report(problems);
+                self.open(Window::Welcome);
+            }
+            Err(e) => self.reload(Err(e), "configuration"),
         }
     }
 
