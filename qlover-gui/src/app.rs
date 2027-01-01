@@ -25,7 +25,7 @@ use qlover::{
             PluginCommand,
             child::{self, CommandError, RunCommand},
         },
-        portable,
+        portable::{self, OtherPlace},
     },
     input::{self, ConnectError, DeviceStatus, Health, Machine},
     model::{
@@ -1237,11 +1237,9 @@ impl App {
         }
     }
 
-    /// Returns whether qlover is portable, if the welcome lets the user choose. Settings that are
-    /// saved already would stay behind.
-    pub(crate) fn portable_choice(&self) -> Option<bool> {
-        self.portable
-            .filter(|_| !self.session.config().path().exists())
+    /// Returns the place to keep the settings and plugins that is not in use.
+    pub(crate) fn other_place(&self) -> OtherPlace {
+        portable::other_place(self.portable, self.session.config())
     }
 
     /// Keeps the settings and plugins next to the program, or in the folders of the user.

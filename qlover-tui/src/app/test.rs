@@ -1672,21 +1672,19 @@ fn the_welcome_installs_the_first_system_until_it_is_dismissed() {
     assert_eq!(start().window, None);
 }
 
-/// Checks that a new user can keep the settings next to the program and go back, unless settings
-/// are saved already.
+/// Checks that a new user can keep the settings next to the program and go back, but does not
+/// leave a portable folder that has settings.
 #[test]
 fn the_welcome_lets_the_user_choose_where_the_settings_are() {
     let dir = directory();
     let mut app = app(dir.path());
     app.window = Some(Window::Welcome);
-    app.portable = Some(false);
-    app.switch_portable = |_| panic!("the settings would stay behind");
+    app.switch_portable = |_| panic!("there is no switching");
     press(&mut app, KeyCode::Down);
-    assert_eq!(app.portable_choice(), None);
-
-    fs::remove_file(dir.path().join("config.toml")).unwrap();
+    app.portable = Some(true);
     press(&mut app, KeyCode::Up);
-    assert_eq!(app.portable, Some(false), "it is so already");
+    app.portable = Some(false);
+    press(&mut app, KeyCode::Up);
     app.switch_portable = |_| Err(io::ErrorKind::PermissionDenied.into());
     press(&mut app, KeyCode::Down);
     assert!(app.problem.is_some());

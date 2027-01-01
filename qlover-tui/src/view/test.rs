@@ -216,8 +216,16 @@ fn plugins_match_their_golden_files() {
         false => vec!["/settings/qlover".into(), "/data/qlover".into()],
     };
     assert_screen!("welcome_without_a_choice", &app, 100, 24);
-    std::fs::remove_file(dir.path().join("config.toml")).unwrap();
+    app.portable = Some(true);
+    assert_screen!(
+        "welcome_with_settings_in_the_portable_folder",
+        &app,
+        100,
+        24
+    );
     app.portable = Some(false);
+    assert_screen!("welcome_with_settings", &app, 100, 24);
+    std::fs::remove_file(dir.path().join("config.toml")).unwrap();
     assert_screen!("welcome", &app, 100, 24);
 }
 

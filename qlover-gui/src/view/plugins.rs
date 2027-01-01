@@ -9,7 +9,7 @@ use eframe::egui::{self, RichText, TextEdit, Ui};
 use qlover::config::{
     ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, SystemSource,
     plugin::{OptionalSource, Plugin, child::CommandError},
-    portable::{self, PORTABLE_DIR},
+    portable::PORTABLE_DIR,
     shorten_home,
 };
 
@@ -125,15 +125,12 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws where to keep the settings and plugins, and why the user cannot choose if so.
+/// Draws where to keep the settings and plugins, and what to know about the place not in use.
 fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
-    let free = app.portable_choice();
-    let config = app.session.config();
-    let portable = free.unwrap_or_else(|| portable::has(config));
-    let why_fixed = free.is_none().then(|| portable::why_fixed(config));
+    let other = app.other_place();
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
     draw_group(ui, "Keep settings and plugins", "");
-    let enabled = free.is_some() && !app.is_installing();
+    let enabled = !app.is_installing();
     ui.add_enabled_ui(enabled, |ui| {
         ui.spacing_mut().interact_size.y = ROW;
         let in_portable = format!("In {PORTABLE_DIR} beside the program, to carry them together");
@@ -145,28 +142,34 @@ fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
             ),
             (true, "Next to Qlover (portable)", in_portable.as_str()),
         ] {
-            let row = choice_row(ui, choice == portable, text).on_hover_text(hint);
-            if row.clicked() && choice != portable {
-                app.set_portable(choice);
-            }
-            let folders = (app.portable_folders)(choice);
-            let folders = folders.iter().map(|dir| shorten_home(dir));
-            let folders = RichText::new(folders.collect::<Vec<_>>().join(" and ")).weak();
-            // A row is as tall as a button otherwise.
-            let row_height = std::mem::replace(&mut ui.spacing_mut().interact_size.y, 0.0);
-            ui.horizontal(|ui| {
-                let spacing = ui.spacing();
-                let indent = CARD_MARGIN + spacing.icon_width + spacing.icon_spacing;
-                ui.spacing_mut().item_spacing.x = 0.0;
-                ui.add_space(indent);
-                LongText::new(ui, ("folders", choice), folders).show(ui);
+            ui.scope(|ui| {
+                let is_other = choice == other.portable;
+                if is_other && !other.available {
+                    ui.disable();
+                }
+                let row = choice_row(ui, !is_other, text).on_hover_text(hint);
+                if row.clicked() && is_other {
+                    app.set_portable(choice);
+                }
+                let folders = (app.portable_folders)(choice);
+                let folders = folders.iter().map(|dir| shorten_home(dir));
+                let folders = folders.collect::<Vec<_>>().join(" and ");
+                let note = other.note.filter(|_| is_other).map(str::to_owned);
+                // A row is as tall as a button otherwise.
+                ui.spacing_mut().interact_size.y = 0.0;
+                for (i, line) in [folders].into_iter().chain(note).enumerate() {
+                    ui.horizontal(|ui| {
+                        let spacing = ui.spacing();
+                        let indent = CARD_MARGIN + spacing.icon_width + spacing.icon_spacing;
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.add_space(indent);
+                        LongText::new(ui, ("place", choice, i), RichText::new(line).weak())
+                            .show(ui);
+                    });
+                }
             });
-            ui.spacing_mut().interact_size.y = row_height;
         }
     });
-    if let Some(why) = why_fixed {
-        ui.weak(why);
-    }
     ui.spacing_mut().item_spacing.y = gap;
     ui.add_space(gap);
 }

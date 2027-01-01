@@ -7,8 +7,7 @@ use jiff::civil::Time;
 use qlover::{
     EntryField,
     config::{
-        DEFAULT_PLUGIN, DEFAULT_PROFILE, DictionaryConfig, Setting, SystemSource, portable,
-        shorten_home,
+        DEFAULT_PLUGIN, DEFAULT_PROFILE, DictionaryConfig, Setting, SystemSource, shorten_home,
     },
     input::{self, DeviceRow, DeviceState, Health},
     model::{
@@ -909,12 +908,10 @@ fn enter(what: &'static str) -> Hint {
     ("enter", what, Target::Key(KeyCode::Enter))
 }
 
-/// Returns the lines of the places to keep the settings and plugins, and why the user cannot choose
-/// if so.
+/// Returns the lines of the places to keep the settings and plugins, and what to know about the one
+/// not in use.
 fn portable_lines(app: &App) -> Vec<Item> {
-    let free = app.portable_choice();
-    let config = app.session.config();
-    let portable = free.unwrap_or_else(|| portable::has(config));
+    let other = app.other_place();
     let mut lines = vec![
         text_line(""),
         (Line::from("Keep settings and plugins").fg(ACCENT), None),
@@ -923,20 +920,20 @@ fn portable_lines(app: &App) -> Vec<Item> {
         (false, "In my user folder", KeyCode::Up),
         (true, "Next to Qlover (portable)", KeyCode::Down),
     ] {
-        let target = free.map(|_| Target::Key(key));
-        let mark = if choice == portable { "●" } else { "○" };
+        let is_other = choice == other.portable;
+        let can_pick = !is_other || other.available;
+        let target = can_pick.then_some(Target::Key(key));
+        let mark = if is_other { "○" } else { "●" };
         let line = Line::from(format!("{mark} {name}"));
-        let line = if free.is_some() { line } else { line.dim() };
-        lines.push((line, target));
-        for folder in (app.portable_folders)(choice) {
-            let folder = shorten_home(&folder);
-            let parts = split(&folder, NOTE_WIDTH);
+        lines.push((if can_pick { line } else { line.dim() }, target));
+        let folders = (app.portable_folders)(choice);
+        let folders = folders.iter().map(|folder| shorten_home(folder));
+        let note = other.note.filter(|_| is_other).map(str::to_owned);
+        for text in folders.chain(note) {
+            let parts = split(&text, NOTE_WIDTH);
             let indented = parts.map(|part| (Line::from(format!("  {part}")).dim(), target));
             lines.extend(indented);
         }
-    }
-    if free.is_none() {
-        lines.push(text_line(portable::why_fixed(config)));
     }
     lines
 }
@@ -1149,8 +1146,13 @@ fn window_content(app: &App, window: &Window) -> Content {
             ];
             lines.extend(portable_lines(app));
             let mut hints = vec![enter("install it")];
-            if let Some(portable) = app.portable_choice() {
-                let key = if portable { KeyCode::Up } else { KeyCode::Down };
+            let other = app.other_place();
+            if other.available {
+                let key = if other.portable {
+                    KeyCode::Down
+                } else {
+                    KeyCode::Up
+                };
                 hints.push(("↑↓", "choose the place", Target::Key(key)));
             }
             hints.push(("esc", "dismiss", CLOSE.2));

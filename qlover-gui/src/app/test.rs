@@ -1783,8 +1783,8 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     assert!(!gui.shows("qlover-defaults is installed"));
 }
 
-/// Checks that a new user can keep the settings next to the program and go back, unless settings
-/// are saved already. The computer may have the default plugin already.
+/// Checks that a new user can keep the settings next to the program and go back, but does not leave
+/// a portable folder that has settings. The computer may have the default plugin already.
 #[test]
 fn the_welcome_lets_the_user_choose_where_the_settings_are() {
     const PORTABLE: &str = "Next to Qlover (portable)";
@@ -1834,11 +1834,28 @@ fn the_welcome_lets_the_user_choose_where_the_settings_are() {
         assert!(gui.shows("Welcome to Qlover"));
     }
 
-    fs::write(&path, "[profiles.default]\nsystem = \"none\"\n").unwrap();
-    let dir = dir.path().to_owned();
-    gui.harness.state_mut().session.start_in(&dir).unwrap();
+    let settings = "[profiles.default]\nsystem = \"none\"\n";
+    fs::write(&path, settings).unwrap();
+    gui.harness
+        .state_mut()
+        .session
+        .start_in(dir.path())
+        .unwrap();
     gui.run();
-    assert!(gui.shows("You already have a config.toml, which Qlover does not move"));
+    assert!(gui.shows("Starts with new settings, and keeps the old"));
+    gui.click(PORTABLE);
+    assert_eq!(gui.app().session.config().dir(), place(true));
+    assert_eq!(fs::read_to_string(&path).unwrap(), settings);
+
+    gui.harness
+        .state_mut()
+        .session
+        .start_in(dir.path())
+        .unwrap();
+    gui.run();
+    assert!(gui.shows("Your settings are in the portable folder"));
+    gui.click("In my user folder");
+    assert_eq!(gui.app().portable, Some(true));
 }
 
 /// Checks that the state of the application goes into the folder that the welcome creates and out

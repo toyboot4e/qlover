@@ -98,14 +98,33 @@ pub fn choice(config: &Config) -> Option<bool> {
     (is_portable || is_writable(place.parent()?)).then_some(is_portable)
 }
 
-/// Returns why a new user without a [`choice`] has none.
-pub fn why_fixed(config: &Config) -> &'static str {
-    if config.path().exists() {
-        "You already have a config.toml, which Qlover does not move"
-    } else if Config::default_path().as_deref() != Some(config.path()) {
-        "Qlover was started with another configuration"
-    } else {
-        "Qlover cannot write next to its program"
+/// Place to keep the settings and plugins that is not in use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OtherPlace {
+    /// Whether qlover is portable there.
+    pub portable: bool,
+    /// Whether the user can switch to it.
+    pub available: bool,
+    /// What to know before switching, or why that is not possible.
+    pub note: Option<&'static str>,
+}
+
+/// Returns the place that is not in use, given the [`choice`] of the user.
+pub fn other_place(choice: Option<bool>, config: &Config) -> OtherPlace {
+    let has_settings = config.path().exists();
+    let (available, note) = match choice {
+        Some(false) if has_settings => (true, Some("Starts with new settings, and keeps the old")),
+        Some(true) if has_settings => (false, Some("Your settings are in the portable folder")),
+        Some(_) => (true, None),
+        None if Config::default_path().as_deref() != Some(config.path()) => {
+            (false, Some("Qlover was started with another configuration"))
+        }
+        None => (false, Some("Qlover cannot write next to its program")),
+    };
+    OtherPlace {
+        portable: !choice.unwrap_or_else(|| dir().is_some()),
+        available,
+        note,
     }
 }
 

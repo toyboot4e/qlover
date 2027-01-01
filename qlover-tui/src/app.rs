@@ -24,7 +24,7 @@ use qlover::{
             PluginCommand,
             child::{self, CommandError, RunCommand},
         },
-        portable,
+        portable::{self, OtherPlace},
     },
     hidapi::HidApi,
     input::{
@@ -1322,18 +1322,17 @@ impl App {
         }
     }
 
-    /// Returns whether qlover is portable, if the welcome lets the user choose. Settings that are
-    /// saved already would stay behind.
-    pub(crate) fn portable_choice(&self) -> Option<bool> {
-        self.portable
-            .filter(|_| !self.session.config().path().exists())
+    /// Returns the place to keep the settings and plugins that is not in use.
+    pub(crate) fn other_place(&self) -> OtherPlace {
+        portable::other_place(self.portable, self.session.config())
     }
 
     /// Keeps the settings and plugins next to the program, or in the folders of the user, if the
     /// welcome lets the user choose.
     fn set_portable(&mut self, portable: bool) {
         // A plugin may be on its way into the other folder.
-        if self.running.is_some() || self.portable_choice().is_none_or(|is| is == portable) {
+        let other = self.other_place();
+        if self.running.is_some() || !other.available || other.portable != portable {
             return;
         }
         let dir = match (self.switch_portable)(portable) {
