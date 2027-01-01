@@ -1,4 +1,8 @@
 # For Windows
+[settings]
+# Rust is that of `rust-toolchain.toml`.
+idiomatic_version_file_enable_tools = ["rust"]
+
 [tools]
 actionlint = { version = "latest", os = ["windows"] }
 ast-grep = { version = "latest", os = ["windows"] }

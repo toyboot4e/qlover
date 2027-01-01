@@ -6,9 +6,9 @@ on:
     - cron: "47 3 * * 1"
   push:
     branches: [main]
-    paths: [mise.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
+    paths: [mise.toml, rust-toolchain.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
   pull_request:
-    paths: [mise.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
+    paths: [mise.toml, rust-toolchain.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
   workflow_dispatch:
 
 permissions:
@@ -30,9 +30,12 @@ jobs:
         with:
           # The cache would keep old versions of the tools.
           cache: false
-      # CI runs the tests on Windows. `cargo nextest` would install the Rust toolchain.
+      # CI runs the tests on Windows.
       - run: |
           just --list
           hk validate
-          cargo-nextest nextest --version
+          cargo --version
+          cargo clippy --version
+          cargo fmt --version
+          cargo nextest --version
         shell: bash

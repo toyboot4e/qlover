@@ -64,9 +64,9 @@ The GUI and the TUI change the settings and save them to `config.toml`, where ev
 
 On macOS and Linux, install [Nix](https://nixos.org/download) and [nix-direnv](https://github.com/nix-community/nix-direnv), and run `direnv allow` in this repository. The shell then has all tools whenever you are in it. On Windows:
 
-1. Install the [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with C++, [rustup](https://rustup.rs) and [Git for Windows](https://gitforwindows.org).
+1. Install the [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with C++, and [Git for Windows](https://gitforwindows.org).
 2. [Install mise](https://mise.jdx.dev/installing-mise.html#windows), and [activate it](https://mise.jdx.dev/shell-setup.html) in Git Bash. The recipes of `just` need its `sh`.
-3. Run `mise trust` and `mise install` in this repository.
+3. Run `mise trust` and `mise install` in this repository. It also installs Rust, through [rustup](https://rustup.rs).
 
 [`mise.toml`](mise.toml) has neither treefmt nor nixfmt, so do not install the commit hook of hk on Windows.
 
