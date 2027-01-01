@@ -32,6 +32,9 @@ use crate::app::{App, SettingsPage};
 /// Note beside the heading of settings that do nothing for Gemini PR, which names the others.
 pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards only";
 
+/// Size of the icon of Qlover.
+const ICON: f32 = 48.0;
+
 /// Page of the source code.
 const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";
 
@@ -304,7 +307,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         if matches!(setting(on), AppSetting::KeepRunning(_)) {
             check = check.on_hover_ui(|ui| {
                 ui.horizontal(|ui| {
-                    draw_icon(ui);
+                    draw_icon(ui, ICON);
                     ui.label(if is_macos(ui.ctx()) {
                         "Look for this icon in the menu bar, at the top right of the screen"
                     } else {
@@ -368,7 +371,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     let (space, _) = ui.allocate_exact_size(size, Sense::hover());
     draw_card_line(ui, space.with_max_y(space.center().y));
     ui.horizontal(|ui| {
-        draw_icon(ui);
+        draw_icon(ui, ICON);
         ui.weak(Args::TITLE);
         draw_link(ui, "GitHub", REPOSITORY);
     });

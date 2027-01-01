@@ -13,6 +13,7 @@ use qlover::config::{
     shorten_home,
 };
 
+use super::icon::{draw_check, draw_icon};
 use super::widgets::{
     ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row,
     collapsing_row, confirm, draw_error, draw_field_row, draw_group, draw_link, draw_section,
@@ -22,6 +23,12 @@ use crate::app::{App, InstallFailure, Installed, SourceChange};
 
 /// Why the buttons of the plugins are disabled while one is installed or updated.
 const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
+
+/// Size of the icon beside the title of the welcome.
+const WELCOME_ICON: f32 = 32.0;
+
+/// Size of the check mark beside the title once the plugin of the welcome is installed.
+const INSTALLED_CHECK: f32 = 20.0;
 
 /// Most optional sources of a plugin that show without opening their list.
 const OPEN_SOURCES: usize = 8;
@@ -89,6 +96,7 @@ fn draw_git_advice(ui: &mut Ui) {
 pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
+            draw_icon(ui, WELCOME_ICON);
             ui.label(card_title(ui, "Welcome to Qlover"));
             let dismiss =
                 ActionButton::new("Dismiss").hint("Settings > Plugins can install it later");
@@ -181,6 +189,9 @@ pub(super) fn draw_welcome_end(app: &mut App, ui: &mut Ui) {
     };
     card(ui, |ui| {
         ui.horizontal(|ui| {
+            if installed.problem.is_none() {
+                draw_check(ui, INSTALLED_CHECK);
+            }
             let title = format!("{} is installed", installed.name);
             ui.label(card_title(ui, &title).color(palette(ui).good));
             if from_right(ui, |ui| ui.button("Close").clicked()) {

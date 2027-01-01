@@ -10,7 +10,7 @@ use super::widgets::{CARD_MARGIN, palette};
 /// Bird of the icon in one color, without its shield.
 const MARK: &[u8] = include_bytes!("../../icons/mark.png");
 
-/// Icon in its colors, at twice the size that it is drawn at.
+/// Icon in its colors, at twice the largest size that it is drawn at.
 const ABOUT: &[u8] = include_bytes!("../../icons/about.png");
 
 /// Size of the mark next to the shorter side of the window.
@@ -47,9 +47,21 @@ pub(super) fn mark(ui: &Ui, area: Rect) -> egui::Shape {
     egui::Shape::image(texture(ui, "mark", MARK).id(), place, whole, color)
 }
 
-/// Draws the icon in its colors.
-pub(super) fn draw_icon(ui: &mut Ui) {
+/// Draws the icon in its colors with a side of `size`.
+pub(super) fn draw_icon(ui: &mut Ui, size: f32) {
     let icon = texture(ui, "about", ABOUT);
     let image = egui::Image::new(&icon).tint(Color32::WHITE);
-    ui.add(image.fit_to_exact_size(egui::Vec2::splat(icon.resolution_vec2().x / 2.0)));
+    ui.add(image.fit_to_exact_size(egui::Vec2::splat(size)));
+}
+
+/// Draws a check mark on a disc with a diameter of `size`, which tells that something is done.
+pub(super) fn draw_check(ui: &mut Ui, size: f32) {
+    let (area, _) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::hover());
+    let colors = palette(ui);
+    ui.painter()
+        .circle_filled(area.center(), size / 2.0, colors.good);
+    let points = [(0.28, 0.52), (0.44, 0.67), (0.73, 0.36)];
+    let points = points.map(|(x, y)| area.min + size * egui::vec2(x, y));
+    let stroke = egui::Stroke::new(size * 0.11, colors.card);
+    ui.painter().add(egui::Shape::line(points.to_vec(), stroke));
 }
