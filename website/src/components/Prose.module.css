@@ -1,6 +1,6 @@
 .prose {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 
   & h1 {
     margin-top: 0;
