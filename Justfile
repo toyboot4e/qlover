@@ -122,13 +122,27 @@ schema:
 many-tests *args:
     PROPTEST_CASES=10000 cargo nextest run {{ args }}
 
+# Options that skip what this system does not compile or test. `.cargo/mutants.toml` has the other excludes.
+[private]
+mutants_excludes := (if os() == "macos" { "" } else { not_macos }) + (if os() == "linux" { "" } else { not_linux }) + (if os() == "windows" { on_windows } else { "" })
+
+[private]
+not_macos := "-e 'qlover/src/output/macos.rs' -e 'qlover/src/output/macos/**' -e 'qlover/src/permission/macos.rs' -e 'qlover-gui/src/macos.rs' "
+
+[private]
+not_linux := "-e 'qlover/src/output/x11.rs' -E 'src/permission[.]rs.*(is_denied|serial_port)' -E 'plover_hid/device[.]rs.*&&.* in denied' -E 'output/layout[.]rs.*delete ! in is_used' "
+
+# The tests of serial ports need pseudo terminals.
+[private]
+on_windows := "-e 'qlover/src/input/gemini_pr/device.rs' "
+
 # Looks for untested code with cargo-mutants, skipping what the tests caught in earlier runs.
 mutants *args:
-    cargo mutants --iterate {{ args }}
+    cargo mutants {{ mutants_excludes }} --iterate {{ args }}
 
 # Looks for untested code again, with what the tests caught in earlier runs.
 mutants-fresh *args:
-    cargo mutants {{ args }}
+    cargo mutants {{ mutants_excludes }} {{ args }}
 
 # Checks mutants of `main` in what changed since the last run, in `all` code, or since a commit.
 mutants-main since="":
@@ -152,7 +166,7 @@ mutants-main since="":
     fi
     echo "mutants of $commit since $base"
     status=0
-    cargo mutants "${options[@]}" || status=$?
+    cargo mutants {{ mutants_excludes }} "${options[@]}" || status=$?
     # Missed mutants and timeouts end with 2 and 3. Other failures leave code unchecked.
     case $status in
         0 | 2 | 3) [ -n "$since" ] && [ "$since" != all ] || git update-ref "$last" "$commit" ;;

@@ -1,8 +1,9 @@
+# cargo-mutants ignores `cfg`. `mutants_excludes` in the `Justfile` adds the code that only other systems compile.
 exclude_globs = [
-    # Other platforms do not compile these backends, and only the ignored end-to-end tests run them.
+    # Only the ignored end-to-end tests run these backends.
     "qlover/src/output/uinput.rs",
+    "qlover/src/output/uinput/**",
     "qlover/src/output/windows.rs",
-    "qlover/src/output/x11.rs",
     "qlover/src/input/keyboard/{linux,macos,windows}.rs",
     # The tests never start the frontends, which open devices and take over the screen.
     "qlover-gui/src/lib.rs",
@@ -10,6 +11,14 @@ exclude_globs = [
     "qlover-app/src/main.rs",
 ]
 exclude_re = [
+    # These need an X11 server, and only the ignored end-to-end tests have one.
+    "output/x11\\.rs.*X11(Error|Output)",
+    # What these do depends on the session, the permissions and the home directory of the user.
+    "src/output\\.rs.*(is_x11_session|new_linux|new_x11|new_uinput)",
+    "src/permission\\.rs.*missing_for_(output|keyboard)",
+    "startup\\.rs.*Place::of_user",
+    # The tests never write to the registry.
+    "startup\\.rs.*registry::",
     # Only Windows needs the guard.
     "gemini_pr/device\\.rs.*cfg!\\(windows\\) with false",
     # What these return depends on what is plugged in.
