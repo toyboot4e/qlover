@@ -116,6 +116,16 @@
     animation: click 0.4s ease-out 0.15s;
   }
 
+  &[data-undone]::before,
+  &.double[data-undone]::after {
+    animation: unclick 0.4s ease-in;
+    visibility: visible;
+  }
+
+  &.double[data-undone]::before {
+    animation-delay: 0.15s;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     display: none;
   }
@@ -130,5 +140,18 @@
   to {
     opacity: 0;
     transform: scale(1);
+  }
+}
+
+/* Not the reverse of `click`, as an animation of the same name would not start again. */
+@keyframes unclick {
+  from {
+    opacity: 0;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0.6;
+    transform: scale(0.2);
   }
 }

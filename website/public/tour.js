@@ -63,7 +63,14 @@ function play(scene, progress) {
   scene.style.setProperty("--progress", progress);
   for (const part of scene.querySelectorAll("[data-from]")) {
     const { from, until = Number.POSITIVE_INFINITY } = part.dataset;
-    part.toggleAttribute("data-on", progress >= Number(from) && progress < Number(until));
+    const isOn = progress >= Number(from) && progress < Number(until);
+    if (isOn) {
+      part.removeAttribute("data-undone");
+    } else if (part.hasAttribute("data-on") && scene.hasAttribute("data-active")) {
+      // Scrolling back plays the reverse of what turned it on.
+      part.toggleAttribute("data-undone", progress < Number(from));
+    }
+    part.toggleAttribute("data-on", isOn);
   }
   for (const { text, shown, rest, end } of typed.filter((item) => item.scene === scene)) {
     const length = Math.round(clamp(progress / end) * text.length);
@@ -216,4 +223,8 @@ for (const type of ["wheel", "touchstart", "pointerdown"]) {
 addEventListener("scroll", schedule, { passive: true });
 addEventListener("resize", schedule);
 reducedMotion.addEventListener("change", schedule);
+// Every scene starts from its beginning, without playing back to it in view.
+for (const scene of scenes.slice(1)) {
+  play(scene, 0);
+}
 update();
