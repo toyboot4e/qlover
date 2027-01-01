@@ -44,15 +44,17 @@ fn draw(keys: &[BoardKey], highlighted: usize) {
     println!();
 }
 
-/// Waits until someone presses keys and releases them all, and returns their bits.
-fn pressed(link: &DeviceLink) -> u64 {
+/// Waits until someone presses keys and releases them all, and returns their bits, or `None` if the
+/// keyboard disconnects.
+fn pressed(link: &DeviceLink) -> Option<u64> {
     let start = Instant::now();
     let mut pressed = 0;
     loop {
         for event in link.try_iter() {
             match event {
-                DeviceEvent::Keys(keys) if keys.0 == 0 && pressed != 0 => return pressed,
+                DeviceEvent::Keys(keys) if keys.0 == 0 && pressed != 0 => return Some(pressed),
                 DeviceEvent::Keys(keys) => pressed |= keys.0,
+                DeviceEvent::Disconnected => return None,
                 event => panic!("{event:?}"),
             }
         }
@@ -92,7 +94,8 @@ fn by_hand_each_key_works() {
         );
         println!("If it does not work, press another one {ATTEMPTS} times.");
         let works = (0..ATTEMPTS).any(|_| {
-            let right = shown.button(pressed(&link)) == Some(i);
+            let pressed = pressed(&link).expect("the keyboard disconnected");
+            let right = shown.button(pressed) == Some(i);
             if !right {
                 println!("That was another key.");
             }
@@ -118,7 +121,19 @@ fn by_hand_a_replugged_keyboard_connects_again() {
         thread::sleep(Duration::from_millis(10));
     }
     println!("Plug it in again.");
-    let (_device, link) = plugged_in(&mut hid);
-    println!("Press any key.");
-    assert_ne!(pressed(&link), 0);
+    let start = Instant::now();
+    loop {
+        let (device, link) = plugged_in(&mut hid);
+        println!("Press any key.");
+        if pressed(&link).is_some() {
+            break;
+        }
+        // The contacts of a plug can bounce, which connects the keyboard more than once.
+        device.forget();
+        assert!(
+            start.elapsed() < PATIENCE,
+            "the keyboard keeps disconnecting"
+        );
+        println!("The keyboard disconnected. Waiting for it again.");
+    }
 }
