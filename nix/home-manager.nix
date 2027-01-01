@@ -41,7 +41,8 @@ in
       example.profiles.default.system = "qlover-defaults/lapwing";
       description = ''
         Contents of `config.toml`. The GUI and the TUI cannot save their settings if this is set, as the file is then
-        read-only.
+        read-only. To let them save, leave this out, or link a file of yours to `config.toml` with
+        `config.lib.file.mkOutOfStoreSymlink` instead.
       '';
     };
   };

@@ -41,6 +41,18 @@ With the GUI, it has a desktop entry with the icon. It sets `$QLOVER_PLUGINS`, u
 
 `programs.qlover.package` picks another package. `programs.qlover.settings` writes `config.toml`, with the fields of [config.md](config.md). The file is then read-only, so the GUI and the TUI cannot save settings. Leave it out to change them there.
 
+To keep a `config.toml` that they can save in your dotfiles, leave `settings` out and link the file from outside the Nix store:
+
+```nix
+{ config, ... }:
+{
+  xdg.configFile."qlover/config.toml".source =
+    config.lib.file.mkOutOfStoreSymlink "/path/to/dotfiles/qlover/config.toml";
+}
+```
+
+The path has to be absolute and a string, as a Nix path is copied to the store.
+
 ## Other plugins
 
 A plugin is any folder with a `plugin.toml`, such as `./my-plugin` or a flake input as above, and needs no Nix code of its own. Nix fetches the commits in its `[sources]`. A package of a plugin works too, but has to come with its sources.
