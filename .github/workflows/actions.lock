@@ -20,7 +20,6 @@ workflows:
     '.github/workflows/mise.yml':
         - 'actions/checkout@v7.0.1'
         - 'jdx/mise-action@v5.6.2'
-        - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/nix.yml':
         - 'actions/checkout@v7.0.1'
         - 'cachix/install-nix-action@v32.1.1'

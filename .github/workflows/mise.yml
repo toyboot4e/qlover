@@ -6,9 +6,9 @@ on:
     - cron: "47 3 * * 1"
   push:
     branches: [main]
-    paths: [mise.toml, Justfile, .github/workflows/mise.yml]
+    paths: [mise.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
   pull_request:
-    paths: [mise.toml, Justfile, .github/workflows/mise.yml]
+    paths: [mise.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
   workflow_dispatch:
 
 permissions:
@@ -21,17 +21,18 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2.9.3
       - uses: jdx/mise-action@v5.6.2
         with:
           # The cache would keep old versions of the tools.
           cache: false
-      # `bash` has the `sh` that the Justfile needs in its path.
-      - run: just test
+      # CI runs the tests on Windows. `cargo nextest` would install the Rust toolchain.
+      - run: |
+          just --list
+          hk validate
+          cargo-nextest nextest --version
         shell: bash
