@@ -101,7 +101,7 @@ pub fn choice(config: &Config) -> Option<bool> {
 /// Returns why a new user without a [`choice`] has none.
 pub fn why_fixed(config: &Config) -> &'static str {
     if config.path().exists() {
-        "Your settings are saved already, and would stay behind"
+        "You already have a config.toml, which Qlover does not move"
     } else if Config::default_path().as_deref() != Some(config.path()) {
         "Qlover was started with another configuration"
     } else {

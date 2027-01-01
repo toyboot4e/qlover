@@ -1838,7 +1838,7 @@ fn the_welcome_lets_the_user_choose_where_the_settings_are() {
     let dir = dir.path().to_owned();
     gui.harness.state_mut().session.start_in(&dir).unwrap();
     gui.run();
-    assert!(gui.shows("Your settings are saved already, and would stay behind"));
+    assert!(gui.shows("You already have a config.toml, which Qlover does not move"));
 }
 
 /// Checks that the state of the application goes into the folder that the welcome creates and out

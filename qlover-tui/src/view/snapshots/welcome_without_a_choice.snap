@@ -17,7 +17,7 @@ source: qlover-tui/src/view/test.rs
 "│ ● user.jso│    /data/qlover                                                          │           │"
 "│ ● main.jso│  ○ Next to Qlover (portable)                                             │           │"
 "╰───────────│    /program/qlover-data                                                  │           │"
-"╭ Suggestion│  Your settings are saved already, and would stay behind                  │           │"
+"╭ Suggestion│  You already have a config.toml, which Qlover does not move              │           │"
 "│ outlines o│                                                                          │           │"
 "│           ╰───────────────────────────────────────── enter: install it  esc: dismiss ╯           │"
 "│                                         ││                                                       │"
