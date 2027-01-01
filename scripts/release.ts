@@ -80,12 +80,13 @@ function checkVersion(tag = `v${version()}`): void {
   console.info(version());
 }
 
+/** Has no version, so that a link to the file of the latest release stays the same. */
 function fileName(platform: string): string {
   const ending = ENDINGS[platform];
   if (ending === undefined) {
     throw new Error(`${platform} is none of ${Object.keys(ENDINGS).join(", ")}`);
   }
-  return `Qlover-${version()}-${platform}.${ending}`;
+  return `Qlover-${platform}.${ending}`;
 }
 
 /** Packs a program for Linux in a folder, and one for Windows without, as Explorer adds one. */

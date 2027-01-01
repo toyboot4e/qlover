@@ -28,16 +28,15 @@ Download it from the [releases](https://github.com/toyboot4e/qlover/releases/lat
 
 | Platform            | File                                      | To install                                                                                                         |
 |---------------------|-------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
-| macOS 11 or later   | `Qlover-…-macos.zip`                      | Move `Qlover.app` to the Applications folder, then [allow it](docs/trouble_shooting.md#macos-does-not-open-qlover) |
-| Windows 10 or later | `Qlover-…-windows-….zip`                  | Unpack it to a folder that you can write to                                                                        |
-| Linux               | `Qlover-…-linux-….tar.gz`, for glibc 2.36 | Unpack it to a folder that you can write to. It needs `libxkbcommon`, and `curl` to update                         |
+| macOS 11 or later   | `Qlover-macos.zip`                        | Move `Qlover.app` to the Applications folder, then [allow it](docs/trouble_shooting.md#macos-does-not-open-qlover) |
+| Windows 10 or later | `Qlover-windows-….zip`                    | Unpack it to a folder that you can write to                                                                        |
+| Linux               | `Qlover-linux-….tar.gz`, for glibc 2.36   | Unpack it to a folder that you can write to. It needs `libxkbcommon`, and `curl` to update                         |
 
 On macOS, better install it with `curl`. It then opens without Open Anyway, which macOS only asks for after a download by a browser:
 
 ```sh
-url=https://github.com/toyboot4e/qlover/releases/latest/download
-version=$(curl -fsSL "$url/latest.json" | sed -n 's/.*"version": "\(.*\)".*/\1/p')
-curl -fL -o /tmp/qlover.zip "$url/Qlover-$version-macos.zip" &&
+curl -fL -o /tmp/qlover.zip \
+  https://github.com/toyboot4e/qlover/releases/latest/download/Qlover-macos.zip &&
   ditto -x -k /tmp/qlover.zip /Applications
 ```
 
