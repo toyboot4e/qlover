@@ -55,16 +55,22 @@
   }
 }
 
-/* Keeps its place while hidden, so that the desktop stays where it is. */
+/* Keeps its height while empty, so that the desktop stays where it is. */
 .bar {
+  position: relative;
   height: 5.5rem;
-  transition:
-    opacity 0.25s,
-    visibility 0.25s;
 
-  &:not([data-on]) {
-    opacity: 0;
-    visibility: hidden;
+  & > * {
+    position: absolute;
+    inset: 0;
+    transition:
+      opacity 0.25s,
+      visibility 0.25s;
+
+    &:not([data-on]) {
+      opacity: 0;
+      visibility: hidden;
+    }
   }
 
   & pre {

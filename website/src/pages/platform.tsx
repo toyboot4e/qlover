@@ -35,10 +35,10 @@ function AddSystems(): ReactElement {
 function PickSystem(): ReactElement {
   return (
     <>
-      <h2>Pick Lapwing</h2>
+      <h2>Select your system</h2>
       <p>
-        It is in Settings → Profiles → System. No Plover HID keyboard? Turn on yours at the top of
-        the window.
+        In Settings → Profiles → System, such as Lapwing. No Plover HID keyboard? Turn on yours at
+        the top of the window.
       </p>
       <p>
         Then <a href="/docs/configuration/">add your dictionaries</a>.

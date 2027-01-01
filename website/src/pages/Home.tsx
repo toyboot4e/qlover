@@ -25,7 +25,7 @@ const steps: readonly Step[] = [
     title: "Open",
     text: (
       <>
-        <p>In Applications.</p>
+        <p>In Applications, or with the command below the desktop.</p>
         <p>
           <small>
             Downloaded with a browser? Click Open Anyway in System Settings → Privacy &amp;
@@ -47,8 +47,13 @@ const steps: readonly Step[] = [
   { scene: "permission", title: "Let it type", text: <p>Allow Qlover in Accessibility.</p> },
   {
     scene: "system",
-    title: "Pick Lapwing",
-    text: <p>No Plover HID keyboard? Turn on yours at the top.</p>,
+    title: "Select your system",
+    text: (
+      <>
+        <p>Such as Lapwing.</p>
+        <p>No Plover HID keyboard? Turn on yours at the top.</p>
+      </>
+    ),
   },
   {
     scene: "hello",
@@ -68,8 +73,13 @@ export function Home(): ReactElement {
       <div className={styles.tour}>
         <div className={styles.stage}>
           <Desktop commands={macos} />
-          <div className={styles.bar} data-bar="download" data-on="">
-            <CodeBlock lines={macos} />
+          <div className={styles.bar}>
+            <div data-bar="download" data-on="">
+              <CodeBlock lines={macos} />
+            </div>
+            <div data-bar="open">
+              <CodeBlock lines={["open /Applications/Qlover.app"]} />
+            </div>
           </div>
         </div>
         <ol className={styles.steps}>
