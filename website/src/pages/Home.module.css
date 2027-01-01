@@ -10,16 +10,15 @@
  */
 .tour {
   /* As large as the height of the window allows, as the desktop is 4:3. */
-  --stage-width: min(100vw - 18rem, 44rem, max(18rem, (100vh - 16.5rem) * 4 / 3));
+  --stage-width: min(100vw - 18rem, 46rem, max(18rem, (100vh - 16.5rem) * 4 / 3));
 
   /* Where the desktop sticks. */
   --top: calc(var(--header-height) + var(--platforms-height));
 
   display: grid;
-  grid-template-columns: minmax(0, 16rem) var(--stage-width);
-  justify-content: center;
+  grid-template-columns: minmax(0, 1fr) var(--stage-width);
   gap: 2rem;
-  margin: 0 calc(50% - 50vw + 1.25rem) -4rem;
+  margin: 0 0 -4rem;
 
   @media (width < 56rem) {
     --stage-width: min(100vw - 2.5rem, 46rem, max(16rem, (100vh - 27.5rem) * 4 / 3));

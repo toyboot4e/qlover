@@ -1,12 +1,7 @@
-/* Makes up for the list of the docs, in the header too, which stays in line with them. */
-:root:has(.docs) {
-  --width: 76rem;
-}
-
 .docs {
   display: grid;
-  grid-template-columns: 12rem 1fr;
-  gap: 2.5rem;
+  grid-template-columns: 10rem 1fr;
+  gap: 1.5rem;
 
   @media (width < 40rem) {
     grid-template-columns: 1fr;
