@@ -8,9 +8,6 @@ use core_graphics::event::KeyCode;
 use super::*;
 
 unsafe extern "C" {
-    /// Property of an input source that has its name.
-    static kTISPropertyInputSourceID: CFStringRef;
-
     /// Returns the input sources with some properties, also those that are not enabled.
     fn TISCreateInputSourceList(properties: CFDictionaryRef, all: u8) -> CFArrayRef;
 }

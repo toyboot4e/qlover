@@ -101,6 +101,35 @@ pub fn installed() -> Vec<String> {
     list.map_or_else(Vec::new, |text| parse_list(&text))
 }
 
+/// Returns the name of the keyboard layout in use as the system has it, if it tells.
+///
+/// On macOS, only the main thread can ask for it.
+pub fn current() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        super::macos::layout_name()
+    }
+    #[cfg(windows)]
+    {
+        super::windows::layout_name()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        #[cfg(feature = "x11")]
+        if super::is_x11_session() {
+            return super::x11::layout_name();
+        }
+        #[cfg(feature = "uinput")]
+        return super::uinput::layout_name();
+        #[cfg(not(feature = "uinput"))]
+        None
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    {
+        None
+    }
+}
+
 /// Returns whether the layout of a profile changes what qlover types in this session.
 pub fn is_used() -> bool {
     #[cfg(all(target_os = "linux", feature = "uinput"))]

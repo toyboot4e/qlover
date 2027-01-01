@@ -8,7 +8,13 @@
 //! compositor, or else that of `XKB_DEFAULT_LAYOUT` and the other `XKB_DEFAULT_*` variables, US by
 //! default.
 
-use std::{collections::HashMap, fs, io, path::Path, thread, time::Duration};
+use std::{
+    collections::HashMap,
+    fs, io,
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
 
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, uinput::VirtualDevice};
 use thiserror::Error;
@@ -41,6 +47,9 @@ const UNICODE_INPUT_CHARS: &str = "0123456789abcdefu ";
 ///
 /// Events sent earlier are lost.
 const DEVICE_SETTLE_TIME: Duration = Duration::from_millis(300);
+
+/// Longest wait for the compositor to tell its keymap.
+const KEYMAP_TIME: Duration = Duration::from_millis(500);
 
 /// Error of the uinput backend.
 #[derive(Debug, Error)]
@@ -193,6 +202,24 @@ fn keymap_of(name: Option<&str>) -> Result<xkb::Keymap, UinputError> {
     let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
     let flags = xkb::KEYMAP_COMPILE_NO_FLAGS;
     xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, flags).ok_or_else(unknown)
+}
+
+/// Returns the names of the layouts that the Wayland session has, or `None` without one.
+pub(super) fn layout_name() -> Option<String> {
+    let keymaps = Keymaps::watch()?;
+    let deadline = Instant::now() + KEYMAP_TIME;
+    let text = loop {
+        if let Some(text) = keymaps.latest() {
+            break text;
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    let keymap = compile(&text)?;
+    let names = keymap.layouts().collect::<Vec<_>>();
+    Some(names.join(", "))
 }
 
 /// Reads the list of the layouts that XKB has.

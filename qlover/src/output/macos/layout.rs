@@ -16,7 +16,7 @@ use std::{
 use core_foundation::{
     base::{CFType, CFTypeRef, TCFType},
     data::{CFData, CFDataRef},
-    string::CFStringRef,
+    string::{CFString, CFStringRef},
 };
 use core_graphics::event::CGKeyCode;
 
@@ -43,6 +43,9 @@ struct DispatchQueue {
 unsafe extern "C" {
     /// Property of an input source that has the data of its layout.
     static kTISPropertyUnicodeKeyLayoutData: CFStringRef;
+
+    /// Property of an input source that has its name.
+    static kTISPropertyInputSourceID: CFStringRef;
 
     /// Returns the layout in use, also under an input method.
     fn TISCopyCurrentKeyboardLayoutInputSource() -> CFTypeRef;
@@ -183,6 +186,29 @@ fn char_of(layout: &CFData, keycode: CGKeyCode, modifiers: u32) -> Option<char> 
     let mut chars = char::decode_utf16(text.iter().copied().take(len));
     let c = chars.next()?.ok()?;
     (chars.next().is_none() && !c.is_control()).then_some(c)
+}
+
+/// Returns the name of the layout in use, or `None` on a thread other than the main one.
+pub(super) fn name() -> Option<String> {
+    if pthread_main_np() == 0 {
+        return None;
+    }
+    // SAFETY: the function takes nothing, and the caller owns what it returns.
+    let source = unsafe { TISCopyCurrentKeyboardLayoutInputSource() };
+    if source.is_null() {
+        return None;
+    }
+    // SAFETY: the source is not null, and owned.
+    let source = unsafe { CFType::wrap_under_create_rule(source) };
+    // SAFETY: the source is a live input source, and the property is a constant.
+    let name =
+        unsafe { TISGetInputSourceProperty(source.as_CFTypeRef(), kTISPropertyInputSourceID) };
+    if name.is_null() {
+        return None;
+    }
+    // SAFETY: the property is a string that the source owns.
+    let name = unsafe { CFString::wrap_under_get_rule(name as CFStringRef) };
+    Some(name.to_string())
 }
 
 /// Reads the layout in use from any thread.

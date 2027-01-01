@@ -44,6 +44,11 @@ pub enum MacError {
     NoKey(Key),
 }
 
+/// Returns the name of the keyboard layout in use, or `None` on a thread other than the main one.
+pub(super) fn layout_name() -> Option<String> {
+    layout::name()
+}
+
 impl From<MacError> for PlatformError {
     fn from(e: MacError) -> Self {
         PlatformError::backend(e)

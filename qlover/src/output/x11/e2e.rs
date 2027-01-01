@@ -14,7 +14,7 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
-use super::{X11Output, char_to_keysym, keysym_to_char};
+use super::{X11Output, char_to_keysym, keysym_to_char, layout_name};
 use crate::output::{
     Key, Modifiers, Output,
     test::{E2E_STROKES, poll_until},
@@ -193,9 +193,11 @@ fn the_layout_is_read_again_once_it_changes() {
     set("de");
     let changed = poll_until(|| output.set_layout(None).unwrap());
     let de = code(&output);
+    let name = layout_name();
     set("us");
     assert!(changed);
     assert_ne!(de, us);
+    assert_eq!(name.as_deref(), Some("de"));
     assert!(poll_until(|| output.set_layout(None).unwrap()));
     assert_eq!(code(&output), us);
 }

@@ -1,5 +1,7 @@
 //! Command line of qlover, which all frontends share.
 
+#[cfg(not(target_family = "wasm"))]
+pub mod environment;
 #[cfg(test)]
 mod test;
 
@@ -20,7 +22,8 @@ pub enum Command {
     Tui,
     /// Runs without a window, printing strokes and messages.
     Headless,
-    /// Checks the configuration and prints a [`Report`] instead of running.
+    /// Checks the configuration and prints a [`Report`] instead of running, after the
+    /// [`Environment`](environment::Environment) that it is for.
     Doctor,
     /// Prints the directory of the configuration.
     ConfigDir,
@@ -70,7 +73,8 @@ impl Args {
 Commands:
   tui                 Run in the terminal
   headless            Run without a window, printing strokes and messages
-  doctor              Check the configuration and its dictionaries, then exit
+  doctor              Check the configuration and its dictionaries, and print what a
+                      bug report needs, then exit
   config-dir          Print the directory of the configuration, then exit
   config-file         Print the path of the configuration file, then exit
   send-command <CMD>  Have the running Qlover do {PLOVER:<CMD>}, such as lookup
@@ -236,7 +240,15 @@ instead of the folders of the user.";
     pub fn run_command(&self) {
         match &self.command {
             None | Some(Command::Tui | Command::Headless) => {}
-            Some(Command::Doctor) => Report::new(self).print_and_exit(),
+            Some(Command::Doctor) => {
+                let report = Report::new(self);
+                let environment = environment::Environment::new(self);
+                let text = format!("{}\n{environment}{report}", Self::VERSION);
+                let home = dirs::home_dir();
+                let hidden = home.map(|home| environment::hide_home(&text, &home));
+                print!("{}", hidden.unwrap_or(text));
+                process::exit(if report.is_ok() { 0 } else { 1 });
+            }
             Some(Command::Version) => {
                 println!("{}", Self::VERSION);
                 process::exit(0);
@@ -339,12 +351,6 @@ impl Report {
     /// Returns whether no problem was found.
     pub fn is_ok(&self) -> bool {
         self.problems.is_empty()
-    }
-
-    /// Prints the report and exits, with status 1 if a problem was found.
-    pub fn print_and_exit(&self) -> ! {
-        print!("{self}");
-        process::exit(if self.is_ok() { 0 } else { 1 });
     }
 }
 

@@ -31,7 +31,7 @@ fn doctor_reports_an_invalid_file_and_fails() {
     assert!(!output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(
-        text.starts_with(&format!("config: {}\n", path.display())),
+        text.contains(&format!("\nconfig: {}\n", path.display())),
         "{text}"
     );
     assert!(text.ends_with("\n1 problem found\n"), "{text}");
@@ -65,10 +65,9 @@ fn the_configuration_commands_print_what_the_doctor_reads() {
         assert!(success);
         let path = Path::new(printed.trim_end());
         let (report, _) = run("doctor", options);
-        let read = report.lines().next().unwrap();
         assert!(
-            read.starts_with(&format!("config: {}", path.display())),
-            "{read}"
+            report.contains(&format!("\nconfig: {}", path.display())),
+            "{report}"
         );
         let parent = format!("{}\n", path.parent().unwrap().display());
         assert_eq!(run("config-dir", options), (parent, true));

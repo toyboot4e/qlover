@@ -59,3 +59,19 @@ fn spare_keys_stay_spare(
     let last = read.spares.back().map(|spare| spare.keycode);
     prop_assert!(taken || last == Some(keycode));
 }
+
+#[test]
+fn layouts_have_their_variants() {
+    for (names, expected) in [
+        ("evdev\0pc105\0us,de\0,neo\0\0", Some("us,de(neo)")),
+        ("evdev\0pc105\0us\0\0\0", Some("us")),
+        ("evdev\0pc105\0\0\0\0", None),
+        ("", None),
+    ] {
+        assert_eq!(
+            layouts_of(names.as_bytes()).as_deref(),
+            expected,
+            "{names:?}"
+        );
+    }
+}

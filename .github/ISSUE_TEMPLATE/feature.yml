@@ -12,9 +12,9 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: How it could work
+      label: How it could work (optional)
   - type: textarea
     id: plover
     attributes:
-      label: How Plover does it
-      description: Only if Plover or one of its plugins has it. Link to its documentation.
+      label: How Plover does it (optional)
+      description: If Plover or one of its plugins has it.

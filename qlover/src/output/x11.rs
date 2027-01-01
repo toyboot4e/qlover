@@ -148,6 +148,31 @@ impl Keys {
     }
 }
 
+/// Returns the layouts of the X11 server by their XKB names, such as `us,de(neo)`, as `setxkbmap`
+/// leaves them in a property of the root window.
+pub(super) fn layout_name() -> Option<String> {
+    let (conn, screen) = RustConnection::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let atom = conn.intern_atom(true, b"_XKB_RULES_NAMES").ok()?;
+    let atom = atom.reply().ok()?.atom;
+    let property = conn.get_property(false, root, atom, xproto::AtomEnum::STRING, 0, 1024);
+    layouts_of(&property.ok()?.reply().ok()?.value)
+}
+
+/// Returns the layouts in the names of the rules, model, layouts, variants and options of XKB, each
+/// of which ends in a null byte.
+fn layouts_of(names: &[u8]) -> Option<String> {
+    let names = String::from_utf8_lossy(names);
+    let mut names = names.split('\0').skip(2);
+    let layouts = names.next().filter(|layouts| !layouts.is_empty())?;
+    let mut variants = names.next().unwrap_or_default().split(',');
+    let layouts = layouts.split(',').map(|layout| {
+        let variant = variants.next().filter(|variant| !variant.is_empty());
+        variant.map_or_else(|| layout.to_owned(), |v| format!("{layout}({v})"))
+    });
+    Some(layouts.collect::<Vec<_>>().join(","))
+}
+
 impl X11Output {
     /// Connects to the X11 server named by `DISPLAY` and reads its keyboard mapping.
     ///

@@ -6,9 +6,9 @@ mod device;
 mod test;
 
 #[cfg(not(target_family = "wasm"))]
-pub(crate) use device::denied;
-#[cfg(not(target_family = "wasm"))]
 pub use device::{READ_TIMEOUT_MS, describe, device_list, spawn_hid_thread};
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use device::{denied, missing};
 
 /// Report ID of the Plover HID key reports.
 const REPORT_ID: u8 = 0x50;

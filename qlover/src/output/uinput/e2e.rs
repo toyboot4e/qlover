@@ -237,6 +237,8 @@ fn a_wayland_window_receives_the_text() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("text");
     let mut output = UinputOutput::new().unwrap();
+    // The compositor has no other keyboard, and so no layout before.
+    assert_eq!(super::layout_name().as_deref(), Some("German"));
     let mut terminal = std::process::Command::new("foot")
         .args(["sh", "-c", "touch \"$0\" && exec cat > \"$0\""])
         .arg(&path)

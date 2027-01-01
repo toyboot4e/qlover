@@ -12,10 +12,10 @@ use std::io;
 
 use thiserror::Error;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
-    KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END,
-    VK_ESCAPE, VK_F1, VK_HOME, VK_IME_OFF, VK_IME_ON, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU,
-    VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP, VkKeyScanW,
+    GetKeyboardLayoutNameW, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE,
+    VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_IME_OFF, VK_IME_ON, VK_INSERT, VK_LEFT, VK_LWIN,
+    VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP, VkKeyScanW,
 };
 
 use crate::output::{self, Key, KeyEvents, Level, Modifiers, Output, PlatformError};
@@ -38,6 +38,18 @@ pub enum WindowsError {
         #[source]
         source: io::Error,
     },
+}
+
+/// Returns the identifier of the keyboard layout in use, such as `00000407` for German.
+pub(super) fn layout_name() -> Option<String> {
+    let mut name = [0; 9];
+    // SAFETY: the function writes a name of eight digits and a null character.
+    let is_read = unsafe { GetKeyboardLayoutNameW(name.as_mut_ptr()) } != 0;
+    is_read.then(|| {
+        String::from_utf16_lossy(&name)
+            .trim_end_matches('\0')
+            .to_owned()
+    })
 }
 
 impl From<WindowsError> for PlatformError {
