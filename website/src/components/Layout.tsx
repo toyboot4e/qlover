@@ -47,6 +47,7 @@ export function Layout({ title, description, path, children }: LayoutProps): Rea
         <link rel="stylesheet" href="/site.css" />
         {/* biome-ignore lint/performance/noSyncScripts: a later script flashes the wrong theme first */}
         <script src="/theme.js" />
+        <script src="/copy.js" defer={true} />
       </head>
       <body>
         <header className={styles.header}>
