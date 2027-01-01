@@ -67,7 +67,7 @@ export function Windows(): ReactElement {
     <PlatformPage name="Windows" path="/windows/">
       <h2>Download</h2>
       <p>On Windows 10 or later, in PowerShell:</p>
-      <CodeBlock lines={windows} />
+      <CodeBlock lines={windows} lang="powershell" />
       <h2>Open</h2>
       <p>
         Open <code>qlover.exe</code> in <code>%LOCALAPPDATA%\Programs\Qlover</code>.
@@ -111,11 +111,11 @@ export function Nix(): ReactElement {
       <CodeBlock lines={["nix run github:toyboot4e/qlover#with-defaults"]} />
       <h2>Install with Home Manager</h2>
       <p>Add these inputs to your flake:</p>
-      <CodeBlock lines={nixInputs} />
+      <CodeBlock lines={nixInputs} lang="nix" />
       <p>
         Then import the module, with <code>inputs</code> in <code>extraSpecialArgs</code>:
       </p>
-      <CodeBlock lines={homeManager} />
+      <CodeBlock lines={homeManager} lang="nix" />
       <p>
         See <a href={`${site.repository}/blob/main/docs/nix.md`}>the Nix guide</a> for other plugins
         and installing without Home Manager.
@@ -125,7 +125,7 @@ export function Nix(): ReactElement {
         The first rule is to type on Wayland. The second is for a Plover HID keyboard, with the IDs
         from the command that Qlover suggests while it is plugged in.
       </p>
-      <CodeBlock lines={nixosUdev} />
+      <CodeBlock lines={nixosUdev} lang="nix" />
       <p>
         After <code>nixos-rebuild switch</code>, plug the keyboard in again. See{" "}
         <a href={`${site.repository}/blob/main/docs/trouble_shooting.md#permissions-on-nixos`}>

@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
+import { codeThemes } from "./highlight.ts";
 
 const processor = unified()
   .use(remarkParse)
@@ -14,7 +15,7 @@ const processor = unified()
   .use(remarkRehype)
   .use(rehypeSlug)
   .use(rehypeShiki, {
-    themes: { light: "github-light", dark: "github-dark" },
+    themes: codeThemes,
     defaultColor: false,
     langs: [],
     lazy: true,
