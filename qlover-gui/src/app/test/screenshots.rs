@@ -26,7 +26,13 @@ const SCREENS: &[Screen] = &[
         open: |gui| {
             // A new user has no file yet, which hides the choice of its place.
             fs::remove_file(gui.app().session.config().path()).unwrap();
-            gui.harness.state_mut().portable = Some(false);
+            let app = gui.harness.state_mut();
+            app.portable = Some(false);
+            // The pictures do not depend on the folders of the computer.
+            app.portable_folders = |portable| match portable {
+                true => vec!["/opt/qlover/qlover-data".into()],
+                false => vec!["~/.config/qlover".into(), "~/.local/share/qlover".into()],
+            };
             gui.run();
         },
     },

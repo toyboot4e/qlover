@@ -59,6 +59,20 @@ pub(super) fn dir() -> Option<PathBuf> {
     place().filter(|dir| dir.is_dir())
 }
 
+/// Returns the folders that the settings and plugins are kept in if qlover is portable or not,
+/// which may not exist.
+///
+/// Those of the user are one on platforms that keep settings and data together.
+pub fn folders(portable: bool) -> Vec<PathBuf> {
+    if portable {
+        return place().into_iter().collect();
+    }
+    let dirs = [super::user_config_dir(), super::user_data_dir()];
+    let mut dirs = dirs.into_iter().flatten().collect::<Vec<_>>();
+    dirs.dedup();
+    dirs
+}
+
 /// Returns whether a configuration is that of the portable folder.
 pub fn has(config: &Config) -> bool {
     dir().is_some_and(|dir| dir == config.dir())

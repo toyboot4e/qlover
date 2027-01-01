@@ -1585,6 +1585,16 @@ fn xdg_dir(value: Option<OsString>, platform: Option<PathBuf>) -> Option<PathBuf
         .or(platform)
 }
 
+/// Returns the qlover directory in the configuration directory of the user.
+fn user_config_dir() -> Option<PathBuf> {
+    xdg_dir(std::env::var_os("XDG_CONFIG_HOME"), dirs::config_dir()).map(|dir| dir.join("qlover"))
+}
+
+/// Returns the qlover directory in the data directory of the user.
+fn user_data_dir() -> Option<PathBuf> {
+    xdg_dir(std::env::var_os("XDG_DATA_HOME"), dirs::data_dir()).map(|dir| dir.join("qlover"))
+}
+
 /// Configuration read from a file.
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -1627,19 +1637,13 @@ impl Config {
     /// Returns the [`portable`] folder if it exists, or else the qlover directory in the
     /// configuration directory of the user.
     pub fn default_dir() -> Option<PathBuf> {
-        portable::dir().or_else(|| {
-            xdg_dir(std::env::var_os("XDG_CONFIG_HOME"), dirs::config_dir())
-                .map(|dir| dir.join("qlover"))
-        })
+        portable::dir().or_else(user_config_dir)
     }
 
     /// Returns the folder of plugins in the [`portable`] folder if that exists, or else in the data
     /// directory of the user.
     pub fn default_plugins_dir() -> Option<PathBuf> {
-        let dir = portable::dir().or_else(|| {
-            xdg_dir(std::env::var_os("XDG_DATA_HOME"), dirs::data_dir())
-                .map(|dir| dir.join("qlover"))
-        });
+        let dir = portable::dir().or_else(user_data_dir);
         dir.map(|dir| dir.join(PLUGINS_DIR))
     }
 

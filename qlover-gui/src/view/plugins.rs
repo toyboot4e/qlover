@@ -14,7 +14,7 @@ use qlover::config::{
 };
 
 use super::widgets::{
-    ActionButton, DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row,
+    ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row,
     collapsing_row, confirm, draw_error, draw_field_row, draw_group, draw_link, draw_section,
     draw_section_line, fill_row, from_right, palette, section_title, split_row,
 };
@@ -125,9 +125,16 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws where to keep the settings and plugins, if the user can choose.
+/// Draws where to keep the settings and plugins if the user can choose, or else where the plugins
+/// are.
 fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
     let Some(portable) = app.portable_choice() else {
+        let dirs = app.session.config().plugins_dirs();
+        if let Some(PluginsDir::User(dir)) = dirs.iter().find(|d| matches!(d, PluginsDir::User(_)))
+        {
+            let text = RichText::new(format!("Plugins go to {}", shorten_home(dir))).weak();
+            LongText::new(ui, "plugins folder", text).show(ui);
+        }
         return;
     };
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
@@ -148,6 +155,17 @@ fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
             if row.clicked() && choice != portable {
                 app.set_portable(choice);
             }
+            let folders = (app.portable_folders)(choice);
+            let folders = folders.iter().map(|dir| shorten_home(dir));
+            let folders = RichText::new(folders.collect::<Vec<_>>().join(" and ")).weak();
+            ui.horizontal(|ui| {
+                let spacing = ui.spacing();
+                let indent = CARD_MARGIN + spacing.icon_width + spacing.icon_spacing;
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.spacing_mut().interact_size.y = 0.0;
+                ui.add_space(indent);
+                LongText::new(ui, ("folders", choice), folders).show(ui);
+            });
         }
     });
     ui.spacing_mut().item_spacing.y = gap;

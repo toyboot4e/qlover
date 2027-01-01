@@ -350,6 +350,9 @@ pub(crate) struct App {
     /// Makes qlover portable or not, and returns the configuration directory from then on. Tests
     /// replace it.
     pub switch_portable: fn(bool) -> io::Result<PathBuf>,
+    /// Returns the folders that qlover keeps everything in if it is portable or not. Tests replace
+    /// it.
+    pub portable_folders: fn(bool) -> Vec<PathBuf>,
     /// Opens the settings that grant a permission. Tests replace it.
     pub open_settings: fn(&Permission) -> io::Result<()>,
     /// Why the engine thread stopped, if it did.
@@ -581,6 +584,7 @@ impl App {
             welcome_dismissed: false,
             portable: None,
             switch_portable: portable::switch,
+            portable_folders: portable::folders,
             open_settings,
             failure: None,
             chords: VecDeque::new(),

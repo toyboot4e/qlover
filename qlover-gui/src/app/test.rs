@@ -1799,8 +1799,17 @@ fn the_welcome_lets_the_user_choose_where_the_settings_are() {
     fs::remove_file(&path).unwrap();
     gui.run();
     assert!(!gui.shows(PORTABLE));
-    gui.harness.state_mut().portable = Some(false);
+    assert!(gui.shows("Plugins go to "));
+    let app = gui.harness.state_mut();
+    app.portable = Some(false);
+    app.portable_folders = |portable| match portable {
+        true => vec!["/program/qlover-data".into()],
+        false => vec!["/settings/qlover".into(), "/data/qlover".into()],
+    };
     gui.run();
+    assert!(!gui.shows("Plugins go to "));
+    assert!(gui.shows("/program/qlover-data"));
+    assert!(gui.shows("/settings/qlover and /data/qlover"));
 
     gui.harness.state_mut().switch_portable = |_| Err(io::ErrorKind::PermissionDenied.into());
     gui.click(PORTABLE);
