@@ -908,14 +908,14 @@ fn enter(what: &'static str) -> Hint {
     ("enter", what, Target::Key(KeyCode::Enter))
 }
 
-/// Returns the lines of the places to keep the settings and plugins, and what to know about the one
-/// not in use.
+/// Returns the lines of the places to install the plugin of the welcome into, which are also those
+/// of the settings, and what to know about the one not in use.
 fn portable_lines(app: &App) -> Vec<Item> {
     let other = app.other_place();
     let mut lines = vec![
         text_line(""),
         (
-            Line::from("Where to keep settings and plugins").fg(ACCENT),
+            Line::from(format!("Install {DEFAULT_PLUGIN}")).fg(ACCENT),
             None,
         ),
     ];
@@ -938,6 +938,7 @@ fn portable_lines(app: &App) -> Vec<Item> {
             lines.extend(indented);
         }
     }
+    lines.push(text_line("Your settings are kept there too."));
     lines
 }
 
@@ -1148,7 +1149,7 @@ fn window_content(app: &App, window: &Window) -> Content {
                 text_line("u can install it later"),
             ];
             lines.extend(portable_lines(app));
-            let mut hints = vec![enter("install it")];
+            let mut hints = vec![enter("install")];
             let other = app.other_place();
             if other.available {
                 let key = if other.portable {

@@ -112,9 +112,9 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             let installing = app.is_installing();
             let text = if installing {
-                "Installing…".to_owned()
+                "Installing…"
             } else {
-                format!("Install {DEFAULT_PLUGIN}")
+                "Install"
             };
             if ui
                 .add_enabled(!installing, egui::Button::new(text))
@@ -123,7 +123,8 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
                 app.plugin_url = DEFAULT_PLUGIN_URL.to_owned();
                 app.install_plugin();
             }
-            ui.weak(format!("from {DEFAULT_PLUGIN_URL}"));
+            let source = DEFAULT_PLUGIN_URL.trim_start_matches("https://");
+            ui.weak(format!("from {source}"));
         });
         // The settings tell of a source.
         let failure = app.install_error.as_ref();
@@ -133,20 +134,24 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Draws where to keep the settings and plugins, and what to know about the place not in use.
+/// Draws where to install the plugin of the welcome, which is also where the settings are, and what
+/// to know about the place not in use.
 fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
     let other = app.other_place();
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
-    draw_group(ui, "Where to keep settings and plugins", "");
+    draw_group(ui, &format!("Install {DEFAULT_PLUGIN}"), "");
     let enabled = !app.is_installing();
     ui.add_enabled_ui(enabled, |ui| {
         ui.spacing_mut().interact_size.y = ROW;
-        let in_portable = format!("In {PORTABLE_DIR} beside the program, to carry them together");
+        let in_portable = format!(
+            "In {PORTABLE_DIR} beside the program, to carry them together. Your settings are kept \
+             there too."
+        );
         for (choice, text, hint) in [
             (
                 false,
                 "In my user folder",
-                "Each user of the computer has their own",
+                "Each user of the computer has their own. Your settings are kept there too.",
             ),
             (true, "Next to Qlover (portable)", in_portable.as_str()),
         ] {

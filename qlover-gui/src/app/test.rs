@@ -1759,10 +1759,10 @@ fn a_start_without_a_system_offers_the_default_plugin() {
         assert_eq!(url, "https://github.com/toyboot4e/qlover-defaults");
         Err(io::Error::other("offline").into())
     };
-    gui.click("Install qlover-defaults");
+    gui.click("Install");
     gui.wait_for_plugin();
     assert_eq!(gui.app().unread_errors, 1);
-    assert!(gui.shows("Install qlover-defaults"));
+    assert!(gui.harness.query_by_label("Install").is_some());
 
     let system = dir.path().join("systems");
     fs::rename(system.join("english"), system.join("none")).unwrap();
@@ -1773,7 +1773,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
     };
     // One that is broken is there but does not count as installed.
     app.taken_dir = |_| Some(PathBuf::from("plugins/qlover-defaults"));
-    gui.click("Install qlover-defaults");
+    gui.click("Install");
     assert!(gui.shows("Replace qlover-defaults?"));
     gui.click("Replace");
     gui.wait_for_plugin();
