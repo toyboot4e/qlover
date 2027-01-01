@@ -25,6 +25,19 @@
   }
 }
 
+/* The mark of Qlover on the wallpaper, in the corner that most windows leave free. */
+.screen::before {
+  position: absolute;
+  right: 0.6em;
+  bottom: 2.4em;
+  width: 5.8em;
+  height: 5.8em;
+  background: rgb(255 255 255);
+  content: "";
+  mask: url("../../../qlover-gui/icons/mark.svg") center / contain no-repeat;
+  opacity: 0.4;
+}
+
 .scene {
   position: absolute;
   inset: 0;
