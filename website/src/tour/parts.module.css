@@ -10,11 +10,17 @@
 }
 
 /* 20 pixels are an em, as in the pictures of Qlover. */
-.windows {
-  border-radius: 0;
-  box-shadow:
-    0 0 0 1px var(--edge),
-    0 0.3em 0.9em rgb(0 0 0 / 45%);
+.framed {
+  [data-system="windows"] & {
+    border-radius: 0;
+    box-shadow:
+      0 0 0 1px var(--edge),
+      0 0.3em 0.9em rgb(0 0 0 / 45%);
+  }
+
+  [data-system="x11"] & {
+    border-radius: 0.3em 0.3em 0 0;
+  }
 }
 
 .caption {
@@ -43,6 +49,51 @@
 
   & > * {
     width: 3.3em;
+  }
+}
+
+/* GNOME centers the title, and only closes a window. */
+[data-system="wayland"] .caption {
+  position: relative;
+  justify-content: center;
+  font-weight: 700;
+
+  & > .buttons {
+    position: absolute;
+    right: 0.6em;
+
+    & > * {
+      display: none;
+      width: 1.7em;
+      background: var(--line);
+      border-radius: 50%;
+      line-height: 1.7;
+    }
+
+    & > :last-child {
+      display: block;
+    }
+  }
+}
+
+[data-system="x11"] .caption {
+  background: light-dark(rgb(214 214 216), rgb(60 60 64));
+  font-weight: 700;
+
+  & > .buttons > * {
+    width: 1.8em;
+  }
+}
+
+.menus {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  height: 1.4em;
+  padding: 0 0.6em;
+
+  & > span {
+    font-size: 0.7em;
   }
 }
 
@@ -84,9 +135,13 @@
   width: 36em;
   height: 30em;
 
-  &.windows {
-    top: 1.5em;
+  &.framed {
+    top: 2.6em;
     height: 31.6em;
+  }
+
+  [data-system="windows"] &.framed {
+    top: 1.5em;
   }
 }
 
@@ -100,7 +155,7 @@
     height: 100%;
   }
 
-  .windows > & {
+  .framed > & {
     top: 1.6em;
   }
 }
@@ -148,66 +203,4 @@
 
 img.icon {
   background: none;
-}
-
-.cursor {
-  --move: clamp(0, (var(--progress, 1) - 0.05) / 0.4, 1);
-
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform: translate(
-    calc((var(--from-x) + (var(--to-x) - var(--from-x)) * var(--move)) * 1em),
-    calc((var(--from-y) + (var(--to-y) - var(--from-y)) * var(--move)) * 1em)
-  );
-
-  & svg {
-    display: block;
-    width: 1.3em;
-    fill: rgb(0 0 0);
-    stroke: rgb(255 255 255);
-  }
-}
-
-/* Plays by time, as a quick scroll would skip it. */
-.click {
-  position: absolute;
-  top: -2em;
-  left: -2em;
-  width: 4em;
-  height: 4em;
-
-  &::before,
-  &::after {
-    position: absolute;
-    inset: 0;
-    background: var(--accent);
-    border-radius: 50%;
-    content: "";
-    opacity: 0;
-  }
-
-  &[data-on]::before {
-    animation: click 0.4s ease-out;
-  }
-
-  &.double[data-on]::after {
-    animation: click 0.4s ease-out 0.15s;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    display: none;
-  }
-}
-
-@keyframes click {
-  from {
-    opacity: 0.6;
-    transform: scale(0.2);
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(1);
-  }
 }

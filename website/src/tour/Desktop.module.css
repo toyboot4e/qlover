@@ -48,56 +48,6 @@
   }
 }
 
-/* The ways of the cursor, which end on what is clicked and start where the one before ended. */
-.scene[data-scene="open"] {
-  --from-x: 40;
-  --from-y: 32;
-  --to-x: 32.2;
-  --to-y: 19.4;
-}
-
-.scene[data-scene="defaults"] {
-  --from-x: 32.2;
-  --from-y: 19.4;
-  --to-x: 10.2;
-  --to-y: 17.4;
-}
-
-.scene[data-scene="permission"] {
-  --from-x: 10.2;
-  --from-y: 17.4;
-  --to-x: 12;
-  --to-y: 30.5;
-}
-
-.scene[data-scene="system"] {
-  --from-x: 12;
-  --from-y: 30.5;
-  --to-x: 14;
-  --to-y: 18;
-}
-
-.screen[data-system="windows"] {
-  & .scene[data-scene="open"] {
-    --to-x: 17;
-    --to-y: 11.6;
-  }
-
-  & .scene[data-scene="defaults"] {
-    --from-x: 17;
-    --from-y: 11.6;
-    --to-x: 10.2;
-    --to-y: 18.1;
-  }
-
-  & .scene[data-scene="system"] {
-    --from-x: 10.2;
-    --from-y: 18.1;
-    --to-x: 14;
-    --to-y: 18.7;
-  }
-}
-
 .scene [data-from]:not([data-on]) {
   visibility: hidden;
 }
@@ -135,6 +85,17 @@
 
   & b {
     color: var(--accent);
+  }
+}
+
+/* Moves up by the height of the message, below the toolbar. */
+.scrolled {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(9.5% 0 0);
+
+  & > * {
+    transform: translateY(calc(-15% * var(--scrolled, 0)));
   }
 }
 
@@ -224,5 +185,58 @@
     &::after {
       color: inherit;
     }
+  }
+}
+
+:is([data-system="x11"], [data-system="wayland"]) {
+  & .terminal pre {
+    height: 100%;
+    background: rgb(24 24 27);
+    color: rgb(230 230 230);
+    font-size: 0.75em;
+    line-height: 1.5;
+    padding: 0.5em 0.8em;
+  }
+
+  & .terminal b {
+    color: rgb(110 220 150);
+  }
+
+  & .notes {
+    top: 23em;
+    left: 22em;
+    height: 10em;
+  }
+
+  & .note {
+    top: 1.6em;
+    font-size: 0.9em;
+    padding: 0.5em 0.8em;
+  }
+}
+
+[data-system="wayland"] {
+  --window: light-dark(rgb(250 250 251), rgb(46 46 50));
+
+  background: light-dark(
+    linear-gradient(160deg, rgb(150 190 250), rgb(120 100 210) 55%, rgb(70 40 130)),
+    linear-gradient(160deg, rgb(40 60 120), rgb(50 36 100) 55%, rgb(24 14 50))
+  );
+  font-family: "Adwaita Sans", Cantarell, system-ui, sans-serif;
+}
+
+[data-system="x11"] {
+  --window: light-dark(rgb(240 240 240), rgb(48 48 50));
+
+  background: light-dark(
+    linear-gradient(200deg, rgb(70 130 160), rgb(40 82 112) 60%, rgb(24 50 74)),
+    linear-gradient(200deg, rgb(32 66 86), rgb(20 44 62) 60%, rgb(10 24 38))
+  );
+  font-family: "DejaVu Sans", "Noto Sans", system-ui, sans-serif;
+
+  & .note {
+    top: 3em;
+    background: light-dark(rgb(255 255 255), rgb(30 30 32));
+    font-family: var(--font-mono);
   }
 }

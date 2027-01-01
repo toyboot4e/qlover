@@ -1,0 +1,68 @@
+.gnome,
+.xfce {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  height: 1.5em;
+  padding: 0 0.7em;
+
+  & > span {
+    font-size: 0.75em;
+  }
+}
+
+.gnome {
+  justify-content: space-between;
+  background: rgb(0 0 0);
+  color: rgb(255 255 255);
+  font-weight: 600;
+}
+
+.workspaces {
+  display: flex;
+  gap: 0.25em;
+
+  & > * {
+    width: 0.4em;
+    height: 0.4em;
+    background: rgb(255 255 255 / 50%);
+    border-radius: 1em;
+  }
+
+  & > b {
+    width: 1.8em;
+    background: rgb(255 255 255);
+  }
+}
+
+.xfce {
+  gap: 0.6em;
+  background: light-dark(rgb(226 226 226), rgb(44 44 46));
+  border-bottom: 1px solid var(--line);
+}
+
+.task {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  width: 9em;
+  height: 1.2em;
+  background: var(--line);
+  border-radius: 0.15em;
+  padding: 0 0.4em;
+
+  & > span {
+    font-size: 0.7em;
+  }
+
+  & svg,
+  & img {
+    width: 0.9em;
+    height: 0.9em;
+  }
+}
+
+.clock {
+  margin-left: auto;
+}

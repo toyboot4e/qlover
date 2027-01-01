@@ -1,9 +1,11 @@
 import type { ReactElement } from "react";
 import { macos } from "../install.ts";
+import { Cursor } from "./Cursor.tsx";
 import desktop from "./Desktop.module.css";
-import { Desktop, Download, Hello, Scene } from "./Desktop.tsx";
+import { Desktop, Scene } from "./Desktop.tsx";
 import styles from "./macos.module.css";
-import { AppIcon, Cursor, Part, Picture, Qlover, Window } from "./parts.tsx";
+import { AppIcon, Part, Picture, Qlover, Window } from "./parts.tsx";
+import { Defaults, Download, Hello, SelectSystem } from "./scenes.tsx";
 
 const apps = ["Calendar", "Mail", "Maps", "Music", "Notes", "Photos", "Qlover"] as const;
 
@@ -43,17 +45,7 @@ export function MacDesktop(): ReactElement {
         </Part>
         <Cursor isDouble={true} />
       </Scene>
-      <Scene name="defaults" app="Qlover" scrolls={0.7}>
-        <Qlover>
-          <Picture name="welcome" />
-          {/* What closing the message scrolls to, which the next step starts with. */}
-          <Picture name="permission" from={0.65} />
-          <Part from={0.65} className={styles.scrolled}>
-            <Picture name="installed" />
-          </Part>
-        </Qlover>
-        <Cursor />
-      </Scene>
+      <Defaults next="permission" />
       <Scene name="permission" app="Qlover">
         <Qlover>
           <Picture name="permission" />
@@ -72,13 +64,7 @@ export function MacDesktop(): ReactElement {
           </Window>
         </Part>
       </Scene>
-      <Scene name="system" app="Qlover">
-        <Qlover>
-          <Picture name="system" />
-          <Picture name="lapwing" from={0.55} />
-        </Qlover>
-        <Cursor />
-      </Scene>
+      <SelectSystem />
       <Hello editor="Notes" title="Notes" />
       <div className={styles.dock}>
         {["Finder", "Terminal", "Notes", "Qlover"].map((name) => (

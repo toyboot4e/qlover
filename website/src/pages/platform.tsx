@@ -3,7 +3,6 @@ import { CodeBlock } from "../components/CodeBlock.tsx";
 import { Layout } from "../components/Layout.tsx";
 import { Platforms } from "../components/Platforms.tsx";
 import { Prose } from "../components/Prose.tsx";
-import { linux } from "../install.ts";
 import { homeManager, nixInputs, nixosUdev } from "../nix.ts";
 
 interface PlatformPageProps {
@@ -41,45 +40,6 @@ function PickSystem(): ReactElement {
         the top of the window.
       </p>
     </>
-  );
-}
-
-function InstallOnLinux(): ReactElement {
-  return (
-    <>
-      <h2>Download</h2>
-      <p>
-        With glibc 2.36 or later and <code>libxkbcommon</code>:
-      </p>
-      <CodeBlock lines={linux} />
-      <h2>Open</h2>
-      <p>
-        Run <code>qlover</code>, with <code>~/.local/bin</code> in your <code>PATH</code>.
-      </p>
-      <AddSystems />
-    </>
-  );
-}
-
-export function LinuxX11(): ReactElement {
-  return (
-    <PlatformPage name="Linux (X11)" path="/linux-x11/">
-      <InstallOnLinux />
-      <PickSystem />
-    </PlatformPage>
-  );
-}
-
-export function LinuxWayland(): ReactElement {
-  return (
-    <PlatformPage name="Linux (Wayland)" path="/linux-wayland/">
-      <InstallOnLinux />
-      <h2>Let it type</h2>
-      <p>
-        Qlover needs write access to <code>/dev/uinput</code>. It shows a command that grants it.
-      </p>
-      <PickSystem />
-    </PlatformPage>
   );
 }
 

@@ -6,7 +6,6 @@ declare const styles: {
   readonly finder: string;
   readonly permission: string;
   readonly raised: string;
-  readonly scrolled: string;
   readonly selected: string;
   readonly settings: string;
   readonly sidebar: string;

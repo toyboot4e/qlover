@@ -50,17 +50,6 @@
   border-radius: 0.6em;
 }
 
-/* Moves up by the height of the message, below the toolbar. */
-.scrolled {
-  position: absolute;
-  inset: 0;
-  clip-path: inset(9.5% 0 0);
-
-  & > * {
-    transform: translateY(calc(-15% * var(--scrolled, 0)));
-  }
-}
-
 .raised {
   position: absolute;
   inset: 0;

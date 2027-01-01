@@ -1,0 +1,61 @@
+.shortcuts {
+  position: absolute;
+  bottom: 0.6em;
+  left: 0.8em;
+  display: grid;
+  justify-items: center;
+  width: 5em;
+  color: rgb(255 255 255);
+  font-size: 0.75em;
+  text-shadow: 0 1px 2px rgb(0 0 0);
+
+  & svg {
+    width: 2.8em;
+    height: 2.8em;
+    margin-top: 0.6em;
+  }
+}
+
+.shell {
+  top: 7em;
+  left: 5em;
+  width: 40em;
+  height: 15em;
+
+  & pre {
+    height: 100%;
+    background: rgb(24 24 27);
+    border: 0;
+    border-radius: 0;
+    color: rgb(230 230 230);
+    font-size: 0.8em;
+    line-height: 1.5;
+    margin: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    padding: 0.5em 0.8em;
+    white-space: pre-wrap;
+  }
+
+  & b {
+    color: rgb(110 220 150);
+  }
+}
+
+.raised {
+  position: absolute;
+  inset: 0;
+}
+
+.started {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 0.2s ease-out,
+    opacity 0.2s;
+
+  &:not([data-on]) {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}

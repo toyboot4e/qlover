@@ -2,17 +2,15 @@
 declare const styles: {
   readonly buttons: string;
   readonly caption: string;
-  readonly click: string;
-  readonly cursor: string;
   readonly dark: string;
-  readonly double: string;
+  readonly framed: string;
   readonly icon: string;
   readonly light: string;
   readonly lights: string;
+  readonly menus: string;
   readonly picture: string;
   readonly qlover: string;
   readonly title: string;
   readonly window: string;
-  readonly windows: string;
 };
 export default styles;

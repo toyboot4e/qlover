@@ -1,0 +1,134 @@
+/* The ways of the cursor, which end on what is clicked and start where the one before ended. */
+[data-scene="open"] {
+  --from-x: 40;
+  --from-y: 32;
+  --to-x: 32.2;
+  --to-y: 19.4;
+}
+
+[data-scene="defaults"] {
+  --from-x: 32.2;
+  --from-y: 19.4;
+  --to-x: 10.2;
+  --to-y: 17.4;
+}
+
+[data-scene="permission"] {
+  --from-x: 10.2;
+  --from-y: 17.4;
+  --to-x: 12;
+  --to-y: 30.5;
+}
+
+[data-scene="system"] {
+  --from-x: 12;
+  --from-y: 30.5;
+  --to-x: 14;
+  --to-y: 18;
+}
+
+[data-system="windows"] {
+  & [data-scene="open"] {
+    --to-x: 17;
+    --to-y: 11.6;
+  }
+
+  & [data-scene="defaults"] {
+    --from-x: 17;
+    --from-y: 11.6;
+    --to-x: 10.2;
+    --to-y: 18.1;
+  }
+
+  & [data-scene="system"] {
+    --from-x: 10.2;
+    --from-y: 18.1;
+    --to-x: 14;
+    --to-y: 18.7;
+  }
+}
+
+:is([data-system="x11"], [data-system="wayland"]) {
+  & [data-scene="defaults"] {
+    --from-x: 30;
+    --from-y: 28;
+    --to-x: 10.2;
+    --to-y: 19.2;
+  }
+
+  & [data-scene="permission"] {
+    --from-x: 10.2;
+    --from-y: 19.2;
+    --to-x: 11;
+    --to-y: 30.6;
+  }
+
+  & [data-scene="system"] {
+    --from-x: 11;
+    --from-y: 30.6;
+    --to-x: 14;
+    --to-y: 19.8;
+  }
+}
+
+.cursor {
+  --move: clamp(0, (var(--progress, 1) - 0.05) / 0.4, 1);
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(
+    calc((var(--from-x) + (var(--to-x) - var(--from-x)) * var(--move)) * 1em),
+    calc((var(--from-y) + (var(--to-y) - var(--from-y)) * var(--move)) * 1em)
+  );
+
+  & svg {
+    display: block;
+    width: 1.3em;
+    fill: rgb(0 0 0);
+    stroke: rgb(255 255 255);
+  }
+}
+
+/* Plays by time, as a quick scroll would skip it. */
+.click {
+  position: absolute;
+  top: -2em;
+  left: -2em;
+  width: 4em;
+  height: 4em;
+
+  &::before,
+  &::after {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    border-radius: 50%;
+    content: "";
+    opacity: 0;
+  }
+
+  &[data-on]::before {
+    animation: click 0.4s ease-out;
+  }
+
+  &.double[data-on]::after {
+    animation: click 0.4s ease-out 0.15s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
+@keyframes click {
+  from {
+    opacity: 0.6;
+    transform: scale(0.2);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}

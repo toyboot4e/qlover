@@ -21,8 +21,10 @@ export const windows: readonly string[] = [
 export const openOnWindows: readonly string[] = [`start "${windowsFolder}\\qlover.exe"`];
 
 export const linux: readonly string[] = [
-  "mkdir -p ~/.local/opt ~/.local/bin",
-  `curl -fL "${latest}/Qlover-linux-$(uname -m).tar.gz" |`,
+  "mkdir -p ~/.local/opt ~/.local/bin && curl -fL \\",
+  `  ${latest}/Qlover-linux-$(uname -m).tar.gz |`,
   "  tar -xz -C ~/.local/opt &&",
   "  ln -sf ~/.local/opt/qlover/qlover ~/.local/bin/qlover",
 ];
+
+export const openOnLinux = "~/.local/bin/qlover";

@@ -13,5 +13,5 @@ just fix    # formats and applies Biome's fixes
 Docs pages are those of [`docs/`](../docs/) that `src/docs.ts` lists, with the descriptions of its
 README. Each one is also served as Markdown at `/docs/<slug>.md` and listed in `/llms.txt`.
 
-`just tour`, in the repository, takes the pictures of Qlover for macOS and Windows, which git
-leaves out. It needs an installed qlover-defaults. Without the pictures, the windows are empty.
+`just tour`, in the repository, takes the pictures of Qlover for each desktop, which git leaves
+out. It needs an installed qlover-defaults. Without the pictures, the windows are empty.

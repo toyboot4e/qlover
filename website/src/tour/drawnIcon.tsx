@@ -35,11 +35,13 @@ const shapes: ReadonlyMap<string, ReactElement> = new Map([
   ],
 ]);
 
-/** Draws an icon that stands for that of an application of Windows. */
-export function windowsIcon(name: string): ReactElement {
+const aliases: ReadonlyMap<string, string> = new Map([["Mousepad", "Notepad"]]);
+
+/** Draws an icon that stands for that of an application of Windows or Linux. */
+export function drawnIcon(name: string): ReactElement {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
-      {shapes.get(name)}
+      {shapes.get(aliases.get(name) ?? name)}
     </svg>
   );
 }

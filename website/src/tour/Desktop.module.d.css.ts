@@ -7,6 +7,7 @@ declare const styles: {
   readonly notes: string;
   readonly scene: string;
   readonly screen: string;
+  readonly scrolled: string;
   readonly terminal: string;
 };
 export default styles;

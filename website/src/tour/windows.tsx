@@ -1,8 +1,10 @@
 import type { ReactElement } from "react";
 import { windows } from "../install.ts";
+import { Cursor } from "./Cursor.tsx";
 import desktop from "./Desktop.module.css";
-import { Desktop, Download, Hello, Scene } from "./Desktop.tsx";
-import { AppIcon, Cursor, Part, Picture, Qlover, Window } from "./parts.tsx";
+import { Desktop, Scene } from "./Desktop.tsx";
+import { AppIcon, Part, Picture, Qlover, Window } from "./parts.tsx";
+import { Defaults, Download, Hello, SelectSystem } from "./scenes.tsx";
 import styles from "./windows.module.css";
 
 function Explorer(): ReactElement {
@@ -69,20 +71,8 @@ export function WindowsDesktop(): ReactElement {
         </Part>
         <Cursor isDouble={true} />
       </Scene>
-      <Scene name="defaults" app="Qlover">
-        <Qlover>
-          <Picture name="welcome" />
-          <Picture name="installed" from={0.65} />
-        </Qlover>
-        <Cursor />
-      </Scene>
-      <Scene name="system" app="Qlover">
-        <Qlover>
-          <Picture name="system" />
-          <Picture name="lapwing" from={0.55} />
-        </Qlover>
-        <Cursor />
-      </Scene>
+      <Defaults />
+      <SelectSystem />
       <Hello editor="Notepad" title="Untitled - Notepad">
         <div className={styles.menus}>
           <span>File</span>

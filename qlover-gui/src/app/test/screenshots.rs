@@ -464,6 +464,13 @@ fn by_platform() {
 /// Strokes of Lapwing for "Hello, world!", the first of which writes the next word with a capital.
 const HELLO: [&str; 4] = ["H-L", "KW-BG", "WORLD", "TP-BG"];
 
+/// Systems whose desktops the tours of the website draw.
+const TOURS: [OperatingSystem; 3] = [
+    OperatingSystem::Mac,
+    OperatingSystem::Windows,
+    OperatingSystem::Nix,
+];
+
 /// Saves a picture of the window under the name of a step.
 type SaveStep<'a> = &'a mut dyn FnMut(&mut Gui, &str);
 
@@ -478,6 +485,7 @@ fn save_tour(
     let to = to.join(match os {
         OperatingSystem::Mac => "macos",
         OperatingSystem::Windows => "windows",
+        OperatingSystem::Nix => "linux",
         _ => unreachable!("the website has no such tour"),
     });
     fs::create_dir_all(&to).unwrap();
@@ -511,24 +519,27 @@ fn save_tour(
 #[test]
 #[ignore = "`just tour` runs it"]
 fn tour_welcome() {
-    for os in [OperatingSystem::Mac, OperatingSystem::Windows] {
+    for os in TOURS {
         save_tour(os, "welcome", start_empty, |gui, save| {
             fs::remove_file(gui.app().session.config().path()).unwrap();
-            let is_windows = gui.harness.ctx.os() == OperatingSystem::Windows;
+            let os = gui.harness.ctx.os();
             let app = gui.harness.state_mut();
             app.portable = Some(false);
-            app.portable_folders = if is_windows {
-                |portable| match portable {
+            app.portable_folders = match os {
+                OperatingSystem::Windows => |portable| match portable {
                     true => {
                         vec![r"C:\Users\me\AppData\Local\Programs\Qlover\qlover-data".into()]
                     }
                     false => vec![r"C:\Users\me\AppData\Roaming\qlover".into()],
-                }
-            } else {
-                |portable| match portable {
+                },
+                OperatingSystem::Mac => |portable| match portable {
                     true => vec!["/Applications/qlover-data".into()],
                     false => vec!["~/.config/qlover".into(), "~/.local/share/qlover".into()],
-                }
+                },
+                _ => |portable| match portable {
+                    true => vec!["~/.local/opt/qlover/qlover-data".into()],
+                    false => vec!["~/.config/qlover".into(), "~/.local/share/qlover".into()],
+                },
             };
             gui.run();
             save(gui, "");
@@ -540,7 +551,7 @@ fn tour_welcome() {
 #[test]
 #[ignore = "`just tour` runs it"]
 fn tour_hello() {
-    for os in [OperatingSystem::Mac, OperatingSystem::Windows] {
+    for os in TOURS {
         save_hello(os);
     }
 }
@@ -565,13 +576,30 @@ fn save_hello(os: OperatingSystem) {
         gui.run();
         save(gui, "installed");
         gui.click("Close");
-        // Windows asks for none.
-        if gui.harness.ctx.os() == OperatingSystem::Mac {
-            let missing = Event::OutputPermission(Some(Permission::Accessibility));
-            gui.events.send(missing).unwrap();
+        let typing = match gui.harness.ctx.os() {
+            OperatingSystem::Mac => Some(Permission::Accessibility),
+            OperatingSystem::Nix => Some(Permission::Uinput),
+            // Windows asks for none.
+            _ => None,
+        };
+        if typing.is_some() {
+            gui.events.send(Event::OutputPermission(typing)).unwrap();
             gui.run();
             save(gui, "permission");
             gui.events.send(Event::OutputPermission(None)).unwrap();
+            gui.run();
+        }
+        if gui.harness.ctx.os() == OperatingSystem::Nix {
+            let missing = Permission::Hidraw {
+                vendor: 0x1234,
+                product: 0x5678,
+            };
+            let denied = DeviceState::Failed(ConnectError::Denied(missing));
+            let keyboard = |state| Event::Devices(vec![status(hid("Uni v4".to_owned()), state)]);
+            gui.events.send(keyboard(denied)).unwrap();
+            gui.run();
+            save(gui, "permission-hid");
+            gui.events.send(keyboard(DeviceState::Connected)).unwrap();
             gui.run();
         }
         gui.harness.state_mut().unread_errors = 0;
