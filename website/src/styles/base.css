@@ -1,11 +1,14 @@
 :root {
-  --bg: light-dark(rgb(250 252 250), rgb(13 19 17));
+  --bg: light-dark(rgb(236 247 239), rgb(11 26 20));
   --fg: light-dark(rgb(27 38 33), rgb(228 236 231));
-  --muted: light-dark(rgb(82 100 91), rgb(150 168 159));
-  --border: light-dark(rgb(209 222 214), rgb(41 55 48));
-  --surface: light-dark(rgb(236 244 239), rgb(21 30 26));
+  --muted: light-dark(rgb(74 94 84), rgb(154 176 165));
+  --border: light-dark(rgb(196 218 204), rgb(40 64 53));
+  --surface: light-dark(rgb(220 238 226), rgb(20 42 33));
   --accent: light-dark(rgb(14 116 92), rgb(104 211 165));
   --accent-fg: light-dark(rgb(255 255 255), rgb(13 19 17));
+  /* Without the green of the page, which would change the colors of the code. */
+  --code-bg: light-dark(rgb(240 242 244), rgb(24 27 33));
+  --code-border: light-dark(rgb(216 222 228), rgb(45 51 59));
   --radius: 8px;
   --width: 66rem;
   --header-height: 4rem;
@@ -54,7 +57,7 @@ pre {
 }
 
 :not(pre) > code {
-  background: var(--surface);
+  background: var(--code-bg);
   border-radius: 4px;
   padding: 0.1em 0.35em;
 }
@@ -67,8 +70,8 @@ main {
 }
 
 pre {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
   border-radius: var(--radius);
   overflow-x: auto;
   padding: 0.75rem 1rem;
