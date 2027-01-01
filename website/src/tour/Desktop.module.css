@@ -282,7 +282,8 @@
   padding: 0.5em 0.7em;
   transform: translateX(-50%);
 
-  & i {
+  & i,
+  & img {
     width: 2.8em;
     height: 2.8em;
     border-radius: 0.7em;

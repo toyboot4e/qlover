@@ -158,7 +158,7 @@ export function Desktop({ commands }: DesktopProps): ReactElement {
           </Window>
         </Scene>
         <div className={styles.dock}>
-          {["Finder", "Terminal", "Notes"].map((name) => (
+          {["Finder", "Terminal", "Notes", "Qlover"].map((name) => (
             <AppIcon key={name} name={name} />
           ))}
         </div>
