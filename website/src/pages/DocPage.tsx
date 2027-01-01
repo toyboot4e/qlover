@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { Layout } from "../components/Layout.tsx";
 import { Prose } from "../components/Prose.tsx";
 import type { Doc } from "../docs.ts";
-import { currentPage, site } from "../site.ts";
+import { currentPage } from "../site.ts";
 import styles from "./DocPage.module.css";
 
 interface DocPageProps {
@@ -33,12 +33,6 @@ export function DocPage({ doc, docs, content }: DocPageProps): ReactElement {
         <Prose>
           <h1>{doc.title}</h1>
           {content}
-          <p className={styles.links}>
-            <a href={`/docs/${doc.slug}.md`}>Markdown</a> ·{" "}
-            <a href={`${site.repository}/edit/main/website/content/docs/${doc.slug}.md`}>
-              Edit this page
-            </a>
-          </p>
         </Prose>
       </div>
     </Layout>

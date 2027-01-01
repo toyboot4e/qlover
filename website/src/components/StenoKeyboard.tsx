@@ -9,6 +9,11 @@ interface Key {
   readonly placement?: Placement;
 }
 
+interface StenoKeyboardProps {
+  /** The stroke to show as pressed, with its translation below. */
+  readonly stroke?: Stroke;
+}
+
 // In grid order. `S-` and `*` span both rows, so the bottom row fills in around them.
 const keys: readonly Key[] = [
   { id: "#", label: "#", placement: "numberBar" },
@@ -36,23 +41,41 @@ const keys: readonly Key[] = [
   { id: "-U", label: "U" },
 ];
 
-function keyClass(key: Key): string {
-  if (key.placement === undefined) {
-    return styles.key;
+function keyClass(key: Key, isPressed: boolean): string {
+  const classes = [styles.key];
+  if (key.placement !== undefined) {
+    classes.push(styles[key.placement]);
   }
-  return `${styles.key} ${styles[key.placement]}`;
+  if (isPressed) {
+    classes.push(styles.pressed);
+  }
+  return classes.join(" ");
 }
 
-export function StenoKeyboard(): ReactElement {
+export interface Stroke {
+  /** The stroke in steno order, as dictionaries write it. */
+  readonly steno: string;
+  /** The ids of its keys. */
+  readonly keys: readonly string[];
+  readonly translation: string;
+}
+
+export function StenoKeyboard({ stroke }: StenoKeyboardProps): ReactElement {
   return (
     <div className={styles.keyboard}>
       <div className={styles.keys} aria-hidden="true">
         {keys.map((key) => (
-          <span key={key.id} className={keyClass(key)}>
+          <span key={key.id} className={keyClass(key, stroke?.keys.includes(key.id) ?? false)}>
             {key.label}
           </span>
         ))}
       </div>
+      {stroke !== undefined && (
+        <p className={styles.stroke}>
+          <kbd>{stroke.steno}</kbd> <span aria-hidden="true">→</span>{" "}
+          <strong>{stroke.translation}</strong>
+        </p>
+      )}
     </div>
   );
 }

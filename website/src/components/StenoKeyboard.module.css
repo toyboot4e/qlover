@@ -1,6 +1,6 @@
 .keyboard {
   margin: 2.5rem auto;
-  max-width: 36rem;
+  max-width: 32rem;
 }
 
 .keys {
@@ -12,7 +12,7 @@
 .key {
   display: grid;
   place-items: center;
-  min-height: 2.75rem;
+  min-height: 2.5rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -33,5 +33,25 @@
 
   &.rightThumb {
     grid-column: 6;
+  }
+
+  &.pressed {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-fg);
+  }
+}
+
+.stroke {
+  font-size: 1.25rem;
+  margin: 1.5rem 0 0;
+  text-align: center;
+
+  & kbd {
+    font-family: var(--font-mono);
+  }
+
+  & span {
+    color: var(--muted);
   }
 }

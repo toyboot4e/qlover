@@ -2,9 +2,7 @@
 declare const styles: {
   readonly actions: string;
   readonly button: string;
-  readonly features: string;
   readonly hero: string;
-  readonly notice: string;
   readonly primary: string;
   readonly tagline: string;
 };

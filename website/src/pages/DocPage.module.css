@@ -11,9 +11,9 @@
 .nav {
   @media (width >= 40rem) {
     position: sticky;
-    top: 0;
+    top: var(--header-height);
     align-self: start;
-    max-height: 100vh;
+    max-height: calc(100vh - var(--header-height));
     overflow-y: auto;
     /* Keeps the first link level with the title, and clear of the edge when stuck. */
     margin-top: -2rem;
@@ -37,11 +37,4 @@
       font-weight: 600;
     }
   }
-}
-
-.links {
-  border-top: 1px solid var(--border);
-  font-size: 0.875rem;
-  margin-top: 3rem;
-  padding-top: 1rem;
 }

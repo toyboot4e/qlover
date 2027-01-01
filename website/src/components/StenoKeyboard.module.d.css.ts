@@ -5,7 +5,9 @@ declare const styles: {
   readonly keys: string;
   readonly leftThumb: string;
   readonly numberBar: string;
+  readonly pressed: string;
   readonly rightThumb: string;
+  readonly stroke: string;
   readonly tall: string;
 };
 export default styles;

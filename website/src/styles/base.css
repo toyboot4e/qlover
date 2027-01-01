@@ -1,29 +1,31 @@
 :root {
-  --bg: rgb(251 251 250);
-  --fg: rgb(31 35 40);
-  --muted: rgb(89 99 110);
-  --border: rgb(216 222 228);
-  --surface: rgb(240 242 244);
-  --accent: rgb(29 78 216);
-  --accent-fg: rgb(255 255 255);
+  --bg: light-dark(rgb(251 251 250), rgb(15 17 21));
+  --fg: light-dark(rgb(31 35 40), rgb(230 232 235));
+  --muted: light-dark(rgb(89 99 110), rgb(154 164 175));
+  --border: light-dark(rgb(216 222 228), rgb(45 51 59));
+  --surface: light-dark(rgb(240 242 244), rgb(24 27 33));
+  --accent: light-dark(rgb(29 78 216), rgb(122 162 255));
+  --accent-fg: light-dark(rgb(255 255 255), rgb(15 17 21));
   --radius: 8px;
   --width: 56rem;
+  --header-height: 4rem;
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   color-scheme: light dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: rgb(15 17 21);
-    --fg: rgb(230 232 235);
-    --muted: rgb(154 164 175);
-    --border: rgb(45 51 59);
-    --surface: rgb(24 27 33);
-    --accent: rgb(122 162 255);
-    --accent-fg: rgb(15 17 21);
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html {
+  /* Keeps the targets of links clear of the header, which takes two lines on narrow screens. */
+  scroll-padding-top: calc(var(--header-height) + 2rem);
 }
 
 *,
@@ -72,9 +74,5 @@ pre {
 }
 
 .shiki span {
-  color: var(--shiki-light);
-
-  @media (prefers-color-scheme: dark) {
-    color: var(--shiki-dark);
-  }
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
 }
