@@ -190,6 +190,10 @@ e2e-linux:
             git config --global --add safe.directory "*" \
             && nix --extra-experimental-features "nix-command flakes" run "git+file:///src#e2e"'
 
+# Types into the Japanese input method of Windows, which takes the focus for some seconds.
+e2e-windows-ime *args:
+    cargo nextest run -p qlover --lib --run-ignored only --ignore-default-filter -E 'test(/^output::windows::e2e::ime_/)' {{ args }}
+
 # Tests a plugged-in Uni v4 with the Javelin firmware, without touching it. Quit qlover first.
 test-uni-v4-javelin *args:
     cargo nextest run -p qlover --test device --run-ignored only --ignore-default-filter -j 1 -E 'not test(by_hand)' {{ args }}

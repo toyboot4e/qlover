@@ -457,7 +457,7 @@ fn a_text_box_receives_the_text() {
     let text_box = TextBox::open();
     let none = Modifiers::empty();
     let mut wrong = Vec::new();
-    // Japanese and Korean are left out, as their input methods would take the keys.
+    // Japanese and Korean are left out, as their input methods take the keys.
     for (name, id) in [
         ("US", "00000409"),
         ("German", "00000407"),
@@ -486,4 +486,59 @@ fn a_text_box_receives_the_text() {
         unsafe { ActivateKeyboardLayout(before, 0) };
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+#[ignore = "types into the Japanese input method, which it needs"]
+fn ime_reads_the_keys_while_it_is_on() {
+    let text_box = TextBox::open();
+    let none = Modifiers::empty();
+    let japanese = Layout::load("00000411");
+    // SAFETY: the layout is loaded.
+    let before = unsafe { ActivateKeyboardLayout(japanese.handle, 0) };
+    let press = |text: &str| {
+        text.chars()
+            .map(|c| (Key::Press(c), none))
+            .collect::<Vec<_>>()
+    };
+    let chars = |text: &str| {
+        text.chars()
+            .map(|c| (Key::Char(c), none))
+            .collect::<Vec<_>>()
+    };
+    let clear = vec![(Key::Char('a'), Modifiers::CTRL), (Key::Delete, none)];
+    let (on, off) = (vec![(Key::ImeOn, none)], vec![(Key::ImeOff, none)]);
+    let enter = vec![(Key::Return, none)];
+    let mut results = Vec::new();
+    for (name, keys, expected) in [
+        (
+            "off: pressed keys",
+            [&off[..], &press("abc/?")].concat(),
+            "abc/?",
+        ),
+        (
+            "on: kana by pressed keys",
+            [&on[..], &press("aiueo"), &enter].concat(),
+            "あいうえお",
+        ),
+        (
+            "on: Unicode text",
+            [&on[..], &chars("abc é漢😀")].concat(),
+            "abc é漢😀",
+        ),
+        (
+            "on: pressed, then off",
+            [&on[..], &press("ka"), &enter, &off, &press("ka")].concat(),
+            "かka",
+        ),
+        ("off again", [&off[..], &press("aiueo")].concat(), "aiueo"),
+    ] {
+        text_box.type_keys(&clear, "");
+        let typed = text_box.type_keys(&keys, expected);
+        results.push((name, typed == expected, typed));
+    }
+    text_box.type_keys(&[&clear[..], &off].concat(), "");
+    // SAFETY: the layout was active before.
+    unsafe { ActivateKeyboardLayout(before, 0) };
+    assert!(results.iter().all(|r| r.1), "{results:#?}");
 }

@@ -1,9 +1,11 @@
 [profile.default]
-# The first needs an input method and the second a compositor, which `nix/e2e` sets up, and the last a keyboard.
+# The first needs an input method and the second a compositor, which `nix/e2e` sets up, the third the Japanese input
+# method of Windows, and the last a keyboard.
 default-filter = """
 not (
     test(/^output::x11::ime::/)
     + test(/^output::uinput::e2e::a_wayland_/)
+    + test(/^output::windows::e2e::ime_/)
     + binary(device)
 )
 """
