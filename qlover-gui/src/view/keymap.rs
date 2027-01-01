@@ -23,7 +23,7 @@ use super::{
 use crate::app::App;
 
 /// Least size of a button that picks the steno key of a key, for the short names to line up.
-const KEY_CHOICE: egui::Vec2 = vec2(36.0, ROW);
+const KEY_CHOICE: egui::Vec2 = egui::Vec2::splat(ROW);
 
 /// Least space between the list of the systems and the button beside it.
 const RESET_GAP: f32 = 20.0;
@@ -249,7 +249,7 @@ fn draw_mapped_key(
         let gap = 4.0;
         ui.set_max_width(KEY_CHOICES * (KEY_CHOICE.x + gap) - gap);
         show_frames(ui);
-        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        ui.spacing_mut().button_padding = egui::Vec2::splat(2.0);
         ui.spacing_mut().interact_size.y = ROW;
         ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
         ui.weak(format!("{} key {name} presses", machine.label()));
@@ -263,6 +263,8 @@ fn draw_mapped_key(
                 if is_default {
                     text = text.color(colors.accent);
                 }
+                // The names of the keys fit in squares, and a word needs space around it.
+                ui.spacing_mut().button_padding.x = if key.is_some() { 2.0 } else { 8.0 };
                 let mut button = choice(ui, key == current, text);
                 set_label(ui, &button, &name);
                 if is_default {
