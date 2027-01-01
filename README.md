@@ -89,7 +89,7 @@ Do not install the commit hook of hk, as it needs treefmt and nixfmt, which [`mi
 
 ### Fast debug build
 
-In the Nix shell, `cargo` goes through [mbx](https://github.com/jdx/mr-boxington), which shares builds between worktrees. It moves `target` to its cache and links to it, unless `MBX_TARGET_VIEWS=0`.
+In the Nix shell, and with mise on Windows, `cargo` goes through [mbx](https://github.com/jdx/mr-boxington), which shares builds between worktrees. It moves `target` to its cache and links to it, unless `MBX_TARGET_VIEWS=0`. On Windows, the link needs Developer Mode, without which `target` stays where it is.
 
 Debug builds link the large dependencies of the GUI dynamically, except on Windows, so that rebuilds are faster. `--no-default-features --features gui` links them statically, and `--no-default-features` alone builds Qlover without the GUI.
 

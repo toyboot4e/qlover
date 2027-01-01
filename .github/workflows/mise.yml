@@ -38,4 +38,5 @@ jobs:
           cargo clippy --version
           cargo fmt --version
           cargo nextest --version
+          mbx --version
         shell: bash

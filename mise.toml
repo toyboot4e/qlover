@@ -1,4 +1,5 @@
 # For Windows
+# Install mise: https://mise.jdx.dev/installing-mise.html#windows
 [settings]
 # Rust is that of `rust-toolchain.toml`.
 idiomatic_version_file_enable_tools = ["rust"]
@@ -10,7 +11,13 @@ bun = { version = "latest", os = ["windows"] }
 "aqua:nextest-rs/nextest/cargo-nextest" = { version = "latest", os = ["windows"] }
 hk = { version = "latest", os = ["windows"] }
 just = { version = "latest", os = ["windows"] }
+mr-boxington = { version = "latest", os = ["windows"] }
 rumdl = { version = "latest", os = ["windows"] }
 shellcheck = { version = "latest", os = ["windows"] }
 tombi = { version = "latest", os = ["windows"] }
 zizmor = { version = "latest", os = ["windows"] }
+
+# Plain `cargo` goes through mbx, to share builds between worktrees. Wrappers have no `os`.
+[wrappers.cargo]
+command = "{{ 'mbx' if os() == 'windows' else 'cargo' }}"
+env = { MBX_CARGO_SHIM_MODE = "1" }
