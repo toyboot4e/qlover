@@ -50,9 +50,47 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="<vendor>", ATTRS{idProduct}=="<product>", T
 sudo rm /etc/udev/rules.d/70-qlover-*.rules
 ```
 
-The number of the file must be below 73, or udev ignores `uaccess`. On NixOS, add the rules with `services.udev.packages`, as `services.udev.extraRules` come too late.
+The number of the file must be below 73, or udev ignores `uaccess`.
 
 For the keyboards in `/dev/input` and for serial ports, the command adds you to the group that may use them. The group `input` lets every program that you run read your keyboard, so join it only to stroke on the keyboard of the computer. To undo it, run `sudo gpasswd -d "$USER" <group>`, then log out and in again.
+
+### Permissions on NixOS
+
+The command for a udev rule does not work on NixOS, which manages `/etc/udev/rules.d` itself. Add the rules to the configuration of the system instead, with `services.udev.packages`, as `services.udev.extraRules` come too late for `uaccess`.
+
+The strict configuration gives access to one HID device. Copy its rule, with the USB IDs filled in, from the command that Qlover suggests while the device is plugged in, and add a line for each further device:
+
+```nix
+{ pkgs, ... }:
+{
+  services.udev.packages = [
+    (pkgs.writeTextDir "lib/udev/rules.d/70-qlover.rules" ''
+      KERNEL=="hidraw*", ATTRS{idVendor}=="<vendor>", ATTRS{idProduct}=="<product>", TAG+="uaccess"
+    '')
+  ];
+}
+```
+
+The permissive configuration gives access to every HID device, so it needs no IDs. Every program that you run can then also read your other keyboards and talk to devices such as security keys:
+
+```nix
+{ pkgs, ... }:
+{
+  services.udev.packages = [
+    (pkgs.writeTextDir "lib/udev/rules.d/70-qlover.rules" ''
+      KERNEL=="hidraw*", SUBSYSTEM=="hidraw", TAG+="uaccess"
+    '')
+  ];
+}
+```
+
+To type on Wayland or the console, or to stroke on the keyboard of the computer, add the rule for `/dev/uinput` to the same file, and load its driver:
+
+```nix
+boot.kernelModules = [ "uinput" ];
+```
+
+After `nixos-rebuild switch`, plug the device in again. For a serial port or the keyboards in `/dev/input`, add the group to `users.users.<name>.extraGroups`, then log out and in again.
 
 ## Wrong letters, or text left after an undo
 
