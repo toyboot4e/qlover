@@ -5,42 +5,25 @@
 }
 
 /*
- * Wider than the other pages, to have room for the desktop beside the steps. Without the padding of
- * `main`, the desktop is where it sticks from the start to the end, so that scrolling never moves it.
+ * Without the padding of `main`, the desktop is where it sticks from the start to the end, so that
+ * scrolling never moves it.
  */
 .tour {
-  --stage-width: min(100vw - 2.5rem, 60vh);
+  /* As large as leaves room for the text of a step below the desktop, which is 4:3. */
+  --stage-width: min(100vw - 2.5rem, 46rem, max(18rem, (100vh - 21.5rem) * 4 / 3));
 
-  display: grid;
-  /* The desktop is 4:3, and as large as the height of the window allows. */
-  grid-template-columns:
-    minmax(15rem, 1fr)
-    minmax(0, calc((100vh - var(--header-height) - 5rem) * 4 / 3));
-  gap: 2.5rem;
-  margin: -2rem calc(50% - min(50vw - 1.25rem, 54rem)) -4rem;
-
-  @media (width < 56rem) {
-    display: block;
-    margin-inline: 0;
-  }
+  width: var(--stage-width);
+  margin: -2rem auto -4rem;
 }
 
 .stage {
   position: sticky;
+  z-index: 1;
   top: var(--header-height);
   display: grid;
-  align-content: center;
-  align-self: start;
   gap: 0.75rem;
-  order: 1;
-  height: calc(100vh - var(--header-height));
-
-  @media (width < 56rem) {
-    z-index: 1;
-    height: auto;
-    background: var(--bg);
-    padding: 1rem calc(50% - var(--stage-width) / 2);
-  }
+  background: var(--bg);
+  padding: 1rem 0;
 
   @media (width < 32rem) {
     top: calc(var(--header-height) + 0.5rem);
@@ -54,35 +37,38 @@
 }
 
 .step {
-  min-height: 130vh;
-
-  @media (width < 56rem) {
-    min-height: 100vh;
-  }
+  min-height: 110vh;
 
   &:last-child {
     min-height: 200vh;
   }
 
   & h2 {
-    margin: 0 0 0.5rem;
+    margin: 0;
   }
 
   & p {
+    margin: 0.5rem 0;
+  }
+
+  & pre {
+    font-size: 0.8em;
     margin: 0.5rem 0;
   }
 }
 
 .text {
   position: sticky;
-  top: 35vh;
+  /* Below the desktop, whose height is 3/4 of its width. */
+  top: calc(var(--header-height) + var(--stage-width) * 0.75 + 5.5rem);
   /* The distance over which a text fades out and the next one in, whatever the height of the texts. */
   height: 6rem;
+}
 
-  @media (width < 56rem) {
-    /* Below the desktop, whose height is 3/4 of its width. */
-    top: calc(var(--header-height) + var(--stage-width) * 0.75 + 7rem);
-  }
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
 }
 
 .number {
@@ -105,8 +91,8 @@
     border-radius: var(--radius);
     color: var(--muted);
     font: inherit;
-    font-size: 0.875rem;
-    padding: 0.25rem 0.6rem;
+    font-size: 0.8125rem;
+    padding: 0.25rem 0.5rem;
 
     &[aria-pressed="true"] {
       background: var(--surface);

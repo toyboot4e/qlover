@@ -94,11 +94,13 @@ export function Home(): ReactElement {
           {steps.map((step, index) => (
             <li key={step.scene} id={step.scene} className={styles.step} data-step={step.scene}>
               <div className={styles.text} data-text="">
-                <span className={styles.number}>
-                  {index + 1}/{steps.length}
-                  {index === 0 && " · scroll ↓"}
-                </span>
-                <h2>{step.title}</h2>
+                <div className={styles.heading}>
+                  <h2>{step.title}</h2>
+                  <span className={styles.number}>
+                    {index + 1}/{steps.length}
+                    {index === 0 && " · scroll ↓"}
+                  </span>
+                </div>
                 {step.text}
               </div>
             </li>
