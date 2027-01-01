@@ -13,7 +13,7 @@ With `comments`, follow "Comments" below, and with `config`, "Configuration file
 ## Docstrings
 
 1. Read the "Docstrings" rules in `.agents/REVIEW.md`.
-2. Run `scripts/list-docs.sh`. It prints every docstring with its file, line and item path, such as
+2. Run `scripts/list-docs.ts`. It prints every docstring with its file, line and item path, such as
    `qlover/src/model/keys.rs:89 struct Stroke`.
 3. Check each docstring against the rules. Read a source file only to confirm a fix or a behavior claim.
 4. Fix the violations in the sources. Leave docstrings that follow the rules unchanged.

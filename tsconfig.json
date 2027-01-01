@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./website/tsconfig.json",
+  "compilerOptions": {
+    "lib": ["esnext"],
+    // The website installs the types for all scripts.
+    "typeRoots": ["./website/node_modules/@types"]
+  },
+  "include": ["scripts", ".github/*.ts", "qlover-firmware/emulator", "qlover-firmware/uni-v4-test"]
+}

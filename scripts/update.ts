@@ -1,34 +1,28 @@
 #!/usr/bin/env bun
+
 /** Reports what is outdated in this repository, and updates it. */
 
-import { globSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { globSync } from "node:fs";
 import process from "node:process";
+import { findCrates, updateRequirements } from "./crates.ts";
+import {
+  latestRelease,
+  type Outdated,
+  outdated,
+  ROOT,
+  read,
+  revision,
+  run,
+  write,
+} from "./repository.ts";
 
-interface Outdated {
-  name: string;
-  current: string;
-  latest: string;
-}
 interface Source {
   title: string;
   find: () => Promise<Outdated[]>;
   update?: () => Promise<void>;
 }
 
-type Dependencies = Record<string, string | { version?: string; path?: string }>;
-interface CargoTables {
-  dependencies?: Dependencies;
-  "dev-dependencies"?: Dependencies;
-  "build-dependencies"?: Dependencies;
-}
-interface CargoToml extends CargoTables {
-  target?: Record<string, CargoTables>;
-}
-interface Workspace {
-  workspace: { members: string[] };
-}
-type CrateKind = "compatible" | "breaking" | "held";
+type Groups = Record<string, string | undefined>;
 
 interface FlakeNode {
   locked?: { rev: string };
@@ -38,12 +32,7 @@ interface FlakeLock {
   nodes: Record<string, FlakeNode>;
 }
 
-const ROOT = resolve(import.meta.dir, "..");
 const SHORT = 10;
-
-const CRATE =
-  /^ *(?:Updating|Unchanged) (?<name>\S+) v(?<current>\S+)(?: -> v(?<compatible>\S+))?(?: \(available: v(?<latest>[^\s,)]+).*\))?$/gmu;
-const PLAIN_VERSION = /^\d/u;
 
 const MBX = "nix/mbx.nix";
 const MBX_URL = "https://github.com/jdx/mr-boxington";
@@ -96,11 +85,12 @@ async function main(): Promise<void> {
   if (mode === "update") {
     for (const { title, update } of SOURCES) {
       if (update) {
-        console.log(`Updating: ${title}`);
+        console.info(`Updating: ${title}`);
+        // biome-ignore lint/performance/noAwaitInLoops: the updates write the same files.
         await attempt(title, update);
       }
     }
-    console.log();
+    console.info("");
   }
   const reports = await Promise.all(
     SOURCES.map(async (source) => ({ source, found: await attempt(source.title, source.find) })),
@@ -117,83 +107,46 @@ async function attempt<T>(title: string, action: () => Promise<T>): Promise<T | 
   try {
     return await action();
   } catch (error) {
-    console.error(`error: ${title}: ${error instanceof Error ? error.message : error}`);
+    console.error(`${title}: ${error}`);
     process.exitCode = 1;
+    return undefined;
   }
 }
 
 function show({ title }: Source, found: Outdated[]): void {
   if (found.length === 0) {
-    console.log(`${title}: up to date`);
+    console.info(`${title}: up to date`);
     return;
   }
-  console.log(`${title}: ${found.length} outdated`);
+  console.info(`${title}: ${found.length} outdated`);
   const width = Math.max(...found.map(({ name }) => name.length));
   for (const { name, current, latest } of found) {
-    console.log(`  ${name.padEnd(width)}  ${current} -> ${latest}`);
+    console.info(`  ${name.padEnd(width)}  ${current} -> ${latest}`);
   }
-}
-
-async function findCrates(wanted: CrateKind): Promise<Outdated[]> {
-  const raisable = new Set(
-    requirements()
-      .filter(([, version]) => PLAIN_VERSION.test(version))
-      .map(([name]) => name),
-  );
-  const output = await run(["cargo", "update", "--dry-run", "--verbose", "--color", "never"]);
-  return [...output.matchAll(CRATE)].flatMap(({ groups = {} }) => {
-    const { name = "", current = "", compatible, latest } = groups;
-    if (wanted === "compatible") {
-      return compatible ? [{ name, current, latest: compatible }] : [];
-    }
-    const kind = raisable.has(name) ? "breaking" : "held";
-    return latest && kind === wanted ? [{ name, current: compatible ?? current, latest }] : [];
-  });
-}
-
-/** Returns the crates that the workspace asks for, with the versions, without its own. */
-function requirements(): [string, string][] {
-  const { workspace } = Bun.TOML.parse(read("Cargo.toml")) as unknown as Workspace;
-  return workspace.members
-    .map((member) => Bun.TOML.parse(read(join(member, "Cargo.toml"))) as CargoToml)
-    .flatMap((manifest) => [manifest, ...Object.values(manifest.target ?? {})])
-    .flatMap((table) => [
-      table.dependencies,
-      table["dev-dependencies"],
-      table["build-dependencies"],
-    ])
-    .flatMap((dependencies) => Object.entries(dependencies ?? {}))
-    .flatMap(([name, value]): [string, string][] => {
-      const { version = "", path } = typeof value === "string" ? { version: value } : value;
-      return path === undefined ? [[name, version]] : [];
-    });
-}
-
-/** Leaves requirements such as `~1.0` alone, as they hold a crate back on purpose. */
-async function updateRequirements(): Promise<void> {
-  const held = requirements().filter(([, version]) => !PLAIN_VERSION.test(version));
-  const exclude = [...new Set(held.map(([name]) => name))].flatMap((name) => ["--exclude", name]);
-  await run(["cargo", "upgrade", "--incompatible", "allow", "--compatible", "ignore", ...exclude]);
 }
 
 /** Leaves out the inputs that `flake.nix` pins to a commit. */
 function findInputs(): Promise<Outdated[]> {
-  const { nodes } = JSON.parse(read("flake.lock")) as FlakeLock;
-  const inputs = Object.entries(nodes).flatMap(([name, { locked, original }]) =>
-    locked && original && !original.rev ? [{ name, locked, original }] : [],
-  );
+  const { nodes }: FlakeLock = JSON.parse(read("flake.lock"));
+  const inputs = Object.entries(nodes).flatMap(([name, { locked, original }]) => {
+    if (locked && original && original.rev === undefined) {
+      return [{ name, locked, original }];
+    }
+    return [];
+  });
   return outdated(inputs, async ({ name, locked, original: { owner, repo, ref } }) => {
-    const head = await revision(
-      `https://github.com/${owner}/${repo}`,
-      ref ? `refs/heads/${ref}` : "HEAD",
-    );
+    let branch = "HEAD";
+    if (ref !== undefined) {
+      branch = `refs/heads/${ref}`;
+    }
+    const head = await revision(`https://github.com/${owner}/${repo}`, branch);
     return { name, current: locked.rev.slice(0, SHORT), latest: head.slice(0, SHORT) };
   });
 }
 
 function findMbx(): Promise<Outdated[]> {
-  const current = read(MBX).match(MBX_VERSION)?.groups?.version;
-  if (!current) {
+  const { version: current } = read(MBX).match(MBX_VERSION)?.groups ?? {};
+  if (current === undefined) {
     throw new Error(`no version in ${MBX}`);
   }
   return outdated([current], async () => ({
@@ -209,13 +162,16 @@ async function updateMbx(): Promise<void> {
     return;
   }
   const source = read(MBX);
-  const targets = [...source.matchAll(MBX_BINARY)].map(({ groups }) => groups?.target ?? "");
+  const targets = [...source.matchAll(MBX_BINARY)].map(
+    ({ groups: { target = "" } = {} }) => target,
+  );
   const hashes = new Map(
     await Promise.all(
       targets.map(async (target): Promise<[string, string]> => {
         const url = `${MBX_URL}/releases/download/v${found.latest}/mbx-${target}.tar.gz`;
         const output = await run(["nix", "store", "prefetch-file", "--json", url], "stdout");
-        return [target, (JSON.parse(output) as { hash: string }).hash];
+        const { hash }: { hash: string } = JSON.parse(output);
+        return [target, hash];
       }),
     ),
   );
@@ -258,8 +214,8 @@ async function updateActions(): Promise<void> {
   await run(["gh-actions-lock", "--no-interactive"]);
 }
 
-function packageName(groups: Record<string, string | undefined> = {}): string {
-  return groups.dependency ?? groups.manager ?? groups.tool ?? "";
+function packageName({ dependency, manager, tool }: Groups = {}): string {
+  return dependency ?? manager ?? tool ?? "";
 }
 
 function findPackages(): Promise<Outdated[]> {
@@ -269,7 +225,7 @@ function findPackages(): Promise<Outdated[]> {
   const packages = new Map(
     used.map(({ groups }) => {
       const name = packageName(groups);
-      const current = groups?.version ?? "";
+      const { version: current = "" } = groups ?? {};
       return [`${name}@${current}`, { name, current }];
     }),
   );
@@ -285,14 +241,20 @@ async function updatePackages(): Promise<void> {
   if (found.length === 0) {
     return;
   }
-  const latest = new Map(found.map(({ name, current, latest: newer }) => [`${name}@${current}`, newer]));
+  const latest = new Map(
+    found.map(({ name, current, latest: newer }) => [`${name}@${current}`, newer]),
+  );
   for (const path of [PACKAGE_JSON, ...workflows()]) {
     write(
       path,
       read(path).replace(NPM_PACKAGE, (match, ...rest) => {
-        const groups = rest.at(-1) as Record<string, string | undefined>;
-        const newer = latest.get(`${packageName(groups)}@${groups.version}`);
-        return newer ? `${groups.start}${newer}` : match;
+        const groups: Groups = rest.at(-1);
+        const { start, version } = groups;
+        const newer = latest.get(`${packageName(groups)}@${version}`);
+        if (newer === undefined) {
+          return match;
+        }
+        return `${start}${newer}`;
       }),
     );
   }
@@ -304,63 +266,8 @@ async function latestPackage(name: string): Promise<string> {
   if (!response.ok) {
     throw new Error(`the npm registry answers ${response.status} for ${name}`);
   }
-  return ((await response.json()) as { version: string }).version;
-}
-
-/** Returns the highest version among the tags that start with `prefix`, without prereleases. */
-async function latestRelease(url: string, prefix = ""): Promise<string> {
-  const tags = await run(["git", "ls-remote", "--tags", "--refs", url]);
-  const start = `refs/tags/${prefix}`;
-  const versions = tags
-    .split("\n")
-    .map((line) => line.split("\t")[1] ?? "")
-    .filter((tag) => tag.startsWith(start))
-    .map((tag) => tag.slice(start.length))
-    .filter((version) => /^v?\d+\.\d+\.\d+$/u.test(version));
-  const latest = versions.sort(Bun.semver.order).at(-1);
-  if (!latest) {
-    throw new Error(`${url} has no releases`);
-  }
-  return latest;
-}
-
-async function outdated<T>(
-  items: T[],
-  check: (item: T) => Promise<Outdated>,
-): Promise<Outdated[]> {
-  const checked = await Promise.all(items.map(check));
-  return checked.filter(({ current, latest }) => current !== latest);
-}
-
-async function revision(url: string, ref: string): Promise<string> {
-  const [rev] = (await run(["git", "ls-remote", url, ref], "stdout")).split("\t");
-  if (!rev) {
-    throw new Error(`${url} has no ${ref}`);
-  }
-  return rev;
-}
-
-function read(path: string): string {
-  return readFileSync(join(ROOT, path), "utf8");
-}
-
-function write(path: string, content: string): void {
-  writeFileSync(join(ROOT, path), content);
-}
-
-/** Returns the output, by default with that to stderr after it, as Cargo reports updates there. */
-async function run(command: string[], output: "all" | "stdout" = "all"): Promise<string> {
-  const child = Bun.spawn(command, { cwd: ROOT, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, status] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (status !== 0) {
-    // Cargo reports every retry before the cause.
-    throw new Error(`${command.join(" ")} failed: ${stderr.trim().split("\n").at(-1)?.trim()}`);
-  }
-  return output === "all" ? stdout + stderr : stdout;
+  const { version }: { version: string } = JSON.parse(await response.text());
+  return version;
 }
 
 await main();

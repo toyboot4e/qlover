@@ -54,6 +54,13 @@ steps {
         check = "bun install --frozen-lockfile --silent && bun run check"
         fix = "bun install --frozen-lockfile --silent && bun run fix"
     }
+    ["scripts"] {
+        dir = "website"
+        glob = List("**/*.ts", "biome.jsonc", "tsconfig.json", "website/package.json", "website/bun.lock")
+        exclude = List("website/src/**")
+        check = "bun install --frozen-lockfile --silent && bun run check:scripts"
+        fix = "bun install --frozen-lockfile --silent && bun run fix:scripts"
+    }
     ["rumdl"] = Builtins.rumdl
     ["shellcheck"] = Builtins.shellcheck
     ["gh_actions_lock"] = Builtins.gh_actions_lock

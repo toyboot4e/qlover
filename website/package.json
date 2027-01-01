@@ -8,6 +8,8 @@
     "dev": "bun run src/bin/dev.ts",
     "css-types": "bun run src/bin/css-types.ts",
     "check": "biome ci --error-on-warnings && tsc",
+    "check:scripts": "cd .. && biome ci --error-on-warnings .github/*.ts scripts qlover-firmware/emulator/*.ts qlover-firmware/uni-v4-test/*.ts biome.jsonc tsconfig.json && tsc -p .",
+    "fix:scripts": "cd .. && biome check --write .github/*.ts scripts qlover-firmware/emulator/*.ts qlover-firmware/uni-v4-test/*.ts biome.jsonc tsconfig.json",
     "fix": "bun run css-types && biome check --write",
     "test": "bun test",
     "typecheck": "tsc"

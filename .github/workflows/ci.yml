@@ -54,6 +54,7 @@ jobs:
           no-cache: true
       - run: bun install --frozen-lockfile
       - run: bun run check
+      - run: bun run check:scripts
       - run: bun run test
       - run: bun run build
 
@@ -126,13 +127,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm libxkbcommon-dev
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: website/package.json
+          no-cache: true
       - run: >-
           cargo run -p qlover-app --no-default-features --
           --config qlover/testdata/config.toml export table.bin
         env:
           QLOVER_PLUGINS: qlover/testdata/plugins
-      - run: qlover-firmware/emulator/run.sh table.bin thumbv6m-none-eabi
-      - run: qlover-firmware/emulator/run.sh table.bin thumbv7em-none-eabihf
+      - run: qlover-firmware/emulator/run.ts table.bin thumbv6m-none-eabi
+      - run: qlover-firmware/emulator/run.ts table.bin thumbv7em-none-eabihf
 
   measure:
     runs-on: ubuntu-24.04
