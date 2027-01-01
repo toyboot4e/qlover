@@ -190,6 +190,10 @@ e2e-linux:
             git config --global --add safe.directory "*" \
             && nix --extra-experimental-features "nix-command flakes" run "git+file:///src#e2e"'
 
+# Types into xterm by several keyboard layouts on this X11 display, which takes the focus for some seconds.
+e2e-x11-terminal *args:
+    cargo nextest run -p qlover --lib --run-ignored only --ignore-default-filter -E 'test(/^output::x11::terminal::/)' {{ args }}
+
 # Types into the Japanese input method of Windows, which takes the focus for some seconds.
 e2e-windows-ime *args:
     cargo nextest run -p qlover --lib --run-ignored only --ignore-default-filter -E 'test(/^output::windows::e2e::ime_/)' {{ args }}

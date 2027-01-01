@@ -32,6 +32,8 @@ mod e2e;
 #[cfg(test)]
 mod ime;
 #[cfg(test)]
+mod terminal;
+#[cfg(test)]
 mod test;
 
 /// Alias for [`std::result::Result`] with [`X11Error`] as the error type.

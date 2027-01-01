@@ -1,9 +1,10 @@
 [profile.default]
-# The first needs an input method and the second a compositor, which `nix/e2e` sets up, the third the Japanese input
-# method of Windows, and the last a keyboard.
+# The first needs an input method and the third a compositor, which `nix/e2e` sets up, the second xterm, the fourth the
+# Japanese input method of Windows, and the last a keyboard.
 default-filter = """
 not (
     test(/^output::x11::ime::/)
+    + test(/^output::x11::terminal::/)
     + test(/^output::uinput::e2e::a_wayland_/)
     + test(/^output::windows::e2e::ime_/)
     + binary(device)
@@ -16,7 +17,7 @@ x11 = { max-threads = 1 }
 
 # They take the input focus of one display, and some change its layout.
 [[profile.default.overrides]]
-filter = "test(/^output::x11::(e2e|ime)::/)"
+filter = "test(/^output::x11::(e2e|ime|terminal)::/)"
 test-group = "x11"
 
 # They send input to one desktop, where each would catch that of the others.
