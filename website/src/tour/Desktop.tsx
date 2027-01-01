@@ -52,9 +52,9 @@ function Finder(): ReactElement {
   );
 }
 
-/** What the strokes of the pictures `hello-0` to `hello-5` have typed. */
-const typed = ["", "", "Hello", "Hello,", "Hello, world", "Hello, world!"] as const;
-const strokeLength = 0.15;
+/** What the strokes of the pictures `hello-0` to `hello-2` have typed. */
+const typed = ["", "hello", "hello world"] as const;
+const strokeLength = 0.3;
 
 function strokeSpan(index: number): Span {
   const from = index * strokeLength;
@@ -99,16 +99,16 @@ export function Desktop({ commands }: DesktopProps): ReactElement {
         </Scene>
         <Scene name="open" app="Finder">
           <Finder />
-          <Cursor />
           <Part from={0.65} className={styles.launched}>
             <Qlover>
               <Picture name="welcome" />
             </Qlover>
           </Part>
+          <Cursor isDouble={true} />
         </Scene>
         <Scene name="defaults" app="Qlover">
           <Qlover>
-            <Picture name="welcome" until={0.65} />
+            <Picture name="welcome" />
             <Picture name="installed" from={0.65} />
           </Qlover>
           <Cursor />
@@ -133,7 +133,7 @@ export function Desktop({ commands }: DesktopProps): ReactElement {
         </Scene>
         <Scene name="system" app="Qlover">
           <Qlover>
-            <Picture name="system" until={0.55} />
+            <Picture name="system" />
             <Picture name="lapwing" from={0.55} />
           </Qlover>
           <Cursor />
@@ -141,7 +141,11 @@ export function Desktop({ commands }: DesktopProps): ReactElement {
         <Scene name="hello" app="Notes">
           <Qlover>
             {typed.map((text, index) => (
-              <Picture key={text + String(index)} name={`hello-${index}`} {...strokeSpan(index)} />
+              <Picture
+                key={text + String(index)}
+                name={`hello-${index}`}
+                from={strokeSpan(index).from}
+              />
             ))}
           </Qlover>
           <Window className={styles.notes} title="Notes">

@@ -26,13 +26,20 @@ interface WindowProps {
   readonly children: ReactNode;
 }
 
-interface PictureProps extends Span {
+interface PictureProps {
   readonly name: string;
+  /** When it covers the pictures before it, which stay below so that no switch shows a gap. */
+  readonly from?: number | undefined;
+}
+
+interface CursorProps {
+  /** Whether it clicks twice, as to open an application. */
+  readonly isDouble?: boolean;
 }
 
 /** The part of a step, from 0 to 1, in which something shows. */
 export interface Span {
-  readonly from?: number;
+  readonly from?: number | undefined;
   /** Shows until the next step without this. */
   readonly until?: number;
 }
@@ -66,13 +73,13 @@ export function Window({ className = "", title, children }: WindowProps): ReactE
 }
 
 /** A picture of Qlover, in the theme of the page. */
-export function Picture({ name, ...span }: PictureProps): ReactElement {
+export function Picture({ name, from }: PictureProps): ReactElement {
   const themes = [
     { file: `tour/${name}-light.webp`, className: styles.light },
     { file: `tour/${name}-dark.webp`, className: styles.dark },
   ].filter(({ file }) => pictures.has(file));
   return (
-    <Part {...span} className={styles.picture}>
+    <Part from={from} className={styles.picture}>
       {themes.map(({ file, className }) => (
         <img
           key={file}
@@ -82,6 +89,7 @@ export function Picture({ name, ...span }: PictureProps): ReactElement {
           width="1440"
           height="1200"
           loading="lazy"
+          decoding="sync"
         />
       ))}
     </Part>
@@ -93,10 +101,14 @@ export function Qlover({ children }: { readonly children: ReactNode }): ReactEle
 }
 
 /** Moves to a place and clicks there in the first half of a step. */
-export function Cursor(): ReactElement {
+export function Cursor({ isDouble = false }: CursorProps): ReactElement {
+  const classes = [styles.click];
+  if (isDouble) {
+    classes.push(styles.double);
+  }
   return (
     <div className={styles.cursor}>
-      <Part from={0.5} until={0.6} className={styles.click} />
+      <Part from={0.5} className={classes.join(" ")} />
       <svg viewBox="0 0 12 18" aria-hidden="true">
         <path d="M1 1v13l3.2-3 2.1 5 2.2-.9-2.1-4.9H11z" />
       </svg>

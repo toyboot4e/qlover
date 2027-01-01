@@ -462,7 +462,7 @@ fn by_platform() {
 }
 
 /// Strokes of Lapwing for "Hello, world!", the first of which writes the next word with a capital.
-const HELLO: [&str; 5] = ["KPA", "H-L", "KW-BG", "WORLD", "TP-BG"];
+const HELLO: [&str; 2] = ["H-L", "WORLD"];
 
 /// Saves a picture of the window under the name of a step.
 type SaveStep<'a> = &'a mut dyn FnMut(&mut Gui, &str);
@@ -488,6 +488,9 @@ fn save_tour(name: &str, start: fn(&Path) -> Gui, show: fn(&mut Gui, SaveStep)) 
         gui.run();
         show(&mut gui, &mut |gui, step| {
             let file = to.join(format!("{name}{step}-{theme}.png"));
+            // A scroll bar shows below the pointer.
+            gui.harness.remove_cursor();
+            gui.run();
             gui.harness.render().unwrap().save(file).unwrap();
         });
     }

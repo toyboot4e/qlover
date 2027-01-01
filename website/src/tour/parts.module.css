@@ -123,12 +123,45 @@ img.icon {
   }
 }
 
+/* Plays by time, as a quick scroll would skip it. */
 .click {
   position: absolute;
-  top: -1em;
-  left: -1em;
-  width: 2em;
-  height: 2em;
-  background: color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: 50%;
+  top: -2em;
+  left: -2em;
+  width: 4em;
+  height: 4em;
+
+  &::before,
+  &::after {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    border-radius: 50%;
+    content: "";
+    opacity: 0;
+  }
+
+  &[data-on]::before {
+    animation: click 0.4s ease-out;
+  }
+
+  &.double[data-on]::after {
+    animation: click 0.4s ease-out 0.15s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
+@keyframes click {
+  from {
+    opacity: 0.6;
+    transform: scale(0.2);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
 }

@@ -3,6 +3,7 @@ declare const styles: {
   readonly click: string;
   readonly cursor: string;
   readonly dark: string;
+  readonly double: string;
   readonly icon: string;
   readonly light: string;
   readonly lights: string;

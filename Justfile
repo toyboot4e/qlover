@@ -102,8 +102,10 @@ tour plugin=(env("XDG_DATA_HOME", home_directory() / ".local/share") / "qlover/p
     take welcome
     ln -s {{ quote(plugin) }} "$home/qlover-data/plugins/qlover-defaults"
     take hello
+    rm -f website/public/tour/*.webp
+    # Lossy ones differ around the same text, which then shimmers from one to the next.
     for picture in "$home"/png/*.png; do
-        magick "$picture" -quality 82 "website/public/tour/$(basename "$picture" .png).webp"
+        magick "$picture" -define webp:lossless=true "website/public/tour/$(basename "$picture" .png).webp"
     done
     echo "saved to website/public/tour"
 

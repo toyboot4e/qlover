@@ -35,31 +35,31 @@
   }
 }
 
-/* The ways of the cursor, which end on what is clicked. */
+/* The ways of the cursor, which end on what is clicked and start where the one before ended. */
 .scene[data-scene="open"] {
   --from-x: 40;
   --from-y: 32;
-  --to-x: 21.5;
-  --to-y: 24;
+  --to-x: 32.2;
+  --to-y: 19.4;
 }
 
 .scene[data-scene="defaults"] {
-  --from-x: 30;
-  --from-y: 30;
+  --from-x: 32.2;
+  --from-y: 19.4;
   --to-x: 10.2;
   --to-y: 17.4;
 }
 
 .scene[data-scene="permission"] {
-  --from-x: 32;
-  --from-y: 20;
+  --from-x: 10.2;
+  --from-y: 17.4;
   --to-x: 12;
   --to-y: 30.5;
 }
 
 .scene[data-scene="system"] {
-  --from-x: 34;
-  --from-y: 28;
+  --from-x: 12;
+  --from-y: 30.5;
   --to-x: 14;
   --to-y: 18;
 }
@@ -159,10 +159,11 @@
 .launched {
   position: absolute;
   inset: 0;
-  transform-origin: 48% 65%;
+  /* Opens from the icon, after the clicks on it. */
+  transform-origin: 64.4% 51.7%;
   transition:
-    transform 0.35s ease-out,
-    opacity 0.2s;
+    transform 0.3s ease-out 0.25s,
+    opacity 0.2s 0.25s;
 
   &:not([data-on]) {
     opacity: 0;
