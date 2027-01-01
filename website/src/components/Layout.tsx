@@ -61,7 +61,7 @@ export function Layout({ title, description, path, children }: LayoutProps): Rea
               <ul>
                 {nav.map((item) => (
                   <li key={item.href}>
-                    <a href={item.href} aria-current={currentPage(path.startsWith(item.section))}>
+                    <a href={item.href} aria-current={currentPage(item.includes(path))}>
                       {item.label}
                     </a>
                   </li>
