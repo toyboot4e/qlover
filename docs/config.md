@@ -114,7 +114,18 @@ lock = { run = ["loginctl", "lock-session"] }                                # a
 calc = { run = { linux = ["gnome-calculator"], macos = ["open", "-a", "Calculator"] } } # a program of each platform
 ```
 
-A program runs without a shell, so that no shell slows it: write `["sh", "-c", "…"]` for one. Typing waits until it ends, for up to a second, so that the text after it reaches what it changed. An action that is not there, or does nothing on the platform, is skipped: the Messages tab, or the log without a window, tells it once, and the row of a dictionary counts the entries that name one.
+`run` starts the program itself, found on `PATH`, with its arguments as they are, and no shell. A script runs by the interpreter of its `#!` line, and one without it, or that is not executable, does not start. Typing waits until the program ends, for up to a second, so that the text after it reaches what it changed; one that takes longer goes on by itself.
+
+For pipes, `&&` or variables, run a shell as the program. `sh` and `cmd` start in a moment, while `fish -c` reads `config.fish` first, which `--no-config` skips:
+
+```toml
+[actions]
+note = { run = ["sh", "-c", "date +%T >> ~/strokes.txt"] }
+ime_on = { run = { linux = ["sh", "-c", "fcitx5-remote -o || ibus engine mozc-jp"], windows = ["cmd", "/C", "my-ime.bat on"] } }
+ime_off = { run = { linux = ["fish", "--no-config", "-c", "fcitx5-remote -c"] } }
+```
+
+An action that is not there, or does nothing on the platform, is skipped: the Messages tab, or the log without a window, tells it once, and the row of a dictionary counts the entries that name one. A program that does not start is skipped too, and the log tells it.
 
 ## Other configurations
 
