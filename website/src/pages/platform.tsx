@@ -5,7 +5,6 @@ import { Platforms } from "../components/Platforms.tsx";
 import { Prose } from "../components/Prose.tsx";
 import { linux } from "../install.ts";
 import { homeManager, nixInputs, nixosUdev } from "../nix.ts";
-import { site } from "../site.ts";
 
 interface PlatformPageProps {
   readonly name: string;
@@ -132,7 +131,7 @@ export function Cargo(): ReactElement {
         With <a href="https://rustup.rs">Rust</a>, and on Linux the development files of{" "}
         <code>libxkbcommon</code>:
       </p>
-      <CodeBlock lines={[`cargo install --locked --git ${site.repository} qlover-app`]} />
+      <CodeBlock lines={["cargo install --locked qlover-app"]} />
       <h2>Open</h2>
       <p>
         Run <code>qlover</code>.

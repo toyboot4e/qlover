@@ -43,7 +43,7 @@ curl -fL -o /tmp/qlover.zip \
 Install with `cargo`:
 
 ```sh
-cargo install --locked --git https://github.com/toyboot4e/qlover qlover-app
+cargo install --locked qlover-app
 ```
 
 Run with Nix:
