@@ -1,12 +1,11 @@
 // Plays the scene of the step in view, as far as the page is scrolled through that step.
 const steps = [...document.querySelectorAll("[data-step]")];
 const bars = document.querySelectorAll("[data-bar]");
-const texts = steps.map((step) => step.querySelector("[data-text]"));
+const textList = document.querySelector("[data-texts]");
+const texts = [...textList.querySelectorAll("[data-text]")];
 const desktop = document.querySelector("[data-desktop]");
 const scenes = [...desktop.querySelectorAll("[data-scene]")];
-// The pixels from where a text sticks over which it fades, so that it never shows far from there.
-const fadeDistance = 48;
-// The part of a step after which its scene rests.
+// The part of a step after which its scene rests, and its text tells of the next one.
 const playedPart = 0.75;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -42,12 +41,7 @@ function play(scene, progress) {
 }
 
 function update() {
-  const sticksAt = Number.parseFloat(getComputedStyle(texts[0]).top);
-  for (const text of texts) {
-    const distance = Math.abs(text.getBoundingClientRect().top - sticksAt);
-    text.style.opacity = clamp(1 - distance / fadeDistance);
-  }
-  const line = sticksAt + fadeDistance;
+  const line = Number.parseFloat(getComputedStyle(textList).top);
   const step = steps.findLast((other) => other.getBoundingClientRect().top <= line) ?? steps[0];
   const { top, height } = step.getBoundingClientRect();
   // The first step starts where the page does, which is above the line.
@@ -55,6 +49,11 @@ function update() {
   let progress = 1;
   if (!reducedMotion.matches) {
     progress = clamp((start - top) / (height * playedPart - (line - start)));
+  }
+  for (const text of texts) {
+    const isActive = text.dataset.text === step.dataset.step;
+    text.toggleAttribute("data-active", isActive);
+    text.toggleAttribute("data-played", isActive && progress === 1);
   }
   for (const bar of bars) {
     bar.toggleAttribute("data-on", bar.dataset.bar === step.dataset.step);
@@ -77,6 +76,13 @@ function schedule() {
   }
 }
 
+// A link that the keyboard reaches may be in a text that does not show.
+textList.addEventListener("focusin", ({ target }) => {
+  const text = target.closest("[data-text]");
+  if (!text.hasAttribute("data-active")) {
+    steps[texts.indexOf(text)].scrollIntoView();
+  }
+});
 addEventListener("scroll", schedule, { passive: true });
 addEventListener("resize", schedule);
 reducedMotion.addEventListener("change", schedule);

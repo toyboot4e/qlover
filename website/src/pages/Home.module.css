@@ -22,7 +22,7 @@
   margin: 0 calc(50% - 50vw + 1.25rem) -4rem;
 
   @media (width < 56rem) {
-    --stage-width: min(100vw - 2.5rem, 46rem, max(18rem, (100vh - 26rem) * 4 / 3));
+    --stage-width: min(100vw - 2.5rem, 46rem, max(16rem, (100vh - 27.5rem) * 4 / 3));
 
     display: block;
     width: var(--stage-width);
@@ -60,36 +60,60 @@
   position: relative;
   height: 5.5rem;
 
-  & > * {
-    position: absolute;
-    inset: 0;
-    transition:
-      opacity 0.25s,
-      visibility 0.25s;
-
-    &:not([data-on]) {
-      opacity: 0;
-      visibility: hidden;
-    }
-  }
-
   & pre {
     font-size: 0.8em;
     margin: 0;
   }
 }
 
-.steps {
+.commands {
+  position: absolute;
+  inset: 0;
+  transition:
+    opacity 0.25s,
+    visibility 0.25s;
+
+  &:not([data-on]) {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* The texts stay in place over the track, whose parts are what scrolls. */
+.story {
+  display: grid;
+}
+
+.texts {
+  grid-area: 1 / 1;
+  position: sticky;
+  z-index: 1;
+  top: 36vh;
+  display: grid;
+  align-self: start;
   margin: 0;
   padding: 0;
   list-style: none;
+
+  @media (width < 56rem) {
+    /* Below the desktop, whose height is 3/4 of its width, and the bar. */
+    top: calc(var(--top) + var(--stage-width) * 0.75 + 7.5rem);
+  }
+
+  @media (scripting: none) {
+    position: static;
+  }
 }
 
-.step {
-  min-height: 170vh;
+.text {
+  grid-area: 1 / 1;
+  /* Once the one before is gone. */
+  transition: opacity 0.2s 0.15s;
 
-  &:last-child {
-    min-height: 250vh;
+  &:not([data-active]) {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s;
   }
 
   & h2 {
@@ -99,24 +123,42 @@
   & p {
     margin: 0.5rem 0;
   }
-}
 
-.text {
-  position: sticky;
-  top: 40vh;
-  /* The distance from a text to the next one, which leaves a pause between them. */
-  height: 14rem;
-  transition: opacity 0.25s;
+  & .next {
+    color: var(--muted);
+    margin-top: 1rem;
+    transition: opacity 0.3s;
+  }
 
-  @media (width < 56rem) {
-    /* Below the desktop, whose height is 3/4 of its width, and the bar. */
-    top: calc(var(--top) + var(--stage-width) * 0.75 + 7.5rem);
+  &:not([data-played]) .next {
+    opacity: 0;
+  }
+
+  @media (scripting: none) {
+    grid-area: auto;
+    margin-bottom: 2rem;
+
+    &:not([data-active]) {
+      opacity: 1;
+      pointer-events: auto;
+    }
   }
 }
 
-/* Has no next one to keep away from, and fades at the end of the page otherwise. */
-.step:last-child .text {
-  height: auto;
+.track {
+  grid-area: 1 / 1;
+
+  @media (scripting: none) {
+    display: none;
+  }
+}
+
+.part {
+  height: 170vh;
+
+  &:last-child {
+    height: 250vh;
+  }
 }
 
 .number {

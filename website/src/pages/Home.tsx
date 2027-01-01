@@ -5,6 +5,7 @@ import { Platforms } from "../components/Platforms.tsx";
 import { macos } from "../install.ts";
 import { site } from "../site.ts";
 import { Desktop } from "../tour/Desktop.tsx";
+import { flag } from "../tour/flag.ts";
 import styles from "./Home.module.css";
 
 interface Step {
@@ -66,6 +67,18 @@ const steps: readonly Step[] = [
   },
 ];
 
+/** Tells of the step that replaces the text once scrolled further. */
+function Next({ step }: { readonly step: Step | undefined }): ReactElement | undefined {
+  if (step === undefined) {
+    return undefined;
+  }
+  return (
+    <p className={styles.next} aria-hidden="true">
+      Next: {step.title} ↓
+    </p>
+  );
+}
+
 export function Home(): ReactElement {
   return (
     <Layout title={undefined} description={site.tagline} path="/">
@@ -74,28 +87,39 @@ export function Home(): ReactElement {
         <div className={styles.stage}>
           <Desktop commands={macos} />
           <div className={styles.bar}>
-            <div data-bar="download" data-on="">
+            <div className={styles.commands} data-bar="download" data-on="">
               <CodeBlock lines={macos} />
             </div>
-            <div data-bar="open">
+            <div className={styles.commands} data-bar="open">
               <CodeBlock lines={["open /Applications/Qlover.app"]} />
             </div>
           </div>
         </div>
-        <ol className={styles.steps}>
-          {steps.map((step, index) => (
-            <li key={step.scene} id={step.scene} className={styles.step} data-step={step.scene}>
-              <div className={styles.text} data-text="">
+        <div className={styles.story}>
+          <ol className={styles.texts} data-texts="">
+            {steps.map((step, index) => (
+              <li
+                key={step.scene}
+                className={styles.text}
+                data-text={step.scene}
+                data-active={flag(index === 0)}
+              >
                 <span className={styles.number}>
                   {index + 1}/{steps.length}
                   {index === 0 && " · scroll ↓"}
                 </span>
                 <h2>{step.title}</h2>
                 {step.text}
-              </div>
-            </li>
-          ))}
-        </ol>
+                <Next step={steps[index + 1]} />
+              </li>
+            ))}
+          </ol>
+          <div className={styles.track}>
+            {steps.map(({ scene }) => (
+              <div key={scene} id={scene} className={styles.part} data-step={scene} />
+            ))}
+          </div>
+        </div>
       </div>
       <script src="/tour.js" defer={true} />
     </Layout>
