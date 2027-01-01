@@ -14,10 +14,10 @@ use thiserror::Error;
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyboardLayout, GetKeyboardLayoutNameW, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK,
-    VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_IME_OFF, VK_IME_ON,
-    VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB,
-    VK_UP, VkKeyScanExW,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, ToUnicodeEx, VIRTUAL_KEY,
+    VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_IME_OFF,
+    VK_IME_ON, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT,
+    VK_SHIFT, VK_TAB, VK_UP, VkKeyScanExW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
@@ -126,12 +126,14 @@ impl KeyEvents for WindowsOutput {
             Key::ImeOn => VK_IME_ON,
             Key::ImeOff => VK_IME_OFF,
             Key::Char(c) | Key::Press(c) => {
-                if (matches!(key, Key::Press(_)) || !(modifiers - Modifiers::SHIFT).is_empty())
-                    && let Some(found) = virtual_key(c, focused_layout())
-                {
-                    return Some(found);
-                }
-                return Some((WinKey::Unicode(c), Level::PLAIN));
+                let found = if !(modifiers - Modifiers::SHIFT).is_empty() {
+                    virtual_key(c, focused_layout())
+                } else if matches!(key, Key::Press(_)) {
+                    typing_key(c, focused_layout())
+                } else {
+                    None
+                };
+                return found.or(Some((WinKey::Unicode(c), Level::PLAIN)));
             }
         };
         Some((WinKey::Virtual(vk), Level::PLAIN))
@@ -238,6 +240,42 @@ fn virtual_key(c: char, layout: HKL) -> Option<(WinKey, Level)> {
         1 => Some((WinKey::Virtual(VIRTUAL_KEY::from(vk)), Level::SHIFT)),
         _ => None,
     }
+}
+
+/// Looks up a key as [`virtual_key`] does, but only one that types the character by itself.
+///
+/// Dead keys wait for another character, and some layouts have capitals only with Caps Lock.
+fn typing_key(c: char, layout: HKL) -> Option<(WinKey, Level)> {
+    /// Flag that keeps a dead key from changing the next character.
+    const KEEP_STATE: u32 = 1 << 2;
+    let found = virtual_key(c, layout)?;
+    let (WinKey::Virtual(vk), level) = found else {
+        return None;
+    };
+    let mut keys = [0; 256];
+    if level == Level::SHIFT {
+        // The highest bit tells that the key is down.
+        keys[usize::from(VK_SHIFT)] = 0x80;
+    }
+    let mut typed = [0; 8];
+    // SAFETY: the state has the 256 keys that the function reads, and it writes at most 8 units.
+    let n = unsafe {
+        ToUnicodeEx(
+            u32::from(vk),
+            0,
+            keys.as_ptr(),
+            typed.as_mut_ptr(),
+            8,
+            KEEP_STATE,
+            layout,
+        )
+    };
+    let typed = typed.get(..usize::try_from(n).ok()?)?;
+    typed
+        .iter()
+        .copied()
+        .eq(c.encode_utf16(&mut [0; 2]).iter().copied())
+        .then_some(found)
 }
 
 impl Output for WindowsOutput {

@@ -15,7 +15,8 @@ use windows_sys::Win32::{
     UI::{
         Input::KeyboardAndMouse::{
             ActivateKeyboardLayout, GetKeyboardLayoutList, KLF_NOTELLSHELL, LoadKeyboardLayoutW,
-            UnloadKeyboardLayout, VK_LCONTROL, VK_OEM_2, VK_OEM_4, VK_PACKET, VK_RETURN,
+            UnloadKeyboardLayout, VK_DELETE, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN,
+            VK_OEM_2, VK_OEM_4, VK_PACKET, VK_RETURN,
         },
         WindowsAndMessaging::{
             CallNextHookEx, CreateWindowExW, DestroyWindow, GetMessageW, HC_ACTION, HWND_MESSAGE,
@@ -25,9 +26,9 @@ use windows_sys::Win32::{
     },
 };
 
-use super::{HKL, HWND, Level, WinKey, WindowsOutput, layout_of, virtual_key};
+use super::{HKL, HWND, Level, WinKey, WindowsOutput, layout_of, typing_key, virtual_key};
 use crate::output::{
-    Output,
+    Key, Modifiers, Output,
     test::{E2E_STROKES, poll_until},
 };
 
@@ -120,9 +121,18 @@ fn tap_virtual(vk: u16) -> [Caught; 2] {
     [true, false].map(|down| Caught::Virtual(u32::from(vk), down))
 }
 
-/// Key down and key up of a character sent as Unicode input.
-fn tap_unicode(c: char) -> [Caught; 2] {
-    [true, false].map(|down| Caught::Unicode(u32::from(c), down))
+/// Key down and key up of each UTF-16 code unit of a character sent as Unicode input.
+fn tap_unicode(c: char) -> Vec<Caught> {
+    let mut buf = [0; 2];
+    let units = &*c.encode_utf16(&mut buf);
+    [true, false]
+        .iter()
+        .flat_map(|&down| {
+            units
+                .iter()
+                .map(move |&u| Caught::Unicode(u32::from(u), down))
+        })
+        .collect()
 }
 
 #[test]
@@ -146,6 +156,58 @@ fn sends_strokes_to_the_desktop() {
     ]
     .concat();
     assert_eq!(*CAUGHT.lock().unwrap(), expected);
+}
+
+#[test]
+#[ignore = "sends input to the desktop"]
+fn sends_any_script_and_modifiers() {
+    let text = "éß—Яあ漢한ע😀👍🏽";
+    let (ctrl, shift) = (Modifiers::CTRL, Modifiers::SHIFT);
+    let all = ctrl | shift | Modifiers::ALT | Modifiers::SUPER;
+    let mut strokes = text
+        .chars()
+        .map(|c| (Key::Char(c), Modifiers::empty()))
+        .collect::<Vec<_>>();
+    strokes.extend([(Key::Left, ctrl | shift), (Key::Delete, all)]);
+
+    let hook = Hook::install();
+    WindowsOutput::new().send_keys(&strokes).unwrap();
+    let expected = text.chars().flat_map(tap_unicode).collect::<Vec<_>>();
+    let n = expected.len();
+    poll_until(|| CAUGHT.lock().unwrap().len() >= n + 12);
+    drop(hook);
+
+    let caught = CAUGHT.lock().unwrap();
+    assert_eq!(caught[..n], expected);
+    // The order of the modifiers does not matter, but what is held with each key does.
+    let mut held = std::collections::BTreeSet::new();
+    let mut taps = Vec::new();
+    for event in &caught[n..] {
+        let &Caught::Virtual(vk, down) = event else {
+            panic!("{event:?}");
+        };
+        let vk = u16::try_from(vk).unwrap();
+        if [VK_LCONTROL, VK_LSHIFT, VK_LMENU, VK_LWIN].contains(&vk) {
+            assert!(if down {
+                held.insert(vk)
+            } else {
+                held.remove(&vk)
+            });
+        } else if down {
+            taps.push((vk, held.clone()));
+        }
+    }
+    assert!(held.is_empty(), "still held: {held:?}");
+    assert_eq!(
+        taps,
+        [
+            (VK_LEFT, [VK_LCONTROL, VK_LSHIFT].into()),
+            (
+                VK_DELETE,
+                [VK_LCONTROL, VK_LSHIFT, VK_LMENU, VK_LWIN].into()
+            ),
+        ]
+    );
 }
 
 /// Keyboard layout that Windows comes with, unloaded when dropped unless the user has it.
@@ -223,6 +285,29 @@ fn keys_are_those_of_the_layout() {
             let expected = key.map(|(vk, level)| (WinKey::Virtual(vk), level));
             assert_eq!(virtual_key(c, layout.handle), expected, "{c} on {name}");
         }
+    }
+
+    // Each key types its character, and the others are sent as Unicode input.
+    for (name, id, others) in [
+        ("US", "00000409", ""),
+        ("British", "00000809", ""),
+        ("German", "00000407", "^`´"),
+        ("French", "0000040c", "^¨"),
+        ("Spanish", "0000040a", "^`¨´"),
+        ("Swiss German", "00000807", "^`¨ÀÄÈÉÖÜ"),
+        ("Dvorak", "00010409", ""),
+        ("Russian", "00000419", ""),
+        ("Greek", "00000408", "¨΄"),
+        ("Polish", "00000415", "~"),
+        ("Japanese", "00000411", ""),
+        ("Korean", "00000412", ""),
+    ] {
+        let layout = Layout::load(id);
+        let chars = ('!'..='\u{4ff}').filter(|&c| virtual_key(c, layout.handle).is_some());
+        let (typed, refused) =
+            chars.partition::<String, _>(|&c| typing_key(c, layout.handle).is_some());
+        assert_eq!(refused, others, "{name}");
+        assert!(typed.chars().count() > 40, "{name} only has {typed}");
     }
 }
 
