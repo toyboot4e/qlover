@@ -9,9 +9,15 @@ not (
 """
 
 [test-groups]
+windows = { max-threads = 1 }
 x11 = { max-threads = 1 }
 
 # They take the input focus of one display, and some change its layout.
 [[profile.default.overrides]]
 filter = "test(/^output::x11::(e2e|ime)::/)"
 test-group = "x11"
+
+# They send input to one desktop, where each would catch that of the others.
+[[profile.default.overrides]]
+filter = "test(/^output::windows::e2e::/)"
+test-group = "windows"
