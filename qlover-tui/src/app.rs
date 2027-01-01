@@ -2142,9 +2142,9 @@ impl App {
         }
         self.forget_granted();
         if let Some(permission) = self.permissions.missing() {
-            self.error(format!("not typing: {permission}"));
+            self.error(format!("Qlover cannot type: {permission}"));
         } else {
-            self.push(Entry::Message("typing is allowed now".to_owned()));
+            self.push(Entry::Message("Qlover can type now".to_owned()));
             self.start_output();
         }
     }
@@ -2155,7 +2155,7 @@ impl App {
             Ok(output) => self.output = Some(output),
             // The missing permission is the reason, which already shows.
             Err(_) if self.permissions.missing().is_some() => {}
-            Err(e) => self.error(format!("not typing: {e}")),
+            Err(e) => self.error(format!("Qlover cannot type: {e}")),
         }
     }
 

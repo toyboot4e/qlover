@@ -205,7 +205,7 @@ fn run(
                 Ok(output) => worker.output = Some(output),
                 // The missing permission is the reason, which the UI knows.
                 Err(_) if missing.is_some() => {}
-                Err(e) => send(Event::OutputFailed(format!("not typing: {e}")))?,
+                Err(e) => send(Event::OutputFailed(format!("Qlover cannot type: {e}")))?,
             }
         }
         let enabled = worker.engine.output_enabled();

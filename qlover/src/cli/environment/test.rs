@@ -47,7 +47,7 @@ fn every_line_names_what_it_tells() {
 - Machines: Plover HID
   - `Uni v4 (Plover HID)`
 - Missing permissions:
-  - no write access to /dev/uinput to use the keyboard
+  - no write access to /dev/uinput
 - Plugin folders:
   - `no-such-folder` (not found)
 - Plugins:

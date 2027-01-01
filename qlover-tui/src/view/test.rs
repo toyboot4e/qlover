@@ -102,7 +102,7 @@ fn screens_match_their_golden_files() {
     assert_screen!("paper_tape", &app, 60, 20);
     press(&mut app, KeyCode::Char('t'));
     app.push(Entry::Message("steno enabled".to_owned()));
-    app.push(Entry::Error("not typing".to_owned()));
+    app.push(Entry::Error("cannot type".to_owned()));
     assert_screen!("unread_error", &app, 110, 26);
     press(&mut app, KeyCode::Char('v'));
     app.greet();

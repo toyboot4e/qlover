@@ -964,8 +964,8 @@ impl App {
             Event::UntypableEntries(counts) => self.session.set_untypable(counts),
             Event::OutputPermission(missing) => {
                 self.push(match &missing {
-                    Some(permission) => Entry::Error(format!("not typing: {permission}")),
-                    None => Entry::Message("typing is allowed now".to_owned()),
+                    Some(permission) => Entry::Error(format!("Qlover cannot type: {permission}")),
+                    None => Entry::Message("Qlover can type now".to_owned()),
                 });
                 self.output_permission = missing;
                 self.forget_granted();

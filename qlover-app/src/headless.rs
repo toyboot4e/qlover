@@ -222,9 +222,9 @@ pub(crate) fn run(args: &Args) -> ! {
                 None => match output::new() {
                     Ok(output) => {
                         cli.output = output;
-                        println!("typing is allowed now");
+                        println!("Qlover can type now");
                     }
-                    Err(e) => log::error!("not typing: {e}"),
+                    Err(e) => log::error!("Qlover cannot type: {e}"),
                 },
             }
         }

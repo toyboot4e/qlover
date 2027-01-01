@@ -54,8 +54,8 @@ pub enum Permission {
 impl fmt::Display for Permission {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Accessibility => f.write_str("no Accessibility permission to use the keyboard"),
-            Self::Uinput => f.write_str("no write access to /dev/uinput to use the keyboard"),
+            Self::Accessibility => f.write_str("no Accessibility permission"),
+            Self::Uinput => f.write_str("no write access to /dev/uinput"),
             Self::InputDevices => f.write_str("no read access to the keyboards in /dev/input"),
             Self::Hidraw { vendor, product } => {
                 write!(f, "no access to the HID device {vendor:04x}:{product:04x}")
