@@ -6,9 +6,9 @@ import { type Doc, docToMarkdown, loadDocs } from "./docs.ts";
 import { renderMarkdown } from "./markdown.ts";
 import { Demo } from "./pages/Demo.tsx";
 import { DocPage } from "./pages/DocPage.tsx";
-import { Download } from "./pages/Download.tsx";
 import { Home } from "./pages/Home.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
+import { Cargo, LinuxWayland, LinuxX11, Nix, Windows } from "./pages/platform.tsx";
 import { site } from "./site.ts";
 
 const publicDir = new URL("../public/", import.meta.url);
@@ -44,7 +44,11 @@ export async function renderSite(): Promise<readonly Output[]> {
   const docs = await loadDocs();
   return [
     page("index.html", <Home />),
-    page("download/index.html", <Download />),
+    page("windows/index.html", <Windows />),
+    page("linux-x11/index.html", <LinuxX11 />),
+    page("linux-wayland/index.html", <LinuxWayland />),
+    page("nix/index.html", <Nix />),
+    page("cargo/index.html", <Cargo />),
     page("demo/index.html", <Demo />),
     page("404.html", <NotFound />),
     { path: "llms.txt", content: llmsTxt(docs) },

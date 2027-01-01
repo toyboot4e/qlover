@@ -1,12 +1,13 @@
 // Plays the scene of the step in view, as far as the page is scrolled through that step.
 const steps = [...document.querySelectorAll("[data-step]")];
+const bars = document.querySelectorAll("[data-bar]");
 const texts = steps.map((step) => step.querySelector("[data-text]"));
 const desktop = document.querySelector("[data-desktop]");
 const scenes = [...desktop.querySelectorAll("[data-scene]")];
 // The pixels from where a text sticks over which it fades, so that it never shows far from there.
 const fadeDistance = 48;
 // The part of a step after which its scene rests.
-const playedPart = 0.85;
+const playedPart = 0.75;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const typed = [...desktop.querySelectorAll("[data-typed]")].map((element) => {
@@ -54,6 +55,9 @@ function update() {
   let progress = 1;
   if (!reducedMotion.matches) {
     progress = clamp((start - top) / (height * playedPart - (line - start)));
+  }
+  for (const bar of bars) {
+    bar.toggleAttribute("data-on", bar.dataset.bar === step.dataset.step);
   }
   play(
     scenes.find((scene) => scene.dataset.scene === step.dataset.step),

@@ -1,0 +1,39 @@
+.platforms {
+  position: sticky;
+  z-index: 1;
+  top: var(--header-height);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--platforms-height);
+  background: var(--bg);
+  /* Without the padding of `main`, it is where it sticks from the start. */
+  margin: -2rem 0 0;
+  overflow-x: auto;
+  white-space: nowrap;
+
+  @media (width < 32rem) {
+    /* The header takes two lines. */
+    top: 4.5rem;
+  }
+
+  & a {
+    flex: 1 0 auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    padding: 0.5rem 1rem;
+    text-align: center;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--fg);
+    }
+
+    &[aria-current="page"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+  }
+}
