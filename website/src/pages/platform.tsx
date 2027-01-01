@@ -4,6 +4,7 @@ import { Layout } from "../components/Layout.tsx";
 import { Platforms } from "../components/Platforms.tsx";
 import { Prose } from "../components/Prose.tsx";
 import { linux, windows } from "../install.ts";
+import { homeManager, nixInputs, nixosUdev } from "../nix.ts";
 import { site } from "../site.ts";
 
 interface PlatformPageProps {
@@ -39,9 +40,6 @@ function PickSystem(): ReactElement {
       <p>
         In Settings → Profiles → System, such as Lapwing. No Plover HID keyboard? Turn on yours at
         the top of the window.
-      </p>
-      <p>
-        Then <a href="/docs/configuration/">add your dictionaries</a>.
       </p>
     </>
   );
@@ -105,15 +103,35 @@ export function LinuxWayland(): ReactElement {
 export function Nix(): ReactElement {
   return (
     <PlatformPage name="Nix" path="/nix/">
-      <h2>Run</h2>
+      <h2>Try</h2>
       <p>
         Without installing it, and with the steno systems of{" "}
         <a href="https://github.com/toyboot4e/qlover-defaults">qlover-defaults</a>:
       </p>
       <CodeBlock lines={["nix run github:toyboot4e/qlover#with-defaults"]} />
+      <h2>Install with Home Manager</h2>
+      <p>Add these inputs to your flake:</p>
+      <CodeBlock lines={nixInputs} />
       <p>
-        See <a href={`${site.repository}/blob/main/docs/nix.md`}>the Nix guide</a> to install it,
-        also with Home Manager.
+        Then import the module, with <code>inputs</code> in <code>extraSpecialArgs</code>:
+      </p>
+      <CodeBlock lines={homeManager} />
+      <p>
+        See <a href={`${site.repository}/blob/main/docs/nix.md`}>the Nix guide</a> for other plugins
+        and installing without Home Manager.
+      </p>
+      <h2>Let it type on NixOS</h2>
+      <p>
+        The first rule is to type on Wayland. The second is for a Plover HID keyboard, with the IDs
+        from the command that Qlover suggests while it is plugged in.
+      </p>
+      <CodeBlock lines={nixosUdev} />
+      <p>
+        After <code>nixos-rebuild switch</code>, plug the keyboard in again. See{" "}
+        <a href={`${site.repository}/blob/main/docs/trouble_shooting.md#permissions-on-nixos`}>
+          the permissions on NixOS
+        </a>{" "}
+        for other devices.
       </p>
       <PickSystem />
     </PlatformPage>

@@ -28,10 +28,7 @@ const steps: readonly Step[] = [
       <>
         <p>In Applications, or with the command below the desktop.</p>
         <p>
-          <small>
-            Downloaded with a browser? Click Open Anyway in System Settings → Privacy &amp;
-            Security.
-          </small>
+          <small>Blocked? Allow it in Privacy &amp; Security.</small>
         </p>
       </>
     ),
@@ -59,11 +56,7 @@ const steps: readonly Step[] = [
   {
     scene: "hello",
     title: "Say hello",
-    text: (
-      <p>
-        <a href="/docs/configuration/">Add your dictionaries</a>
-      </p>
-    ),
+    text: <p>Two strokes, two words.</p>,
   },
 ];
 
