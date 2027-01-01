@@ -28,7 +28,7 @@ pub(super) fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
 }
 
 /// Space at the end of the row of the profile in use for the button that renames it.
-const RENAME_WIDTH: f32 = 76.0;
+const RENAME_WIDTH: f32 = 90.0;
 
 /// Height of that button, which leaves the color of the row around it.
 const RENAME_HEIGHT: f32 = 22.0;
@@ -193,37 +193,35 @@ fn draw_profile_buttons(app: &App, ui: &mut Ui, names_new: bool) -> Option<Profi
     let is_only = config.profile_names().len() < 2;
     let is_default = shown == config.profile_name(None);
     let accent = palette(ui).accent;
-    let text = |text| RichText::new(text).size(13.0);
     let buttons = [
         (
             ProfilesAction::New,
-            text("+ New…").color(accent),
+            RichText::new("+ New…").color(accent),
             "Add a profile with the default settings".to_owned(),
             None,
         ),
         (
             ProfilesAction::Clone,
-            text("Clone"),
+            RichText::new("Clone"),
             format!("Add a copy of {shown}"),
             None,
         ),
         (
             ProfilesAction::Remove,
-            text("Remove…"),
+            RichText::new("Remove…"),
             format!("Remove {shown}"),
             is_only.then(|| "The only profile stays".to_owned()),
         ),
         (
             ProfilesAction::MakeDefault,
-            text("Make default"),
+            RichText::new("Make default"),
             format!("Start Qlover with {shown}"),
             is_default.then(|| format!("Already the default: {shown}")),
         ),
     ];
     let mut action = None;
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().button_padding.x *= 0.6;
-        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        ui.spacing_mut().item_spacing.y = ui.spacing().item_spacing.x;
         for (asked, text, hint, problem) in buttons {
             let problem = if names_new {
                 Some(NAME_FIRST.to_owned())
@@ -276,9 +274,8 @@ fn draw_rename_button(ui: &mut Ui, row: egui::Rect, names_new: bool) -> bool {
     let layout = Layout::right_to_left(Align::Center);
     let mut end = ui.new_child(egui::UiBuilder::new().max_rect(inside).layout(layout));
     end.spacing_mut().interact_size.y = RENAME_HEIGHT;
-    end.spacing_mut().button_padding = vec2(6.0, 2.0);
-    let text = RichText::new("Rename…").size(13.0);
-    ActionButton::new(text)
+    end.spacing_mut().button_padding.y = 2.0;
+    ActionButton::new("Rename…")
         .enabled(!names_new, NAME_FIRST)
         .clicked(&mut end)
 }

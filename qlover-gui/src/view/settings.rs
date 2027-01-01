@@ -39,7 +39,7 @@ const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";
 const NUMBER_WIDTH: f32 = 80.0;
 
 /// Width of the list of the profiles beside their settings.
-const PROFILE_LIST: f32 = 320.0;
+const PROFILE_LIST: f32 = 344.0;
 
 /// Narrowest inside of a card with the list of the profiles beside their settings.
 const WIDE_PROFILES: f32 = 690.0;
