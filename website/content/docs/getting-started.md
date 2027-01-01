@@ -28,12 +28,11 @@ Qlover detects the permissions that it lacks and tells how to grant them.
 ## Run Qlover
 
 Qlover comes with a terminal frontend and a GUI. See [Download](/download/) for ways to install
-them, or run them with Nix, with the systems of
+it, or run it with Nix, with the systems of
 [qlover-defaults](https://github.com/toyboot4e/qlover-defaults):
 
 ```sh
-nix run github:toyboot4e/qlover#with-defaults # GUI
-nix run github:toyboot4e/qlover#tui-with-defaults # TUI only
+nix run github:toyboot4e/qlover#with-defaults
 ```
 
 Plover HID keyboards work once they are plugged in. To stroke on an ordinary keyboard or on a Gemini PR
