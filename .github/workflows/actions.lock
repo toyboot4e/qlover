@@ -9,24 +9,24 @@ workflows:
         - 'zizmorcore/zizmor-action@v0.9.2'
     '.github/workflows/advisories.yml':
         - 'actions/checkout@v7.0.1'
-        - 'taiki-e/install-action@v2.91.6'
+        - 'taiki-e/install-action@v2.91.10'
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
         - 'actions/upload-artifact@v7.0.2'
         - 'oven-sh/setup-bun@v2.2.0'
         - 'swatinem/rust-cache@v2.9.3'
-        - 'taiki-e/install-action@v2.91.6'
+        - 'taiki-e/install-action@v2.91.10'
     '.github/workflows/crates.yml':
         - 'actions/checkout@v7.0.1'
         - 'oven-sh/setup-bun@v2.2.0'
         - 'rust-lang/crates-io-auth-action@v1.0.6'
     '.github/workflows/links.yml':
         - 'actions/checkout@v7.0.1'
-        - 'taiki-e/install-action@v2.91.6'
+        - 'taiki-e/install-action@v2.91.10'
     '.github/workflows/mise.yml':
         - 'actions/checkout@v7.0.1'
-        - 'jdx/mise-action@v5.6.2'
+        - 'jdx/mise-action@v5.7.0'
     '.github/workflows/nix.yml':
         - 'actions/checkout@v7.0.1'
         - 'cachix/install-nix-action@v32.1.1'
@@ -39,7 +39,7 @@ workflows:
     '.github/workflows/screenshots.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'taiki-e/install-action@v2.91.6'
+        - 'taiki-e/install-action@v2.91.10'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -71,9 +71,9 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
-    'jdx/mise-action@v5.6.2':
-        ref: 'v5.6.2'
-        commit: 'sha1-409a78585f16b1cb5a75497118d8054c35839b01'
+    'jdx/mise-action@v5.7.0':
+        ref: 'v5.7.0'
+        commit: 'sha1-c722c743dbd892aaee8cd40b27c07c71f159aa28'
         owner_id: 216188
         repo_id: 738284564
     'oven-sh/setup-bun@v2.2.0':
@@ -91,9 +91,9 @@ dependencies:
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987
-    'taiki-e/install-action@v2.91.6':
-        ref: 'v2.91.6'
-        commit: 'sha1-cb21635faa06ceaf680d847699fdb2eecaf38b39'
+    'taiki-e/install-action@v2.91.10':
+        ref: 'v2.91.10'
+        commit: 'sha1-fa9a24974447b01f323a039fb99616ba813a2037'
         owner_id: 43724913
         repo_id: 442947557
     'zizmorcore/zizmor-action@v0.9.2':
