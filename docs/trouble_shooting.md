@@ -2,7 +2,7 @@
 
 ## Permissions
 
-Qlover detects the permissions that it lacks and tells how to grant them: the GUI and the TUI above everything else, `qlover` in its log. It checks again every second, so most take effect without a restart. Hiding the advice, with its button or `g` in the TUI, leaves a short notice that brings it back.
+Qlover detects the permissions that it lacks and tells how to grant them: the GUI over the bottom of its window, the TUI at the top, and `qlover headless` in its log. It checks again every second, so most take effect without a restart. Hiding the advice, with its button or `g` in the TUI, leaves a short notice that brings it back.
 
 | Platform                  | Permission                         | For                | Detected | Granted by                                                    |
 |---------------------------|------------------------------------|--------------------|----------|---------------------------------------------------------------|

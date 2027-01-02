@@ -69,7 +69,8 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
 - `{PLOVER:set_config:…}` changes settings of the profile, all of them or none if one is not valid. It takes the names
   of the configuration file, and Plover's `space_placement`, `time_between_key_presses`, `enable_stroke_logging`,
   `enable_translation_logging`, `machine_type` and `system_name` with their values. Other options of Plover are errors.
-  The `machine_type` `Keyboard` turns the keyboard on, and any other turns it off, as the rest is read either way.
+  The `machine_type` `Keyboard` turns the keyboard on, and that of any other machine of Qlover turns it off. Neither
+  turns other machines on or off.
 - `qlover send-command <command>` runs an engine command in the running Qlover, as `plover_send_command` does. Plover
   runs once per user; Qlover listens once per configuration directory.
 - Orthography: suffixes such as `{^ing}` join the previous word by the rules of the system, as in `cat` to
@@ -132,6 +133,6 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
 Plover features that Qlover lacks but does not drop:
 
 - Dictionaries: Plover's word list is not built in.
-- Application: translated messages.
+- Application: errors, the TUI and the command line in other languages than English. The GUI is in English and Japanese.
 - Plugins: metas, macros, commands and extensions. [Programs](systems.md#programs) of systems cover a part of these. Qlover
   does not run Python, so Python dictionaries have to be converted.

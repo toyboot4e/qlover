@@ -42,7 +42,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - What applies to several settings is beside the heading above them, such as the devices that they are for, not a note below. (`settings_tell_which_devices_they_are_for`)
 - What is in a card starts at its margin. Only what belongs to the row or heading above is indented: a device below its kind, and radio buttons below the name of their setting.
 - Buttons, text fields and lists that drop down are 28 points high (`ROW`).
-- What has a short name is larger than its text, to be easy to click. All that is in the bar is 36 points high (`BAR_ROW`) and can be clicked from the top of the bar to its bottom (`fill_bar`). (`the_controls_of_the_bar_fill_it`) The steno keys to pick from are as high as other buttons. (`the_steno_keys_to_pick_are_as_high_as_other_buttons`)
+- What has a short name is larger than its text, to be easy to click. All that is in the bar is 36 points high (`BAR_ROW`) and can be clicked from the top of the bar to its bottom (`fill_bar`). (`the_controls_of_the_bar_fill_it`) The steno keys to pick from are about as large as the keys of the keymap. (`the_steno_keys_to_pick_are_as_large_as_those_of_the_keymap`)
 - The buttons of a row are at its right, in the same order in each row.
 - A text field has its buttons at the right, and enter does what the button that takes the text does (`draw_field_row`).
 - A window or dialog has a heading with a cross, and closes by the cross, the button to cancel, escape or a click beside it (`draw_window_heading`). A new translation stays open beside a click once the user typed something. (`a_click_beside_a_window_closes_it`)
@@ -99,7 +99,6 @@ A state has the same color wherever it shows. The dot of a device and that of th
 
 ## Known exceptions
 
-- The buttons below the profiles have smaller text and padding, to fit on one line.
 - "Install" has no "…", though it asks if the plugin is there already.
 - A new version shows over the bottom of the window, as a missing permission does, and not in a dialog, so that it interrupts nobody who strokes. Its button acts at once, as it names all that it does. It stays until the user puts it off. (`the_notice_stays_in_the_window`, `a_version_is_installed_once_the_user_asks`)
 - While files from another application are over the window, all of it tells what dropping them does (`show_drop_target`). (`files_dragged_from_another_application_become_dictionaries`)
