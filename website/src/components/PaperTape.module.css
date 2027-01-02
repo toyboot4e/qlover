@@ -1,6 +1,10 @@
 .machine {
   --line: 1.7rem;
 
+  /* Or browsers scroll the page along with the lines, where nothing else is on the screen. */
+  /* biome-ignore lint/suspicious/useBaseline: browsers without it do not scroll along either */
+  overflow-anchor: none;
+
   position: relative;
   display: flex;
   flex-direction: column;
