@@ -9,7 +9,7 @@ const ordinary: Topic = {
       <p>
         As in <a href="/demo/">the demo</a>, Qlover can read ordinary keyboards, so start with the
         one that you have. The best ones for steno have <strong>N-key rollover</strong>: they read
-        any number of keys at once.
+        any number of keys at once. <a href="/demo/#rollover">Test yours in the demo</a>.
       </p>
       <p>
         Turn your keyboard on at the top of the window. Its letters are then strokes in every
@@ -34,25 +34,30 @@ const steno: Topic = {
     <>
       <p>
         Steno keyboards have only the keys that steno needs, and read all of them at once. These
-        makers sell them to hobbyists:
+        shops sell them to hobbyists:
       </p>
       <ul>
         <li>
-          <a href="https://stenokeyboards.com/">StenoKeyboards</a>: the Uni v4, the Asterisk, and
-          the Polyglot, which types QWERTY too
+          <a href="https://stenokeyboards.com/">StenoKeyboards</a>, by{" "}
+          <a href="https://github.com/petercpark">Peter Park</a>: the Uni v4, the Asterisk, and the
+          Polyglot, which types QWERTY too
         </li>
         <li>
-          <a href="https://nolltronics.com/">Nolltronics</a>: the EcoSteno, for beginners, and the
-          Multisteno
+          <a href="https://nollelectronics.com/">Nolltronics</a>, by{" "}
+          <a href="https://nolltronics.com/about/">Nathan Olivares and Lenno Liu</a>: the EcoSteno,
+          for beginners, and the Multisteno
         </li>
         <li>
-          <a href="https://shop.chenonetta.com/product-category/keyboards/jarne/">Chenonetta</a>:
-          the Jarne, which comes with embedded steno, and the Jarne Blade, whose switches its maker
-          calls not ideal for steno
+          <a href="https://shop.chenonetta.com/">Chenonetta</a>: the{" "}
+          <a href="https://shop.chenonetta.com/product/jarne-the-ultimate-keyboard/">Jarne</a> by{" "}
+          <a href="https://lim.au/">Jeffrey Lim</a>, which comes with embedded steno, and the{" "}
+          <a href="https://shop.chenonetta.com/product/jarne-blade/">Jarne Blade</a>, whose switches
+          the shop calls not ideal for steno
         </li>
         <li>
           <a href="https://shop.yushakobo.jp/products/11895">Yusha Kobo</a>, in Japan: the kit of
-          the Mejiro31, for the Japanese system Mejiro
+          the <a href="https://github.com/JEEBIS27/Mejiro31">Mejiro31</a> by{" "}
+          <a href="https://github.com/JEEBIS27">JEEBIS</a>, for the Japanese system Mejiro
         </li>
       </ul>
       <p>
