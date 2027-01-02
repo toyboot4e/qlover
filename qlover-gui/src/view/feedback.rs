@@ -107,11 +107,8 @@ fn draw_fields(form: &mut FeedbackForm, ui: &mut Ui) {
     draw_field_row(ui, &fl!("feedback-email"), edit, |_| false);
 
     draw_group(ui, &fl!("feedback-diagnostics"), "");
-    let mut attaches = form.attaches();
-    if check_row(ui, &mut attaches, &fl!("feedback-attach")).changed() {
-        form.attach(attaches);
-    }
-    if attaches {
+    check_row(ui, &mut form.attaches, &fl!("feedback-attach"));
+    if form.attaches {
         draw_diagnostics(&mut form.diagnostics, ui);
     }
 }

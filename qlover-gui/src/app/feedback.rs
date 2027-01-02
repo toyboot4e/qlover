@@ -74,7 +74,7 @@ impl FeedbackKind {
     }
 }
 
-/// What is known of the computer for a bug report.
+/// What is known of the computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Diagnostics {
     /// Nobody asked for them yet.
@@ -124,8 +124,8 @@ pub(crate) struct FeedbackForm {
     pub message: String,
     /// Address for a reply, which may be empty.
     pub email: String,
-    /// Whether the user wants the diagnostics in it, or `None` for what fits the kind.
-    attaches: Option<bool>,
+    /// Whether the diagnostics are sent too.
+    pub attaches: bool,
     /// The diagnostics.
     pub diagnostics: Diagnostics,
     /// How far sending is.
@@ -146,27 +146,17 @@ impl FeedbackForm {
             name: String::new(),
             message: String::new(),
             email: String::new(),
-            attaches: None,
+            attaches: true,
             diagnostics: Diagnostics::Unread,
             sending: Sending::Draft,
             reveals_result: false,
         }
     }
 
-    /// Returns whether the diagnostics are sent too, which a bug report needs.
-    pub(crate) fn attaches(&self) -> bool {
-        self.attaches.unwrap_or(self.kind == FeedbackKind::Bug)
-    }
-
-    /// Sends the diagnostics too or not, whatever the kind.
-    pub(crate) fn attach(&mut self, attaches: bool) {
-        self.attaches = Some(attaches);
-    }
-
     /// Returns the JSON to send.
     pub(crate) fn body(&self) -> String {
         let doctor = match &self.diagnostics {
-            Diagnostics::Read(text) if self.attaches() => Some(text),
+            Diagnostics::Read(text) if self.attaches => Some(text),
             _ => None,
         };
         json!({
@@ -191,8 +181,7 @@ impl FeedbackForm {
         if self.message.trim().is_empty() {
             return Some(fl!("feedback-message-first"));
         }
-        if self.attaches() && matches!(self.diagnostics, Diagnostics::Unread | Diagnostics::Reading)
-        {
+        if self.attaches && matches!(self.diagnostics, Diagnostics::Unread | Diagnostics::Reading) {
             return Some(fl!("feedback-diagnostics-reading"));
         }
         let over = self.body().len().saturating_sub(MAX_BODY);
@@ -212,7 +201,7 @@ impl FeedbackForm {
     /// Reads the diagnostics for a profile of a configuration file, if they are to be sent and
     /// nobody did yet.
     pub(crate) fn diagnose(&mut self, config: &Path, profile: &str, ctx: &egui::Context) {
-        if !self.attaches() || self.diagnostics != Diagnostics::Unread {
+        if !self.attaches || self.diagnostics != Diagnostics::Unread {
             return;
         }
         self.diagnostics = Diagnostics::Reading;
@@ -228,7 +217,7 @@ impl FeedbackForm {
             Ok(()) => {
                 self.sending = Sending::Sent;
                 self.message.clear();
-                self.attaches = None;
+                self.attaches = true;
                 // The computer may be another until the next time.
                 self.diagnostics = Diagnostics::Unread;
             }

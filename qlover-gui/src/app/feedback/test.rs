@@ -106,22 +106,22 @@ fn a_failure_keeps_the_message_and_can_be_tried_again() {
     assert_eq!(sent.lock().unwrap().len(), 4);
 }
 
-/// Checks that the diagnostics go with a bug and not with an idea, unless the user picks.
+/// Checks that the diagnostics go with any kind, unless the user unchecks them.
 #[proptest(cases = 8)]
-fn diagnostics_are_for_bugs_unless_the_user_picks(is_idea: bool, toggles: bool) {
+fn diagnostics_are_sent_unless_the_user_unchecks_them(is_idea: bool, unchecks: bool) {
     let dir = directory();
     let (mut gui, sent) = start(dir.path(), vec![Ok(())]);
     fill(&mut gui, "Ada", "text");
     if is_idea {
         gui.click("An idea");
     }
-    if toggles {
+    if unchecks {
         gui.click("Send what Qlover knows of this computer, its devices and your configuration");
     }
     wait(&mut gui);
     send(&mut gui);
     let doctor = sent.lock().unwrap()[0]["doctor"].clone();
-    prop_assert_eq!(doctor.is_string(), is_idea == toggles);
+    prop_assert_eq!(doctor.is_string(), !unchecks);
 }
 
 #[test]
