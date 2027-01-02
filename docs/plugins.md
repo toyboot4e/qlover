@@ -69,7 +69,7 @@ Dictionaries of plugins take no new entries, so that an update can replace them.
 - `rev` is a full commit hash, so that everyone gets the same files.
 - A name has letters, digits, `-`, `_` and `.`, and does not start with `-` or `.`, or end with `.`. `builtin`, `system` and `plugin` are taken.
 - `optional = true` leaves a source out until the user asks for it, for a plugin with more than most users need. Its systems and dictionaries can be picked once it is there. The list of the plugins names beside a plugin only what needs no optional source. `description` tells what it is for.
-- Qlover fetches sources into `sources/<name>` in the plugin, and only when told to. A package puts them there itself.
+- Qlover fetches sources into `sources/<name>` in the plugin, and only when told to. It refuses if `sources`, or the folder of a source in it, is a link. A package puts them there itself.
 
 Qlover does not run Python, so what the Python dictionaries of a project write has to be in a file of the plugin.
 

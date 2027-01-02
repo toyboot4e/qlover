@@ -36,6 +36,9 @@ pub enum InstallError {
     /// The plugin needs a source that was to be removed.
     #[error("source {0:?} is not optional")]
     NeededSource(String),
+    /// A link is where a plugin keeps its sources, and could lead out of it.
+    #[error("{} is a link, which could lead out of the plugin", .0.display())]
+    Link(PathBuf),
     /// The plugin of a name is not a clone, so that only the user knows its URL.
     #[error("{0:?} does not tell where it is from: reinstall it by its URL")]
     NoOrigin(String),
@@ -150,6 +153,19 @@ fn run<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Result<(), InstallError> {
         command: command.unwrap_or_default(),
         status,
     })
+}
+
+/// Returns an error if a path is a link, which a plugin can have in its repository to have files
+/// written or removed elsewhere.
+///
+/// # Errors
+///
+/// Returns [`InstallError::Link`] if it is one, even if its target does not exist.
+fn refuse_link(path: &Path) -> Result<(), InstallError> {
+    if path.is_symlink() {
+        return Err(InstallError::Link(path.to_owned()));
+    }
+    Ok(())
 }
 
 /// Creates a folder with its parents.
@@ -289,7 +305,8 @@ fn plugin_dir(plugin: &Path, plugins: Option<PathBuf>) -> PathBuf {
 /// # Errors
 ///
 /// Returns [`InstallError::UnknownSource`] or [`InstallError::NeededSource`] if the plugin has no
-/// such optional source, or the error of the removal.
+/// such optional source, [`InstallError::Link`] if its folder of sources is a link, or the error of
+/// the removal.
 fn unfetch(dir: &Path, source: &str) -> Result<(), InstallError> {
     let plugin = read_plugin(dir)?;
     if !plugin.sources.contains_key(source) {
@@ -298,6 +315,7 @@ fn unfetch(dir: &Path, source: &str) -> Result<(), InstallError> {
     if !plugin.is_optional(source) {
         return Err(InstallError::NeededSource(source.to_owned()));
     }
+    refuse_link(&dir.join(SOURCES_DIR))?;
     let path = source_dir(dir, source);
     if fs::symlink_metadata(&path).is_err() {
         return Ok(());
@@ -436,8 +454,9 @@ fn fetch_needed(dir: &Path, earlier: &Path) -> Result<(), InstallError> {
 ///
 /// # Errors
 ///
-/// Returns [`InstallError::UnknownSource`] if the plugin lacks one, or [`InstallError::Sources`]
-/// with those that failed, once all are done.
+/// Returns [`InstallError::UnknownSource`] if the plugin lacks one, [`InstallError::Link`] if it
+/// has a link where they go, or [`InstallError::Sources`] with those that failed, once all are
+/// done.
 fn fetch_sources(dir: &Path, names: &[String]) -> Result<(), InstallError> {
     let plugin = read_plugin(dir)?;
     let find = |name: &String| {
@@ -449,9 +468,14 @@ fn fetch_sources(dir: &Path, names: &[String]) -> Result<(), InstallError> {
         return Ok(());
     }
     let sources = dir.join(SOURCES_DIR);
+    let ignore = sources.join(".gitignore");
+    refuse_link(&sources)?;
+    refuse_link(&ignore)?;
+    for (name, _) in &wanted {
+        refuse_link(&sources.join(name))?;
+    }
     create_dir(&sources)?;
     // The plugin is a git repository itself, which is not to list them.
-    let ignore = sources.join(".gitignore");
     fs::write(&ignore, "*\n").map_err(|source| InstallError::Write {
         path: ignore,
         source,

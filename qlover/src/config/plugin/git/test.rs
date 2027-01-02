@@ -346,6 +346,80 @@ fn an_uninstallation_leaves_the_target_of_a_link() {
     assert!(checkout.join("plugin.toml").exists());
 }
 
+/// Commits a link to the repository of a plugin.
+#[cfg(unix)]
+fn commit_link(plugin: &Path, link: &str, target: &Path) {
+    let path = plugin.join(link);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(target, path).unwrap();
+    output(plugin, &["add", "--force", link]);
+    output(plugin, &["commit", "--quiet", "--message", "test"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plugin_with_a_link_for_its_sources_writes_nothing_elsewhere() {
+    for link in ["sources", "sources/.gitignore", "sources/words"] {
+        for is_update in [false, true] {
+            let repositories = Repositories::new("old");
+            let outside = repositories.dir.path().join("outside");
+            if link == "sources/.gitignore" {
+                fs::write(&outside, "mine").unwrap();
+            } else {
+                commit(&outside, "mine", "mine");
+            }
+            if is_update {
+                // Without a source yet, as git does not replace a folder with files by a link.
+                commit(&repositories.plugin(), "plugin.toml", "");
+                repositories.install().unwrap();
+                repositories.release("new");
+            }
+            commit_link(&repositories.plugin(), link, &outside);
+            let result = if is_update {
+                update(None, &repositories.plugins())
+            } else {
+                repositories.install()
+            };
+            assert!(
+                matches!(&result, Err(InstallError::Link(path)) if path.ends_with(link)),
+                "{link}: {result:?}"
+            );
+            if outside.is_dir() {
+                let mut names = fs::read_dir(&outside)
+                    .unwrap()
+                    .map(|entry| entry.unwrap().file_name())
+                    .collect::<Vec<_>>();
+                names.sort_unstable();
+                assert_eq!(names, [".git", "mine"]);
+                assert_eq!(fs::read_to_string(outside.join("mine")).unwrap(), "mine");
+            } else {
+                assert_eq!(fs::read_to_string(&outside).unwrap(), "mine");
+            }
+            if !is_update {
+                assert_eq!(fs::read_dir(repositories.plugins()).unwrap().count(), 0);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_source_is_not_removed_through_a_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let (plugin, outside) = (dir.path().join("steno"), dir.path().join("outside"));
+    fs::create_dir_all(outside.join("words")).unwrap();
+    fs::create_dir(&plugin).unwrap();
+    let rev = "0".repeat(40);
+    let toml = format!("[sources.words]\ngit = \"none\"\nrev = {rev:?}\noptional = true\n");
+    fs::write(plugin.join("plugin.toml"), toml).unwrap();
+    std::os::unix::fs::symlink(&outside, plugin.join("sources")).unwrap();
+    assert!(matches!(
+        unfetch(&plugin, "words"),
+        Err(InstallError::Link(path)) if path.ends_with("sources")
+    ));
+    assert!(outside.join("words").is_dir());
+}
+
 #[test]
 fn a_plugin_that_fails_to_update_does_not_stop_the_others() {
     let repositories = Repositories::new("old");
