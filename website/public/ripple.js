@@ -6,11 +6,10 @@ const wordSeconds = 5.8;
 const sinkSeconds = 1.6;
 // The distance of the dots.
 const cell = 9;
-// The smallest word that its dots can tell, and the largest.
-const minFont = 90;
-const maxFont = 260;
-// How much of the free height the letters take.
-const fontPart = 0.85;
+// That of the finer dots of the word.
+const wordCell = 4;
+// How much of the height of its place the letters take.
+const fontPart = 0.95;
 const secondMs = 1000;
 const maxRatio = 1.5;
 const maxChannel = 255;
@@ -34,17 +33,33 @@ precision highp float;
 uniform vec2 size;
 uniform float ratio;
 uniform vec3 color;
-uniform vec2 grid;
-uniform vec3 origin;
+uniform vec4 view;
+uniform float wordAge;
 uniform float lastInk;
 uniform sampler2D word;
 uniform sampler2D lastWord;
 uniform vec3 sources[${maxSources}];
 
 const float cell = ${cell.toFixed(1)};
+const float wordCell = ${wordCell.toFixed(1)};
 const float speed = 230.0;
 const float reach = 560.0;
 const float waveLength = 62.0;
+
+// How dark the word is at a place in its view.
+float written(vec2 place) {
+  if (min(place.x, place.y) < 0.0 || place.x >= view.z || place.y >= view.w) {
+    return 0.0;
+  }
+  vec2 dot = floor(place / wordCell) + 0.5;
+  vec2 texel = dot / ceil(view.zw / wordCell);
+  // Uncovers the word from its start, over the one before.
+  float uncovered = smoothstep(0.0, 70.0, 1500.0 * wordAge - place.x);
+  float sunk = smoothstep(${(wordSeconds - sinkSeconds).toFixed(1)}, ${wordSeconds.toFixed(1)}, wordAge);
+  float ink = mix(texture2D(lastWord, texel).a * lastInk, texture2D(word, texel).a * (1.0 - sunk), uncovered);
+  float radius = ink * wordCell * 0.5;
+  return (1.0 - smoothstep(radius - 0.4, radius + 0.4, distance(place, dot * wordCell))) * min(radius, 1.0);
+}
 
 void main() {
   vec2 place = vec2(gl_FragCoord.x, size.y * ratio - gl_FragCoord.y) / ratio;
@@ -61,15 +76,10 @@ void main() {
     float fade = 1.0 - smoothstep(0.4, ${lifeSeconds.toFixed(1)}, age);
     height += sin(behind * 6.2832 / waveLength) * packet * fade * (1.0 - smoothstep(0.35 * reach, reach, away));
   }
-  // Uncovers the word from its start, over the one before.
-  vec2 texel = (floor(place / cell) + 0.5) / grid;
-  float uncovered = smoothstep(0.0, 140.0, 2800.0 * origin.z - distance(middle, origin.xy));
-  float sunk = smoothstep(${(wordSeconds - sinkSeconds).toFixed(1)}, ${wordSeconds.toFixed(1)}, origin.z);
-  float ink = mix(texture2D(lastWord, texel).a * lastInk, texture2D(word, texel).a * (1.0 - sunk), uncovered);
   float radius = clamp(height * 2.2, 0.0, cell * 0.42);
-  radius = max(radius, ink * cell * 0.46);
   float dot = 1.0 - smoothstep(radius - 0.6, radius + 0.6, distance(place, middle));
   float alpha = dot * min(radius, 1.0) * 0.26;
+  alpha = max(alpha, written(place - view.xy) * 0.85);
   gl_FragColor = vec4(color * alpha, alpha);
 }`;
 
@@ -87,7 +97,8 @@ class Ripples {
     this.sources = [];
     this.frame = undefined;
     this.last = Number.NEGATIVE_INFINITY;
-    this.origin = { x: 0, y: 0, born: Number.NEGATIVE_INFINITY };
+    this.written = Number.NEGATIVE_INFINITY;
+    this.view = document.querySelector("[data-view]");
     const program = gl.createProgram();
     gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertexShader));
     gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, fragmentShader));
@@ -104,7 +115,7 @@ class Ripples {
     this.word = document.createElement("canvas").getContext("2d");
     this.textures = [gl.createTexture(), gl.createTexture()];
     this.uniforms = Object.fromEntries(
-      ["size", "ratio", "color", "sources", "grid", "origin", "lastInk", "word", "lastWord"].map(
+      ["size", "ratio", "color", "sources", "view", "wordAge", "lastInk", "word", "lastWord"].map(
         (name) => [name, gl.getUniformLocation(program, name)],
       ),
     );
@@ -154,26 +165,20 @@ class Ripples {
     );
   }
 
-  // Draws a word with a pixel for each dot, into the space that the page leaves at the bottom.
+  // Draws a word with a pixel for each dot.
   write(text, born) {
-    const { gl, word, uniforms, canvas } = this;
-    const { clientWidth, clientHeight } = canvas;
-    const [columns, rows] = [Math.ceil(clientWidth / cell), Math.ceil(clientHeight / cell)];
-    word.canvas.width = columns;
-    word.canvas.height = rows;
-    const page = document.querySelector("[data-page]").getBoundingClientRect();
-    const room = clientHeight - page.bottom;
-    const fontOf = (height) => `800 ${height}px system-ui, sans-serif`;
-    let size = Math.min(room * fontPart, maxFont);
+    const { gl, word, uniforms } = this;
+    const { width, height } = this.view.getBoundingClientRect();
+    word.canvas.width = Math.ceil(width / wordCell);
+    word.canvas.height = Math.ceil(height / wordCell);
+    const fontOf = (pixels) => `800 ${pixels}px system-ui, sans-serif`;
+    const size = height * fontPart;
     word.font = fontOf(size);
-    const tape = document.querySelector("[data-tape]").getBoundingClientRect();
-    size *= Math.min(1, (tape.left - page.left) / word.measureText(text).width);
-    if (size >= minFont) {
-      word.scale(1 / cell, 1 / cell);
-      word.font = fontOf(size);
-      word.textBaseline = "middle";
-      word.fillText(text, page.left, page.bottom + room / 2);
-    }
+    const fitting = Math.min(1, width / word.measureText(text).width);
+    word.scale(1 / wordCell, 1 / wordCell);
+    word.font = fontOf(size * fitting);
+    word.textBaseline = "middle";
+    word.fillText(text, 0, height / 2);
     this.textures.reverse();
     for (const [unit, name] of ["word", "lastWord"].entries()) {
       gl.activeTexture(gl.TEXTURE0 + unit);
@@ -190,11 +195,10 @@ class Ripples {
     ]) {
       gl.texParameteri(gl.TEXTURE_2D, name, value);
     }
-    gl.uniform2f(uniforms.grid, columns, rows);
     // What the last word still has, if it has not sunk yet.
-    const left = wordSeconds - (born - this.origin.born) / secondMs;
+    const left = wordSeconds - (born - this.written) / secondMs;
     gl.uniform1f(uniforms.lastInk, Math.min(Math.max(left / sinkSeconds, 0), 1));
-    this.origin = { x: page.left, y: page.bottom + room / 2, born };
+    this.written = born;
   }
 
   draw(now) {
@@ -204,9 +208,11 @@ class Ripples {
       data.set([x, y, Math.max(now - born, 0) / secondMs], index * components);
     }
     this.gl.uniform3fv(this.uniforms.sources, data);
-    const { x: left, y: top, born: written } = this.origin;
-    const age = Math.max(now - written, 0) / secondMs;
-    this.gl.uniform3f(this.uniforms.origin, left, top, age);
+    // Touch screens scroll the page over the canvas.
+    const { left, top, width, height } = this.view.getBoundingClientRect();
+    this.gl.uniform4f(this.uniforms.view, left, top, width, height);
+    const age = Math.max(now - this.written, 0) / secondMs;
+    this.gl.uniform1f(this.uniforms.wordAge, age);
     this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, corners.length / 2);
     this.frame = undefined;
     if (age < wordSeconds) {

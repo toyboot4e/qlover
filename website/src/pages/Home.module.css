@@ -22,7 +22,8 @@
   }
 
   & p {
-    max-width: 38rem;
+    /* That of the picture. */
+    max-width: 27rem;
     margin: 1rem 0 0;
     font-size: 1.1rem;
   }

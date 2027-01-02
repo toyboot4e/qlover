@@ -7,5 +7,6 @@ declare const styles: {
   readonly machine: string;
   readonly paper: string;
   readonly stroke: string;
+  readonly view: string;
 };
 export default styles;

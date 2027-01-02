@@ -14,8 +14,20 @@
   }
 }
 
+/* Where `public/ripple.js` writes the word of the last stroke. */
+.view {
+  flex: none;
+  height: 5rem;
+  margin: 0 0.75rem 0.5rem;
+
+  @media (scripting: none) or (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
 /* Comes up out of the machine, as high as there is room. */
 .paper {
+  position: relative;
   display: flex;
   flex: 1 0 calc(var(--line) * 8);
   flex-direction: column;
@@ -32,9 +44,9 @@
   &::before {
     position: absolute;
     z-index: 1;
-    top: 1px;
-    right: calc(0.75rem + 1px);
-    left: calc(0.75rem + 1px);
+    top: 0;
+    right: 0;
+    left: 0;
     height: var(--line);
     background: linear-gradient(
       light-dark(rgb(255 254 247), rgb(33 33 30)) 25%,

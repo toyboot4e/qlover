@@ -23,6 +23,7 @@ export function PaperTape(): ReactElement {
       role="img"
       aria-label="A steno machine, which prints a line of letters for each stroke, and its word"
     >
+      <div className={styles.view} data-view="" />
       <div className={styles.paper}>
         <ol className={styles.lines} data-lines="">
           {tape.map(({ outline, text }, index) => (

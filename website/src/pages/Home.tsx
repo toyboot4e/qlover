@@ -33,7 +33,7 @@ export function Home(): ReactElement {
   return (
     <Layout title={undefined} description={site.tagline} path="/">
       <canvas className={styles.ripples} data-ripples="" />
-      <div className={styles.page} data-page="">
+      <div className={styles.page}>
         <div className={styles.intro}>
           <h1>
             Type as you think <span aria-hidden="true">🧠</span>
