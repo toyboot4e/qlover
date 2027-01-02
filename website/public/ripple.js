@@ -15,7 +15,7 @@ const turnSpeed = 2.4;
 // Of the strokes that the page prints by itself, one in so many makes one jump.
 const strokesPerBrain = 4;
 const burst = 6;
-const lifeSeconds = 3;
+const lifeSeconds = 1.5;
 const wordSeconds = 5.8;
 const sinkSeconds = 1.6;
 // The distance of the dots.
@@ -29,8 +29,6 @@ const maxRatio = 1.5;
 const maxChannel = 255;
 // Of a source and of a color.
 const components = 3;
-// How long the strokes that the page prints by itself leave the water calm.
-const calmMs = 5000;
 // Two triangles that cover the canvas.
 const corners = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -62,9 +60,9 @@ uniform vec3 sources[${maxSources}];
 
 const float cell = ${cell.toFixed(1)};
 const float wordCell = ${wordCell.toFixed(1)};
-const float speed = 230.0;
-const float reach = 560.0;
-const float waveLength = 62.0;
+const float speed = 300.0;
+const float reach = 430.0;
+const float waveLength = 54.0;
 
 // The color of the brains at a place, in dots.
 vec4 think(vec2 place) {
@@ -134,8 +132,8 @@ void main() {
     }
     float away = distance(middle, sources[i].xy);
     float behind = speed * age - away;
-    float packet = exp(-pow((behind - 70.0) / 90.0, 2.0));
-    float fade = 1.0 - smoothstep(0.4, ${lifeSeconds.toFixed(1)}, age);
+    float packet = exp(-pow((behind - 40.0) / 46.0, 2.0));
+    float fade = 1.0 - smoothstep(0.3, ${lifeSeconds.toFixed(1)}, age);
     height += sin(behind * 6.2832 / waveLength) * packet * fade * (1.0 - smoothstep(0.35 * reach, reach, away));
   }
   float radius = clamp(height * 2.2, 0.0, cell * 0.42);
@@ -163,7 +161,6 @@ class Ripples {
     this.brains = [];
     this.strokes = 0;
     this.frame = undefined;
-    this.last = Number.NEGATIVE_INFINITY;
     this.written = Number.NEGATIVE_INFINITY;
     this.view = document.querySelector("[data-view]");
     const program = gl.createProgram();
@@ -223,10 +220,7 @@ class Ripples {
       return;
     }
     const born = performance.now();
-    if (isOwn || born - this.last > calmMs) {
-      this.last = born;
-      this.wave(keys, born);
-    }
+    this.wave(keys, born);
     this.splashes = [...this.splashes, ...places.map((place) => ({ place, born }))].slice(
       -maxSplashes,
     );
