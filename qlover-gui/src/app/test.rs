@@ -4876,10 +4876,11 @@ fn grabbing_a_dictionary_does_not_scroll(
     gui.run();
     gui.scroll(scrolled);
     let start = row(&gui, &names_of_rows[index]).rect().center();
-    // Dragging out of what shows does scroll.
+    // Dragging out of what shows does scroll. The list starts 14 points below the title, and the
+    // pointer moves up by less than 6.
     let title = gui.harness.query_by_label("Dictionaries of default");
     let top = title.map_or(60.0, |title| title.rect().bottom());
-    prop_assume!((top + 16.0..height - 30.0).contains(&start.y));
+    prop_assume!((top + 20.0..height - 30.0).contains(&start.y));
     let end = gui
         .harness
         .get_by_label("Open dictionary folder")
