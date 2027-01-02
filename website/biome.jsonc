@@ -57,6 +57,11 @@
       "linter": { "rules": { "correctness": { "noNodejsModules": "off" } } }
     },
     {
+      // `cf` reads the default export.
+      "includes": ["cloudflare.config.ts"],
+      "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
+    },
+    {
       // `bun run css-types` writes these, and Bun exports the classes of CSS modules by default.
       "includes": ["**/*.d.css.ts"],
       "linter": {

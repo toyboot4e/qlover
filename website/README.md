@@ -8,6 +8,7 @@ just build  # writes the site to dist/
 just check  # Biome and tsc
 just test   # bun test, with fast-check for the property tests
 just fix    # formats and applies Biome's fixes
+just deploy # puts the site on qlover.app
 ```
 
 Docs pages are those of [`docs/`](../docs/) that `src/docs.ts` lists, with the descriptions of its
@@ -17,3 +18,5 @@ README. Each one is also served as Markdown at `/docs/<slug>.md` and listed in `
 out. It needs an installed qlover-defaults. Without the pictures, the windows are empty. `just serve`,
 in the repository, runs `just dev`, and meanwhile takes them if they are missing or older
 than the code.
+
+`just deploy` uploads the site to Cloudflare as static files, once `node_modules/.bin/cf auth login` has logged in. It runs on a computer with the pictures, as git leaves them out. `just deploy --dry-run` uploads nothing.
