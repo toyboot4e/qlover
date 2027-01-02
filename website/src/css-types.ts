@@ -1,10 +1,15 @@
-import { Glob } from "bun";
+import { file, Glob } from "bun";
 
 const srcDir = new URL("./", import.meta.url).pathname;
 const extensionPattern = /\.css$/u;
 
 function compare(a: string, b: string): number {
   return a.localeCompare(b, "en");
+}
+
+/** Whether a CSS module has a class, and not only keyframes, of a name. */
+function hasClass(css: string, name: string): boolean {
+  return new RegExp(`\\.${RegExp.escape(name)}(?![\\w-])`, "u").test(css);
 }
 
 /** The absolute paths of the CSS modules of the site. */
@@ -32,8 +37,11 @@ export async function classNames(cssPath: string): Promise<Readonly<Record<strin
   ) {
     throw new TypeError(`${cssPath} exports no class names`);
   }
+  const css = await file(cssPath).text();
+  // Bun 1.5 exports the names of keyframes too.
+  const classes = Object.entries(module.default).filter(([name]) => hasClass(css, name));
   return Object.fromEntries(
-    Object.entries(module.default).map(([name, value]) => {
+    classes.map(([name, value]) => {
       if (typeof value !== "string") {
         throw new TypeError(`${cssPath} exports a class name that is not a string: ${name}`);
       }
