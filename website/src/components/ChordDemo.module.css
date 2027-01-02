@@ -12,7 +12,7 @@
 
 .demo {
   container-type: inline-size;
-  max-width: 36rem;
+  max-width: 50rem;
   margin: 2.5rem auto;
   text-align: center;
 
@@ -122,7 +122,7 @@
   place-content: center;
   position: relative;
   width: calc(var(--key) - 0.3rem);
-  height: 3rem;
+  height: max(3rem, var(--key) * 0.9);
   margin: 0 0.15rem;
   padding: 0;
   border: 1px solid var(--border);
@@ -130,7 +130,7 @@
   background: var(--surface);
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 1.1rem;
+  font-size: max(1.1rem, var(--key) * 0.3);
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
@@ -177,7 +177,7 @@
   right: 0.3rem;
   bottom: 0.15rem;
   color: var(--muted);
-  font-size: 0.65rem;
+  font-size: max(0.65rem, var(--key) * 0.18);
   font-weight: 400;
   opacity: 0.8;
 
