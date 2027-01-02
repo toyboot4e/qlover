@@ -3,9 +3,9 @@
 use eframe::egui::{self, Align, Id, Key, Layout, Modifiers, Sense, TextEdit, Ui, vec2};
 
 use super::widgets::{
-    ActionButton, CARD_MARGIN, DENSE_GAP, ROW, Radio, button_text_width, confirm, draw_error,
-    field_margin, focus_field, focus_stroke, framed_field, light_edge_row, naming_end, next_row,
-    paint_shown_row, palette, set_label,
+    ActionButton, CARD_MARGIN, DENSE_GAP, ROW, Radio, button_text_width, confirm, default_note,
+    draw_error, field_margin, focus_field, focus_stroke, framed_field, light_edge_row, naming_end,
+    next_row, paint_shown_row, palette, set_label,
 };
 use crate::{
     app::{App, NamedProfile, NamingEnd, ProfileToName},
@@ -304,11 +304,7 @@ fn draw_profile_button(
     row: egui::Rect,
 ) -> egui::Response {
     let new = || Radio {
-        note: if is_default {
-            fl!("choice-default", name = "")
-        } else {
-            String::new()
-        },
+        note: default_note(is_default),
         ..Radio::new(selected, name)
     };
     let behind = ui.painter().add(egui::Shape::Noop);

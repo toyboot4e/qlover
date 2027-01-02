@@ -1005,6 +1005,90 @@ fn the_folder_of_the_dictionaries_opens_from_their_list(
     prop_assert!(folder.join("shown").exists());
 }
 
+/// Checks that the buttons below the dictionaries are apart in every language at any width.
+#[proptest(cases = 24)]
+fn the_controls_below_the_dictionaries_are_apart(
+    #[strategy(420.0..1400.0f32)] width: f32,
+    #[strategy(0..Language::ALL.len())] language: usize,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Dictionaries");
+    let language = AppSetting::Language(Language::ALL[language]);
+    gui.harness.state_mut().set_app(language);
+    gui.harness.set_size(vec2(width, 900.0));
+    gui.run();
+    let labels = [
+        crate::i18n::fl!("translation-add"),
+        crate::i18n::fl!("edit-undo"),
+        crate::i18n::fl!("edit-redo"),
+        crate::i18n::fl!("dictionaries-folder"),
+    ];
+    let rects = labels.map(|label| gui.harness.get_by_label(&label).rect());
+    for (i, rect) in rects.iter().enumerate() {
+        prop_assert!(rect.left() >= 14.0 && rect.right() <= width - 14.0);
+        for other in &rects[..i] {
+            prop_assert!(!rect.intersects(*other), "{rects:?}");
+        }
+    }
+}
+
+/// Checks that the list of the devices stays in the window, however long their names are.
+#[proptest(cases = 24)]
+fn the_list_of_the_devices_stays_in_the_window(
+    #[strategy(420.0..1000.0f32)] width: f32,
+    #[strategy("[a-z]{1,120}")] name: String,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.set_size(vec2(width, 900.0));
+    let port = DeviceInfo {
+        name,
+        ..DeviceInfo::serial_port("/dev/ttyACM0")
+    };
+    let devices = vec![status(port, DeviceState::Silent)];
+    gui.events.send(Event::Devices(devices)).unwrap();
+    gui.harness.state_mut().set(Setting::GeminiPr(true));
+    gui.run();
+    gui.click("Plover HID, Gemini PR");
+    let list = gui.harness.ctx.memory(|m| {
+        let mut layers = m.areas().visible_layer_ids().into_iter();
+        let list = layers.find(|layer| layer.order == eframe::egui::Order::Foreground);
+        m.area_rect(list.unwrap().id).unwrap()
+    });
+    prop_assert!(list.left() >= 0.0 && list.right() <= width + 0.5, "{list}");
+    let note = gui.harness.get_by_label("No strokes yet").rect();
+    prop_assert!(list.contains_rect(note), "{note} {list}");
+}
+
+#[test]
+fn a_list_with_its_name_opens_from_its_whole_row() {
+    let dir = directory();
+    let opens = |gui: &mut Gui, name: &str| {
+        let row = gui.harness.get_by_role_and_label(Role::ComboBox, name);
+        let row = row.rect();
+        for x in [row.left() + 5.0, row.right() - 5.0] {
+            gui.click_at(pos2(x, row.center().y));
+            assert!(eframe::egui::Popup::is_any_open(&gui.harness.ctx), "{name}");
+            gui.click_at(pos2(x, row.center().y));
+            assert!(!eframe::egui::Popup::is_any_open(&gui.harness.ctx));
+        }
+        row
+    };
+    if qlover::output::layout::is_used() {
+        let mut gui = Gui::new(dir.path());
+        gui.open_settings();
+        gui.click("Output");
+        let layout = opens(&mut gui, "Keyboard layout");
+        assert!(layout.width() > 400.0, "{layout}");
+    }
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().ask_add_translation();
+    gui.run();
+    let target = opens(&mut gui, "Add to");
+    assert!(target.width() > 300.0, "{target}");
+}
+
 #[test]
 fn the_configuration_folder_in_use_opens() {
     let dir = directory();
@@ -3254,7 +3338,7 @@ fn an_entry_is_found_changed_and_removed() {
     assert!(gui.shows("1 entry"));
     assert_eq!(typed(&mut gui.worker.engine, "KAT"), "\"cat\"");
 
-    gui.click("Edit");
+    gui.click("Edit…");
     assert!(gui.shows("TKOG maps to dog"));
     // The text is selected, so that typing replaces it.
     gui.type_text("doggy");
@@ -3278,7 +3362,7 @@ fn an_entry_that_cannot_be_saved_stays_open() {
     gui.click("Lookup");
     gui.click_text_field();
     gui.type_text("dog");
-    gui.click("Edit");
+    gui.click("Edit…");
     gui.press(Key::Tab);
     gui.type_text("?");
     gui.press(Key::Enter);
@@ -3297,7 +3381,7 @@ fn a_new_translation_does_not_disturb_the_entry_being_changed() {
     gui.click("Lookup");
     gui.click_text_field();
     gui.type_text("dog");
-    gui.click("Edit");
+    gui.click("Edit…");
     gui.type_text("doggy");
     let edited = gui.app().edited.clone();
     let info = gui.app().entry_info.clone();
@@ -3359,7 +3443,7 @@ fn a_dictionary_shows_its_own_entries_to_read() {
     gui.harness.state_mut().change_dictionaries(main);
     gui.run();
     assert!(gui.shows("Entries of main.json") && gui.shows("6 entries"));
-    assert!(gui.harness.query_by_label("Edit").is_none());
+    assert!(gui.harness.query_by_label("Edit…").is_none());
     gui.type_text("dog");
     assert!(gui.shows("1 entry") && gui.shows("TKOG"));
     // It is listed wherever it moves, until it is removed.

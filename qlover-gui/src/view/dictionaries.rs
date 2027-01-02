@@ -9,9 +9,10 @@ use qlover::config::{DictionarySource, shorten_home};
 use super::{
     height_in_sight, height_left,
     widgets::{
-        ActionButton, DENSE_GAP, LongText, POPUP_MARGIN, ROW, ROW_GAP, button_text_width,
-        check_row, draw_items, field_margin, fixed_area, focus_came, focus_field, framed_field,
-        from_right, naming_end, palette, set_label, shortcut_text, show_frames, split_row,
+        ActionButton, CHOICE_CORNER, DENSE_GAP, LongText, POPUP_MARGIN, ROW, ROW_GAP, TAB_FADE,
+        TAB_FILL, button_text_width, check_row, draw_items, field_margin, fixed_area, focus_came,
+        focus_field, framed_field, from_right, naming_end, palette, set_label, shortcut_text,
+        show_frames, split_row,
     },
 };
 use crate::{
@@ -375,14 +376,17 @@ fn take_row_keys(
 
 /// Paints what is behind a row, given whether it is selected and under the pointer.
 fn paint_row(ui: &Ui, row: &egui::Response, (selected, is_pointed): (bool, bool), dragged: bool) {
-    let fill = |color| ui.painter().rect_filled(row.rect, 6.0, color);
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(row.id.with("hover"), is_pointed, TAB_FADE);
+    let fill = |color| ui.painter().rect_filled(row.rect, CHOICE_CORNER, color);
     if dragged {
         fill(palette(ui).key);
     }
     if selected {
         fill(ui.visuals().selection.bg_fill);
-    } else if is_pointed {
-        fill(palette(ui).key);
+    } else if !dragged && hover > 0.0 {
+        fill(palette(ui).hover.gamma_multiply(TAB_FILL * hover));
     }
 }
 
@@ -661,15 +665,24 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
 }
 
 /// Draws the buttons that change the entries or undo a change, and at their right the one that
-/// shows the folder of the user.
+/// shows the folder of the user, which is below them if it has no room there.
 fn draw_controls(app: &mut App, ui: &mut Ui) {
-    ui.horizontal(|ui| {
+    let least = button_text_width(ui, &fl!("dictionaries-folder-short"))
+        + 2.0 * ui.spacing().button_padding.x;
+    let row = ui.horizontal(|ui| {
         if ui.button(fl!("translation-add")).clicked() {
             app.ask_add_translation();
         }
         draw_undo_buttons(app, ui, false);
-        from_right(ui, |ui| draw_folder_button(app, ui));
+        let fits = least <= ui.available_width();
+        if fits {
+            from_right(ui, |ui| draw_folder_button(app, ui));
+        }
+        fits
     });
+    if !row.inner {
+        ui.horizontal(|ui| from_right(ui, |ui| draw_folder_button(app, ui)));
+    }
 }
 
 /// Draws the button that creates a dictionary.
@@ -710,12 +723,13 @@ fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
         ui.spacing_mut().interact_size.y = ROW;
         ui.spacing_mut().item_spacing.y = DENSE_GAP;
         Frame::new().inner_margin(POPUP_MARGIN).show(ui, |ui| {
-            if app.loading().is_some() {
-                ui.disable();
-            }
+            let loads = app.loading().is_some();
             for (name, at) in app.session.available_dictionaries() {
                 let mut on = at.is_some();
-                if !check_row(ui, &mut on, &app.short_name(&name)).changed() {
+                let label = app.short_name(&name);
+                let check = ui.add_enabled_ui(!loads, |ui| check_row(ui, &mut on, &label));
+                let check = check.inner.on_disabled_hover_text(while_reading());
+                if !check.changed() {
                     continue;
                 }
                 if let Some(index) = at {
@@ -726,8 +740,9 @@ fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
             }
             ui.separator();
             ui.spacing_mut().button_padding = ui.ctx().global_style().spacing.button_padding;
-            let open =
-                ActionButton::new(fl!("dictionaries-open")).hint(fl!("dictionaries-open-hint"));
+            let open = ActionButton::new(fl!("dictionaries-open"))
+                .hint(fl!("dictionaries-open-hint"))
+                .enabled(!loads, while_reading());
             if open.clicked(ui) {
                 ui.close();
                 app.open_dictionaries();

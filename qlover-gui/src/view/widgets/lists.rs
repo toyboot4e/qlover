@@ -3,8 +3,8 @@
 use eframe::egui::{self, Key, Modifiers, RichText, Ui, vec2};
 
 use super::{
-    CHOICE_CORNER, ROW, button_text_width, fill_row, focus_stroke, hide_frames, palette, set_label,
-    soft_control,
+    CHOICE_CORNER, ROW, button_text_width, fill_row, focus_stroke, hide_frames, is_popup_open,
+    palette, set_label, soft_control,
 };
 use crate::type_ahead::TypeAhead;
 
@@ -50,7 +50,7 @@ pub(in crate::view) fn drop_down(
     items: impl FnOnce(&mut Ui),
 ) -> egui::Response {
     let full = drop_down_width(ui, &selected);
-    soft_control(ui, false, |ui| {
+    soft_control(ui, |ui| {
         show_list(ui, id, (selected.clone().into(), full), selected, items)
     })
 }
@@ -85,7 +85,8 @@ pub(in crate::view) fn drop_down_row(
         show_list(ui, name, (text.into(), full), selected, items)
     });
     let field = field.inner;
-    fill_row(ui, behind, &field, false);
+    let open = is_popup_open(ui, &field);
+    fill_row(ui, behind, &field, open);
     if field.has_focus() {
         let area = field.rect.expand2(vec2(FOCUS_MARGIN, 0.0));
         let inside = egui::StrokeKind::Inside;

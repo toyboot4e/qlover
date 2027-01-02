@@ -20,7 +20,7 @@ use super::{
     widgets::{
         BAR_MARGIN, CARD_CORNER, CARD_OUTLINE, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH,
         NOTICE_MARGIN, POPUP_MARGIN, ROW, SETTINGS_SHORTCUT, STENO_SHORTCUT, TAB_FADE,
-        button_text_width, capitalized, card_title, check_row, choice_name, choice_row_with_space,
+        button_text_width, capitalized, card_title, check_row, choice_row_with_space, default_note,
         draw_items, draw_link, from_right, hide_frames, is_macos, paint_card_tab, palette,
         profile_label, profile_systems, set_label, shortcut_text, show_frames, soft_control,
         tab_padding,
@@ -188,8 +188,8 @@ fn fill_bar(ui: &Ui, control: &egui::Response) {
 
 /// Draws a control of the bar as [`soft_control`] does, which can be clicked from the top of the
 /// bar to its bottom.
-fn soft(ui: &mut Ui, open: bool, draw: impl FnOnce(&mut Ui) -> egui::Response) -> egui::Response {
-    let control = soft_control(ui, open, draw);
+fn soft(ui: &mut Ui, draw: impl FnOnce(&mut Ui) -> egui::Response) -> egui::Response {
+    let control = soft_control(ui, draw);
     fill_bar(ui, &control);
     control
 }
@@ -211,7 +211,7 @@ fn paint_gear(ui: &Ui, center: egui::Pos2) {
 fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Response {
     let open = app.show_settings;
     let behind = ui.painter().add(egui::Shape::Noop);
-    let button = soft(ui, false, |ui| {
+    let button = soft(ui, |ui| {
         let name = fl!("bar-settings");
         let padding = ui.spacing().button_padding.x;
         let width = if named {
@@ -272,7 +272,7 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
     let layout = app.session.config().app().layout;
     let columns = has_columns(layout, ui.ctx());
     let is_auto = layout == WindowLayout::Auto;
-    let button = soft(ui, false, |ui| {
+    let button = soft(ui, |ui| {
         let (area, button) = ui.allocate_exact_size(vec2(width, BAR_ROW), Sense::click());
         paint_layout(ui, area.center(), columns, is_auto);
         button
@@ -285,8 +285,7 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
             ui.spacing_mut().interact_size.y = ROW;
             ui.spacing_mut().item_spacing.y = DENSE_GAP;
             for choice in WindowLayout::ALL {
-                let name = choice_name(names::layout(choice), choice == WindowLayout::default());
-                let row = layout_row(ui, choice == layout, &name, choice);
+                let row = layout_row(ui, choice == layout, choice);
                 if row.clicked() && choice != layout {
                     app.set_app(AppSetting::Layout(choice));
                 }
@@ -298,13 +297,9 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
 }
 
 /// Draws a layout to pick, with the symbol that the button of the bar has while it is picked.
-pub(super) fn layout_row(
-    ui: &mut Ui,
-    selected: bool,
-    name: &str,
-    layout: WindowLayout,
-) -> egui::Response {
-    let row = choice_row_with_space(ui, selected, name, LAYOUT_SPACE);
+pub(super) fn layout_row(ui: &mut Ui, selected: bool, layout: WindowLayout) -> egui::Response {
+    let note = default_note(layout == WindowLayout::default());
+    let row = choice_row_with_space(ui, selected, names::layout(layout), note, LAYOUT_SPACE);
     let left = row.rect.left() + ui.spacing().icon_width + ui.spacing().icon_spacing;
     let center = pos2(left + LAYOUT_SYMBOL.x / 2.0, row.rect.center().y);
     let is_auto = layout == WindowLayout::Auto;
@@ -347,7 +342,7 @@ fn draw_output_switch(app: &mut App, ui: &mut Ui) {
     let colors = palette(ui);
     let padding = ui.spacing().button_padding.x;
     let width = 2.0 * padding + SWITCH.x + DOT_GAP + button_text_width(ui, &name);
-    let switch = soft(ui, false, |ui| {
+    let switch = soft(ui, |ui| {
         let size = vec2(width.ceil(), BAR_ROW);
         let (area, switch) = ui.allocate_exact_size(size, Sense::click());
         let is_enabled = ui.is_enabled();
@@ -366,7 +361,7 @@ fn draw_output_switch(app: &mut App, ui: &mut Ui) {
         let from = track.left_center() + vec2(radius, 0.0);
         let knob = from + vec2((SWITCH.x - SWITCH.y) * shown, 0.0);
         painter.circle_filled(knob, radius - 2.0, colors.card);
-        let color = if on { colors.text } else { colors.waiting };
+        let color = if on { colors.text } else { colors.weak };
         let at = track.right_center() + vec2(DOT_GAP, 0.0);
         let font = egui::TextStyle::Button.resolve(ui.style());
         painter.text(at, Align2::LEFT_CENTER, name, font, color);
@@ -457,13 +452,16 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
         ui.set_max_width(space);
         let stays = egui::PopupCloseBehavior::CloseOnClickOutside;
         let menu = MenuButton::from_button(button).config(MenuConfig::new().close_behavior(stays));
-        let response = soft(ui, false, |ui| {
+        let response = soft(ui, |ui| {
             let (response, _) = menu.ui(ui, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 show_frames(ui);
                 Frame::new().inner_margin(POPUP_MARGIN).show(ui, |ui| {
                     ui.set_min_width(DEVICES_WIDTH);
-                    draw_devices(app, ui);
+                    let margins = ui.spacing().menu_margin.sum().x + 2.0 * POPUP_MARGIN;
+                    let frame = margins + 2.0 * CARD_OUTLINE;
+                    let widest = ui.ctx().content_rect().width() - frame;
+                    draw_devices(app, ui, widest);
                 });
             });
             response
@@ -561,7 +559,7 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
         });
         list.response
     };
-    let list = soft(ui, false, draw_list);
+    let list = soft(ui, draw_list);
     set_label(ui, &list, &fl!("bar-profile"));
     list.on_hover_text(fl!("bar-profile-hint"));
     if picked != current {
@@ -577,8 +575,8 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
 const DEVICES_WIDTH: f32 = 200.0;
 
 /// Draws each kind of device with a switch, and below it its devices with their states. The user
-/// picks those at serial ports.
-pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
+/// picks those at serial ports. A long name is cut, so that no row gets wider than `widest`.
+pub(super) fn draw_devices(app: &mut App, ui: &mut Ui, widest: f32) {
     if app.devices.is_empty() {
         ui.weak(fl!("devices-searching"));
         return;
@@ -588,7 +586,9 @@ pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
     let inputs = app.session.inputs();
     let mut turned_machine = None;
     for row in input::rows(&app.devices, &inputs) {
+        let note = names::device_note(&row);
         ui.horizontal(|ui| {
+            let left = ui.cursor().left();
             match row {
                 DeviceRow::Machine(machine, _) => {
                     let mut on = inputs.has_machine(machine);
@@ -603,10 +603,17 @@ pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
                     let size = egui::Vec2::splat(ui.spacing().icon_width);
                     let (area, _) = ui.allocate_exact_size(size, Sense::hover());
                     ui.painter().circle_filled(area.center(), 4.0, color);
-                    ui.label(names::device(&row));
+                    let note = note.as_ref().map_or(0.0, |note| {
+                        button_text_width(ui, note) + ui.spacing().item_spacing.x
+                    });
+                    let width = left + widest - ui.cursor().left() - note;
+                    ui.scope(|ui| {
+                        ui.set_max_width(width);
+                        ui.add(egui::Label::new(names::device(&row)).truncate());
+                    });
                 }
             }
-            if let Some(note) = names::device_note(&row) {
+            if let Some(note) = note {
                 let note = RichText::new(note).weak();
                 // To select its text would take the clicks of the row.
                 ui.add(egui::Label::new(note).selectable(false));

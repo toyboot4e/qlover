@@ -15,8 +15,8 @@ use super::{
     height_in_sight, height_left,
     widgets::{
         ActionButton, LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, card_title,
-        draw_answers, draw_items, draw_window_heading, drop_down, entered, field_margin,
-        fixed_area, focus_field, framed_field, palette, set_label, split_row,
+        draw_answers, draw_items, draw_window_heading, drop_down, drop_down_row, entered,
+        field_margin, fixed_area, focus_field, framed_field, palette, set_label, split_row,
     },
 };
 use crate::{
@@ -455,8 +455,7 @@ fn draw_target(app: &mut App, ui: &mut Ui, target: &mut Option<usize>) {
     };
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
-        let label = ui.label(fl!("translation-target"));
-        drop_down(ui, "target", name(*selected), |ui| {
+        drop_down_row(ui, &fl!("translation-target"), 0.0, name(*selected), |ui| {
             draw_items(ui, |ui, items| {
                 for (index, _) in app.session.writable() {
                     if items.draw(ui, index == *selected, name(index)) {
@@ -464,7 +463,6 @@ fn draw_target(app: &mut App, ui: &mut Ui, target: &mut Option<usize>) {
                     }
                 }
             });
-        })
-        .labelled_by(label.id);
+        });
     });
 }

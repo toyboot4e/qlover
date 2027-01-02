@@ -12,6 +12,15 @@ pub(crate) fn choice_name(name: String, is_default: bool) -> String {
     }
 }
 
+/// Returns the note after the name of a choice, which is empty unless it is the default.
+pub(in crate::view) fn default_note(is_default: bool) -> String {
+    if is_default {
+        choice_name(String::new(), true)
+    } else {
+        String::new()
+    }
+}
+
 /// Returns the name of a profile, with a note if qlover starts with it.
 pub(in crate::view) fn profile_label(app: &App, name: &str) -> String {
     let is_default = app.session.config().profile_name(None) == name;

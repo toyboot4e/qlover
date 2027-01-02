@@ -163,7 +163,7 @@ fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
                 if is_other && !other.available {
                     ui.disable();
                 }
-                let row = choice_row(ui, !is_other, text).on_hover_text(hint);
+                let row = choice_row(ui, !is_other, text, String::new()).on_hover_text(hint);
                 if row.clicked() && is_other {
                     app.set_portable(choice);
                 }

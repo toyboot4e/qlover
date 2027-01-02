@@ -28,15 +28,15 @@ pub(in crate::view) fn hide_frames(ui: &mut Ui) {
     }
 }
 
-/// Draws a control without a frame, which has a soft color behind it while it is open or under the
-/// pointer.
+/// Draws a control without a frame, which has a soft color behind it while what it opens shows or
+/// while it is under the pointer.
 pub(in crate::view) fn soft_control(
     ui: &mut Ui,
-    open: bool,
     draw: impl FnOnce(&mut Ui) -> egui::Response,
 ) -> egui::Response {
     let behind = ui.painter().add(egui::Shape::Noop);
     let control = draw(ui);
+    let open = is_popup_open(ui, &control);
     let colors = palette(ui);
     let fade = |what, on| {
         let id = control.id.with(what);
@@ -56,6 +56,11 @@ pub(in crate::view) fn soft_control(
         painter.rect_stroke(control.rect, SOFT_CORNER, focus_stroke(ui), inside);
     }
     control
+}
+
+/// Returns whether the list or the menu that drops down from a control is open.
+pub(super) fn is_popup_open(ui: &Ui, control: &egui::Response) -> bool {
+    egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(control))
 }
 
 /// Returns the width of the text of a button on one line.

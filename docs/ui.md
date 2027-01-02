@@ -40,7 +40,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - A card starts with a heading (`draw_heading`) or with tabs (`draw_tab_row`). Both are equally high and have a line below from edge to edge, so that they line up in cards and columns side by side. A page below tabs has no heading that repeats its tab.
 - A section inside a card has a smaller heading (`draw_section`), and so has each group of settings (`draw_group`). A plain label is only for a control beside it.
 - What applies to several settings is beside the heading above them, such as the devices that they are for, not a note below. (`settings_tell_which_devices_they_are_for`)
-- What is in a card starts at its margin. Only a device is indented, below its kind.
+- What is in a card starts at its margin. Only what belongs to the row or heading above is indented: a device below its kind, and radio buttons below the name of their setting.
 - Buttons, text fields and lists that drop down are 28 points high (`ROW`).
 - What has a short name is larger than its text, to be easy to click. All that is in the bar is 36 points high (`BAR_ROW`) and can be clicked from the top of the bar to its bottom (`fill_bar`). (`the_controls_of_the_bar_fill_it`) The steno keys to pick from are as high as other buttons. (`the_steno_keys_to_pick_are_as_high_as_other_buttons`)
 - The buttons of a row are at its right, in the same order in each row.
@@ -64,7 +64,7 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - What can be clicked looks so: a button has a frame, also in a popup, where egui leaves it out (`show_frames`). Tabs, links, lists that drop down and their items have none. Neither does what is in the bar, which has a soft color behind it while it is open or under the pointer (`soft`).
 - A link has the color of links and is underlined before the pointer is on it (`draw_link`). (`links_look_like_links`)
 - One of a few choices is picked by radio buttons, each in its own row (`choice_row`), where the settings mark the default, and one of many from a list that drops down (`drop_down`). It has no frame, wherever it is: what is selected and an arrow, with a soft color behind it under the pointer, as in the bar (`soft_control`). Its items are rows as high as a button without gaps between them, and one that stands with its name in a row opens by a click anywhere in the row (`drop_down_row`). A list opens on its current item, and typing finds others. (`the_whole_row_of_an_item_is_clickable`, `a_list_opens_on_its_current_item`, `an_item_of_a_list_is_found_by_typing`)
-- Among the steno keys to pick for a key, the default has the accent color, as a note would push the others out of their columns. Its name for screen readers has the note. (`a_click_on_a_key_changes_what_it_presses`)
+- Among the steno keys to pick for a key, the default has the `waiting` color behind it until it is picked, as a note would push the others out of their columns. Its name for screen readers has the note. (`a_click_on_a_key_changes_what_it_presses`)
 - A disabled button tells why under the pointer (`on_disabled_hover_text`), unless its label does, as "Installing…".
 - What cannot be changed says so where it is listed, before the user tries: a read-only dictionary has a lock next to its name. (`read_only_dictionaries_are_marked`)
 - A dictionary or system that could not be read says so wherever its name shows as the one in use, with the reason under the pointer, and not only in the log. (`dictionaries_that_cannot_be_read_are_marked`, `a_system_that_cannot_be_read_is_marked`)
@@ -76,15 +76,15 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 One color means one thing. All are in `Palette`, in dark and light.
 
-| Color     | Meaning                                             |
-|-----------|-----------------------------------------------------|
-| `accent`  | What is open, selected or pressed; headings         |
-| `focus`   | Outline of what has the keyboard focus              |
-| `hover`   | What the pointer is on                              |
-| `good`    | What works                                          |
-| `waiting` | What waits, such as a device that is not plugged in |
-| `bad`     | What failed, and the button that loses data         |
-| `weak`    | Hints, notes, paths and what is off                 |
+| Color     | Meaning                                                                                           |
+|-----------|---------------------------------------------------------------------------------------------------|
+| `accent`  | What is open, selected or pressed; headings                                                       |
+| `focus`   | Outline of what has the keyboard focus                                                            |
+| `hover`   | What the pointer is on                                                                            |
+| `good`    | What works                                                                                        |
+| `waiting` | What waits, such as a device that is not plugged in, and the default among the steno keys to pick |
+| `bad`     | What failed, and the button that loses data                                                       |
+| `weak`    | Hints, notes, paths and what is off                                                               |
 
 A state has the same color wherever it shows. The dot of a device and that of the bar both get theirs from `Health` (`health_color`). A device that made no stroke yet is `good`, as it is read.
 

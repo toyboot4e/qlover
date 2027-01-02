@@ -8,7 +8,7 @@ use super::{CARD_MARGIN, ROW, TAB_FADE, TAB_FILL, TAB_LINE, focus_stroke, palett
 const CHOICE_MARGIN: f32 = 3.0;
 
 /// Radius of the corners of that color.
-pub(super) const CHOICE_CORNER: f32 = 6.0;
+pub(in crate::view) const CHOICE_CORNER: f32 = 6.0;
 
 /// Draws a checkbox that is alone in its row, all of which can be clicked and lights up.
 pub(in crate::view) fn check_row(ui: &mut Ui, on: &mut bool, label: &str) -> egui::Response {
@@ -39,13 +39,15 @@ pub(in crate::view) fn collapsing_row<R>(
 }
 
 /// Draws one of a few choices in its row below their label, all of which can be clicked. It has the
-/// color of what is open if it is `selected`, and lights up otherwise.
+/// color of what is open if it is `selected`, and lights up otherwise. The `note` after its text is
+/// in a weak color.
 pub(in crate::view) fn choice_row(
     ui: &mut Ui,
     selected: bool,
     text: impl Into<String>,
+    note: String,
 ) -> egui::Response {
-    choice_row_with_space(ui, selected, text, 0.0)
+    choice_row_with_space(ui, selected, text, note, 0.0)
 }
 
 /// Draws a [`choice_row`] with `space` between its mark and its text, for a symbol.
@@ -53,12 +55,14 @@ pub(in crate::view) fn choice_row_with_space(
     ui: &mut Ui,
     selected: bool,
     text: impl Into<String>,
+    note: String,
     space: f32,
 ) -> egui::Response {
     let behind = ui.painter().add(egui::Shape::Noop);
     let choice = ui.horizontal(|ui| {
         ui.add_space(CARD_MARGIN);
         ui.add(Radio {
+            note,
             space,
             ..Radio::new(selected, text)
         })

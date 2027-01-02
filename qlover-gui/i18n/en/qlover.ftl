@@ -221,7 +221,7 @@ entry-save = Save
 entry-read-only = { $name } is read-only
 entry-remove-label = Remove { $outline } → { $text }
 entry-remove-hint = Remove from the file
-entry-edit = Edit
+entry-edit = Edit…
 # Stands before the name of a dictionary that is disabled.
 entry-off = Off:
 translation-add = Add translation…

@@ -19,7 +19,7 @@ pub(super) const TAB_HEIGHT: f32 = 39.0;
 
 /// Opacity of the color behind the name of a tab that is open or under the pointer. It is weaker
 /// than in a button, as it fills more.
-pub(super) const TAB_FILL: f32 = 0.12;
+pub(in crate::view) const TAB_FILL: f32 = 0.12;
 
 /// Strength of the color of a tab under the pointer, next to that of the open one.
 const TAB_HOVER: f32 = 0.6;

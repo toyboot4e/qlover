@@ -22,9 +22,9 @@ use super::{
     update::draw_update_settings,
     widgets::{
         ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, card_title, card_with_margin,
-        check_row, choice_name, choice_row, draw_card_line, draw_field_row, draw_group, draw_items,
-        draw_link, draw_section, draw_tab_row, drop_down, focus_field, focus_stroke, is_macos,
-        join_card_tab, light_row, palette, set_label, split_row, tab_name,
+        check_row, choice_row, default_note, draw_card_line, draw_field_row, draw_group,
+        draw_items, draw_link, draw_section, draw_tab_row, drop_down, drop_down_row, focus_field,
+        focus_stroke, is_macos, join_card_tab, light_row, palette, set_label, split_row, tab_name,
     },
 };
 use crate::{
@@ -184,9 +184,7 @@ fn draw_section_names(app: &mut App, ui: &mut Ui) -> &'static str {
 /// Returns the heading above a setting, if it is the first of a group.
 fn group_title(setting: &Setting) -> Option<String> {
     match setting {
-        Setting::System(_) | Setting::ChordMode(_) | Setting::SpacePlacement(_) => {
-            Some(names::setting(setting))
-        }
+        Setting::ChordMode(_) | Setting::SpacePlacement(_) => Some(names::setting(setting)),
         Setting::DoubleTapRepeat(_) => Some(fl!("group-repeat")),
         Setting::StartCapitalized(_) => Some(fl!("group-first-word")),
         Setting::UndoLevels(_) => Some(fl!("group-typing")),
@@ -266,10 +264,14 @@ fn draw_app_choice<const N: usize>(
     ];
     for (name, choice) in choices {
         let is_current = choice == current;
-        let name = choice_name(name, defaults.contains(&choice));
         let row = match choice {
-            AppSetting::Layout(layout) => layout_row(ui, is_current, &name, layout),
-            _ => choice_row(ui, is_current, name),
+            AppSetting::Layout(layout) => layout_row(ui, is_current, layout),
+            _ => choice_row(
+                ui,
+                is_current,
+                name,
+                default_note(defaults.contains(&choice)),
+            ),
         };
         if row.clicked() && !is_current {
             app.set_app(choice);
@@ -393,14 +395,13 @@ pub(super) fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
             draw_choices(app, ui, setting, &choices);
         }
         Setting::PloverHid(_) | Setting::GeminiPr(_) | Setting::Keyboard(_) => {
-            ui.vertical(|ui| draw_devices(app, ui));
+            let widest = ui.available_width();
+            ui.vertical(|ui| draw_devices(app, ui, widest));
         }
-        Setting::KeyboardLayout(ref layout) => {
-            draw_list(app, ui, &setting, names::setting(&setting).into(), || {
-                let layouts = Setting::keyboard_layouts(layout.as_deref());
-                layouts.into_iter().map(Setting::KeyboardLayout).collect()
-            })
-        }
+        Setting::KeyboardLayout(ref layout) => draw_list(app, ui, &setting, || {
+            let layouts = Setting::keyboard_layouts(layout.as_deref());
+            layouts.into_iter().map(Setting::KeyboardLayout).collect()
+        }),
         Setting::Board(shape) => {
             draw_board_list(app, ui, shape);
         }
@@ -451,7 +452,7 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
         let defaults = Profile::default().settings();
         for value in choices {
             let selected = *value == setting;
-            let name = choice_name(names::value(value), defaults.contains(value));
+            let (name, note) = (names::value(value), default_note(defaults.contains(value)));
             let is_system = matches!(value, Setting::System(_));
             let problem = app
                 .session
@@ -460,13 +461,13 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
             let mut choice = match problem {
                 Some((status, why)) => {
                     ui.horizontal(|ui| {
-                        let choice = choice_row(ui, selected, name);
+                        let choice = choice_row(ui, selected, name, note);
                         ui.colored_label(palette(ui).bad, status).on_hover_text(why);
                         choice
                     })
                     .inner
                 }
-                None => choice_row(ui, selected, name),
+                None => choice_row(ui, selected, name, note),
             };
             if let Setting::ChordMode(mode) = value {
                 choice = choice.on_hover_text(names::chord_mode_hint(*mode));
@@ -517,12 +518,11 @@ fn draw_list(
     app: &mut App,
     ui: &mut Ui,
     setting: &Setting,
-    label: RichText,
     choices: impl FnOnce() -> Vec<Setting>,
 ) {
-    let label = ui.label(label);
     let mut picked = setting.clone();
-    drop_down(ui, setting.key(), names::value(setting), |ui| {
+    let name = names::setting(setting);
+    drop_down_row(ui, &name, 0.0, names::value(setting), |ui| {
         draw_items(ui, |ui, items| {
             for choice in choices() {
                 if items.draw(ui, choice == *setting, names::value(&choice)) {
@@ -530,8 +530,7 @@ fn draw_list(
                 }
             }
         });
-    })
-    .labelled_by(label.id);
+    });
     if picked != *setting {
         app.set(picked);
     }
