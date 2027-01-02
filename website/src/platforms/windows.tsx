@@ -14,7 +14,7 @@ const steps: readonly Step[] = [
   {
     scene: "open",
     title: "Open",
-    text: <p>In Explorer, or with the command below the desktop.</p>,
+    text: <p>Open Qlover in Explorer.</p>,
     commands: openOnWindows,
   },
   {

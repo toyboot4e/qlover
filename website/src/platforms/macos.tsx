@@ -16,7 +16,7 @@ const steps: readonly Step[] = [
     title: "Open",
     text: (
       <>
-        <p>In Applications, or with the command below the desktop.</p>
+        <p>Open Qlover in Applications.</p>
         <p>
           <small>Blocked? Allow it in Privacy &amp; Security.</small>
         </p>

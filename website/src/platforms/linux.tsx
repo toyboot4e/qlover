@@ -23,7 +23,7 @@ const first: readonly Step[] = [
   {
     scene: "open",
     title: "Open",
-    text: <p>With the command below the desktop, or later from your applications.</p>,
+    text: <p>Run the command below. Later, open Qlover from your applications.</p>,
     commands: [openOnLinux],
   },
   {
