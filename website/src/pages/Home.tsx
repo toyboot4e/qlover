@@ -41,8 +41,8 @@ export function Home(): ReactElement {
             </span>
           </h1>
           <p>
-            Qlover is a stenography engine for macOS, Windows and Linux. It types into any app, and
-            reads the dictionaries of Plover.
+            Qlover is a stenography engine for macOS, Windows and Linux. It lets you write a whole
+            word with one press, in any app.
           </p>
           <p className={styles.next}>
             <a href="/demo/">Try it in your browser</a>
