@@ -975,6 +975,13 @@ fn a_shortened_path_is_the_same_path(
 }
 
 #[test]
+fn a_failed_rename_names_both_unless_one_is_empty() {
+    let message = super::rename_failure;
+    assert_eq!(message("a", "b"), "failed to rename a to b");
+    assert_eq!(message("a", ""), "failed to rename a");
+}
+
+#[test]
 fn word_list_in_the_config_dir_confirms_the_orthography() {
     let (dir, path) = write_config("");
     let config = Config::load(Some(&path)).unwrap();

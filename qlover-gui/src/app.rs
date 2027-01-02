@@ -27,6 +27,7 @@ use qlover::{
             child::{self, CommandError, RunCommand},
         },
         portable::{self, OtherPlace},
+        rename_failure,
     },
     input::{self, ConnectError, DeviceStatus, Health, Machine},
     model::{
@@ -1581,7 +1582,7 @@ impl App {
                 true
             }
             Err(e) => {
-                self.fail(&format!("not renamed, profile {name}"), e);
+                self.fail(&rename_failure(&format!("profile {name}"), new.trim()), e);
                 false
             }
         }
@@ -1732,7 +1733,7 @@ impl App {
                 self.history.renamed(message, before, after);
             }
             Err(e) => {
-                self.fail(&format!("not renamed {old_name}"), e);
+                self.fail(&rename_failure(&old_name, &name), e);
                 named.takes_focus = true;
                 self.named_dictionary = (end == NamingEnd::Enter).then_some(named);
             }

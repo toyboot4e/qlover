@@ -4787,6 +4787,9 @@ fn a_dictionary_is_renamed_in_its_row(
     gui.type_text("main");
     gui.press(Key::Enter);
     prop_assert_eq!(gui.app().unread_errors, 1);
+    let why = "failed to rename user.json to main.json: ";
+    let mut messages = gui.app().messages.iter();
+    prop_assert!(messages.any(|m| matches!(&m.1, Entry::Error(e) if e.starts_with(why))));
     gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
     gui.type_text(&if extension {
         format!("{new}.json")

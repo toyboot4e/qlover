@@ -1590,6 +1590,16 @@ pub fn expand_home(path: &str) -> PathBuf {
     }
 }
 
+/// Returns what to tell the user before the reason why something keeps its old name. The new name
+/// is left out if it is empty.
+pub fn rename_failure(old: &str, new: &str) -> String {
+    if new.is_empty() {
+        format!("failed to rename {old}")
+    } else {
+        format!("failed to rename {old} to {new}")
+    }
+}
+
 /// Returns a path to show to the user, with `~` for the home directory, which [`expand_home`]
 /// reads.
 ///

@@ -25,6 +25,7 @@ use qlover::{
             child::{self, CommandError, RunCommand},
         },
         portable::{self, OtherPlace},
+        rename_failure,
     },
     hidapi::HidApi,
     input::{
@@ -1867,7 +1868,7 @@ impl App {
                 });
             }
             _ => {
-                let message = format!("not renamed {}", self.dictionary_name(index));
+                let message = rename_failure(&self.dictionary_name(index), "");
                 self.fail(&message, ConfigError::ForeignDictionary(dictionary));
             }
         }
@@ -1888,7 +1889,7 @@ impl App {
                 }
                 self.open_dictionaries_at(&after);
             }
-            Err(e) => self.fail(&format!("not renamed {old_name}"), e),
+            Err(e) => self.fail(&rename_failure(&old_name, &name), e),
         }
     }
 
@@ -2077,7 +2078,7 @@ impl App {
         match renamed {
             Ok(()) if new == name => {}
             Ok(()) => self.push(Entry::Message(format!("renamed profile {name} to {new}"))),
-            Err(e) => self.fail(&format!("not renamed, profile {name}"), e),
+            Err(e) => self.fail(&rename_failure(&format!("profile {name}"), new), e),
         }
     }
 
