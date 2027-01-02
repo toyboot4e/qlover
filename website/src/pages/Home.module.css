@@ -2,12 +2,10 @@
   display: grid;
   grid-template: "intro tape" auto "more tape" 1fr / minmax(0, 1fr) 22rem;
   gap: 0 4rem;
-  margin-top: 1.5rem;
 
   @media (width < 56rem) {
     grid-template: "intro" "more" "tape" / 100%;
     gap: 1.5rem;
-    margin-top: 0;
   }
 
   & p {
