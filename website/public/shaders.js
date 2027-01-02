@@ -2,7 +2,9 @@
 import { pictures } from "./leapers.js";
 
 export const maxSources = 32;
-export const maxSplashes = 64;
+// The most clovers in a row, and how far they are apart at least.
+export const maxClovers = 128;
+export const cloverGap = 24;
 export const maxLeaps = 18;
 export const leaperSize = 76;
 export const lifeSeconds = 1.5;
@@ -34,9 +36,10 @@ uniform sampler2D sheet;
 // The middle, the angle and the picture of each jump, or a negative picture.
 uniform vec4 leaps[${maxLeaps}];
 uniform sampler2D lastWord;
-// The place of a letter on the tape, its age in seconds and its strength.
-uniform vec3 splashes[${maxSplashes}];
-uniform float now;
+// The clovers from the left: their height, their lean, and their size, which is the
+// largest for those with four leaves.
+uniform sampler2D clovers;
+uniform float gap;
 uniform vec3 sources[${maxSources}];
 
 const float cell = ${cell.toFixed(1)};
@@ -66,25 +69,47 @@ vec4 leap(vec2 place) {
   return vec4(0.0);
 }
 
-// How big a dot of the sea is, whose letters are across the screen as on the tape.
-float sea(vec2 middle) {
+// How dark the clovers are at a place, in dots, and whether that is a lucky one.
+vec2 grow(vec2 place) {
+  vec2 middle = (floor(place / wordCell) + 0.5) * wordCell;
   float above = size.y - middle.y;
-  if (above > 320.0) {
-    return 0.0;
+  if (above > 290.0) {
+    return vec2(0.0);
   }
-  float surface = min(0.085 * size.y, 80.0);
-  surface += 7.0 * sin(middle.x / 95.0 + now * 0.9) + 5.0 * sin(middle.x / 41.0 - now * 1.3);
-  for (int i = 0; i < ${maxSplashes}; i++) {
-    float age = splashes[i].y;
-    if (age < 0.0) {
+  float ink = 0.75 * (1.0 - smoothstep(0.0, 26.0, above));
+  float lucky = 0.0;
+  for (int i = -3; i <= 3; i++) {
+    float index = floor(middle.x / gap) + float(i);
+    if (index < 0.0) {
       continue;
     }
-    float aside = abs(middle.x - (splashes[i].x + 0.5 / 23.0) * size.x);
-    float width = 20.0 + 26.0 * age;
-    float crest = exp(-pow((aside - 150.0 * age) / width, 2.0));
-    surface += 70.0 * splashes[i].z * crest * smoothstep(0.0, 0.12, age) * exp(-1.7 * age);
+    vec4 clover = texture2D(clovers, vec2((index + 0.5) / ${maxClovers.toFixed(1)}, 0.5));
+    float height = clover.r * 255.0;
+    float lean = (clover.g - 0.5) * 128.0;
+    float luck = step(0.9, clover.b);
+    float leaf = mix(13.0 + 9.0 * clover.b, 22.0, luck);
+    // Every other one stands behind.
+    float near = mix(1.0, 0.55, mod(index, 2.0));
+    float root = (index + 0.5) * gap;
+    float bent = above / max(height, 1.0);
+    if (above < height) {
+      float stem = 1.0 - smoothstep(1.0, 4.0, abs(middle.x - root - lean * bent * bent));
+      ink = max(ink, 0.6 * near * stem);
+    }
+    vec2 aside = vec2(middle.x - root - lean, above - height);
+    // Three leaves, or four.
+    float leaves = mix(1.5, 2.0, luck);
+    float edge = leaf * (0.35 + 0.65 * sqrt(abs(cos(leaves * (atan(aside.x, aside.y) + 0.7854 * luck)))));
+    // Its dots get smaller at the edge, so that it moves by less than a dot.
+    float cover = near * (1.0 - smoothstep(edge - 2.5, edge + 2.0, length(aside)));
+    if (cover > ink) {
+      ink = cover;
+      lucky = luck;
+    }
   }
-  return cell * 0.46 * smoothstep(0.0, 95.0, surface - above);
+  float radius = wordCell * 0.52 * ink;
+  float dots = 1.0 - smoothstep(radius - 0.4, radius + 0.4, distance(place, middle));
+  return vec2(dots * ink, lucky);
 }
 
 // How dark the word is at a place in its view.
@@ -118,10 +143,13 @@ void main() {
     height += sin(behind * 6.2832 / waveLength) * packet * fade * (1.0 - smoothstep(0.35 * reach, reach, away));
   }
   float radius = clamp(height * 2.2, 0.0, cell * 0.42);
-  radius = max(radius, sea(middle));
   float dot = 1.0 - smoothstep(radius - 0.6, radius + 0.6, distance(place, middle));
   float alpha = dot * min(radius, 1.0) * 0.26;
   alpha = max(alpha, written(place - view.xy) * 0.85);
+  vec2 field = grow(place);
+  vec4 ground = vec4(color * alpha, alpha);
+  float green = field.x * mix(0.42, 0.95, field.y);
+  ground = mix(ground, vec4(mix(color, vec3(0.45, 0.78, 0.2), field.y), 1.0), green);
   vec4 leaper = leap(place);
-  gl_FragColor = leaper + vec4(color * alpha, alpha) * (1.0 - leaper.a);
+  gl_FragColor = leaper + ground * (1.0 - leaper.a);
 }`;

@@ -1,7 +1,7 @@
-// What jumps out of the sea of `ripple.js`: the keys of a stroke, and guests.
+// What jumps out of the clovers of `ripple.js`: the keys of a stroke, and guests.
 const letters = "# S T K P W H R A O * E U F B L G D Z".split(" ");
-const guests = ["🍀", "🐤", "💡", "🐟", "🐬", "🐳", "🐙"];
-const rareGuest = "🧠";
+const guests = ["🐤", "🐝", "🐞", "🦋", "🐛", "🐌", "💡"];
+const rareGuest = "🍀";
 // Of the guests.
 const rareChance = 0.05;
 // The key that a letter is on.

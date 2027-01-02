@@ -1,37 +1,41 @@
 // Draws waves from the keys of each stroke behind the top page, which cross each other: every word
 // has a pattern of its own. Also writes the word of each stroke in
-// large dots, and lets its letters splash in the sea at the bottom, where all sorts live.
+// large dots, and lets its keys jump out of the clovers at the bottom, where all sorts live.
+import { growClovers } from "./clovers.js";
 import { drawPictures, invite, pictures } from "./leapers.js";
 import {
   fragmentShader,
   lifeSeconds,
+  maxClovers,
   maxLeaps,
   maxSources,
-  maxSplashes,
   sinkSeconds,
   vertexShader,
   wordCell,
   wordSeconds,
-} from "./water.js";
+} from "./shaders.js";
 
 // How much of the height of its place the letters take.
 const fontPart = 0.95;
 // Of a guest with a stroke of the page.
 const guestChance = 0.6;
-const splashSeconds = 3.2;
-// What jumps out of the sea, in pixels and seconds.
+const maxPushes = 64;
+const pushSeconds = 2.6;
+// What jumps out of the clovers, in pixels and seconds.
 const gravity = 900;
 // Most jumps are low, and a few leave the screen.
 const jumpSpeed = { least: 430, more: 950, rarity: 3 };
-// The speed of a jump whose splash is as high as that of a letter.
-const splashSpeed = 480;
+// The speed of a jump whose push is as high as that of a letter.
+const pushSpeed = 480;
 const driftSpeed = 150;
 const turnSpeed = 1.8;
 const burst = 12;
 const secondMs = 1000;
+// Where the textures are, after those of the words.
+const units = { sheet: 2, clovers: 3 };
 const maxRatio = 1.5;
 const maxChannel = 255;
-// Of a source, a splash and a color.
+// Of a source and a color.
 const components = 3;
 // Two triangles that cover the canvas.
 const corners = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
@@ -52,7 +56,7 @@ class Ripples {
     this.canvas = canvas;
     this.gl = gl;
     this.sources = [];
-    this.splashes = [];
+    this.pushes = [];
     this.leaps = [];
     this.frame = undefined;
     this.written = Number.NEGATIVE_INFINITY;
@@ -81,8 +85,8 @@ class Ripples {
         "view",
         "sheet",
         "leaps",
-        "splashes",
-        "now",
+        "clovers",
+        "gap",
         "wordAge",
         "lastInk",
         "word",
@@ -92,7 +96,7 @@ class Ripples {
   }
 
   // Draws the pictures once, which every jump shows.
-  grow() {
+  load() {
     const { gl, uniforms } = this;
     const sheet = drawPictures();
     gl.activeTexture(gl.TEXTURE2);
@@ -102,7 +106,12 @@ class Ripples {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.uniform1i(uniforms.sheet, 2);
+    gl.uniform1i(uniforms.sheet, units.sheet);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(uniforms.clovers, units.clovers);
   }
 
   stroke({ keys, isOwn, text, places }) {
@@ -112,7 +121,7 @@ class Ripples {
     const born = performance.now();
     this.wave(keys, born);
     for (const place of places) {
-      this.splash(place, born, 1);
+      this.push(place, born, 1);
     }
     this.leapFrom({ keys, places, isOwn, born });
     this.resize();
@@ -120,8 +129,8 @@ class Ripples {
     this.frame ??= requestAnimationFrame((now) => this.draw(now));
   }
 
-  splash(place, born, strength) {
-    this.splashes = [...this.splashes, { place, born, strength }].slice(-maxSplashes);
+  push(place, born, strength) {
+    this.pushes = [...this.pushes, { place, born, strength }].slice(-maxPushes);
   }
 
   // Lets the keys of a stroke jump out where their letters are, all of them for the visitor.
@@ -139,12 +148,12 @@ class Ripples {
     }
   }
 
-  // Lets something jump out of the sea at a place from its left, 0, to its right, 1.
+  // Lets something jump out of the clovers at a place from its left, 0, to its right, 1.
   jump(place, born, picture) {
     const speed = jumpSpeed.least + Math.random() ** jumpSpeed.rarity * jumpSpeed.more;
     const side = Math.random() * 2 - 1;
     this.leaps = [...this.leaps, { place, born, speed, side, picture }].slice(-maxLeaps);
-    this.splash(place, born, speed / splashSpeed);
+    this.push(place, born, speed / pushSpeed);
   }
 
   // Many at once.
@@ -160,7 +169,7 @@ class Ripples {
     this.frame ??= requestAnimationFrame((now) => this.draw(now));
   }
 
-  // Moves what jumps, and splashes where they fall back into the sea.
+  // Moves what jumps, and pushes where they fall back into them.
   swim(now) {
     const { clientWidth, clientHeight } = this.canvas;
     const data = new Float32Array(maxLeaps * (components + 1)).fill(-1);
@@ -170,7 +179,7 @@ class Ripples {
       const x = leap.place * clientWidth + leap.side * driftSpeed * age;
       const height = leap.speed * age - (gravity * age * age) / 2;
       if (height < 0) {
-        this.splash(x / clientWidth, now, leap.speed / splashSpeed);
+        this.push(x / clientWidth, now, leap.speed / pushSpeed);
       } else {
         const turn = leap.side * turnSpeed * age;
         data.set([x, clientHeight - height, turn, leap.picture], flying.length * (components + 1));
@@ -179,6 +188,15 @@ class Ripples {
     }
     this.leaps = flying;
     this.gl.uniform4fv(this.uniforms.leaps, data);
+  }
+
+  grow(now) {
+    const { gl, uniforms, canvas } = this;
+    this.pushes = this.pushes.filter(({ born }) => now - born < pushSeconds * secondMs);
+    const { gap, clovers } = growClovers(this.pushes, canvas.clientWidth, now / secondMs);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, maxClovers, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, clovers);
+    gl.uniform1f(uniforms.gap, gap);
   }
 
   wave(keys, born) {
@@ -255,13 +273,7 @@ class Ripples {
     }
     this.gl.uniform3fv(this.uniforms.sources, data);
     this.swim(now);
-    this.splashes = this.splashes.filter(({ born }) => now - born < splashSeconds * secondMs);
-    const splashes = new Float32Array(maxSplashes * components).fill(-1);
-    for (const [index, { place, born, strength }] of this.splashes.entries()) {
-      splashes.set([place, Math.max(now - born, 0) / secondMs, strength], index * components);
-    }
-    this.gl.uniform3fv(this.uniforms.splashes, splashes);
-    this.gl.uniform1f(this.uniforms.now, now / secondMs);
+    this.grow(now);
     // Touch screens scroll the page over the canvas.
     const { left, top, width, height } = this.view.getBoundingClientRect();
     this.gl.uniform4f(this.uniforms.view, left, top, width, height);
@@ -269,7 +281,7 @@ class Ripples {
     this.gl.uniform1f(this.uniforms.wordAge, age);
     this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, corners.length / 2);
     this.frame = undefined;
-    if (age < wordSeconds || this.leaps.length > 0 || this.splashes.length > 0) {
+    if (age < wordSeconds || this.leaps.length > 0 || this.pushes.length > 0) {
       this.frame = requestAnimationFrame((next) => this.draw(next));
     }
   }
@@ -280,7 +292,7 @@ const context = surface.getContext("webgl", { antialias: false, powerPreference:
 if (context !== null) {
   const ripples = new Ripples(surface, context);
   if (ripples.works) {
-    ripples.grow();
+    ripples.load();
     document.addEventListener("stroke", ({ detail }) => ripples.stroke(detail));
     document.querySelector("[data-think]").addEventListener("click", () => ripples.think());
   }
