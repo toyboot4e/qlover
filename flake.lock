@@ -34,11 +34,11 @@
     "qlover-defaults": {
       "flake": false,
       "locked": {
-        "lastModified": 1798812432,
-        "narHash": "sha256-w1C8+4GB6du0K5vtITA4/QSCOjokot5lWIrZm5o7JTY=",
+        "lastModified": 1798909566,
+        "narHash": "sha256-FQuf5PVWg85jGxRI7QcME8bGYRrDXDqjq4iXGp00+V4=",
         "owner": "toyboot4e",
         "repo": "qlover-defaults",
-        "rev": "11f9383dc754f416665299528a23cf51562146ed",
+        "rev": "507d1789112d3d27895518f4ea687d421f8a1ab1",
         "type": "github"
       },
       "original": {
