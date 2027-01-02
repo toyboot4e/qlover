@@ -1,6 +1,4 @@
 import type { ReactElement } from "react";
-import { Layout } from "../components/Layout.tsx";
-import { Platforms } from "../components/Platforms.tsx";
 import { openOnWindows, windows } from "../install.ts";
 import type { Step } from "../tour/step.ts";
 import { Tour } from "../tour/Tour.tsx";
@@ -46,10 +44,5 @@ const steps: readonly Step[] = [
 ];
 
 export function Windows(): ReactElement {
-  return (
-    <Layout title="Windows" description="Install Qlover on Windows." path="/windows/">
-      <Platforms path="/windows/" />
-      <Tour desktop={<WindowsDesktop />} steps={steps} lang="powershell" />
-    </Layout>
-  );
+  return <Tour desktop={<WindowsDesktop />} steps={steps} lang="powershell" />;
 }

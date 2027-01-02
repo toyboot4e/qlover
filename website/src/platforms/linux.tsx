@@ -1,6 +1,4 @@
 import type { ReactElement } from "react";
-import { Layout } from "../components/Layout.tsx";
-import { Platforms } from "../components/Platforms.tsx";
 import { allowHid, allowTyping, linux, openOnLinux } from "../install.ts";
 import { WaylandDesktop, X11Desktop } from "../tour/linux.tsx";
 import type { Step } from "../tour/step.ts";
@@ -79,23 +77,9 @@ const typing: Step = {
 };
 
 export function LinuxX11(): ReactElement {
-  return (
-    <Layout title="Linux (X11)" description="Install Qlover on Linux (X11)." path="/linux-x11/">
-      <Platforms path="/linux-x11/" />
-      <Tour desktop={<X11Desktop />} steps={[...first, hid, ...last]} />
-    </Layout>
-  );
+  return <Tour desktop={<X11Desktop />} steps={[...first, hid, ...last]} />;
 }
 
 export function LinuxWayland(): ReactElement {
-  return (
-    <Layout
-      title="Linux (Wayland)"
-      description="Install Qlover on Linux (Wayland)."
-      path="/linux-wayland/"
-    >
-      <Platforms path="/linux-wayland/" />
-      <Tour desktop={<WaylandDesktop />} steps={[...first, typing, hid, ...last]} />
-    </Layout>
-  );
+  return <Tour desktop={<WaylandDesktop />} steps={[...first, typing, hid, ...last]} />;
 }

@@ -7,10 +7,7 @@ import { renderMarkdown } from "./markdown.ts";
 import { Demo } from "./pages/Demo.tsx";
 import { DocPage } from "./pages/DocPage.tsx";
 import { Home } from "./pages/Home.tsx";
-import { LinuxWayland, LinuxX11 } from "./pages/linux.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
-import { Cargo, Nix } from "./pages/platform.tsx";
-import { Windows } from "./pages/Windows.tsx";
 import { site } from "./site.ts";
 import { convertPicture, pictures } from "./tour/pictures.ts";
 
@@ -47,11 +44,6 @@ export async function renderSite(): Promise<readonly Output[]> {
   const docs = await loadDocs();
   return [
     page("index.html", <Home />),
-    page("windows/index.html", <Windows />),
-    page("linux-x11/index.html", <LinuxX11 />),
-    page("linux-wayland/index.html", <LinuxWayland />),
-    page("nix/index.html", <Nix />),
-    page("cargo/index.html", <Cargo />),
     page("demo/index.html", <Demo />),
     page("404.html", <NotFound />),
     { path: "llms.txt", content: llmsTxt(docs) },

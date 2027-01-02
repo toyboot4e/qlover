@@ -1,20 +1,15 @@
 import type { ReactElement } from "react";
-import { currentPage, platforms } from "../site.ts";
+import { platforms } from "../site.ts";
 import styles from "./Platforms.module.css";
 
-interface PlatformsProps {
-  /** The path of the page that they are on. */
-  readonly path: string;
-}
-
-/** Links to the instructions for each platform, which stay below the header. */
-export function Platforms({ path }: PlatformsProps): ReactElement {
+/** Buttons that show the first steps for each platform by `public/platform.js`. They stay below the header. */
+export function Platforms(): ReactElement {
   return (
     <nav className={styles.platforms} aria-label="Platform">
-      {platforms.map(({ path: target, href, name }) => (
-        <a key={href} href={href} aria-current={currentPage(target === path)}>
+      {platforms.map(({ id, name }) => (
+        <button key={id} type="button" data-platform-choice={id}>
           {name}
-        </a>
+        </button>
       ))}
     </nav>
   );

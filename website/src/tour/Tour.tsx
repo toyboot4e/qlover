@@ -21,7 +21,7 @@ export function Tour({ desktop, steps, lang = "shellscript" }: TourProps): React
     classes.push(styles.tall);
   }
   return (
-    <div className={classes.join(" ")}>
+    <div className={classes.join(" ")} data-tour="">
       <div className={styles.stage}>
         {desktop}
         <div className={styles.bar}>
@@ -61,11 +61,10 @@ export function Tour({ desktop, steps, lang = "shellscript" }: TourProps): React
         </ol>
         <div className={styles.track}>
           {steps.map(({ scene }) => (
-            <div key={scene} id={scene} className={styles.part} data-step={scene} />
+            <div key={scene} className={styles.part} data-step={scene} />
           ))}
         </div>
       </div>
-      <script src="/tour.js" defer={true} />
     </div>
   );
 }

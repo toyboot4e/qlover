@@ -17,14 +17,20 @@
     top: 4.5rem;
   }
 
-  & a {
+  @media (scripting: none) {
+    display: none;
+  }
+
+  & button {
     flex: 1 0 auto;
+    background: none;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     color: var(--muted);
+    cursor: pointer;
+    font: inherit;
     padding: 0.5rem 1rem;
     text-align: center;
-    text-decoration: none;
 
     &:hover {
       background: var(--hover-bg);
@@ -36,7 +42,7 @@
       background: var(--active-bg);
     }
 
-    &[aria-current="page"] {
+    &[aria-pressed="true"] {
       background: var(--accent);
       border-color: var(--accent);
       color: var(--accent-fg);

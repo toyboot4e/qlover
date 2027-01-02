@@ -1,24 +1,7 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { CodeBlock } from "../components/CodeBlock.tsx";
-import { Layout } from "../components/Layout.tsx";
-import { Platforms } from "../components/Platforms.tsx";
 import { Prose } from "../components/Prose.tsx";
 import { homeManager, nixInputs, nixosUdev } from "../nix.ts";
-
-interface PlatformPageProps {
-  readonly name: string;
-  readonly path: string;
-  readonly children: ReactNode;
-}
-
-function PlatformPage({ name, path, children }: PlatformPageProps): ReactElement {
-  return (
-    <Layout title={name} description={`Install Qlover on ${name}.`} path={path}>
-      <Platforms path={path} />
-      <Prose>{children}</Prose>
-    </Layout>
-  );
-}
 
 function AddSystems(): ReactElement {
   return (
@@ -45,7 +28,7 @@ function PickSystem(): ReactElement {
 
 export function Nix(): ReactElement {
   return (
-    <PlatformPage name="Nix" path="/nix/">
+    <Prose>
       <h2>Try</h2>
       <p>
         Without installing it, and with the steno systems of{" "}
@@ -81,13 +64,13 @@ export function Nix(): ReactElement {
         . If it does not read your Plover HID keyboard, allow it in Input Monitoring too.
       </p>
       <PickSystem />
-    </PlatformPage>
+    </Prose>
   );
 }
 
 export function Cargo(): ReactElement {
   return (
-    <PlatformPage name="Cargo" path="/cargo/">
+    <Prose>
       <h2>Build</h2>
       <p>
         With <a href="https://rustup.rs">Rust</a>, and on Linux the development files of{" "}
@@ -100,6 +83,6 @@ export function Cargo(): ReactElement {
       </p>
       <AddSystems />
       <PickSystem />
-    </PlatformPage>
+    </Prose>
   );
 }
