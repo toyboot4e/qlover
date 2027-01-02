@@ -1,8 +1,18 @@
 .finder {
+  --sidebar-width: 10em;
+
   top: 4.5em;
   left: 5em;
   width: 38em;
   height: 25em;
+
+  @media (width < 44rem) and (orientation: portrait) {
+    /* Keeps the icon of Qlover where the cursor clicks. */
+    --sidebar-width: 8em;
+
+    left: 7em;
+    width: 36em;
+  }
 }
 
 .sidebar {
@@ -11,10 +21,14 @@
   display: grid;
   align-content: start;
   gap: 0.6em;
-  width: 10em;
+  width: var(--sidebar-width);
   border-right: 1px solid var(--line);
   color: var(--muted);
   padding: 1em;
+
+  @media (width < 44rem) and (orientation: portrait) {
+    padding: 1em 0.8em;
+  }
 
   & b {
     color: var(--fg);
@@ -23,7 +37,7 @@
 
 .apps {
   position: absolute;
-  inset: 3.4em 0 0 10em;
+  inset: 3.4em 0 0 var(--sidebar-width);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   align-content: start;

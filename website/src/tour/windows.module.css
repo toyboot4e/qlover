@@ -19,6 +19,11 @@
   left: 4em;
   width: 42em;
   height: 25em;
+
+  @media (width < 44rem) and (orientation: portrait) {
+    left: 7em;
+    width: 36em;
+  }
 }
 
 .menus {
@@ -73,6 +78,11 @@
   display: grid;
   grid-template-columns: 9em 1fr;
   height: 100%;
+
+  @media (width < 44rem) and (orientation: portrait) {
+    /* Keeps the file where the cursor clicks. */
+    grid-template-columns: 7em 1fr;
+  }
 }
 
 .places {

@@ -10,10 +10,12 @@
   --hover: light-dark(rgb(31 127 209), rgb(108 184 245));
   --hover-bg: color-mix(in srgb, var(--bg), var(--hover) 20%);
   --active-bg: color-mix(in srgb, var(--bg), var(--hover) 30%);
+  /* Of the current tab, over any background. */
+  --current-bg: color-mix(in srgb, transparent, var(--accent) 16%);
   --radius: 8px;
   --width: 66rem;
   --header-height: 3.25rem;
-  --platforms-height: 4.5rem;
+  --platforms-height: 4rem;
   --sidebar-bar-height: 0rem;
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;

@@ -94,6 +94,10 @@
       color: var(--fg);
     }
 
+    &[aria-current="page"] {
+      background: var(--current-bg);
+    }
+
     &:hover {
       background: var(--hover-bg);
     }

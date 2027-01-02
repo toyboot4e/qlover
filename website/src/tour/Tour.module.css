@@ -7,33 +7,31 @@
   --bar-height: var(--commands-height);
   --bar-font: 0.8em;
 
+  /* The texts are above the desktop, where no height of the screen cuts them off. */
+  --text-height: 7rem;
+
   /* As large as the height of the window allows, as the desktop is 4:3. */
-  --stage-width: min(100vw - 18rem, 46rem, max(18rem, (100vh - 11rem - var(--bar-height)) * 4 / 3));
+  --stage-width: min(
+    100%,
+    46rem,
+    max(14rem, (100svh - var(--top) - var(--text-height) - var(--bar-height) - 2rem) * 4 / 3)
+  );
+
+  /* Level with the desktop, unless that is too narrow for the lines of the texts. */
+  --column-width: min(100%, max(36rem, var(--stage-width)));
 
   /* What is above the desktop on the screen, and where it sticks. */
   --top: calc(var(--header-height) + var(--platforms-height));
   --stick-top: calc(var(--stick) + var(--platforms-height));
 
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--stage-width);
+  grid-template-columns: 100%;
   gap: 2rem;
   margin: 0 0 -4rem;
 
   /* Phones do not run the commands. */
   @media (width < 44rem), (height < 30rem) and (orientation: landscape) {
     --bar-height: 0rem;
-  }
-
-  /* The texts are above the desktop, where no height of the screen cuts them off. */
-  @media (width < 56rem) {
-    --text-height: 9rem;
-    --stage-width: min(
-      100%,
-      46rem,
-      max(14rem, (100svh - var(--top) - var(--text-height) - var(--bar-height) - 2rem) * 4 / 3)
-    );
-
-    grid-template-columns: 100%;
   }
 
   /* Only the titles, and a square desktop from edge to edge. */
@@ -60,32 +58,30 @@
 .stage {
   position: sticky;
   z-index: 1;
-  top: var(--stick-top);
+  top: calc(var(--stick-top) + var(--text-height));
+  grid-area: 1 / 1;
   display: grid;
   /* Without it, a long command widens the column. */
-  grid-template-columns: 100%;
+  grid-template-columns: var(--stage-width);
+  justify-content: center;
   align-content: start;
   align-self: start;
   gap: 0.75rem;
   order: 1;
-  height: calc(100vh - var(--top));
-
-  @media (width < 56rem) {
-    grid-area: 1 / 1;
-    top: calc(var(--stick-top) + var(--text-height));
-    grid-template-columns: var(--stage-width);
-    justify-content: center;
-    background: var(--bg);
-    height: auto;
-  }
+  /* Covers the text that comes next, but not the bird beside it. */
+  justify-self: center;
+  width: var(--column-width);
+  background: var(--bg);
 
   @media (width < 44rem) and (orientation: portrait) {
+    justify-self: stretch;
+    width: auto;
     margin: 0 -1.25rem;
   }
 
   @media (height < 30rem) and (orientation: landscape) {
     grid-area: 1 / 2;
-    height: auto;
+    width: 100%;
   }
 
   @media (scripting: none) {
@@ -123,15 +119,8 @@
 
 /* The texts stick over the track, whose parts are what scrolls. */
 .story {
+  grid-area: 1 / 1;
   display: grid;
-
-  @media (width < 56rem) {
-    grid-area: 1 / 1;
-  }
-
-  @media (height < 30rem) and (orientation: landscape) {
-    grid-area: 1 / 1;
-  }
 
   @media (scripting: none) {
     grid-area: auto;
@@ -141,20 +130,17 @@
 .texts {
   grid-area: 1 / 1;
   position: sticky;
-  /* Below the platforms and, on narrow screens, the desktop, which cover a text that leaves. */
+  /* Below the platforms and the desktop, which cover a text that leaves or comes. */
   z-index: 0;
-  /* Leaves room for the previous text above. */
-  top: calc(var(--stick-top) + 12.5rem);
+  top: calc(var(--stick-top) + 0.5rem);
   display: grid;
   align-items: start;
   align-self: start;
+  justify-self: center;
+  width: var(--column-width);
   margin: 0;
   padding: 0;
   list-style: none;
-
-  @media (width < 56rem), (height < 30rem) and (orientation: landscape) {
-    top: calc(var(--stick-top) + 0.5rem);
-  }
 
   @media (scripting: none) {
     position: static;
@@ -176,20 +162,13 @@
   }
 
   & h2 {
+    font-size: 1.25rem;
     margin: 0;
-
-    @media (width < 56rem) {
-      font-size: 1.25rem;
-    }
   }
 
   & p {
-    margin: 0.5rem 0;
-
-    @media (width < 56rem) {
-      margin: 0.25rem 0;
-      line-height: 1.5;
-    }
+    line-height: 1.5;
+    margin: 0.25rem 0;
   }
 
   @media (scripting: none) {
@@ -227,11 +206,8 @@
 
 .number {
   color: var(--muted);
+  float: right;
   font-family: var(--font-mono);
-
-  @media (width < 56rem) {
-    float: right;
-    font-size: 0.9rem;
-    line-height: 2rem;
-  }
+  font-size: 0.9rem;
+  line-height: 2rem;
 }
