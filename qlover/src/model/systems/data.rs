@@ -485,6 +485,16 @@ impl DataSystem {
         self
     }
 
+    /// Returns the files that the system reads, as written in the file: its dictionaries but the
+    /// built-in ones, its word list and its program.
+    pub(crate) fn source_files(&self) -> impl Iterator<Item = &str> {
+        let dictionaries = self.default_dictionaries.iter().map(String::as_str);
+        dictionaries
+            .filter(|name| !name.starts_with("builtin:"))
+            .chain(self.word_list())
+            .chain(self.program_file())
+    }
+
     /// Returns the file of the program, as written in the file.
     pub fn program_file(&self) -> Option<&str> {
         self.program_file.as_deref()

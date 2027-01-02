@@ -88,7 +88,7 @@ A serial port is read as one protocol, so only one of `gemini_pr`, `tx_bolt`, `p
 
 ## Systems and plugins
 
-`system` defaults to `english`. Qlover comes without systems. They come in plugins, such as [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing, Pinchord and Mejiro. Install it with `qlover`, which needs `git` for it:
+`system` defaults to `english`. Qlover comes without systems. They come in plugins, such as [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing and Pinchord, and [optional ones](plugins.md#sources), such as Mejiro. Install it with `qlover`, which needs `git` for it:
 
 ```sh
 qlover plugin install https://github.com/toyboot4e/qlover-defaults

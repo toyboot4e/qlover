@@ -238,7 +238,7 @@ pub(crate) enum PluginRow {
     Plugin {
         /// Folder of the plugin.
         dir: PathBuf,
-        /// Names of its systems and dictionaries.
+        /// Names of its systems and dictionaries that need no optional source.
         has: String,
     },
     /// Optional source of the plugin above.
@@ -1378,17 +1378,10 @@ impl App {
                 error: e.describe(),
             })
             .collect::<Vec<_>>();
-        let systems = self.session.systems();
         for plugin in self.session.plugins() {
-            let is_ready = |name: &&str| {
-                let name = format!("{}/{name}", plugin.name());
-                systems.iter().any(|system| system.0 == Path::new(&name))
-            };
-            let ready = plugin.system_names().filter(is_ready);
-            let has = ready.chain(plugin.dictionary_names()).collect::<Vec<_>>();
             rows.push(PluginRow::Plugin {
                 dir: plugin.dir().to_owned(),
-                has: has.join(", "),
+                has: self.session.basics_of(plugin).join(", "),
             });
             rows.extend(plugin.optional_sources().map(|source| PluginRow::Source {
                 dir: plugin.dir().to_owned(),

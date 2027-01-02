@@ -616,6 +616,9 @@ fn what_needs_an_optional_source_is_listed_once_it_is_fetched(optional: bool, fe
     let plugin = plugins.iter().find(|p| p.name() == "p").unwrap();
     let listed = plugin.dictionary_names().count() == 1;
     prop_assert_eq!(listed, fetched || !optional);
+    // What the plugin has anyway stays apart from what the user fetched.
+    prop_assert_eq!(config.basic_systems().contains(&name), !optional);
+    prop_assert_eq!(plugin.basic_dictionary_names().count() == 1, !optional);
     let loaded = Setup::load(config, None).map(|_| ());
     match loaded {
         Ok(()) => prop_assert!(fetched),

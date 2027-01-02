@@ -7,7 +7,7 @@ use std::{
 
 use eframe::egui::{self, RichText, TextEdit, Ui};
 use qlover::config::{
-    ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir, SystemSource,
+    ConfigError, DEFAULT_PLUGIN, DEFAULT_PLUGIN_URL, PluginsDir,
     plugin::{OptionalSource, Plugin, child::CommandError},
     portable::PORTABLE_DIR,
     shorten_home,
@@ -252,8 +252,8 @@ pub(crate) struct PluginList<'a, 'b> {
     pub(crate) errors: &'a [Arc<ConfigError>],
     /// Folders that plugins are looked for in.
     pub(crate) dirs: &'a [PluginsDir],
-    /// Systems that can be used, by their full names.
-    pub(crate) systems: &'a [SystemSource],
+    /// Names of what each of the plugins has without its optional sources.
+    pub(crate) basics: &'a [String],
     /// Whether a command on plugins runs.
     pub(crate) installing: bool,
     /// Source that the command is on, if it is on one.
@@ -270,14 +270,17 @@ pub(super) fn draw_plugins_page(app: &mut App, ui: &mut Ui) {
     let installing = app.is_installing();
     let command = app.plugin_command();
     let changing = app.changing_source();
-    let systems = app.session.systems();
     let plugins = app.session.plugins().to_vec();
+    let basics = plugins
+        .iter()
+        .map(|plugin| app.session.basics_of(plugin).join(", "));
+    let basics = basics.collect::<Vec<_>>();
     let errors = app.session.plugin_errors().to_vec();
     let list = PluginList {
         plugins: &plugins,
         errors: &errors,
         dirs: &dirs,
-        systems: &systems,
+        basics: &basics,
         installing,
         changing,
         installed: app.installed.as_ref(),
@@ -500,9 +503,9 @@ fn draw_source<'a>(
     })
 }
 
-/// Draws the plugins with their systems, and those that are not valid with their errors. Plugins
-/// that qlover can update have buttons for it, which are disabled while it installs or updates
-/// some.
+/// Draws the plugins with what they have without their optional sources, and those that are not
+/// valid with their errors. Plugins that qlover can update have buttons for it, which are disabled
+/// while it installs or updates some.
 ///
 /// Returns what the user asks for, if anything.
 pub(crate) fn draw_plugins<'a>(
@@ -513,7 +516,7 @@ pub(crate) fn draw_plugins<'a>(
         plugins,
         errors,
         dirs,
-        systems,
+        basics,
         installing,
         ..
     } = *list;
@@ -549,16 +552,10 @@ pub(crate) fn draw_plugins<'a>(
         let error = error.map(ToString::to_string).collect::<Vec<_>>();
         draw_error(ui, &error.join(": "));
     }
-    for plugin in plugins {
-        let is_ready = |name: &&str| {
-            let name = format!("{}/{name}", plugin.name());
-            systems.iter().any(|system| system.0 == Path::new(&name))
-        };
-        let ready = plugin.system_names().filter(is_ready);
-        let names = ready.chain(plugin.dictionary_names());
-        let names = names.collect::<Vec<_>>().join(", ");
+    for (i, plugin) in plugins.iter().enumerate() {
+        let names = basics.get(i).map_or("", String::as_str);
         action =
-            draw_plugin_row(ui, plugin.dir(), plugin.page(), &names, dirs, installing).or(action);
+            draw_plugin_row(ui, plugin.dir(), plugin.page(), names, dirs, installing).or(action);
         action = draw_sources(ui, plugin, list).or(action);
     }
     action

@@ -1124,15 +1124,14 @@ fn the_name_of_a_cloned_plugin_links_to_its_page() {
         let plugin = Plugin::read("mine".to_owned(), dir.path().to_owned()).unwrap();
         let plugins = [Arc::new(plugin)];
         let harness = Harness::new_ui(|ui| {
-            let systems =
-                ["test/affixes", "test/english", "test/other"].map(|s| SystemSource(s.into()));
+            let basics = ["affixes, english, other".to_owned()];
             view::plugins::draw_plugins(
                 ui,
                 &PluginList {
                     plugins: &plugins,
                     errors: &[],
                     dirs: &[],
-                    systems: &systems,
+                    basics: &basics,
                     installing: false,
                     changing: None,
                     installed: None,
@@ -1155,15 +1154,14 @@ fn the_plugins_show_with_their_systems() {
     let plugin = Arc::new(Plugin::read("test".to_owned(), dir).unwrap());
     for plugins in [vec![], vec![plugin]] {
         let harness = Harness::new_ui(|ui| {
-            let systems =
-                ["test/affixes", "test/english", "test/other"].map(|s| SystemSource(s.into()));
+            let basics = ["affixes, english, other".to_owned()];
             view::plugins::draw_plugins(
                 ui,
                 &PluginList {
                     plugins: &plugins,
                     errors: &[],
                     dirs: &[],
-                    systems: &systems,
+                    basics: &basics,
                     installing: false,
                     changing: None,
                     installed: None,
@@ -1384,7 +1382,7 @@ fn the_plugins_of_the_user_update_and_uninstall(
                 plugins: &plugins,
                 errors: &errors,
                 dirs: &dirs,
-                systems: &[],
+                basics: &[],
                 installing,
                 changing: None,
                 installed: None,
@@ -1464,7 +1462,7 @@ fn optional_sources_are_fetched_and_removed(
             plugins: &plugins,
             errors: &[],
             dirs: &dirs,
-            systems: &[],
+            basics: &[],
             installing,
             changing: None,
             installed: None,
@@ -1633,7 +1631,7 @@ fn the_end_of_a_download_shows_below_its_plugin(
             plugins: &plugins,
             errors: &[],
             dirs: &dirs,
-            systems: &[],
+            basics: &[],
             installing: false,
             changing: None,
             installed: installed.as_ref(),
@@ -5547,7 +5545,7 @@ fn links_look_like_links() {
             plugins: &plugins,
             errors: &[],
             dirs: &[],
-            systems: &[],
+            basics: &[],
             installing: false,
             changing: None,
             installed: None,

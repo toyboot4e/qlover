@@ -262,6 +262,15 @@ impl Plugin {
         ready.map(|(name, _)| name.as_str())
     }
 
+    /// Returns the names of the dictionaries, sorted, without those in optional sources.
+    pub(crate) fn basic_dictionary_names(&self) -> impl Iterator<Item = &str> {
+        let is_basic = |file: &str| {
+            in_source(&self.sources, file).is_none_or(|(source, _)| !self.is_optional(source))
+        };
+        let basic = self.dictionaries.iter().filter(move |(_, f)| is_basic(f));
+        basic.map(|(name, _)| name.as_str())
+    }
+
     /// Returns the optional sources, sorted by name.
     pub fn optional_sources(&self) -> impl Iterator<Item = OptionalSource<'_>> {
         let optional = self.sources.iter().filter(|(_, source)| source.optional);

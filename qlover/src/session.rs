@@ -278,6 +278,8 @@ pub struct Session {
     files: SystemFiles,
     /// Systems to pick from.
     systems: Vec<SystemSource>,
+    /// Systems of the plugins that need no optional source.
+    basic_systems: Vec<SystemSource>,
     /// Plugins that the systems come from.
     plugins: Vec<Arc<Plugin>>,
     /// Errors of the plugins that are not valid.
@@ -341,6 +343,7 @@ impl Session {
             broken: setup.broken,
             files: setup.system.files().clone(),
             systems: setup.config.systems(),
+            basic_systems: setup.config.basic_systems(),
             plugins: setup.config.plugins(),
             plugin_errors: plugin_errors(&setup.config),
             system_files: DictionarySource::of_system(&setup.system),
@@ -473,6 +476,19 @@ impl Session {
     /// as when qlover first starts.
     pub fn needs_default_plugin(&self) -> bool {
         self.system_missing && !self.has_default_plugin()
+    }
+
+    /// Returns the names of what a [`Plugin`] has without any optional source: its systems and then
+    /// its dictionaries.
+    pub fn basics_of<'a>(&self, plugin: &'a Plugin) -> Vec<&'a str> {
+        let is_basic = |name: &&str| {
+            let name = format!("{}/{name}", plugin.name());
+            self.basic_systems
+                .iter()
+                .any(|system| system.0 == Path::new(&name))
+        };
+        let systems = plugin.system_names().filter(is_basic);
+        systems.chain(plugin.basic_dictionary_names()).collect()
     }
 
     /// Returns the systems to pick from, with the one in use.
@@ -762,6 +778,7 @@ impl Session {
                 self.plugins = self.config.plugins();
                 self.plugin_errors = plugin_errors(&self.config);
                 self.systems = self.config.systems();
+                self.basic_systems = self.config.basic_systems();
                 self.find_broken();
                 Err(e)
             }

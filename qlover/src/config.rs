@@ -1187,6 +1187,24 @@ impl FoundSystem {
             )
     }
 
+    /// Returns whether the system needs an optional source, fetched or not.
+    fn is_optional(&self) -> bool {
+        let has_some = |plugin: &&Arc<Plugin>| plugin.optional_sources().next().is_some();
+        // Most plugins have none, and need no reading.
+        let Some(plugin) = self.plugin.as_ref().filter(has_some) else {
+            return false;
+        };
+        match self.read() {
+            Ok(system) => system.source_files().any(|file| {
+                let source = system.files.in_source(file).map(|(dir, _)| dir);
+                let name = source.and_then(Path::file_name);
+                name.is_some_and(|name| plugin.is_optional(&name.to_string_lossy()))
+            }),
+            Err(ConfigError::MissingSource { is_optional, .. }) => is_optional,
+            Err(_) => false,
+        }
+    }
+
     /// Reads the system.
     ///
     /// # Errors
@@ -1210,12 +1228,7 @@ impl FoundSystem {
         system.files.sources = plugin.source_dirs();
         let dir = system.files.dir.strip_prefix(&plugin.dir);
         let dir = dir.unwrap_or(Path::new(""));
-        let dictionaries = system.default_dictionaries().iter().map(String::as_str);
-        for file in dictionaries
-            .filter(|name| !name.starts_with("builtin:"))
-            .chain(system.word_list())
-            .chain(system.program_file())
-        {
+        for file in system.source_files() {
             let in_source = system.files.in_source(file);
             let leaves = match in_source {
                 Some((_, path)) => plugin::leaves(Path::new(path)),
@@ -2012,6 +2025,14 @@ impl Config {
         let mut names = self.user_systems();
         names.extend(of_plugins.map(|system| system.name));
         names
+    }
+
+    /// Returns the systems of the plugins that need no optional source, by their full names.
+    pub fn basic_systems(&self) -> Vec<SystemSource> {
+        let plugins = self.plugins();
+        let systems = plugins.iter().flat_map(FoundSystem::of_plugin);
+        let basic = systems.filter(|system| !system.is_optional());
+        basic.map(|system| system.name).collect()
     }
 
     /// Returns the names of the systems in `systems` next to the file.
