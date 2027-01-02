@@ -32,6 +32,7 @@ function Screenshot(): ReactElement | null {
 export function Home(): ReactElement {
   return (
     <Layout title={undefined} description={site.tagline} path="/">
+      <canvas className={styles.ripples} data-ripples="" />
       <div className={styles.page}>
         <div className={styles.intro}>
           <h1>Write a word in one stroke</h1>
@@ -51,6 +52,7 @@ export function Home(): ReactElement {
           <Screenshot />
         </div>
       </div>
+      <script src="/ripple.js" defer={true} />
       <script src="/tape.js" defer={true} />
     </Layout>
   );
