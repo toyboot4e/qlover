@@ -79,11 +79,11 @@ body > header {
 }
 
 ::view-transition-old(*) {
-  animation: leave 0.08s both;
+  animation: leave 0.05s both;
 }
 
 ::view-transition-new(*) {
-  animation: arrive 0.14s both;
+  animation: arrive 0.08s both;
 }
 
 ::view-transition-old(header),
@@ -104,7 +104,7 @@ body > header {
 @supports (-moz-appearance: none) {
   @media (prefers-reduced-motion: no-preference) {
     [data-meadow] {
-      animation: arrive 0.25s ease-out;
+      animation: arrive 0.12s;
     }
 
     /* As far as the next page leaves the time, which does not wait for it. */

@@ -4,6 +4,7 @@ import { growClovers } from "./clovers.js";
 import { guestAt, guestPictures, startCrowd, startGuest } from "./moves.js";
 import { drawPictures } from "./pictures.js";
 import {
+  compile,
   fragmentShader,
   maxClovers,
   maxGuests,
@@ -32,16 +33,6 @@ const components = 3;
 // Two triangles that cover the canvas.
 const corners = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-
-function compile(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    console.error(gl.getShaderInfoLog(shader));
-  }
-  return shader;
-}
 
 // The guests of the page before, which go on where they were.
 function guestsBefore() {
@@ -276,24 +267,30 @@ class Meadow {
 }
 
 const surface = document.querySelector("[data-meadow]");
-const context = surface.getContext("webgl", { antialias: false, powerPreference: "low-power" });
-if (context !== null) {
-  const meadow = new Meadow(surface, context);
-  if (meadow.works) {
-    meadow.load();
-    meadow.run(performance.now());
-    // Browsers show what is drawn a frame later, before which the picture must not go.
-    requestAnimationFrame(() => document.documentElement.style.removeProperty("--field"));
-    addEventListener("pagehide", () => meadow.keep());
-    document.addEventListener("click", (event) => {
-      const link = event.target.closest("a[href]");
-      const isPlain = !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
-      const isOther = link?.origin === location.origin && link.pathname !== location.pathname;
-      surface.toggleAttribute("data-leaving", isPlain && isOther);
-    });
-    // The browser may come back to this page as it was.
-    addEventListener("pageshow", () => surface.removeAttribute("data-leaving"));
-    document.addEventListener("stroke", ({ detail }) => meadow.stroke(detail));
-    document.querySelector("[data-think]")?.addEventListener("click", () => meadow.think());
+
+function start() {
+  const context = surface.getContext("webgl", { antialias: false, powerPreference: "low-power" });
+  if (context !== null) {
+    const meadow = new Meadow(surface, context);
+    if (meadow.works) {
+      meadow.load();
+      meadow.run(performance.now());
+      // Browsers show what is drawn a frame later, before which the picture must not go.
+      requestAnimationFrame(() => document.documentElement.style.removeProperty("--field"));
+      addEventListener("pagehide", () => meadow.keep());
+      document.addEventListener("click", (event) => {
+        const link = event.target.closest("a[href]");
+        const isPlain = !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
+        const isOther = link?.origin === location.origin && link.pathname !== location.pathname;
+        surface.toggleAttribute("data-leaving", isPlain && isOther);
+      });
+      // The browser may come back to this page as it was.
+      addEventListener("pageshow", () => surface.removeAttribute("data-leaving"));
+      document.addEventListener("stroke", ({ detail }) => meadow.stroke(detail));
+      document.querySelector("[data-think]")?.addEventListener("click", () => meadow.think());
+    }
   }
 }
+
+// After the first paint, which compiling the shaders would hold up.
+requestAnimationFrame(() => setTimeout(start));

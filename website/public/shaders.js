@@ -138,3 +138,13 @@ void main() {
   vec4 guest = visit(place);
   gl_FragColor = guest + ground * (1.0 - guest.a);
 }`;
+
+export function compile(gl, type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.error(gl.getShaderInfoLog(shader));
+  }
+  return shader;
+}
