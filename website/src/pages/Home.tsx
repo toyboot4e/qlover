@@ -57,7 +57,7 @@ export function Home(): ReactElement {
           <PaperTape />
         </div>
       </div>
-      <script src="/ripple.js" defer={true} />
+      <script src="/ripple.js" type="module" />
       <script src="/tape.js" defer={true} />
     </Layout>
   );
