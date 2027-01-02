@@ -91,13 +91,13 @@ body > header {
   animation: none;
 }
 
-/* The next page draws the same ones, but only once its script runs. */
+/* Both at once and evenly, so that what is the same on both pages stays as it is. */
 ::view-transition-old(meadow) {
-  animation: none;
+  animation: leave 0.25s linear both;
 }
 
 ::view-transition-new(meadow) {
-  display: none;
+  animation: arrive 0.25s linear both;
 }
 
 html {
