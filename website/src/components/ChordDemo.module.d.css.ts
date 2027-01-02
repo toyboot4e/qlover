@@ -9,6 +9,7 @@ declare const styles: {
   readonly message: string;
   readonly outline: string;
   readonly qwerty: string;
+  readonly result: string;
   readonly row: string;
   readonly sentence: string;
   readonly word: string;

@@ -1,12 +1,10 @@
 // Writes the sentence of the demo, a word or two for each chord, and rejects every other chord.
-const touchScreen = matchMedia("(hover: none) and (pointer: coarse)");
 
 class Demo {
   constructor(root) {
     this.words = [...root.querySelectorAll("[data-chord]")];
     this.list = this.words[0].parentElement;
     this.keys = [...root.querySelectorAll("[data-key]")];
-    this.message = root.querySelector("[data-message]");
     this.done = root.querySelector("[data-done]");
     this.again = root.querySelector("[data-again]");
     // The steno key that each key of the keyboard presses, by its place and not by its character.
@@ -42,20 +40,6 @@ class Demo {
   restart() {
     this.written = 0;
     this.clear();
-    this.message.textContent = this.instruction();
-  }
-
-  instruction() {
-    if (this.expected === undefined) {
-      const text = this.words
-        .map((word) => word.querySelector("[data-words]").textContent)
-        .join(" ");
-      return `🎉 ${text.length} characters in ${this.words.length} chords. You are ready to steno.`;
-    }
-    if (touchScreen.matches) {
-      return "Tap the green keys.";
-    }
-    return "Press the green keys together, then let go.";
   }
 
   clear() {
@@ -134,8 +118,9 @@ class Demo {
       key.toggleAttribute("data-right", this.chord.has(steno));
     }
     this.list.removeAttribute("data-rejected");
-    this.message.textContent = this.instruction();
     this.clear();
+    // It may be below the edge of the screen.
+    this.done.scrollIntoView({ block: "nearest" });
   }
 }
 

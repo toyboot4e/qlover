@@ -22,6 +22,8 @@ function KeyCap({ typed, code, steno }: Key): ReactElement {
   );
 }
 
+const characters = sentence.map(({ words }) => words).join(" ").length;
+
 /** A sentence to write in real strokes of English steno, by `public/demo.js`. */
 export function ChordDemo(): ReactElement {
   return (
@@ -34,7 +36,10 @@ export function ChordDemo(): ReactElement {
           </li>
         ))}
       </ol>
-      <p className={styles.message} data-message="" aria-live="polite" />
+      <p className={styles.message}>
+        <span className={styles.forKeyboard}>Press the green keys together, then let go.</span>
+        <span className={styles.forTouch}>Tap the green keys.</span>
+      </p>
       <div className={styles.keyboard}>
         {keyRows.map((row) => (
           <div key={row[0]?.code} className={styles.row}>
@@ -44,14 +49,17 @@ export function ChordDemo(): ReactElement {
           </div>
         ))}
       </div>
-      <div data-done="" hidden={true}>
-        <p>
-          <a href="/">Get Qlover</a> to write everywhere, or{" "}
-          <a href="/hardware/steno-keyboards/">find a keyboard</a> for it.
-        </p>
-        <button type="button" className={styles.again} data-again="">
-          Again
-        </button>
+      <div aria-live="polite">
+        <div data-done="" hidden={true}>
+          <p className={styles.result}>🎉 You are ready to steno!</p>
+          <p>
+            {characters} characters in {sentence.length} chords. <a href="/">Get Qlover</a> to write
+            everywhere, or <a href="/hardware/steno-keyboards/">find a keyboard</a> for it.
+          </p>
+          <button type="button" className={styles.again} data-again="">
+            Again
+          </button>
+        </div>
       </div>
     </div>
   );

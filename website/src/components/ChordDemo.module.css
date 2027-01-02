@@ -1,4 +1,3 @@
-/* `public/demo.js` tells touch screens by the same query. */
 .forKeyboard {
   @media (hover: none) and (pointer: coarse) {
     display: none;
@@ -70,13 +69,23 @@
 }
 
 .message {
-  min-height: 1.6em;
   margin: 1.5rem 0;
 
   @media (width < 44rem) {
-    /* Two lines, so that the keys stay where they are. */
-    min-height: 3.2em;
     margin: 1rem 0;
+  }
+}
+
+.result {
+  animation: pop 0.45s ease-out;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 2rem 0 0;
+
+  @media (width < 44rem) {
+    font-size: 1.6rem;
+    margin-top: 1.25rem;
   }
 }
 
@@ -234,7 +243,8 @@
   }
 
   .word[data-written],
-  .key[data-right] {
+  .key[data-right],
+  .result {
     animation: none;
   }
 }
