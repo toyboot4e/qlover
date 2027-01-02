@@ -1,12 +1,15 @@
 // The shaders of `ripple.js`, and what they share with it.
-import { pictures } from "./leapers.js";
+import { guestPictures } from "./moves.js";
 
+// The distance of the dots of the guests.
+const guestCell = 2.5;
 export const maxSources = 32;
 // The most clovers in a row, and how far they are apart at least.
 export const maxClovers = 128;
 export const cloverGap = 24;
-export const maxLeaps = 18;
-export const leaperSize = 76;
+// How finely a lean of a pixel is told.
+export const leanSteps = 8;
+export const maxGuests = 18;
 export const lifeSeconds = 1.5;
 export const wordSeconds = 5.8;
 export const sinkSeconds = 1.6;
@@ -31,10 +34,11 @@ uniform vec4 view;
 uniform float wordAge;
 uniform float lastInk;
 uniform sampler2D word;
-// The pictures of what jumps, side by side.
+// The pictures of the guests, side by side.
 uniform sampler2D sheet;
-// The middle, the angle and the picture of each jump, or a negative picture.
-uniform vec4 leaps[${maxLeaps}];
+// The middle, the angle and the picture of each guest, or a negative picture.
+uniform vec4 guests[${maxGuests}];
+uniform float guestSizes[${maxGuests}];
 uniform sampler2D lastWord;
 // The clovers from the left: their height, their lean, and their size, which is the
 // largest for those with four leaves.
@@ -48,19 +52,25 @@ const float speed = 300.0;
 const float reach = 430.0;
 const float waveLength = 54.0;
 
-// The color of what jumps at a place, in dots.
-vec4 leap(vec2 place) {
-  vec2 middle = (floor(place / wordCell) + 0.5) * wordCell;
-  for (int i = 0; i < ${maxLeaps}; i++) {
-    vec2 aside = middle - leaps[i].xy;
-    float turn = leaps[i].z;
-    vec2 texel = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * aside / ${leaperSize.toFixed(1)} + 0.5;
-    if (leaps[i].w >= 0.0 && min(texel.x, texel.y) > 0.0 && max(texel.x, texel.y) < 1.0) {
-      vec4 found = texture2D(sheet, vec2((leaps[i].w + texel.x) / ${pictures.length.toFixed(1)}, texel.y));
+// The color of the guests at a place, in dots.
+vec4 visit(vec2 place) {
+  vec2 middle = (floor(place / ${guestCell.toFixed(1)}) + 0.5) * ${guestCell.toFixed(1)};
+  for (int i = 0; i < ${maxGuests}; i++) {
+    if (guests[i].w < 0.0) {
+      continue;
+    }
+    float picture = floor(guests[i].w);
+    float turn = guests[i].z;
+    vec2 aside = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * (middle - guests[i].xy) / guestSizes[i];
+    // The pictures look to the left. A half tells to look to the right.
+    aside.x *= 1.0 - 4.0 * fract(guests[i].w);
+    vec2 texel = aside + 0.5;
+    if (min(texel.x, texel.y) > 0.0 && max(texel.x, texel.y) < 1.0) {
+      vec4 found = texture2D(sheet, vec2((picture + texel.x) / ${guestPictures.length.toFixed(1)}, texel.y));
       if (found.a > 0.3) {
         // The darker, the bigger the dot, as in print.
         float light = dot(found.rgb / found.a, vec3(0.3, 0.6, 0.1));
-        float radius = wordCell * mix(0.62, 0.4, light);
+        float radius = ${guestCell.toFixed(1)} * mix(0.62, 0.4, light);
         float ink = 1.0 - smoothstep(radius - 0.4, radius + 0.4, distance(place, middle));
         return vec4(found.rgb / found.a * ink, ink);
       }
@@ -85,7 +95,7 @@ vec2 grow(vec2 place) {
     }
     vec4 clover = texture2D(clovers, vec2((index + 0.5) / ${maxClovers.toFixed(1)}, 0.5));
     float height = clover.r * 255.0;
-    float lean = (clover.g - 0.5) * 128.0;
+    float lean = (clover.g * 255.0 - 128.0) / ${leanSteps.toFixed(1)};
     float luck = step(0.9, clover.b);
     float leaf = mix(13.0 + 9.0 * clover.b, 22.0, luck);
     // Every other one stands behind.
@@ -150,6 +160,6 @@ void main() {
   vec4 ground = vec4(color * alpha, alpha);
   float green = field.x * mix(0.42, 0.95, field.y);
   ground = mix(ground, vec4(mix(color, vec3(0.45, 0.78, 0.2), field.y), 1.0), green);
-  vec4 leaper = leap(place);
-  gl_FragColor = leaper + ground * (1.0 - leaper.a);
+  vec4 guest = visit(place);
+  gl_FragColor = guest + ground * (1.0 - guest.a);
 }`;

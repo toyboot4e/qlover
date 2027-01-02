@@ -114,13 +114,11 @@ class Tape {
     );
     const row = line.querySelector("[data-row]").textContent;
     const keys = this.keysOf(row);
-    // From the left of the tape, 0, to its right, 1.
-    const places = [...keys].map(({ dataset }) => columns.indexOf(dataset.steno) / columns.length);
     const text = line.querySelector("[data-word]").textContent || outlineOf(row);
     // `ripple.js` draws it.
     document.dispatchEvent(
       new CustomEvent("stroke", {
-        detail: { keys, isOwn: line.hasAttribute("data-own"), text, places },
+        detail: { keys, text },
       }),
     );
     this.list.append(line);

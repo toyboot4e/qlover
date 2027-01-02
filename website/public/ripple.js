@@ -1,13 +1,14 @@
 // Draws waves from the keys of each stroke behind the top page, which cross each other: every word
 // has a pattern of its own. Also writes the word of each stroke in
-// large dots, and lets its keys jump out of the clovers at the bottom, where all sorts live.
+// large dots, and lets guests come out of the clovers at the bottom.
 import { growClovers } from "./clovers.js";
-import { drawPictures, invite, pictures } from "./leapers.js";
+import { guestAt, guestPictures, startFlock, startGuest } from "./moves.js";
+import { drawPictures } from "./pictures.js";
 import {
   fragmentShader,
   lifeSeconds,
   maxClovers,
-  maxLeaps,
+  maxGuests,
   maxSources,
   sinkSeconds,
   vertexShader,
@@ -19,17 +20,7 @@ import {
 const fontPart = 0.95;
 // Of a guest with a stroke of the page.
 const guestChance = 0.6;
-const maxPushes = 64;
-const pushSeconds = 2.6;
-// What jumps out of the clovers, in pixels and seconds.
-const gravity = 900;
-// Most jumps are low, and a few leave the screen.
-const jumpSpeed = { least: 430, more: 950, rarity: 3 };
-// The speed of a jump whose push is as high as that of a letter.
-const pushSpeed = 480;
-const driftSpeed = 150;
-const turnSpeed = 1.8;
-const burst = 12;
+const flock = 10;
 const secondMs = 1000;
 // Where the textures are, after those of the words.
 const units = { sheet: 2, clovers: 3 };
@@ -56,8 +47,7 @@ class Ripples {
     this.canvas = canvas;
     this.gl = gl;
     this.sources = [];
-    this.pushes = [];
-    this.leaps = [];
+    this.guests = [];
     this.frame = undefined;
     this.written = Number.NEGATIVE_INFINITY;
     this.view = document.querySelector("[data-view]");
@@ -84,7 +74,8 @@ class Ripples {
         "sources",
         "view",
         "sheet",
-        "leaps",
+        "guests",
+        "guestSizes",
         "clovers",
         "gap",
         "wordAge",
@@ -95,7 +86,7 @@ class Ripples {
     );
   }
 
-  // Draws the pictures once, which every jump shows.
+  // Draws the pictures once, of which each guest shows one.
   load() {
     const { gl, uniforms } = this;
     const sheet = drawPictures();
@@ -114,86 +105,54 @@ class Ripples {
     gl.uniform1i(uniforms.clovers, units.clovers);
   }
 
-  stroke({ keys, isOwn, text, places }) {
+  stroke({ keys, text }) {
     if (calm.matches || document.hidden) {
       return;
     }
     const born = performance.now();
     this.wave(keys, born);
-    for (const place of places) {
-      this.push(place, born, 1);
+    if (Math.random() < guestChance) {
+      this.guests = [...this.guests, ...startGuest(this.guests, born)];
     }
-    this.leapFrom({ keys, places, isOwn, born });
     this.resize();
     this.write(text, born);
     this.frame ??= requestAnimationFrame((now) => this.draw(now));
   }
 
-  push(place, born, strength) {
-    this.pushes = [...this.pushes, { place, born, strength }].slice(-maxPushes);
-  }
-
-  // Lets the keys of a stroke jump out where their letters are, all of them for the visitor.
-  leapFrom({ keys, places, isOwn, born }) {
-    const pressed = [...keys].map(({ dataset }, index) => ({
-      picture: pictures.indexOf(dataset.steno.replace("-", "")),
-      place: places[index],
-    }));
-    const chosen = Math.floor(Math.random() * pressed.length);
-    for (const { picture, place } of pressed.filter((_, index) => isOwn || index === chosen)) {
-      this.jump(place, born, picture);
-    }
-    if (Math.random() < guestChance) {
-      this.jump(Math.random(), born, invite());
-    }
-  }
-
-  // Lets something jump out of the clovers at a place from its left, 0, to its right, 1.
-  jump(place, born, picture) {
-    const speed = jumpSpeed.least + Math.random() ** jumpSpeed.rarity * jumpSpeed.more;
-    const side = Math.random() * 2 - 1;
-    this.leaps = [...this.leaps, { place, born, speed, side, picture }].slice(-maxLeaps);
-    this.push(place, born, speed / pushSpeed);
-  }
-
-  // Many at once.
+  // Lets many fly away at once.
   think() {
     if (calm.matches) {
       return;
     }
     const born = performance.now();
-    for (let index = 0; index < burst; index += 1) {
-      this.jump((index + Math.random()) / burst, born, invite());
-    }
+    this.guests = [...this.guests, ...startFlock(flock, born)].slice(-maxGuests);
     this.resize();
     this.frame ??= requestAnimationFrame((now) => this.draw(now));
   }
 
-  // Moves what jumps, and pushes where they fall back into them.
-  swim(now) {
-    const { clientWidth, clientHeight } = this.canvas;
-    const data = new Float32Array(maxLeaps * (components + 1)).fill(-1);
-    const flying = [];
-    for (const leap of this.leaps) {
-      const age = Math.max(now - leap.born, 0) / secondMs;
-      const x = leap.place * clientWidth + leap.side * driftSpeed * age;
-      const height = leap.speed * age - (gravity * age * age) / 2;
-      if (height < 0) {
-        this.push(x / clientWidth, now, leap.speed / pushSpeed);
-      } else {
-        const turn = leap.side * turnSpeed * age;
-        data.set([x, clientHeight - height, turn, leap.picture], flying.length * (components + 1));
-        flying.push(leap);
+  move(now) {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    const data = new Float32Array(maxGuests * (components + 1)).fill(-1);
+    const sizes = new Float32Array(maxGuests).fill(1);
+    const staying = [];
+    for (const guest of this.guests) {
+      const at = guestAt(guest, Math.max(now - guest.born, 0) / secondMs, { width, height });
+      if (at !== undefined) {
+        // A half tells to mirror it.
+        const picture = guestPictures.indexOf(guest.picture) + Number(at.isMirrored) / 2;
+        data.set([at.x, height - at.height, at.turn, picture], staying.length * (components + 1));
+        sizes[staying.length] = at.size;
+        staying.push(guest);
       }
     }
-    this.leaps = flying;
-    this.gl.uniform4fv(this.uniforms.leaps, data);
+    this.guests = staying;
+    this.gl.uniform4fv(this.uniforms.guests, data);
+    this.gl.uniform1fv(this.uniforms.guestSizes, sizes);
   }
 
   grow(now) {
     const { gl, uniforms, canvas } = this;
-    this.pushes = this.pushes.filter(({ born }) => now - born < pushSeconds * secondMs);
-    const { gap, clovers } = growClovers(this.pushes, canvas.clientWidth, now / secondMs);
+    const { gap, clovers } = growClovers(canvas.clientWidth, now / secondMs);
     gl.activeTexture(gl.TEXTURE3);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, maxClovers, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, clovers);
     gl.uniform1f(uniforms.gap, gap);
@@ -272,7 +231,7 @@ class Ripples {
       data.set([x, y, Math.max(now - born, 0) / secondMs], index * components);
     }
     this.gl.uniform3fv(this.uniforms.sources, data);
-    this.swim(now);
+    this.move(now);
     this.grow(now);
     // Touch screens scroll the page over the canvas.
     const { left, top, width, height } = this.view.getBoundingClientRect();
@@ -281,7 +240,7 @@ class Ripples {
     this.gl.uniform1f(this.uniforms.wordAge, age);
     this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, corners.length / 2);
     this.frame = undefined;
-    if (age < wordSeconds || this.leaps.length > 0 || this.pushes.length > 0) {
+    if (age < wordSeconds || this.guests.length > 0) {
       this.frame = requestAnimationFrame((next) => this.draw(next));
     }
   }
