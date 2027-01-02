@@ -30,7 +30,7 @@ pub struct PluginInfo {
     pub commit: Option<String>,
     /// Names of the optional sources that are fetched.
     pub fetched: Vec<String>,
-    /// Names of the optional sources that are not.
+    /// Names of the optional sources that are not fetched.
     pub not_fetched: Vec<String>,
 }
 
@@ -67,7 +67,7 @@ pub struct Environment {
     pub system: SystemSource,
     /// Devices that the profile reads.
     pub inputs: Inputs,
-    /// Those that are plugged in.
+    /// Devices of the [`inputs`](Self::inputs) that are plugged in.
     pub devices: Vec<DeviceInfo>,
     /// Permissions that qlover lacks.
     pub missing: Vec<Permission>,

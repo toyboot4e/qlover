@@ -237,13 +237,13 @@ fn group_name(groups: &str, gid: u32) -> Option<&str> {
 /// meanwhile.
 #[derive(Debug)]
 pub struct PermissionWatch {
-    /// Tells the permission that lacks now.
+    /// Tells the [`Permission`] that typing lacks now.
     check: fn() -> Option<Permission>,
     /// Time between checks.
     interval: Duration,
     /// Time of the last check, or `None` before the first.
     last: Option<Instant>,
-    /// Permission that lacked at the last check.
+    /// Permission that typing lacked at the last check.
     missing: Option<Permission>,
 }
 
@@ -273,7 +273,7 @@ impl PermissionWatch {
         changed
     }
 
-    /// Returns the [`Permission`] that lacked at the last check, if any.
+    /// Returns the [`Permission`] that typing lacked at the last check, if any.
     pub fn missing(&self) -> Option<&Permission> {
         self.missing.as_ref()
     }

@@ -1590,8 +1590,9 @@ pub fn expand_home(path: &str) -> PathBuf {
     }
 }
 
-/// Returns what to tell the user before the reason why something keeps its old name. The new name
-/// is left out if it is empty.
+/// Returns what to tell the user before the reason why something keeps its old name.
+///
+/// The new name is left out if it is empty.
 pub fn rename_failure(old: &str, new: &str) -> String {
     if new.is_empty() {
         format!("failed to rename {old}")
@@ -2184,7 +2185,7 @@ impl Config {
         let listed = self.file.profiles.values().map(|p| self.resolve(p));
         for profile in listed.chain(unlisted) {
             let seen = checked_systems.contains(&profile.system);
-            // The keymap of a system fits from the first time on.
+            // This also drops the keys that do not fit, so that they are reported only once.
             let system = match config.fit_system(&profile, &mut problems) {
                 Ok(system) => system,
                 Err(e) => {
@@ -2207,7 +2208,7 @@ impl Config {
                 .map(|d| d.source)
             {
                 let path = source.path(system.files());
-                // Finding one of a plugin can fail.
+                // Loading tells why a dictionary of a plugin has no path.
                 let is_missing = path.is_none() && matches!(source, DictionarySource::Plugin(_));
                 if !is_missing && (path.is_none() || checked.contains(&path)) {
                     continue;
