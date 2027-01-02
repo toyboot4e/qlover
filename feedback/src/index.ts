@@ -1,10 +1,9 @@
 import { env } from "cloudflare:workers";
 import { type Feedback, parseFeedback } from "./feedback.ts";
 
-// With `DAYS_KEPT`, this keeps a flood below the 500 MB of a free database.
+// At these limits, a flood takes about 200 days to fill the 500 MB of a free database.
 export const MAX_BODY = 24 * 1024;
 export const MAX_PER_DAY = 100;
-export const DAYS_KEPT = 180;
 
 /** Reads a body, or returns `null` once it is too long, as its declared length may be a lie. */
 async function readBody(request: Request): Promise<string | null> {
@@ -66,13 +65,5 @@ export default {
       return answer(400);
     }
     return answer((await store(feedback)) ? 204 : 503);
-  },
-
-  async scheduled(): Promise<void> {
-    await env.DB.prepare(
-      "DELETE FROM feedback WHERE received_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1)",
-    )
-      .bind(`-${DAYS_KEPT} days`)
-      .run();
   },
 } satisfies ExportedHandler;

@@ -1,7 +1,7 @@
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, expect, inject, it } from "vitest";
-import worker, { DAYS_KEPT, MAX_BODY, MAX_PER_DAY } from "../src/index.ts";
+import { MAX_BODY, MAX_PER_DAY } from "../src/index.ts";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -118,11 +118,4 @@ it("stops once the day is full, and goes on after it", async () => {
   await fill(MAX_PER_DAY - 1, "-23 hours");
   expect((await send(JSON.stringify(IDEA))).status).toBe(204);
   expect((await send(JSON.stringify(IDEA))).status).toBe(503);
-});
-
-it("deletes only what is too old", async () => {
-  await fill(2, `-${DAYS_KEPT + 1} days`);
-  await fill(1, `-${DAYS_KEPT - 1} days`);
-  await worker.scheduled();
-  expect(await rows()).toHaveLength(1);
 });
