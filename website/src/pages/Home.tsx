@@ -1,14 +1,32 @@
 import type { ReactElement } from "react";
 import { Layout } from "../components/Layout.tsx";
 import { gettingStarted, site } from "../site.ts";
+import { Picture, Window } from "../tour/parts.tsx";
 import { pictures } from "../tour/pictures.ts";
+import { SystemContext } from "../tour/system.ts";
 import styles from "./Home.module.css";
 
-/** Qlover after the strokes of "hello, world!", if `just tour` has taken the pictures. */
-const screenshots = [
-  { file: "tour/macos/hello-4-light.webp", className: styles.light },
-  { file: "tour/macos/hello-4-dark.webp", className: styles.dark },
-].filter(({ file }) => pictures.has(file));
+/** Qlover on macOS after the strokes of "hello, world!", if `just tour` has taken the picture. */
+function Screenshot(): ReactElement | null {
+  if (!pictures.has("tour/macos/hello-4-light.webp")) {
+    return null;
+  }
+  return (
+    <div
+      className={styles.screenshot}
+      role="img"
+      aria-label="The window of Qlover, with a steno keyboard and the last strokes"
+    >
+      <div className={styles.frame}>
+        <SystemContext value="macos">
+          <Window className={styles.window}>
+            <Picture name="hello-4" />
+          </Window>
+        </SystemContext>
+      </div>
+    </div>
+  );
+}
 
 export function Home(): ReactElement {
   return (
@@ -27,16 +45,7 @@ export function Home(): ReactElement {
             <a href={gettingStarted}>Get started</a>
           </p>
         </div>
-        {screenshots.map(({ file, className }) => (
-          <img
-            key={file}
-            className={className}
-            src={`/${file}`}
-            alt="The window of Qlover, with a steno keyboard and the last strokes"
-            width="1440"
-            height="1200"
-          />
-        ))}
+        <Screenshot />
       </div>
       <ul className={styles.facts}>
         <li>

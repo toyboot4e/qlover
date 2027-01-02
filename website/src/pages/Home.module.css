@@ -21,14 +21,24 @@
     font-size: 1.15rem;
     margin: 1.25rem 0 0;
   }
+}
 
-  & img {
-    width: 100%;
-    height: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 15%);
-  }
+.screenshot {
+  container-type: inline-size;
+}
+
+/* As on the desktop of the first steps, where the window is 36 ems wide. */
+.frame {
+  --window: light-dark(rgb(246 246 248), rgb(30 32 38));
+  --line: light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 14%));
+
+  position: relative;
+  height: 30em;
+  font-size: calc(100cqw / 36);
+}
+
+.window {
+  inset: 0;
 }
 
 .actions {
@@ -82,31 +92,5 @@
 
   & p {
     margin: 0.35rem 0 0;
-  }
-}
-
-.dark {
-  display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    & .light {
-      display: none;
-    }
-
-    & .dark {
-      display: block;
-    }
-  }
-}
-
-:root[data-theme="dark"] {
-  & .light {
-    display: none;
-  }
-
-  & .dark {
-    display: block;
   }
 }
