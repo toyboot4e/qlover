@@ -1,3 +1,5 @@
+# https://mise.jdx.dev
+
 [settings]
 # Rust is that of `rust-toolchain.toml`.
 idiomatic_version_file_enable_tools = ["rust"]
