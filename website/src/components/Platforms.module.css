@@ -54,7 +54,6 @@
       black calc(100% - var(--fade-end)),
       transparent
     );
-    padding: 0 1.25rem;
     /* biome-ignore lint/suspicious/useBaseline: browsers without it only show the bar */
     scrollbar-width: none;
   }
