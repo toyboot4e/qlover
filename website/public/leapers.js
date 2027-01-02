@@ -3,7 +3,7 @@ const letters = "# S T K P W H R A O * E U F B L G D Z".split(" ");
 const guests = ["🍀", "🐤", "💡", "🐟", "🐬", "🐳", "🐙"];
 const rareGuest = "🧠";
 // Of the guests.
-const rareChance = 0.14;
+const rareChance = 0.05;
 // The key that a letter is on.
 const keyPart = 0.8;
 const keyCorner = 11;

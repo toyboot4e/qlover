@@ -17,7 +17,7 @@ import {
 // How much of the height of its place the letters take.
 const fontPart = 0.95;
 // Of a guest with a stroke of the page.
-const guestChance = 0.22;
+const guestChance = 0.6;
 const splashSeconds = 3.2;
 // What jumps out of the sea, in pixels and seconds.
 const gravity = 900;
