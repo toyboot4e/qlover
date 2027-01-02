@@ -5,10 +5,10 @@ const lifeSeconds = 3;
 const secondMs = 1000;
 const maxRatio = 1.5;
 const maxChannel = 255;
-const channels = 3;
-const components = 4;
-// Of the strokes that the page prints by itself, beside those of the visitor.
-const quiet = 0.5;
+// Of a source and of a color.
+const components = 3;
+// How long the strokes that the page prints by itself leave the water calm.
+const calmMs = 5000;
 // Two triangles that cover the canvas.
 const corners = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -19,18 +19,17 @@ void main() {
   gl_Position = vec4(corner, 0.0, 1.0);
 }`;
 
-// Dots, whose size is the height of the water there. A source is its place, its age in seconds and its
-// strength.
+// Dots, whose size is the height of the water there. A source is its place, and its age in seconds.
 const fragmentShader = `
 precision highp float;
 uniform vec2 size;
 uniform float ratio;
 uniform vec3 color;
-uniform vec4 sources[${maxSources}];
+uniform vec3 sources[${maxSources}];
 
 const float cell = 11.0;
-const float speed = 190.0;
-const float reach = 340.0;
+const float speed = 230.0;
+const float reach = 560.0;
 const float waveLength = 62.0;
 
 void main() {
@@ -45,12 +44,12 @@ void main() {
     float away = distance(middle, sources[i].xy);
     float behind = speed * age - away;
     float packet = exp(-pow((behind - 70.0) / 90.0, 2.0));
-    float fade = 1.0 - smoothstep(0.2, ${lifeSeconds.toFixed(1)}, age);
-    height += sin(behind * 6.2832 / waveLength) * packet * fade * sources[i].w * (1.0 - smoothstep(0.3 * reach, reach, away));
+    float fade = 1.0 - smoothstep(0.4, ${lifeSeconds.toFixed(1)}, age);
+    height += sin(behind * 6.2832 / waveLength) * packet * fade * (1.0 - smoothstep(0.35 * reach, reach, away));
   }
-  float radius = clamp(height * 2.0, 0.0, cell * 0.3);
+  float radius = clamp(height * 2.2, 0.0, cell * 0.42);
   float dot = 1.0 - smoothstep(radius - 0.6, radius + 0.6, distance(place, middle));
-  float alpha = dot * min(radius, 1.0) * 0.17;
+  float alpha = dot * min(radius, 1.0) * 0.26;
   gl_FragColor = vec4(color * alpha, alpha);
 }`;
 
@@ -67,6 +66,7 @@ class Ripples {
     this.gl = gl;
     this.sources = [];
     this.frame = undefined;
+    this.last = Number.NEGATIVE_INFINITY;
     const program = gl.createProgram();
     gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertexShader));
     gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, fragmentShader));
@@ -93,13 +93,13 @@ class Ripples {
       return;
     }
     const born = performance.now();
-    let strength = quiet;
-    if (isOwn) {
-      strength = 1;
+    if (!isOwn && born - this.last < calmMs) {
+      return;
     }
+    this.last = born;
     for (const key of keys) {
       const { left, top, width, height } = key.getBoundingClientRect();
-      this.sources.push({ x: left + width / 2, y: top + height / 2, born, strength });
+      this.sources.push({ x: left + width / 2, y: top + height / 2, born });
     }
     this.sources = this.sources.slice(-maxSources);
     this.resize();
@@ -121,7 +121,7 @@ class Ripples {
     gl.uniform1f(uniforms.ratio, ratio);
     const color = getComputedStyle(canvas)
       .color.match(/[\d.]+/gu)
-      .slice(0, channels);
+      .slice(0, components);
     gl.uniform3fv(
       uniforms.color,
       color.map((channel) => Number(channel) / maxChannel),
@@ -131,10 +131,10 @@ class Ripples {
   draw(now) {
     this.sources = this.sources.filter(({ born }) => now - born < lifeSeconds * secondMs);
     const data = new Float32Array(maxSources * components).fill(-1);
-    for (const [index, { x, y, born, strength }] of this.sources.entries()) {
-      data.set([x, y, Math.max(now - born, 0) / secondMs, strength], index * components);
+    for (const [index, { x, y, born }] of this.sources.entries()) {
+      data.set([x, y, Math.max(now - born, 0) / secondMs], index * components);
     }
-    this.gl.uniform4fv(this.uniforms.sources, data);
+    this.gl.uniform3fv(this.uniforms.sources, data);
     this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, corners.length / 2);
     this.frame = undefined;
     if (this.sources.length > 0) {
