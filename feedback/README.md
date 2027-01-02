@@ -12,7 +12,7 @@ just feedback::deploy ID  # updates the table and the Worker
 
 ## Set up
 
-The account should be on the Workers Free plan. Requests over its limits then fail, and cost nothing.
+This repository's database is already configured in `cloudflare.config.ts`. To set up a new deployment, the account should be on the Workers Free plan. Requests over its limits then fail, and cost nothing.
 
 ```sh
 cd feedback
@@ -35,7 +35,10 @@ To try the page without sending there, run a debug build with `QLOVER_FAKE_FEEDB
 |--------|-------------------------------------------------|
 | `204`  | It is stored                                    |
 | `400`  | It is not valid                                 |
+| `404`  | The path is not `/`                             |
+| `405`  | The method is not `POST`                        |
 | `413`  | It is longer than 24 KiB                        |
+| `415`  | `Content-Type` is not `application/json`        |
 | `429`  | This IP address sent too much within a minute   |
 | `503`  | 100 arrived within a day, and no more are taken |
 

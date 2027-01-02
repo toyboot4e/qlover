@@ -12,13 +12,13 @@ Also set up the [server for feedback](../../feedback/README.md#set-up), which is
 
 ## Each release
 
-1. If `feedback/` changed since its last deployment, run `just feedback::deploy` with the ID of its database. Released versions of Qlover go on sending to it, so it has to keep its URL and take what they send.
+1. If `feedback/` changed since its last deployment, run `just feedback::deploy` with the ID of its database (in `feedback/cloudflare.config.ts`). Released versions of Qlover go on sending to it, so it has to keep its URL and take what they send.
 2. Run `just release 0.2.0` on `main`, without uncommitted changes. It sets the version, commits and tags it.
 3. Run `git push origin main v0.2.0`. The tag starts the [release workflow](../../.github/workflows/release.yml).
 4. Approve its two jobs that use the keys, first to sign and then to draft the release.
 5. Check the notes and the files of the draft, then publish it as the latest release. Qlover now offers it to users.
 6. Approve the [crates workflow](../../.github/workflows/crates.yml), which publishing the draft starts. A version on crates.io cannot be replaced, only yanked.
-7. Run `just website deploy`, which takes new pictures of the window and puts the [website](../../website/README.md) on qlover.app. It can also go online at any other time.
+7. Run `just website::deploy`, which takes new pictures of the window and puts the [website](../../website/README.md) on qlover.app. It can also go online at any other time.
 
 ## The first version on crates.io
 

@@ -68,64 +68,35 @@ qlover plugin install https://github.com/toyboot4e/qlover-defaults
 
 Other systems in it, such as Mejiro, are downloaded once you check them in the settings, or by `qlover plugin fetch qlover-defaults mejiro`.
 
-The GUI and the TUI change the settings and save them to `config.toml`, where every field is optional. `qlover doctor` checks it. A folder `qlover-data` next to the program makes Qlover [portable](docs/config.md#portable). See [docs/config.md](docs/config.md) for where the file is, its fields, plugins and dictionaries.
+The GUI and the TUI change the settings and save them to `config.toml`, where every field is optional. `qlover doctor` checks it and prints what a bug report needs. A folder `qlover-data` next to the program makes Qlover [portable](docs/config.md#portable). See [docs/config.md](docs/config.md) for where the file is, its fields, plugins and dictionaries.
 
 ## Usage
 
-`qlover` opens the GUI, and `qlover tui` runs the TUI. `qlover headless` runs without a window, and prints strokes and messages.
+Run `qlover` for the GUI, `qlover tui` for the TUI, or `qlover headless` to run without a window and print strokes and messages. Other subcommands include:
 
-## Functionalities
+- `qlover doctor`: check the configuration, systems and dictionaries, and print environment details
+- `qlover config-dir` / `qlover config-file`: print the configuration directory or file path
+- `qlover plugin …`: install, update, reinstall, uninstall, fetch or unfetch plugins (see [docs/plugins.md](docs/plugins.md))
+- `qlover export <file>`: write a profile as a table for keyboard firmware (see [docs/firmware.md](docs/firmware.md))
+- `qlover send-command <cmd>`: send a Plover command to a running Qlover
+
+Pass `--help` for all options, including `--config`, `--config-dir` and `--profile`.
+
+## Plover commands
 
 `{PLOVER:lookup}`, `{PLOVER:add_translation}`, `{PLOVER:suggestions}`, `{PLOVER:configure}`, `{PLOVER:focus}`, `{PLOVER:reload_dictionaries}`, `{PLOVER:reload_config}` and `{PLOVER:reconnect_machine}` work as in Plover, but a terminal cannot focus itself.
 
 `qlover send-command lookup` has the running Qlover do `{PLOVER:lookup}`, and any other of those commands, as `plover_send_command` does. It finds the Qlover that started with the same configuration directory.
 
+See [docs/plover-compat.md](docs/plover-compat.md) for what Qlover keeps from Plover, what it adds and what it drops.
+
+## Documentation
+
+See [docs/README.md](docs/README.md) for the user documentation (also published on [qlover.app](https://qlover.app/)), and [docs/dev/README.md](docs/dev/README.md) for contributor documentation.
+
 ## Development
 
-### Setup
-
-#### macOS and Linux
-
-Install [Nix](https://nixos.org/download) and [nix-direnv](https://github.com/nix-community/nix-direnv), then run this in the repository:
-
-```sh
-direnv allow
-```
-
-#### Windows
-
-Install these:
-
-- [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with C++
-- [Git for Windows](https://gitforwindows.org)
-- [mise](https://mise.jdx.dev/installing-mise.html#windows), [activated](https://mise.jdx.dev/shell-setup.html) in Git Bash
-
-Then run this in the repository, in Git Bash:
-
-```sh
-mise trust
-mise install
-```
-
-Do not install the commit hook of hk, as it needs treefmt and nixfmt, which [`mise.windows.toml`](mise.windows.toml) lacks.
-
-### Fast debug build
-
-In the Nix shell, and with mise on Windows, `cargo` goes through [mbx](https://github.com/jdx/mr-boxington), which shares builds between worktrees. It moves `target` to its cache and links to it, unless `MBX_TARGET_VIEWS=0`. On Windows, the link needs Developer Mode, without which `target` stays where it is.
-
-Debug builds link the large dependencies of the GUI dynamically, except on Windows, so that rebuilds are faster. `--no-default-features --features gui` links them statically, and `--no-default-features` alone builds Qlover without the GUI.
-
-### Tests
-
-`just test` runs the tests, and `just e2e` those that type on this computer. `just e2e-linux` runs the ones of Linux in Docker, with X11, Wayland and IBus.
-
-`just run-test` runs the GUI with the test configuration and dictionaries in `qlover/testdata`. `just run-as windows` runs it with its window as on Windows, or on `linux` or `macos`: only what Qlover draws changes, not the frame of the window, the tray, the dialogs or typing. `just run-new` runs it as for a new user, without configuration or plugins, and `just run-without-git` does so without `git` too.
-
-`just screenshots` saves pictures of every screen of the GUI to `screenshots`, wide and narrow, dark and light, without opening a window. `just screenshots-ci` takes those that differ by platform on GitHub, from the pushed `main`, and downloads them to `screenshots/ci`.
-
-### Releasing
-
-See [docs/dev/release.md](docs/dev/release.md).
+See [docs/dev/README.md](docs/dev/README.md) for setup (Nix on macOS and Linux, mise on Windows), fast debug builds, tests and workspace layout. See [docs/dev/release.md](docs/dev/release.md) for releasing.
 
 ## License
 

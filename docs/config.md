@@ -109,7 +109,18 @@ The folder of plugins is:
 
 ## Dictionaries
 
-Dictionary files are Plover JSON, relative to the configuration file. Qlover creates new ones in `dict` next to it, and lists the files right in that folder among those to add. A `.modal` file of the plugin `plover-modal-dictionary` and a `.banks` file, which spells strokes by banks of keys, work too. `system:<file>` is a dictionary in the folder of the system, which takes no new entries. `plugin:<plugin>/<name>` is one that a plugin has for any system with its keys, or `plugin:<name>` if no other plugin has the name, and takes none either. `builtin:numbers` translates `#` strokes to digits, as in `#SH` for `14`, and `builtin:empty` has no entries. Without `dictionaries`, the default dictionaries of the system are used. Picking another system in Qlover puts all of its default dictionaries, in their order, in the place of those of the system before it, or after the others if there are none. A dictionary written as `{ path = "main.json", enabled = false }` is read but does not translate.
+Dictionary files are Plover JSON, relative to the configuration file. Qlover creates new ones in `dict` next to it, and lists the files right in that folder among those to add. A `.modal` file of the plugin `plover-modal-dictionary` and a `.banks` file, which spells strokes by banks of keys, work too.
+
+A profile's `dictionaries` list can name:
+
+- `<path>`: a dictionary file relative to `config.toml`
+- `system:<file>`: a dictionary in the folder of the system, which takes no new entries
+- `plugin:<plugin>/<name>`: a dictionary that a plugin has for any system with its keys, or `plugin:<name>` if no other plugin has the name; it takes no new entries either
+- `builtin:numbers`: translates `#` strokes to digits, as in `#SH` for `14`
+- `builtin:empty`: has no entries
+- `{ path = "main.json", enabled = false }`: read, but does not translate
+
+Without `dictionaries`, the default dictionaries of the system are used. Picking another system in Qlover puts all of its default dictionaries, in their order, in the place of those of the system before it, or after the others if there are none.
 
 Copy Plover's `american_english_words.txt` into the configuration directory to spell suffixes as Plover does with its word list, as in `{^able}` choosing between `-able` and `-ible`.
 
@@ -140,7 +151,11 @@ An action that is not there, or does nothing on the platform, is skipped: the Me
 
 ## Other configurations
 
-Pass `--config <FILE>` or `--config-dir <DIR>`, and `--profile <NAME>`, to override the file or its directory and the default profile. `qlover config-dir` and `qlover config-file` print the directory and the file that Qlover uses, also with these options. `--version` prints the version, which also shows in the settings of the GUI and the help of the TUI.
+- `--config <FILE>` or `--config-dir <DIR>` overrides the configuration file or its directory.
+- `--profile <NAME>` overrides the default profile.
+- `qlover config-dir` and `qlover config-file` print the directory and the file that Qlover uses, also with those options.
+- `--version` prints the version, which also shows in the settings of the GUI and the help of the TUI.
+- `--help` prints all commands and options.
 
 ## Changes and problems
 
