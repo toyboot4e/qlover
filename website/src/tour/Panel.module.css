@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   height: 1.5em;
-  padding: 0 calc(0.7em + var(--crop));
+  padding: 0 0.7em;
 
   & > span {
     font-size: 0.75em;

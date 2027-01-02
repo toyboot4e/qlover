@@ -1,7 +1,8 @@
 .shortcuts {
   position: absolute;
   bottom: 0.6em;
-  left: 0.8em;
+  /* Out of the way of the windows, by what the sides lack: 25 ems of the desktop are 33.33 here. */
+  left: calc(0.8em + min(0em, 50cqw - 33.33em));
   display: grid;
   justify-items: center;
   width: 5em;
@@ -18,14 +19,11 @@
 
 .shell {
   top: 7em;
-  left: 5em;
-  width: 40em;
-  height: 15em;
+  --left: max(5em, var(--side));
 
-  @media (width < 44rem) and (orientation: portrait) {
-    left: 7em;
-    width: 36em;
-  }
+  left: var(--left);
+  width: calc(50em - 2 * var(--left));
+  height: 15em;
 
   & pre {
     height: 100%;
@@ -40,11 +38,6 @@
     overflow-wrap: anywhere;
     padding: 0.5em 0.8em;
     white-space: pre-wrap;
-
-    @media (width < 44rem) and (orientation: portrait) {
-      overflow-wrap: anywhere;
-      white-space: pre-wrap;
-    }
   }
 
   & b {

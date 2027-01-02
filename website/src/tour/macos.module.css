@@ -1,18 +1,13 @@
 .finder {
-  --sidebar-width: 10em;
+  --left: max(5em, var(--side));
+
+  /* Keeps the icon of Qlover where the cursor clicks. */
+  --sidebar-width: calc(15em - var(--left));
 
   top: 4.5em;
-  left: 5em;
-  width: 38em;
+  left: var(--left);
+  width: calc(50em - 2 * var(--left));
   height: 25em;
-
-  @media (width < 44rem) and (orientation: portrait) {
-    /* Keeps the icon of Qlover where the cursor clicks. */
-    --sidebar-width: 8em;
-
-    left: 7em;
-    width: 36em;
-  }
 }
 
 .sidebar {
@@ -24,11 +19,7 @@
   width: var(--sidebar-width);
   border-right: 1px solid var(--line);
   color: var(--muted);
-  padding: 1em;
-
-  @media (width < 44rem) and (orientation: portrait) {
-    padding: 1em 0.8em;
-  }
+  padding: 1em 0.8em;
 
   & b {
     color: var(--fg);

@@ -9,11 +9,12 @@
   --window: light-dark(rgb(246 246 248), rgb(30 32 38));
   --line: light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 14%));
 
-  /* What phones cut off on either side. */
-  --crop: 0em;
-
-  /* What wide screens have on either side of the scenes, which are 50 ems wide. */
+  /* What wide screens have on either side of the scenes, which are 50 ems wide, or lack. */
   --wing: calc(50cqw - 25em);
+  --crop: max(0em, 25em - 50cqw);
+
+  /* As far to the side as a window goes. */
+  --side: calc(var(--crop) + 0.75em);
 
   position: relative;
   overflow: hidden;
@@ -24,19 +25,14 @@
   );
   border: 1px solid var(--border);
   border-radius: 1em;
-  font-size: min(2cqw, var(--stage-height) / 37.5);
+  /* Narrow screens cut off the sides, down to a square of the middle, where the steps take place. */
+  font-size: calc(min(100cqw, var(--stage-height)) / 37.5);
   line-height: 1.5;
 
-  /* Shows a square of the middle, where the steps take place, as large as the screen allows. */
-  @media (width < 44rem) and (orientation: portrait) {
-    --crop: 6.25em;
-    --wing: 0em;
-
-    width: 50em;
+  /* From edge to edge of the screen. */
+  @media (width < 34rem) and (orientation: portrait) {
     border-width: 1px 0;
     border-radius: 0;
-    font-size: calc(100cqw / 37.5);
-    margin-left: -6.25em;
   }
 
   & i {
@@ -47,7 +43,7 @@
 /* The mark of Qlover on the wallpaper, in the corner that most windows leave free. */
 .screen::before {
   position: absolute;
-  right: calc(0.6em + var(--crop));
+  right: 0.6em;
   bottom: 0.8em;
   width: 5.8em;
   height: 5.8em;
@@ -78,7 +74,7 @@
   align-items: center;
   background: light-dark(rgb(255 255 255 / 55%), rgb(0 0 0 / 35%));
   margin: 0 calc(-1 * var(--wing));
-  padding: 0 calc(1em + var(--crop));
+  padding: 0 1em;
 
   & > * {
     font-size: 0.95em;
@@ -87,14 +83,11 @@
 
 .terminal {
   top: 5em;
-  left: 2em;
-  width: 46em;
-  height: 24em;
+  --left: max(2em, var(--side));
 
-  @media (width < 44rem) and (orientation: portrait) {
-    left: 7em;
-    width: 36em;
-  }
+  left: var(--left);
+  width: calc(50em - 2 * var(--left));
+  height: 24em;
 
   & pre {
     background: none;
@@ -105,13 +98,9 @@
     margin: 0;
     overflow: hidden;
     padding: 1em 1.2em;
-    white-space: pre;
-
-    @media (width < 44rem) and (orientation: portrait) {
-      /* As terminals do. */
-      word-break: break-all;
-      white-space: pre-wrap;
-    }
+    /* As terminals do. */
+    word-break: break-all;
+    white-space: pre-wrap;
   }
 
   & b {

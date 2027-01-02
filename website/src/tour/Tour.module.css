@@ -21,7 +21,7 @@
     34.5rem
   );
 
-  /* Up to 16:10. Narrower windows cut off its sides, up to the 4:3 that its windows need. */
+  /* Up to 16:10. Narrower windows cut off its sides, down to a square. */
   --stage-width: min(100%, var(--stage-height) * 1.6);
 
   /* Level with the desktop, unless that is too narrow for the lines of the texts. */
@@ -37,14 +37,15 @@
   margin: 0 0 -4rem;
 
   /* Phones do not run the commands. */
-  @media (width < 44rem), (height < 30rem) and (orientation: landscape) {
+  @media (width < 34rem), (height < 30rem) and (orientation: landscape) {
     --bar-height: 0rem;
   }
 
   /* Only the titles, and a square desktop from edge to edge. */
-  @media (width < 44rem) and (orientation: portrait) {
+  @media (width < 34rem) and (orientation: portrait) {
     --text-height: 3rem;
-    --stage-width: min(100%, max(14rem, 100svh - var(--top) - var(--text-height) - 0.5rem));
+    --stage-height: max(14rem, 100svh - var(--top) - var(--text-height) - 0.5rem);
+    --stage-width: 100%;
   }
 
   /* Phones on their side have no room above it. */
@@ -87,7 +88,7 @@
   width: var(--column-width);
   background: var(--bg);
 
-  @media (width < 44rem) and (orientation: portrait) {
+  @media (width < 34rem) and (orientation: portrait) {
     justify-self: stretch;
     width: auto;
     margin: 0 -1.25rem;
@@ -108,7 +109,7 @@
   position: relative;
   height: var(--bar-height);
 
-  @media (width < 44rem), (height < 30rem) and (orientation: landscape) {
+  @media (width < 34rem), (height < 30rem) and (orientation: landscape) {
     display: none;
   }
 
@@ -169,7 +170,7 @@
     pointer-events: none;
   }
 
-  @media (width < 44rem) and (orientation: portrait) {
+  @media (width < 34rem) and (orientation: portrait) {
     & > :not(h2, .number) {
       display: none;
     }
@@ -178,6 +179,12 @@
   & h2 {
     font-size: 1.25rem;
     margin: 0;
+
+    /* Keeps the longest title in a line, beside the number. */
+    @media (width < 34rem) and (orientation: portrait) {
+      font-size: 1.1rem;
+      line-height: 2rem;
+    }
   }
 
   & p {
@@ -213,7 +220,7 @@
 }
 
 .withCommands {
-  @media (width < 44rem), (height < 30rem) and (orientation: landscape) {
+  @media (width < 34rem), (height < 30rem) and (orientation: landscape) {
     display: none;
   }
 }
@@ -224,4 +231,8 @@
   font-family: var(--font-mono);
   font-size: 0.9rem;
   line-height: 2rem;
+
+  @media (width < 34rem) and (orientation: portrait) {
+    font-size: 0.8rem;
+  }
 }

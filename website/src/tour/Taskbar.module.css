@@ -2,7 +2,6 @@
 .taskbar {
   position: absolute;
   inset: auto calc(-1 * var(--wing)) 0;
-  padding: 0 var(--crop);
   display: flex;
   height: 2em;
   background: rgb(16 18 22);

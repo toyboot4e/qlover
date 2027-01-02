@@ -1,7 +1,8 @@
 .shortcut {
   position: absolute;
   top: 0.8em;
-  left: 0.6em;
+  /* Out of the way of the windows, by what the sides lack: 25 ems of the desktop are 33.33 here. */
+  left: calc(0.6em + min(0em, 50cqw - 33.33em));
   display: grid;
   justify-items: center;
   color: rgb(255 255 255);
@@ -16,14 +17,11 @@
 
 .explorer {
   top: 4em;
-  left: 4em;
-  width: 42em;
-  height: 25em;
+  --left: max(4em, var(--side));
 
-  @media (width < 44rem) and (orientation: portrait) {
-    left: 7em;
-    width: 36em;
-  }
+  left: var(--left);
+  width: calc(50em - 2 * var(--left));
+  height: 25em;
 }
 
 .menus {
@@ -76,13 +74,9 @@
 
 .content {
   display: grid;
-  grid-template-columns: 9em 1fr;
+  /* Keeps the file where the cursor clicks. */
+  grid-template-columns: calc(14em - var(--left)) 1fr;
   height: 100%;
-
-  @media (width < 44rem) and (orientation: portrait) {
-    /* Keeps the file where the cursor clicks. */
-    grid-template-columns: 7em 1fr;
-  }
 }
 
 .places {
