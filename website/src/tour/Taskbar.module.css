@@ -1,7 +1,7 @@
 /* 40 pixels high, 20 of which are an em. Dark in either theme, as that of Windows 10 is. */
 .taskbar {
   position: absolute;
-  inset: auto 0 0;
+  inset: auto calc(-1 * var(--wing)) 0;
   padding: 0 var(--crop);
   display: flex;
   height: 2em;

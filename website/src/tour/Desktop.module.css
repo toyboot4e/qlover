@@ -4,13 +4,16 @@
   overflow: hidden;
 }
 
-/* Everything in it is in ems, 50 of which are its width, so that it scales as a picture does. */
+/* Everything in it is in ems, so that it scales as a picture does. */
 .screen {
   --window: light-dark(rgb(246 246 248), rgb(30 32 38));
   --line: light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 14%));
 
   /* What phones cut off on either side. */
   --crop: 0em;
+
+  /* What wide screens have on either side of the scenes, which are 50 ems wide. */
+  --wing: calc(50cqw - 25em);
 
   position: relative;
   overflow: hidden;
@@ -21,12 +24,13 @@
   );
   border: 1px solid var(--border);
   border-radius: 1em;
-  font-size: 2cqw;
+  font-size: min(2cqw, var(--stage-height) / 37.5);
   line-height: 1.5;
 
   /* Shows a square of the middle, where the steps take place, as large as the screen allows. */
   @media (width < 44rem) and (orientation: portrait) {
     --crop: 6.25em;
+    --wing: 0em;
 
     width: 50em;
     border-width: 1px 0;
@@ -55,7 +59,7 @@
 
 .scene {
   position: absolute;
-  inset: 0;
+  inset: 0 var(--wing);
   visibility: hidden;
 
   &[data-active] {
@@ -73,6 +77,7 @@
   height: 1.8em;
   align-items: center;
   background: light-dark(rgb(255 255 255 / 55%), rgb(0 0 0 / 35%));
+  margin: 0 calc(-1 * var(--wing));
   padding: 0 calc(1em + var(--crop));
 
   & > * {

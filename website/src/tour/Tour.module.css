@@ -10,12 +10,19 @@
   /* The texts are above the desktop, where no height of the screen cuts them off. */
   --text-height: 7rem;
 
-  /* As large as the height of the window allows, as the desktop is 4:3. */
-  --stage-width: min(
-    100%,
-    46rem,
-    max(14rem, (100svh - var(--top) - var(--text-height) - var(--bar-height) - 2rem) * 4 / 3)
+  /* As large as the height of the window allows. */
+  --stage-height: clamp(
+    10.5rem,
+    100svh -
+    var(--top) -
+    var(--text-height) -
+    var(--bar-height) -
+    2rem,
+    34.5rem
   );
+
+  /* Up to 16:10. Narrower windows cut off its sides, up to the 4:3 that its windows need. */
+  --stage-width: min(100%, var(--stage-height) * 1.6);
 
   /* Level with the desktop, unless that is too narrow for the lines of the texts. */
   --column-width: min(100%, max(36rem, var(--stage-width)));
@@ -43,7 +50,8 @@
   /* Phones on their side have no room above it. */
   @media (height < 30rem) and (orientation: landscape) {
     --text-height: 0rem;
-    --stage-width: min(50vw, (100svh - var(--top) - 1rem) * 4 / 3);
+    --stage-height: calc(100svh - var(--top) - 1rem);
+    --stage-width: min(50vw, var(--stage-height) * 4 / 3);
 
     grid-template-columns: minmax(0, 1fr) var(--stage-width);
   }
