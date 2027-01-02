@@ -11,6 +11,7 @@
 <p align="center">
     <a href="https://github.com/toyboot4e/qlover/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/toyboot4e/qlover/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
     <a href="https://github.com/toyboot4e/qlover/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/toyboot4e/qlover" /></a>
+    <a href="https://crates.io/crates/qlover-app"><img alt="crates.io" src="https://img.shields.io/crates/v/qlover-app" /></a>
     <a href="LICENSE"><img alt="License: CC0-1.0" src="https://img.shields.io/badge/license-CC0--1.0-blue" /></a>
 </p>
 
