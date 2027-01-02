@@ -36,7 +36,10 @@ export function Home(): ReactElement {
       <div className={styles.page}>
         <div className={styles.intro}>
           <h1>
-            Type as you think <span aria-hidden="true">🧠</span>
+            Type as you think{" "}
+            <span aria-hidden="true" data-think="">
+              🧠
+            </span>
           </h1>
           <p>
             Qlover is a stenography engine for macOS, Windows and Linux. It types into any app, and
