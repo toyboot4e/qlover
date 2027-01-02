@@ -57,7 +57,7 @@ const last: readonly Step[] = [
 
 const hid: Step = {
   scene: "hid",
-  title: "Allow Qlover to read your keyboard",
+  title: "Allow keyboard access",
   text: (
     <>
       <p>Only for Plover HID: run the command that Qlover shows.</p>
@@ -73,7 +73,7 @@ const hid: Step = {
 
 const typing: Step = {
   scene: "permission",
-  title: "Allow Qlover to type",
+  title: "Allow typing into apps",
   text: <p>Run the command that Qlover shows.</p>,
   commands: allowTyping,
 };
