@@ -35,7 +35,8 @@ Argument: `$ARGUMENTS`
 
 ## Tests
 
-- Check behavior that a user or a caller can see. Never repeat the code in a test just to catch a mutant.
+- Check behavior that a user or a caller can see. Avoid restating the code's logic or constants, unless
+  they are a fixed contract.
 - Prefer property tests with `#[proptest]`. Use examples for what must match Plover.
 - Put tests in the `test.rs` of the module, never inline.
 - Never type into the desktop or open devices outside of the ignored `e2e` tests.

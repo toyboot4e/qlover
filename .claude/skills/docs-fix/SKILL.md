@@ -1,6 +1,6 @@
 ---
 name: docs-fix
-description: Review and fix the docstrings of the qlover crate against its review rules, the other comments of the workspace when the argument is `comments`, or the comments of the configuration files when it is `config`. Use when the user asks to check, review or fix the docstrings, docs or comments of qlover or its configuration files, or after adding or changing items there.
+description: Review and fix the docstrings of the qlover and qlover-core crates against the review rules, the other Rust comments of the workspace when the argument is `comments`, or the comments of the configuration files when it is `config`. Use when the user asks to check, review or fix the docstrings, docs or comments of qlover, qlover-core or the configuration files, or after adding or changing items there.
 argument-hint: "[comments|config [path...]]"
 ---
 

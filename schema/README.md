@@ -15,7 +15,7 @@ Name the schema in the first line of a file:
 #:schema https://raw.githubusercontent.com/toyboot4e/qlover/main/schema/config.json
 ```
 
-Do not edit the schemas by hand. They are generated from the types and docstrings of the `qlover` crate, and a test fails if they are out of date:
+Do not edit the schemas by hand. They are generated from the types and docstrings of the `qlover` and `qlover-core` crates, and `hk check` (via `schemas_are_current`) fails if they are out of date:
 
 ```sh
 just schema

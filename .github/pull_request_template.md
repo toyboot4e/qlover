@@ -7,5 +7,5 @@
 <!-- Name the platform and the steno machine if it types or reads a device. -->
 
 - [ ] `just check` and `just test` pass
-- [ ] The documentation in `docs` and `website` is up to date
+- [ ] The documentation in READMEs, `docs` and `website` is up to date
 - [ ] Nothing is copied from Plover or other code under the GPL, as Qlover is [CC0](https://github.com/toyboot4e/qlover/blob/main/LICENSE)

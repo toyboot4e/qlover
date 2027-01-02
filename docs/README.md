@@ -10,7 +10,7 @@ Documentation of Qlover. [`website/`](../website/) shows the pages for users, wi
 - [plugins.md](plugins.md): what a plugin has, and the commands that install and update it
 - [plover-compat.md](plover-compat.md): what Qlover keeps from Plover, and what it drops
 - [systems.md](systems.md): how to write a steno system, and its program
-- [trouble_shooting.md](trouble_shooting.md): the permissions that Qlover needs, which it links to when it lacks one
+- [trouble_shooting.md](trouble_shooting.md): permissions, macOS opening, and typing-delay fixes that Qlover links to when something needs setup
 - [updates.md](updates.md): how Qlover updates itself, and what it connects to for that
 
 [`dev/`](dev/README.md) has the docs for working on Qlover itself.

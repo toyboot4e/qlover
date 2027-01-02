@@ -16,10 +16,10 @@ what they cannot check:
 - Describe input handling so it cannot be read as mutation: "a missing flag is read as `true`", not "a missing key
   is `true`".
 - Mention Plover only where qlover must match its behavior.
-- Check every claim of Plover compatibility against the Plover sources in `plover/`.
+- Check every claim of Plover compatibility against the Plover sources in `../plover/`.
 - Escape literal brackets as `\[`…`\]`, because rustdoc reads `[x]` as a link.
 
-`scripts/list-docs.ts` prints every docstring with its item path, so a review does not need to read the sources.
+`scripts/list-docs.ts` prints every docstring of `qlover` and `qlover-core` with its item path, so a review does not need to read the sources.
 
 ## Comments
 
