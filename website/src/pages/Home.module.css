@@ -32,8 +32,9 @@
   grid-area: intro;
 
   & h1 {
-    font-size: 1.9rem;
-    line-height: 1.25;
+    /* In a line on phones. */
+    font-size: clamp(1.7rem, 9vw, 2.6rem);
+    line-height: 1.2;
     margin: 0;
   }
 }
@@ -41,7 +42,7 @@
 .tape {
   grid-area: tape;
   /* Level with the letters of the heading, and with the bottom of the picture. */
-  padding-top: 0.5rem;
+  padding-top: 0.65rem;
 
   @media (width < 56rem) {
     justify-self: center;

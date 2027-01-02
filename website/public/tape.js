@@ -101,10 +101,12 @@ class Tape {
       line.querySelector("[data-row]").textContent,
       line.querySelector("[data-word]").textContent,
     );
-    const keys = this.keysOf(line.querySelector("[data-row]").textContent);
+    const row = line.querySelector("[data-row]").textContent;
+    const keys = this.keysOf(row);
+    const text = line.querySelector("[data-word]").textContent || outlineOf(row);
     // `ripple.js` draws it.
     document.dispatchEvent(
-      new CustomEvent("stroke", { detail: { keys, isOwn: line.hasAttribute("data-own") } }),
+      new CustomEvent("stroke", { detail: { keys, isOwn: line.hasAttribute("data-own"), text } }),
     );
     this.list.append(line);
     while (this.list.children.length > keptLines) {
