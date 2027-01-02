@@ -14,7 +14,7 @@ export const lifeSeconds = 1.5;
 export const wordSeconds = 5.8;
 export const sinkSeconds = 1.6;
 // The distance of the dots.
-export const cell = 9;
+export const cell = 7;
 // That of the finer dots of the word.
 export const wordCell = 4;
 
@@ -48,9 +48,9 @@ uniform vec3 sources[${maxSources}];
 
 const float cell = ${cell.toFixed(1)};
 const float wordCell = ${wordCell.toFixed(1)};
-const float speed = 300.0;
-const float reach = 430.0;
-const float waveLength = 54.0;
+const float speed = 190.0;
+const float reach = 280.0;
+const float waveLength = 38.0;
 
 // The color of the guests at a place, in dots.
 vec4 visit(vec2 place) {
@@ -148,7 +148,7 @@ void main() {
     }
     float away = distance(middle, sources[i].xy);
     float behind = speed * age - away;
-    float packet = exp(-pow((behind - 40.0) / 46.0, 2.0));
+    float packet = exp(-pow((behind - 28.0) / 32.0, 2.0));
     float fade = 1.0 - smoothstep(0.3, ${lifeSeconds.toFixed(1)}, age);
     height += sin(behind * 6.2832 / waveLength) * packet * fade * (1.0 - smoothstep(0.35 * reach, reach, away));
   }
