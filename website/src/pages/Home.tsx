@@ -41,7 +41,9 @@ const steps: readonly Step[] = [
     title: "Let it type",
     text: (
       <>
-        <p>Allow Qlover in Accessibility.</p>
+        <p>
+          Add Qlover with <b>+</b> and choose Override System Protections.
+        </p>
         <p>
           <small>
             Plover HID keyboard not read? Allow Qlover in Input Monitoring too, and open it again.

@@ -15,6 +15,8 @@ use core_foundation::{
 };
 
 /// Address of the Accessibility pane of the System Settings.
+///
+/// Since macOS 27.3 it opens System & App Protection Override.
 const SETTINGS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 
@@ -36,6 +38,8 @@ pub(super) fn is_trusted() -> bool {
 }
 
 /// Shows the dialog of macOS that asks for the permission, unless the process has it.
+///
+/// Since macOS 27.3 there is no dialog.
 pub(super) fn prompt() {
     // SAFETY: the constant is a string that the framework never frees.
     let key = unsafe { CFString::wrap_under_get_rule(kAXTrustedCheckOptionPrompt) };

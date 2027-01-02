@@ -75,8 +75,10 @@ export function Nix(): ReactElement {
       </p>
       <h3>On macOS, with or without nix-darwin</h3>
       <p>
-        Allow Qlover in System Settings → Privacy &amp; Security → Accessibility, which Nix cannot
-        do for you. If it does not read your Plover HID keyboard, allow it in Input Monitoring too.
+        In System Settings → Privacy &amp; Security → System &amp; App Protection Override, add
+        Qlover with the plus button and choose Override System Protections. Nix cannot do this for
+        you. See <a href="/docs/trouble_shooting/#permissions-on-macos">the permissions on macOS</a>
+        . If it does not read your Plover HID keyboard, allow it in Input Monitoring too.
       </p>
       <PickSystem />
     </PlatformPage>

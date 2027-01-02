@@ -4,25 +4,41 @@
 
 Qlover detects the permissions that it lacks and tells how to grant them: the GUI and the TUI above everything else, `qlover` in its log. It checks again every second, so most take effect without a restart. Hiding the advice, with its button or `g` in the TUI, leaves a short notice that brings it back.
 
-| Platform                  | Permission                         | For                | Detected | Granted by                                                                |
-|---------------------------|------------------------------------|--------------------|----------|---------------------------------------------------------------------------|
-| macOS                     | Accessibility                      | output, `keyboard` | yes      | System Settings → Privacy & Security → Accessibility, which the GUI opens |
-| Windows                   | none                               |                    |          |                                                                           |
-| Windows                   | same rights as the focused window  | output, `keyboard` | no       | running Qlover as administrator too                                       |
-| Linux, X11                | none                               | output             |          |                                                                           |
-| Linux, Wayland or console | write access to `/dev/uinput`      | output             | yes      | udev rule                                                                 |
-| Linux                     | write access to `/dev/uinput`      | `keyboard`         | yes      | udev rule                                                                 |
-| Linux                     | read access to `/dev/input/event*` | `keyboard`         | yes      | group `input`, then a new login                                           |
-| Linux                     | access to `/dev/hidraw*`           | `plover-hid`       | yes      | udev rule for the device                                                  |
-| Linux                     | access to the serial port          | `gemini-pr`        | yes      | the group of the port, then a new login                                   |
+| Platform                  | Permission                         | For                | Detected | Granted by                                                    |
+|---------------------------|------------------------------------|--------------------|----------|---------------------------------------------------------------|
+| macOS                     | Accessibility                      | output, `keyboard` | yes      | [System Settings](#permissions-on-macos), which the GUI opens |
+| Windows                   | none                               |                    |          |                                                               |
+| Windows                   | same rights as the focused window  | output, `keyboard` | no       | running Qlover as administrator too                           |
+| Linux, X11                | none                               | output             |          |                                                               |
+| Linux, Wayland or console | write access to `/dev/uinput`      | output             | yes      | udev rule                                                     |
+| Linux                     | write access to `/dev/uinput`      | `keyboard`         | yes      | udev rule                                                     |
+| Linux                     | read access to `/dev/input/event*` | `keyboard`         | yes      | group `input`, then a new login                               |
+| Linux                     | access to `/dev/hidraw*`           | `plover-hid`       | yes      | udev rule for the device                                      |
+| Linux                     | access to the serial port          | `gemini-pr`        | yes      | the group of the port, then a new login                       |
 
 ### Permissions on macOS
 
-macOS lets an application type into others and read the keyboard only with the Accessibility permission. To undo it, turn Qlover off in System Settings → Privacy & Security → Accessibility.
+macOS lets an application type into others and read the keyboard only with a permission in System Settings → Privacy & Security, whose name depends on the version:
+
+| macOS          | Name                             |
+|----------------|----------------------------------|
+| 26 and older   | Accessibility                    |
+| 27.0 to 27.2   | Device Control and Data Access   |
+| 27.3 and newer | System & App Protection Override |
+
+Since macOS 27.3, Qlover does not appear in the list by itself:
+
+1. Click the plus button and choose Qlover.
+2. Click Override System Protections. With Choose Apps, Qlover could type only into the applications that you pick, and may not notice that the others are missing.
+3. Click OK beside each item, then Allow System & App Protection Override, and enter your password.
+
+What you allowed before the update stays allowed. To undo it, select Qlover and click the minus button. The list named Accessibility is now only for assistive applications, such as screen readers.
+
+On older versions, turn Qlover on in the list, and off to undo it.
 
 The permission belongs to the application that started Qlover. With `cargo run` that is usually the terminal, so another terminal needs it again.
 
-Qlover from Nix may need it again after an update, as macOS cannot tell that the new program is the same application. If it is on in the list but Qlover still asks, remove it there with the minus button and add it again.
+Qlover from Nix may need it again after an update, as macOS cannot tell that the new program is the same application. If it is in the list but Qlover still asks, remove it there with the minus button and add it again.
 
 ### Permissions on Linux
 

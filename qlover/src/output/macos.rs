@@ -1,7 +1,7 @@
 //! Emits key presses with Quartz event services.
 //!
-//! Posting events needs the Accessibility permission (System Settings → Privacy & Security →
-//! Accessibility). Without it, macOS drops the events silently.
+//! Posting events needs the [`Accessibility`](crate::permission::Permission::Accessibility)
+//! permission. Without it, macOS drops the events silently.
 //!
 //! Characters are typed as Unicode strings, independent of the keyboard layout. A character held
 //! with a modifier is typed as the key that has it in the current layout, or else in the ANSI one,

@@ -3,13 +3,14 @@ declare const styles: {
   readonly app: string;
   readonly apps: string;
   readonly dock: string;
+  readonly edit: string;
   readonly finder: string;
+  readonly list: string;
+  readonly override: string;
   readonly permission: string;
   readonly raised: string;
   readonly selected: string;
   readonly settings: string;
   readonly sidebar: string;
-  readonly switch: string;
-  readonly switched: string;
 };
 export default styles;

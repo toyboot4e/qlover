@@ -30,6 +30,8 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(1);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Permission {
     /// Accessibility permission of macOS, to type and to read the keyboard.
+    ///
+    /// The System Settings of macOS 27.3 call it System & App Protection Override.
     Accessibility,
     /// Write access to `/dev/uinput` on Linux, to type and to read the keyboard.
     Uinput,
@@ -54,7 +56,7 @@ pub enum Permission {
 impl fmt::Display for Permission {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Accessibility => f.write_str("no Accessibility permission"),
+            Self::Accessibility => f.write_str("no permission to control other applications"),
             Self::Uinput => f.write_str("no write access to /dev/uinput"),
             Self::InputDevices => f.write_str("no read access to the keyboards in /dev/input"),
             Self::Hidraw { vendor, product } => {
@@ -70,7 +72,7 @@ impl Permission {
     pub fn advice(&self) -> &'static str {
         match self {
             Self::Accessibility => {
-                "allow Qlover, or the terminal it runs in, in System Settings → Privacy & Security → Accessibility"
+                "in System Settings → Privacy & Security → System & App Protection Override, add Qlover, or the terminal it runs in, with the plus button and choose Override System Protections. Before macOS 27, turn it on in Accessibility there"
             }
             Self::Uinput | Self::Hidraw { .. } => {
                 "a possible solution, which may not suit your system, is to add a udev rule:"
@@ -119,7 +121,8 @@ impl Permission {
 
     /// Has macOS ask the user for the permission, which also lists the application in the settings.
     ///
-    /// Does nothing for the other permissions.
+    /// Does nothing for the other permissions, nor since macOS 27.3, where the user has to add the
+    /// application to the list.
     pub fn prompt(&self) {
         #[cfg(target_os = "macos")]
         if self.has_settings() {

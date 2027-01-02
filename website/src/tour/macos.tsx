@@ -52,15 +52,21 @@ export function MacDesktop(): ReactElement {
         </Qlover>
         <Cursor />
         <Part from={0.6} className={styles.raised}>
-          <Window className={styles.settings} title="Accessibility">
+          <Window className={styles.settings} title="System &amp; App Protection Override">
             <p>Allow the applications below to control your computer.</p>
-            <div className={styles.permission}>
-              <AppIcon name="Qlover" />
-              <span>Qlover</span>
-              <i className={styles.switch}>
-                <Part from={0.8} className={styles.switched} />
-              </i>
+            <div className={styles.list}>
+              <Part from={0.85} className={styles.permission}>
+                <AppIcon name="Qlover" />
+                <span>Qlover</span>
+              </Part>
+              <div className={styles.edit}>
+                <i>+</i>
+                <i>−</i>
+              </div>
             </div>
+            <Part from={0.7} className={styles.override}>
+              Override System Protections
+            </Part>
           </Window>
         </Part>
       </Scene>
