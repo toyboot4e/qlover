@@ -4763,7 +4763,7 @@ fn selected(gui: &Gui) -> Option<String> {
 /// taken name can be corrected.
 #[proptest(cases = 24)]
 fn a_dictionary_is_renamed_in_its_row(
-    #[strategy(0..4usize)] way: usize,
+    #[strategy(0..3usize)] way: usize,
     #[strategy("[a-z]{1,20}")] new: String,
     extension: bool,
     #[strategy(prop::sample::select(vec![Key::Enter, Key::Tab, Key::Escape]))] end: Key,
@@ -4778,19 +4778,10 @@ fn a_dictionary_is_renamed_in_its_row(
             gui.run();
             gui.click("Rename…");
         }
-        2 => {
+        _ => {
             row(&gui, "user.json").focus();
             gui.run();
             gui.press(Key::F2);
-        }
-        _ => {
-            let options =
-                |o: &mut eframe::egui::Options| o.input_options.max_double_click_delay = 0.9;
-            gui.harness.ctx.options_mut(options);
-            for _ in 0..2 {
-                row(&gui, "user.json").click();
-            }
-            gui.run();
         }
     }
     gui.type_text("main");
@@ -4851,6 +4842,59 @@ fn a_renamed_dictionary_keeps_the_history_of_its_entries() {
     assert_eq!(entries("b.json"), after);
 }
 
+/// Checks that a click on a row turns its dictionary on or off, and Undo takes it back, but not a
+/// drag that ends where it started or a click that closes a menu.
+#[proptest(cases = 24)]
+fn a_click_on_a_dictionary_turns_it_on_or_off(
+    #[strategy(0..5usize)] index: usize,
+    // Right of the checkbox, which takes clicks itself.
+    #[strategy(40.0..500.0f32)] x: f32,
+    #[strategy(0..5usize)] other: usize,
+    adds: bool,
+) {
+    let dir = directory();
+    let (mut gui, names) = with_dictionaries(dir.path());
+    let before = gui.dictionaries();
+    let at = row(&gui, &names[index]).rect().left_center() + vec2(x, 0.0);
+    let click = |gui: &mut Gui| {
+        gui.harness.hover_at(at);
+        gui.run();
+        gui.harness.drag_at(at);
+        gui.harness.drop_at(at);
+        gui.run();
+    };
+    click(&mut gui);
+    let mut after = before.clone();
+    after[index].1 = !after[index].1;
+    prop_assert_eq!(&gui.dictionaries(), &after);
+    prop_assert_eq!(selected(&gui), None);
+    gui.click("Undo");
+    prop_assert_eq!(&gui.dictionaries(), &before);
+
+    gui.harness.drag_at(at);
+    gui.run();
+    gui.harness.hover_at(at + vec2(0.0, 20.0));
+    gui.run();
+    gui.harness.hover_at(at);
+    gui.run();
+    gui.harness.drop_at(at);
+    gui.run();
+    prop_assert_eq!(&gui.dictionaries(), &before);
+
+    if adds {
+        gui.click("Add");
+    } else {
+        row(&gui, &names[other]).click_secondary();
+        gui.run();
+    }
+    let layer = gui.harness.ctx.layer_id_at(at);
+    prop_assume!(layer.is_some_and(|l| l.order == eframe::egui::Order::Background));
+    prop_assert!(eframe::egui::Popup::is_any_open(&gui.harness.ctx));
+    click(&mut gui);
+    prop_assert!(!eframe::egui::Popup::is_any_open(&gui.harness.ctx));
+    prop_assert_eq!(&gui.dictionaries(), &before);
+}
+
 /// Checks the keys of the selected dictionary against a list with a cursor.
 #[proptest(cases = 24)]
 fn the_selected_dictionary_follows_the_keys(
@@ -4862,8 +4906,11 @@ fn the_selected_dictionary_follows_the_keys(
 ) {
     let dir = directory();
     let (mut gui, mut names) = with_dictionaries(dir.path());
-    row(&gui, &names[start]).click();
-    gui.run();
+    // Twice, as a click turns it off.
+    for _ in 0..2 {
+        row(&gui, &names[start]).click();
+        gui.run();
+    }
     prop_assert_eq!(selected(&gui), None);
     row(&gui, &names[start]).focus();
     gui.run();

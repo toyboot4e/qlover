@@ -21,8 +21,8 @@ These hold in every window from 420 points wide, whatever the names, files and d
 
 - What can be undone does not ask. This holds for the list of the dictionaries and for their entries.
 - What cannot be undone asks in a dialog that says so (`confirm`): removing a profile, resetting a keymap, and replacing or uninstalling a plugin.
-- A click on a row that does nothing leaves no trace: only the keys, a drag or the menu select a dictionary. The row lights up under the pointer, also on its buttons, which do not select or drag it, and the window of its entries does not leave it selected. (`the_selected_dictionary_follows_the_keys`, `the_buttons_of_a_dictionary_do_not_grab_its_row`)
-- A name changes in its place, by a button, F2, a double click or the menu. (`a_profile_is_renamed_in_its_place`, `a_dictionary_is_renamed_in_its_row`)
+- A click anywhere on the row of a dictionary turns it on or off, as its checkbox does, unless it drags the row or closes a menu. (`a_click_on_a_dictionary_turns_it_on_or_off`) It does not select the row: only the keys, a drag or the menu do. The row lights up under the pointer, also on its buttons, which do not select or drag it, and the window of its entries does not leave it selected. (`the_selected_dictionary_follows_the_keys`, `the_buttons_of_a_dictionary_do_not_grab_its_row`)
+- A name changes in its place, by a button, F2 or the menu, and that of a profile also by a double click. (`a_profile_is_renamed_in_its_place`, `a_dictionary_is_renamed_in_its_row`)
 - The changes of the dictionaries and of their entries share one history, and the last change is undone first. (`entries_and_dictionaries_are_undone_in_order`)
 - Whether Qlover starts at login is up to the system, so the entry there is the setting, and not one in the configuration, which other computers may share. (`starting_at_login_is_a_setting`)
 - A shortcut is never the only way. Undo and Redo are buttons wherever such a change is made, and tell under the pointer what they would change (`draw_undo_buttons`). Away from the list of the dictionaries, the last edit stands beside them, as nothing else there tells what they are about (`last_edit`).

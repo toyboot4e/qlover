@@ -47,6 +47,8 @@ pub(super) const LOCK_WIDTH: f32 = 18.0;
 /// Draws the dictionaries, which scroll, above the controls, which stay at a height of
 /// the window.
 pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
+    // Drawing a menu closes it on a click beside it, which is then not for a row.
+    let has_menu = egui::Popup::is_any_open(ui.ctx());
     let mut area = fixed_area(ui, height_left(ui, bottom));
     let profile = app.shown_profile();
     let title = if matches!(app.loading(), Some(Reading::Profile(_))) {
@@ -78,7 +80,7 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
         .max_height(height)
         .min_scrolled_height(height)
         .auto_shrink(false)
-        .show(&mut area, |ui| draw_dictionary_list(app, ui));
+        .show(&mut area, |ui| draw_dictionary_list(app, ui, !has_menu));
     let drawn = area.scope(|ui| draw_controls(app, ui));
     let drawn = drawn.response.rect.height();
     if (drawn - controls).abs() >= 1.0 {
@@ -108,8 +110,9 @@ fn position_during_drag(row: usize, from: usize, to: usize) -> usize {
     }
 }
 
-/// Draws the dictionaries, which the user drags to change their order.
-fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
+/// Draws the dictionaries, which the user drags to change their order, and turns on or off by a
+/// click if the rows take one.
+fn draw_dictionary_list(app: &mut App, ui: &mut Ui, takes_click: bool) {
     let names = app.session.dictionaries().iter();
     let names = names
         .map(|d| app.session.config().source_name(&d.source))
@@ -187,7 +190,8 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui) {
         if loads {
             child.disable();
         }
-        let asked = draw_dictionary(app, &mut child, i, (list, &ids), from == Some(i));
+        let is_dragged = from == Some(i);
+        let asked = draw_dictionary(app, &mut child, i, (list, &ids), is_dragged, takes_click);
         action = action.or(asked);
     }
     if let Some(action) = action.filter(|_| !loads) {
@@ -223,13 +227,14 @@ pub(super) fn draw_lock(ui: &mut Ui) {
 
 /// Draws the row of a dictionary, which has an [`Id`](egui::Id) among those of the list.
 ///
-/// Returns the change that the user asks for by its buttons or by the keys, if any.
+/// Returns the change that the user asks for by its buttons, by the keys or by a click, if any.
 fn draw_dictionary(
     app: &mut App,
     ui: &mut Ui,
     index: usize,
     (list, ids): (egui::Id, &[egui::Id]),
     dragged: bool,
+    takes_click: bool,
 ) -> Option<DictionaryAction> {
     let dictionary = &app.session.dictionaries()[index];
     let (source, enabled) = (dictionary.source.clone(), dictionary.enabled);
@@ -246,7 +251,7 @@ fn draw_dictionary(
     let by_key = by_key.filter(|action| {
         !matches!(action, DictionaryAction::Rename(_)) || app.session.config().can_rename(&source)
     });
-    let renames = row.double_clicked() && app.session.config().can_rename(&source);
+    let toggles = takes_click && row.clicked();
     // Its buttons are over it, and another row can be dragged over it.
     let drags = ui.ctx().dragged_id().is_some_and(|id| ids.contains(&id));
     let is_pointed = row.enabled() && row.contains_pointer() && !drags;
@@ -280,7 +285,7 @@ fn draw_dictionary(
         }
         return by_menu;
     }
-    let by_click = renames.then_some(DictionaryAction::Rename(index));
+    let by_click = toggles.then_some(DictionaryAction::Enable(index, !enabled));
     let by_button = draw_dictionary_contents(app, ui, index, ids[index]);
     by_key.or(by_menu).or(by_click).or(by_button)
 }
@@ -303,9 +308,9 @@ fn draw_named_dictionary(ui: &mut Ui, named: &mut NamedDictionary) -> Option<Nam
     naming_end(ui, &field)
 }
 
-/// Gives the row that the user grabs the keyboard focus. A mere click grabs nothing. Returns
-/// whether the row is the one that they go on with, by the pointer or by the keys, which scroll to
-/// it.
+/// Gives the row that the user grabs the keyboard focus. A mere click, which turns the dictionary
+/// on or off, grabs nothing. Returns whether the row is the one that they go on with, by the
+/// pointer or by the keys, which scroll to it.
 fn takes_selection(ui: &Ui, list: egui::Id, row: &egui::Response) -> bool {
     let grabbed = row.drag_started() || row.secondary_clicked();
     if grabbed {
