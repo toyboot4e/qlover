@@ -43,7 +43,7 @@ export function Nix(): ReactElement {
         See <a href="/docs/nix/">the Nix guide</a> for other plugins and installing without Home
         Manager.
       </p>
-      <h2>Let it type</h2>
+      <h2>Allow Qlover to type</h2>
       <h3>On NixOS</h3>
       <p>The first rule is to type on Wayland. The second is for Plover HID keyboards.</p>
       <CodeBlock lines={nixosUdev} lang="nix" />

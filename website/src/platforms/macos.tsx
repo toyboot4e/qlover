@@ -40,7 +40,7 @@ const steps: readonly Step[] = [
   },
   {
     scene: "permission",
-    title: "Let it type",
+    title: "Allow Qlover to type",
     text: (
       <>
         <p>
