@@ -19,4 +19,4 @@ out. It needs an installed qlover-defaults. Without the pictures, the windows ar
 in the repository, runs `just dev`, and meanwhile takes them if they are missing or older
 than the code.
 
-`just deploy` uploads the site to Cloudflare as static files, once `node_modules/.bin/cf auth login` has logged in. It runs on a computer with the pictures, as git leaves them out. `just deploy --dry-run` uploads nothing.
+`just deploy` uploads the site to Cloudflare as static files, once `node_modules/.bin/cf auth login` has logged in. It takes the pictures first, so it needs an installed qlover-defaults too. `just deploy --dry-run` uploads nothing.

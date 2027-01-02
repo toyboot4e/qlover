@@ -20,9 +20,9 @@ dev: install
 build: install
     bun run build
 
-# Builds the website and puts it on qlover.app, as in `just deploy --dry-run` to only check it.
+# Takes the pictures of the tour, builds the website and puts it on qlover.app, as in `just deploy --dry-run` to only check it.
 deploy *args: check test
-    @[ -e pictures/.taken ] || { echo "the pictures of the tour are missing: run just tour" >&2; exit 1; }
+    just --justfile ../Justfile tour
     bun run build
     node_modules/.bin/cf deploy ./dist {{ args }}
 
