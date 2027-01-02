@@ -3,7 +3,7 @@ import { currentPage } from "../site.ts";
 import { Prose } from "./Prose.tsx";
 import styles from "./Sidebar.module.css";
 
-/** The list of the pages, which narrow screens open from the side. */
+/** The list of the pages, which narrow screens open below the button. */
 const navId = "sidebar";
 
 interface SidebarPage {
