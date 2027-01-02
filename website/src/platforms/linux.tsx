@@ -49,7 +49,7 @@ const last: readonly Step[] = [
     title: "Say hello",
     text: (
       <p>
-        <a href="/hardware/steno-keyboards/">Find a steno keyboard</a> for you.
+        Qlover is ready. <a href="/hardware/steno-keyboards/">Find a steno keyboard</a> for you.
       </p>
     ),
   },
