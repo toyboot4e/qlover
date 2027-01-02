@@ -119,6 +119,6 @@ Qlover is signed, but not by a certificate of Apple, so macOS blocks it the firs
 Some applications, such as Notepad on Windows 11, lose keys that come too fast, so Qlover waits 20 ms after each key. Have it wait longer, or type faster with a shorter wait, by `Delay after each key (ms)` in the settings or in the configuration file:
 
 ```toml
-[profiles.default]
+[profiles."my profile"] # or the name of yours
 key_delay_ms = 30
 ```

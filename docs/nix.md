@@ -68,6 +68,6 @@ Optional sources of a plugin are left out unless named, here with a folder in `s
 ```nix
 plugins.qlover-defaults = {
   src = inputs.qlover-defaults;
-  sources = [ "palantype" ];
+  sources = [ "mejiro" ];
 };
 ```

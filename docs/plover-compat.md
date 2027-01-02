@@ -36,7 +36,7 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
   argument at it.
 - Typing into the focused application, with key combinations `{#…}` in Plover's key names, which are those of X11
   keysyms. [platforms.md](platforms.md#keys-without-characters) lists the keys that type no character. `{PLOVER:resume}`,
-  `{PLOVER:suspend}` and `{PLOVER:toggle}` switch typing on and off, as do the TUI and the GUI; the switch is not saved.
+  `{PLOVER:suspend}` and `{PLOVER:toggle}` switch typing on and off, as do the TUI and the GUI, which remember it for the next run.
   `{PLOVER:quit}` quits, even while typing is off. Other engine commands are skipped.
 - Reloading: `{PLOVER:reload_dictionaries}` reads the dictionaries of the profile again, keeping the translations
   that undo can erase. `{PLOVER:reload_config}` reads the configuration file again and applies the profile, and keeps
@@ -121,7 +121,7 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
 | Feature              | Plover                                                             | Reason                                                                                                         |
 |----------------------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------|
 | Treal                | A keymap for the machine of a plugin                               | Plover itself does not read the device.                                                                        |
-| Serial parameters    | Parity, stop bits, flow control and so on of a port                | Each has Plover's default. Only the speed can change, by `baud_rate` in a profile.                             |
+| Serial parameters    | Parity, stop bits, flow control and so on of a port                | Each has Plover's default. Only the speed can change, in the settings or by `baud_rate` in a profile.          |
 | Digit rendering      | `#S` rendered as `1`                                               | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries.      |
 | Feral number key     | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE                | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
 | RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software               | Qlover reads Plover JSON dictionaries only.                                                                    |

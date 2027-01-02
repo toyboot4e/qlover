@@ -60,11 +60,13 @@ nix run github:toyboot4e/qlover#with-defaults -- tui # TUI
 
 ## Configuration
 
-Qlover comes without steno systems. Install [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing and Pinchord, and more to download from it, such as Mejiro. Do so with `qlover`, which needs `git` for it:
+Qlover comes without steno systems. Install [qlover-defaults](https://github.com/toyboot4e/qlover-defaults), which has English Stenotype, Lapwing, Pinchord and PSS, with `qlover`, which needs `git` for it:
 
 ```sh
 qlover plugin install https://github.com/toyboot4e/qlover-defaults
 ```
+
+Other systems in it, such as Mejiro, are downloaded once you check them in the settings, or by `qlover plugin fetch qlover-defaults mejiro`.
 
 The GUI and the TUI change the settings and save them to `config.toml`, where every field is optional. `qlover doctor` checks it. A folder `qlover-data` next to the program makes Qlover [portable](docs/config.md#portable). See [docs/config.md](docs/config.md) for where the file is, its fields, plugins and dictionaries.
 

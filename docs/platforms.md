@@ -54,7 +54,7 @@ On Linux a key is found by its keysym in the keyboard layout, and X11 gives one 
 
 ## Machines
 
-Strokes come from all of these machines at once, each with its own chords and [keymap](keys.md):
+Strokes come from `plover-hid`, `keyboard` and one of the others, which are at serial ports, all at once. Each machine has its own chords and [keymap](keys.md):
 
 | Machine      | Device                                                     | Needs                                                                                                                                                                    |
 |--------------|------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -70,6 +70,6 @@ The bar shows which machines are on. The list of the devices turns each on and o
 
 - Every Plover HID device is read, also one plugged in later.
 - Ordinary keyboards, built in or not, are read together. They are off at first, as they type no letters while they are on. On Linux, one plugged in later is read once you turn them off and on.
-- The protocols of serial ports are off at first. Each opens every USB serial port, as nothing tells whether one is a steno keyboard before it strokes. Opening a port can restart another device, such as an Arduino, and Stentura also writes to the ports, as its writers only answer requests. A port is read as one protocol, so turning one on turns off the others. `serial_ports` in the configuration adds ports that are not USB.
+- The protocols of serial ports are off at first. Each opens every USB serial port, as nothing tells whether one is a steno keyboard before it strokes. Opening a port can restart another device, such as an Arduino, and Stentura also writes to the ports, as its writers only answer requests. A port is read as one protocol, so turning one on turns off the others. `serial_ports` in the configuration adds ports that are not USB. Each protocol has a speed, which only matters to writers on a real serial port or an adapter. If yours has another one, pick it by `Serial port speed (baud)` in the settings of the GUI and the TUI, or by `baud_rate` in the configuration.
 
 While `keyboard` and output are on, its letters, digits and punctuation are strokes in every application. Keys held with a modifier work as usual, and so do all keys once `Steno` in the window or `Enable steno` in the tray menu is off, with `Ctrl+E` in the window, or `⌘E` on macOS, and `ctrl+o` in the TUI. The GUI and the TUI remember it for the next run, in `state.toml` in `$XDG_STATE_HOME/qlover`, or else in the state or local data directory of the platform.
