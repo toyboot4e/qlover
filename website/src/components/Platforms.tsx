@@ -6,11 +6,13 @@ import styles from "./Platforms.module.css";
 export function Platforms(): ReactElement {
   return (
     <nav className={styles.platforms} aria-label="Platform">
-      {platforms.map(({ id, name }) => (
-        <button key={id} type="button" data-platform-choice={id}>
-          {name}
-        </button>
-      ))}
+      <div className={styles.list} data-platforms="">
+        {platforms.map(({ id, name }) => (
+          <button key={id} type="button" data-platform-choice={id}>
+            {name}
+          </button>
+        ))}
+      </div>
     </nav>
   );
 }

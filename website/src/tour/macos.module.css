@@ -79,8 +79,11 @@
   padding: 0.5em 0.8em;
 
   & > :first-child {
+    --icon-padding: 0.23em;
+
     width: 2.4em;
     height: 2.4em;
+    border-radius: 0.55em;
   }
 }
 
@@ -116,6 +119,8 @@
 
   & i,
   & img {
+    --icon-padding: 0.27em;
+
     width: 2.8em;
     height: 2.8em;
     border-radius: 0.7em;

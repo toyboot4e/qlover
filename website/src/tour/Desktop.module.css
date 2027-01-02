@@ -1,12 +1,16 @@
 .desktop {
   container-type: inline-size;
   width: 100%;
+  overflow: hidden;
 }
 
 /* Everything in it is in ems, 50 of which are its width, so that it scales as a picture does. */
 .screen {
   --window: light-dark(rgb(246 246 248), rgb(30 32 38));
   --line: light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 14%));
+
+  /* What phones cut off on either side. */
+  --crop: 0em;
 
   position: relative;
   overflow: hidden;
@@ -20,6 +24,17 @@
   font-size: 2cqw;
   line-height: 1.5;
 
+  /* Shows a square of the middle, where the steps take place, as large as the screen allows. */
+  @media (width < 44rem) and (orientation: portrait) {
+    --crop: 6.25em;
+
+    width: 50em;
+    border-width: 1px 0;
+    border-radius: 0;
+    font-size: calc(100cqw / 37.5);
+    margin-left: -6.25em;
+  }
+
   & i {
     font-style: normal;
   }
@@ -28,7 +43,7 @@
 /* The mark of Qlover on the wallpaper, in the corner that most windows leave free. */
 .screen::before {
   position: absolute;
-  right: 0.6em;
+  right: calc(0.6em + var(--crop));
   bottom: 0.8em;
   width: 5.8em;
   height: 5.8em;
@@ -58,7 +73,7 @@
   height: 1.8em;
   align-items: center;
   background: light-dark(rgb(255 255 255 / 55%), rgb(0 0 0 / 35%));
-  padding: 0 1em;
+  padding: 0 calc(1em + var(--crop));
 
   & > * {
     font-size: 0.95em;
@@ -71,6 +86,11 @@
   width: 46em;
   height: 24em;
 
+  @media (width < 44rem) and (orientation: portrait) {
+    left: 7em;
+    width: 36em;
+  }
+
   & pre {
     background: none;
     border: 0;
@@ -81,6 +101,12 @@
     overflow: hidden;
     padding: 1em 1.2em;
     white-space: pre;
+
+    @media (width < 44rem) and (orientation: portrait) {
+      /* As terminals do. */
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
   }
 
   & b {
@@ -120,7 +146,7 @@
 
 .notes {
   top: 22.5em;
-  left: 23em;
+  left: calc(23em - var(--crop) * 0.8);
   width: 25em;
   height: 9.5em;
 }
@@ -176,7 +202,7 @@
 
   & .notes {
     top: 21.5em;
-    left: 22em;
+    left: calc(22em - var(--crop) * 0.64);
     height: 11em;
   }
 
@@ -208,7 +234,7 @@
 
   & .notes {
     top: 23em;
-    left: 22em;
+    left: calc(22em - var(--crop) * 0.64);
     height: 10em;
   }
 

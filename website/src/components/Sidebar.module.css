@@ -1,0 +1,136 @@
+.page {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: 1.5rem;
+
+  @media (width < 44rem) {
+    grid-template-columns: 100%;
+    gap: 1rem;
+  }
+}
+
+.toggle {
+  position: sticky;
+  z-index: 1;
+  top: var(--stick);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  /* From edge to edge of the screen, and up to the header. */
+  margin: -2rem -1.25rem 0;
+  padding: 0 1.25rem;
+
+  @media (width >= 44rem) {
+    display: none;
+  }
+
+  & button {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: var(--sidebar-bar-height);
+    background: none;
+    border: 0;
+    color: var(--fg);
+    cursor: pointer;
+    font: inherit;
+    margin: 0 -0.75rem;
+    padding: 0 0.75rem;
+
+    &:hover {
+      background: var(--hover-bg);
+    }
+
+    &:active {
+      background: var(--active-bg);
+    }
+  }
+
+  & svg {
+    width: 1.25rem;
+    fill: none;
+    stroke: currentcolor;
+    stroke-linecap: round;
+    stroke-width: 1.75;
+  }
+}
+
+.nav {
+  border: 0;
+  color: inherit;
+
+  @media (width < 44rem) {
+    inset: 0 auto 0 0;
+    width: min(18rem, 80vw);
+    height: 100%;
+    max-height: none;
+    background: var(--bg);
+    box-shadow: 0 0 2rem rgb(0 0 0 / 30%);
+    margin: 0;
+    overflow-y: auto;
+    padding: 1rem 0.5rem;
+    animation: slide 0.2s ease-out;
+
+    &::backdrop {
+      background: rgb(0 0 0 / 40%);
+    }
+  }
+
+  @media (width < 44rem) and (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+
+  /* Always shows, though it is a popover. */
+  @media (width >= 44rem) {
+    position: sticky;
+    inset: var(--stick) auto auto;
+    display: block;
+    align-self: start;
+    width: auto;
+    max-height: calc(100vh - var(--header-height));
+    background: none;
+    overflow-y: auto;
+    /* biome-ignore lint/suspicious/useBaseline: browsers without it only bounce */
+    overscroll-behavior-y: none;
+    /* Keeps the first link level with the title, and clear of the edge when stuck. */
+    margin: -2rem 0 0 -0.75rem;
+    padding: 2rem 0;
+  }
+
+  & ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  & a {
+    display: block;
+    color: var(--muted);
+    border-radius: var(--radius);
+    padding: 0.6rem 0.75rem;
+    text-decoration: none;
+
+    &:hover {
+      background: var(--hover-bg);
+      color: var(--fg);
+    }
+
+    &:active {
+      background: var(--active-bg);
+    }
+
+    /* Not bold, which would wrap long titles. */
+    &[aria-current="page"] {
+      background: color-mix(in srgb, var(--bg), var(--accent) 14%);
+      box-shadow: inset -3px 0 var(--accent);
+      color: var(--accent);
+      /* Keeps the bar on the right straight. */
+      border-radius: var(--radius) 0 0 var(--radius);
+    }
+  }
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+}

@@ -1,9 +1,7 @@
 import type { ReactElement } from "react";
 import { Layout } from "../components/Layout.tsx";
-import { Prose } from "../components/Prose.tsx";
+import { Sidebar } from "../components/Sidebar.tsx";
 import type { Doc } from "../docs.ts";
-import { currentPage } from "../site.ts";
-import styles from "./DocPage.module.css";
 
 interface DocPageProps {
   readonly doc: Doc;
@@ -11,30 +9,19 @@ interface DocPageProps {
   readonly content: ReactElement;
 }
 
+function pathOf(doc: Doc): string {
+  return `/docs/${doc.slug}/`;
+}
+
 export function DocPage({ doc, docs, content }: DocPageProps): ReactElement {
-  const path = `/docs/${doc.slug}/`;
+  const path = pathOf(doc);
+  const pages = docs.map((other) => ({ href: pathOf(other), title: other.title }));
   return (
     <Layout title={doc.title} description={doc.description} path={path}>
-      <div className={styles.docs}>
-        <nav className={styles.nav} aria-label="Docs">
-          <ul>
-            {docs.map((other) => (
-              <li key={other.slug}>
-                <a
-                  href={`/docs/${other.slug}/`}
-                  aria-current={currentPage(other.slug === doc.slug)}
-                >
-                  {other.title}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <Prose>
-          <h1>{doc.title}</h1>
-          {content}
-        </Prose>
-      </div>
+      <Sidebar label="Docs" button="All docs" pages={pages} path={path}>
+        <h1>{doc.title}</h1>
+        {content}
+      </Sidebar>
     </Layout>
   );
 }

@@ -13,8 +13,17 @@ const sceneFadesFrom = 0.5;
 // The part of a change of scenes after which the next one covers the other.
 const coveredPart = 0.6;
 // How long an arrow key scrolls, in milliseconds.
-const keyDuration = 1800;
+const keyDuration = 1200;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+// What scrolls: all below the header, or the page on touch screens.
+function findScroller() {
+  const area = document.querySelector("[data-scroller]");
+  if (getComputedStyle(area).overflowY === "auto") {
+    return { area, areaTop: area.getBoundingClientRect().top };
+  }
+  return { area: document.scrollingElement, areaTop: 0 };
+}
 
 function clamp(value) {
   return Math.min(Math.max(value, 0), 1);
@@ -43,6 +52,17 @@ class Tour {
     for (const scene of this.scenes.slice(1)) {
       this.play(scene, 0);
     }
+  }
+
+  // Starts over at once, as what is still on would play back in view.
+  restart() {
+    for (const scene of this.scenes) {
+      for (const part of scene.querySelectorAll("[data-from]")) {
+        part.removeAttribute("data-on");
+        part.removeAttribute("data-undone");
+      }
+    }
+    this.update();
   }
 
   // Shows a scene and, as far as it has moved on to the next one, that one above it.
@@ -118,12 +138,13 @@ class Tour {
   }
 
   update() {
-    const line = Number.parseFloat(getComputedStyle(this.textList).top);
+    const { area, areaTop } = findScroller();
+    const line = areaTop + Number.parseFloat(getComputedStyle(this.textList).top);
     const step =
       this.steps.findLast((other) => other.getBoundingClientRect().top <= line) ?? this.steps[0];
     const { top, height } = step.getBoundingClientRect();
     // The first step starts where the page does, which is above the line.
-    const start = Math.min(line, top + scrollY);
+    const start = Math.min(line, top + area.scrollTop);
     let progress = 1;
     if (!reducedMotion.matches) {
       progress = clamp((start - top) / (height * playedPart - (line - start)));
@@ -149,12 +170,13 @@ class Tour {
 
   // Where the page starts, and where each step has played.
   stops() {
-    const line = Number.parseFloat(getComputedStyle(this.textList).top);
+    const { area, areaTop } = findScroller();
+    const line = areaTop + Number.parseFloat(getComputedStyle(this.textList).top);
     const played = this.steps.map((step) => {
       const { top, height } = step.getBoundingClientRect();
-      return Math.ceil(scrollY + top - line + height * playedPart);
+      return Math.ceil(area.scrollTop + top - line + height * playedPart);
     });
-    const end = document.documentElement.scrollHeight - innerHeight;
+    const end = area.scrollHeight - area.clientHeight;
     return [0, ...played.map((stop) => Math.min(stop, end))];
   }
 }
@@ -180,6 +202,8 @@ function schedule() {
 
 // The way that an arrow key scrolls, or nothing.
 let way;
+// The arrow key that is down, or nothing.
+let heldKey;
 
 function follow(time) {
   if (way === undefined) {
@@ -187,18 +211,23 @@ function follow(time) {
   }
   way.since ??= time;
   const part = clamp((time - way.since) / keyDuration);
-  scrollTo({ top: way.from + (way.to - way.from) * part, behavior: "instant" });
-  if (part === 1) {
-    way = undefined;
-  } else {
+  const top = way.from + (way.to - way.from) * part;
+  findScroller().area.scrollTo({ top, behavior: "instant" });
+  if (part < 1) {
     requestAnimationFrame(follow);
+    return;
+  }
+  way = undefined;
+  if (heldKey !== undefined) {
+    go(heldKey === "ArrowRight");
   }
 }
 
 // Goes to the next stop, or to the one before, and plays what is between.
 function go(isForward) {
   const stops = shownTour().stops();
-  const from = way?.to ?? scrollY;
+  const { area } = findScroller();
+  const from = way?.to ?? area.scrollTop;
   let to = stops.findLast((stop) => stop < from - 1);
   if (isForward) {
     to = stops.find((stop) => stop > from + 1);
@@ -207,11 +236,11 @@ function go(isForward) {
     return;
   }
   if (reducedMotion.matches) {
-    scrollTo({ top: to, behavior: "instant" });
+    area.scrollTo({ top: to, behavior: "instant" });
     return;
   }
   const isMoving = way !== undefined;
-  way = { from: scrollY, to };
+  way = { from: area.scrollTop, to };
   if (!isMoving) {
     requestAnimationFrame(follow);
   }
@@ -224,6 +253,7 @@ addEventListener("keydown", (event) => {
   if (shownTour() !== undefined && isArrow && !hasModifier && !event.target.closest("pre, nav")) {
     event.preventDefault();
     if (!event.repeat) {
+      heldKey = event.key;
       go(event.key === "ArrowRight");
     }
   } else {
@@ -231,18 +261,30 @@ addEventListener("keydown", (event) => {
   }
 });
 
+addEventListener("keyup", (event) => {
+  if (event.key === heldKey) {
+    heldKey = undefined;
+  }
+});
+// The page is not told of a key that goes up elsewhere.
+addEventListener("blur", () => {
+  heldKey = undefined;
+});
+
 function leave() {
   way = undefined;
+  heldKey = undefined;
 }
 
 for (const type of ["wheel", "touchstart", "pointerdown"]) {
   addEventListener(type, leave, { passive: true });
 }
-addEventListener("scroll", schedule, { passive: true });
+// Captures, as only the page lets its own scrolling bubble.
+addEventListener("scroll", schedule, { capture: true, passive: true });
 addEventListener("resize", schedule);
 reducedMotion.addEventListener("change", schedule);
 document.addEventListener("platformchange", () => {
   leave();
-  shownTour()?.update();
+  shownTour()?.restart();
 });
-shownTour()?.update();
+shownTour()?.restart();

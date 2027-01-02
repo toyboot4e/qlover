@@ -1,0 +1,130 @@
+import type { ReactElement } from "react";
+
+const ordinary: Topic = {
+  href: "/hardware/",
+  title: "Ordinary keyboards",
+  description: "Write steno with the keyboard that you have.",
+  content: (
+    <>
+      <p>
+        Qlover reads ordinary keyboards too, so start with the one that you have. Turn it on at the
+        top of the window. Its letters are then strokes in every application, until you turn steno
+        off.
+      </p>
+      <h2 id="rollover">If it misses keys</h2>
+      <p>
+        Many keyboards miss some keys of a large chord. If yours does, look for one with{" "}
+        <strong>N-key rollover</strong>, or set <code>chord_mode</code> to <code>arpeggiate</code>{" "}
+        in the <a href="/docs/config/">configuration</a>: you then press the keys one after another,
+        and the space bar ends the stroke.
+      </p>
+    </>
+  ),
+};
+
+const steno: Topic = {
+  href: "/hardware/steno-keyboards/",
+  title: "Steno keyboards",
+  description: "Where to get a steno keyboard, and what it has to speak.",
+  content: (
+    <>
+      <p>
+        Steno keyboards have only the keys that steno needs, and read all of them at once. These
+        makers sell them to hobbyists:
+      </p>
+      <ul>
+        <li>
+          <a href="https://stenokeyboards.com/">StenoKeyboards</a>: the Uni v4, the Asterisk, and
+          the Polyglot, which types QWERTY too
+        </li>
+        <li>
+          <a href="https://nolltronics.com/">Nolltronics</a>: the EcoSteno, for beginners, and the
+          Multisteno
+        </li>
+      </ul>
+      <p>
+        The <a href="https://plover.wiki/index.php/Supported_Hardware">Plover wiki</a> lists more.
+      </p>
+      <h2 id="protocols">Protocols</h2>
+      <p>Qlover reads steno keyboards that speak one of these:</p>
+      <ul>
+        <li>
+          <strong>Plover HID</strong>: works once plugged in. Linux needs a{" "}
+          <a href="/docs/trouble_shooting/#permissions">permission</a>.
+        </li>
+        <li>
+          <strong>Gemini PR</strong>: turn it on at the top of the window.
+        </li>
+      </ul>
+      <p>
+        See <a href="/docs/platforms/#machines">Machines</a> for the details.
+      </p>
+    </>
+  ),
+};
+
+const firmware: Topic = {
+  href: "/hardware/firmware/",
+  title: "Firmware",
+  description: "Make a keyboard with QMK or ZMK speak a steno protocol.",
+  content: (
+    <>
+      <p>
+        A keyboard with open firmware can speak a{" "}
+        <a href="/hardware/steno-keyboards/#protocols">steno protocol</a> itself.
+      </p>
+      <h2 id="qmk">QMK</h2>
+      <p>
+        QMK has both protocols built in. Set one of these in <code>rules.mk</code>:
+      </p>
+      <ul>
+        <li>
+          <code>STENO_ENABLE = yes</code> for Gemini PR
+        </li>
+        <li>
+          <code>PLOVER_HID_ENABLE = yes</code> for Plover HID
+        </li>
+      </ul>
+      <p>
+        See <a href="https://docs.qmk.fm/features/stenography">Stenography in QMK</a>.
+      </p>
+      <h2 id="zmk">ZMK</h2>
+      <p>
+        ZMK speaks Plover HID with the module{" "}
+        <a href="https://github.com/petercpark/zmk-hid-io-plover-hid">zmk-hid-io-plover-hid</a>.
+      </p>
+    </>
+  ),
+};
+
+const embedded: Topic = {
+  href: "/hardware/embedded/",
+  title: "Embedded steno",
+  description: "Run Qlover on the keyboard itself.",
+  content: (
+    <>
+      <p>
+        Qlover can run on the keyboard itself, which then translates the strokes and types on any
+        computer without software there.
+      </p>
+      <p>
+        It has modules for QMK, ZMK and RMK, of which only QMK has run on a real keyboard so far.
+        See{" "}
+        <a href="https://github.com/toyboot4e/qlover/blob/main/qlover-firmware/README.md">
+          qlover-firmware
+        </a>{" "}
+        on GitHub, and <a href="/docs/firmware/">how to set it up</a>.
+      </p>
+    </>
+  ),
+};
+
+/** A page about hardware. */
+export interface Topic {
+  readonly href: string;
+  readonly title: string;
+  readonly description: string;
+  readonly content: ReactElement;
+}
+
+export const topics: readonly Topic[] = [ordinary, steno, firmware, embedded];

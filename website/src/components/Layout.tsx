@@ -49,6 +49,7 @@ export function Layout({ title, description, path, children }: LayoutProps): Rea
         {/* biome-ignore lint/performance/noSyncScripts: a later script flashes the wrong theme first */}
         <script src="/theme.js" />
         <script src="/copy.js" defer={true} />
+        <script src="/scroll.js" defer={true} />
       </head>
       <body>
         <header className={styles.header}>
@@ -66,18 +67,18 @@ export function Layout({ title, description, path, children }: LayoutProps): Rea
                     </a>
                   </li>
                 ))}
-                <li>
-                  <a href={site.repository}>
-                    GitHub
-                    <ExternalIcon />
-                  </a>
-                </li>
               </ul>
             </nav>
+            <a className={styles.repository} href={site.repository}>
+              GitHub
+              <ExternalIcon />
+            </a>
             <ThemeSwitch />
           </div>
         </header>
-        <main>{children}</main>
+        <div className="scroller" data-scroller="" tabIndex={-1}>
+          <main>{children}</main>
+        </div>
       </body>
     </html>
   );

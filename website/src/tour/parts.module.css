@@ -204,3 +204,9 @@
 img.icon {
   background: none;
 }
+
+/* The tile of `app-macos.svg`, without its margin, which the drawn icons beside it lack too. */
+[data-system="macos"] img.icon {
+  background: rgb(251 252 248);
+  padding: var(--icon-padding, 0.38em);
+}

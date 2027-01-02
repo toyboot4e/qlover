@@ -1,19 +1,22 @@
 import type { ReactElement } from "react";
+import styles from "../components/ChordDemo.module.css";
+import { ChordDemo } from "../components/ChordDemo.tsx";
 import { Layout } from "../components/Layout.tsx";
 import { Prose } from "../components/Prose.tsx";
-import { StenoKeyboard } from "../components/StenoKeyboard.tsx";
 
 export function Demo(): ReactElement {
   return (
-    <Layout title="Demo" description="Try Qlover in the browser." path="/demo/">
+    <Layout title="Demo" description="Write a sentence in chords in the browser." path="/demo/">
       <Prose>
         <h1>Demo</h1>
-        <p>
-          A browser build of Qlover is on its way. It will run the same engine compiled to
-          WebAssembly, with your keyboard standing in for a steno machine.
+        <p className={styles.forKeyboard}>This demo assumes a QWERTY keyboard.</p>
+        <p className={styles.forTouch}>
+          <strong>Best on a desktop</strong>, as chords need a physical keyboard. Here, tap the
+          green keys.
         </p>
       </Prose>
-      <StenoKeyboard />
+      <ChordDemo />
+      <script src="/demo.js" defer={true} />
     </Layout>
   );
 }

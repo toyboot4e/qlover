@@ -8,7 +8,7 @@ const steps: readonly Step[] = [
   {
     scene: "download",
     title: "Download",
-    text: <p>Copy the commands below the desktop into PowerShell, on Windows 10 or later.</p>,
+    text: <p>Run these commands in PowerShell, on Windows 10 or later.</p>,
     commands: windows,
   },
   {
@@ -29,17 +29,16 @@ const steps: readonly Step[] = [
   {
     scene: "system",
     title: "Select your system",
-    text: (
-      <>
-        <p>Such as Lapwing.</p>
-        <p>No Plover HID keyboard? Turn on yours at the top.</p>
-      </>
-    ),
+    text: <p>Such as Lapwing.</p>,
   },
   {
     scene: "hello",
     title: "Say hello",
-    text: <p>It takes four strokes.</p>,
+    text: (
+      <p>
+        <a href="/hardware/steno-keyboards/">Find a steno keyboard</a> for you.
+      </p>
+    ),
   },
 ];
 

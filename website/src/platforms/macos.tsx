@@ -4,11 +4,14 @@ import { MacDesktop } from "../tour/macos.tsx";
 import type { Step } from "../tour/step.ts";
 import { Tour } from "../tour/Tour.tsx";
 
+/** Opens the page of System Settings that has the button to open a blocked application. */
+const privacySettings = "x-apple.systempreferences:com.apple.preference.security?Security";
+
 const steps: readonly Step[] = [
   {
     scene: "download",
     title: "Download",
-    text: <p>Copy the commands below the desktop into Terminal.</p>,
+    text: <p>Run these commands in Terminal.</p>,
     commands: macos,
   },
   {
@@ -18,7 +21,9 @@ const steps: readonly Step[] = [
       <>
         <p>Open Qlover in Applications.</p>
         <p>
-          <small>Blocked? Allow it in Privacy &amp; Security.</small>
+          <small>
+            Blocked? Allow it in <a href={privacySettings}>Privacy &amp; Security</a>.
+          </small>
         </p>
       </>
     ),
@@ -47,17 +52,16 @@ const steps: readonly Step[] = [
   {
     scene: "system",
     title: "Select your system",
-    text: (
-      <>
-        <p>Such as Lapwing.</p>
-        <p>No Plover HID keyboard? Turn on yours at the top.</p>
-      </>
-    ),
+    text: <p>Such as Lapwing.</p>,
   },
   {
     scene: "hello",
     title: "Say hello",
-    text: <p>It takes four strokes.</p>,
+    text: (
+      <p>
+        <a href="/hardware/steno-keyboards/">Find a steno keyboard</a> for you.
+      </p>
+    ),
   },
 ];
 

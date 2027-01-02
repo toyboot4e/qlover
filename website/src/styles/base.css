@@ -12,12 +12,27 @@
   --active-bg: color-mix(in srgb, var(--bg), var(--hover) 30%);
   --radius: 8px;
   --width: 66rem;
-  --header-height: 4rem;
+  --header-height: 3.25rem;
   --platforms-height: 4.5rem;
+  --sidebar-bar-height: 0rem;
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   color-scheme: light dark;
+
+  /* Where what sticks below the header does, in the area that scrolls. */
+  --stick: var(--header-height);
+
+  /* The navigation takes a line of its own. */
+  @media (width < 44rem) {
+    --header-height: 4.75rem;
+    --platforms-height: 2.5rem;
+    --sidebar-bar-height: 2.75rem;
+  }
+
+  @media screen and (hover: hover) and (pointer: fine) {
+    --stick: 0rem;
+  }
 }
 
 :root[data-theme="light"] {
@@ -33,7 +48,7 @@ html {
   /* biome-ignore lint/suspicious/useBaseline: browsers without it only bounce */
   overscroll-behavior-y: none;
   /* Keeps the targets of links clear of the header, which takes two lines on narrow screens. */
-  scroll-padding-top: calc(var(--header-height) + 2rem);
+  scroll-padding-top: calc(var(--stick) + var(--sidebar-bar-height) + 2rem);
 }
 
 *,
@@ -79,6 +94,26 @@ pre {
   background: var(--surface);
   border-radius: 4px;
   padding: 0.1em 0.35em;
+}
+
+/*
+ * With a mouse, only what is below the header scrolls, so that no scroll bar is beside the header.
+ * Touch screens scroll the page, which hides the address bar.
+ */
+@media screen and (hover: hover) and (pointer: fine) {
+  body {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+  }
+
+  .scroller {
+    overflow: hidden auto;
+    outline: none;
+    /* biome-ignore lint/suspicious/useBaseline: browsers without it only bounce */
+    overscroll-behavior-y: none;
+    scroll-padding-top: calc(var(--sidebar-bar-height) + 2rem);
+  }
 }
 
 main {

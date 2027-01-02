@@ -2,7 +2,6 @@
 declare const styles: {
   readonly bar: string;
   readonly commands: string;
-  readonly keys: string;
   readonly number: string;
   readonly part: string;
   readonly stage: string;
@@ -12,5 +11,6 @@ declare const styles: {
   readonly texts: string;
   readonly tour: string;
   readonly track: string;
+  readonly withCommands: string;
 };
 export default styles;

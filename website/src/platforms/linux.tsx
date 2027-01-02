@@ -3,6 +3,7 @@ import { allowHid, allowTyping, linux, openOnLinux } from "../install.ts";
 import { WaylandDesktop, X11Desktop } from "../tour/linux.tsx";
 import type { Step } from "../tour/step.ts";
 import { Tour } from "../tour/Tour.tsx";
+import { WithCommands } from "../tour/WithCommands.tsx";
 
 const first: readonly Step[] = [
   {
@@ -10,7 +11,7 @@ const first: readonly Step[] = [
     title: "Download",
     text: (
       <>
-        <p>Copy the commands below the desktop into a terminal.</p>
+        <p>Run these commands in a terminal.</p>
         <p>
           <small>
             Needs glibc 2.36 or later and <code>libxkbcommon</code>.
@@ -23,7 +24,7 @@ const first: readonly Step[] = [
   {
     scene: "open",
     title: "Open",
-    text: <p>Run the command below. Later, open Qlover from your applications.</p>,
+    text: <p>Run this command. Later, open Qlover from your applications.</p>,
     commands: [openOnLinux],
   },
   {
@@ -41,17 +42,16 @@ const last: readonly Step[] = [
   {
     scene: "system",
     title: "Select your system",
-    text: (
-      <>
-        <p>Such as Lapwing.</p>
-        <p>No Plover HID keyboard? Turn on yours at the top.</p>
-      </>
-    ),
+    text: <p>Such as Lapwing.</p>,
   },
   {
     scene: "hello",
     title: "Say hello",
-    text: <p>It takes four strokes.</p>,
+    text: (
+      <p>
+        <a href="/hardware/steno-keyboards/">Find a steno keyboard</a> for you.
+      </p>
+    ),
   },
 ];
 
@@ -61,9 +61,11 @@ const hid: Step = {
   text: (
     <>
       <p>Only for Plover HID: run the command that Qlover shows.</p>
-      <p>
-        <small>Or the one below the desktop, which opens every HID device to your programs.</small>
-      </p>
+      <WithCommands>
+        <p>
+          <small>Or this one, which opens every HID device to your programs.</small>
+        </p>
+      </WithCommands>
     </>
   ),
   commands: allowHid,
@@ -72,7 +74,7 @@ const hid: Step = {
 const typing: Step = {
   scene: "permission",
   title: "Let it type",
-  text: <p>Run the command that Qlover shows, which is below the desktop too.</p>,
+  text: <p>Run the command that Qlover shows.</p>,
   commands: allowTyping,
 };
 

@@ -3,9 +3,11 @@ import { build as bundle, write } from "bun";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type Doc, docToMarkdown, loadDocs } from "./docs.ts";
+import { topics } from "./hardware.tsx";
 import { renderMarkdown } from "./markdown.ts";
 import { Demo } from "./pages/Demo.tsx";
 import { DocPage } from "./pages/DocPage.tsx";
+import { Hardware } from "./pages/Hardware.tsx";
 import { Home } from "./pages/Home.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
 import { site } from "./site.ts";
@@ -45,6 +47,7 @@ export async function renderSite(): Promise<readonly Output[]> {
   return [
     page("index.html", <Home />),
     page("demo/index.html", <Demo />),
+    ...topics.map((topic) => page(`${topic.href.slice(1)}index.html`, <Hardware topic={topic} />)),
     page("404.html", <NotFound />),
     { path: "llms.txt", content: llmsTxt(docs) },
     ...(await Promise.all(docs.map((doc) => docOutputs(doc, docs)))).flat(),

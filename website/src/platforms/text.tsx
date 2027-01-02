@@ -18,10 +18,7 @@ function PickSystem(): ReactElement {
   return (
     <>
       <h2>Select your system</h2>
-      <p>
-        In Settings → Profiles → System, such as Lapwing. No Plover HID keyboard? Turn on yours at
-        the top of the window.
-      </p>
+      <p>In Settings → Profiles → System, such as Lapwing.</p>
     </>
   );
 }

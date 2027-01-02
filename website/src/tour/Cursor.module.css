@@ -129,14 +129,15 @@
     animation: click 0.4s ease-out 0.15s;
   }
 
-  &[data-undone]::before,
-  &.double[data-undone]::after {
-    animation: unclick 0.4s ease-in;
+  /* A click looks the same when it plays back. */
+  &[data-undone]::before {
+    animation: click-back 0.4s ease-out;
     visibility: visible;
   }
 
-  &.double[data-undone]::before {
-    animation-delay: 0.15s;
+  &.double[data-undone]::after {
+    animation: click-back 0.4s ease-out 0.15s;
+    visibility: visible;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -156,15 +157,15 @@
   }
 }
 
-/* Not the reverse of `click`, as an animation of the same name would not start again. */
-@keyframes unclick {
+/* The same as `click`, as an animation of the same name would not start again. */
+@keyframes click-back {
   from {
-    opacity: 0;
-    transform: scale(1);
+    opacity: 0.6;
+    transform: scale(0.2);
   }
 
   to {
-    opacity: 0.6;
-    transform: scale(0.2);
+    opacity: 0;
+    transform: scale(1);
   }
 }

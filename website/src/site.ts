@@ -28,8 +28,9 @@ export const firstDoc = "/docs/config/";
 
 export const nav: readonly NavItem[] = [
   { href: "/", includes: (path) => path === "/", label: "Getting started" },
-  { href: firstDoc, includes: (path) => path.startsWith("/docs/"), label: "Docs" },
   { href: "/demo/", includes: (path) => path === "/demo/", label: "Demo" },
+  { href: firstDoc, includes: (path) => path.startsWith("/docs/"), label: "Docs" },
+  { href: "/hardware/", includes: (path) => path.startsWith("/hardware/"), label: "Hardware" },
 ];
 
 /** The `aria-current` value of a link to the current page. */

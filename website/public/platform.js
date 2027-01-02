@@ -2,6 +2,7 @@
 // before the steps, so that those for another platform are not drawn first.
 const platformKey = "platform";
 const androidPattern = /Android/u;
+const platformList = document.querySelector("[data-platforms]");
 const platformChoices = [...document.querySelectorAll("[data-platform-choice]")];
 
 function detectPlatform() {
@@ -19,15 +20,33 @@ function detectPlatform() {
 function showPlatform(id) {
   document.documentElement.dataset.platform = id;
   for (const choice of platformChoices) {
-    choice.setAttribute("aria-pressed", choice.dataset.platformChoice === id);
+    const isShown = choice.dataset.platformChoice === id;
+    choice.setAttribute("aria-pressed", isShown);
+    if (isShown) {
+      platformList.scrollLeft =
+        choice.offsetLeft - (platformList.clientWidth - choice.offsetWidth) / 2;
+    }
   }
 }
+
+// Tells on which sides the list has more to scroll to, which fade out.
+function showMore() {
+  const { scrollLeft, clientWidth, scrollWidth } = platformList;
+  platformList.toggleAttribute("data-more-before", scrollLeft > 1);
+  platformList.toggleAttribute("data-more-after", scrollLeft + clientWidth < scrollWidth - 1);
+}
+
+platformList.addEventListener("scroll", showMore, { passive: true });
+new ResizeObserver(showMore).observe(platformList);
 
 for (const choice of platformChoices) {
   choice.addEventListener("click", () => {
     sessionStorage.setItem(platformKey, choice.dataset.platformChoice);
     showPlatform(choice.dataset.platformChoice);
-    scrollTo({ top: 0, behavior: "instant" });
+    // Only one of them scrolls, by the kind of the pointer.
+    for (const area of [document.scrollingElement, document.querySelector("[data-scroller]")]) {
+      area.scrollTo({ top: 0, behavior: "instant" });
+    }
     document.dispatchEvent(new Event("platformchange"));
   });
 }

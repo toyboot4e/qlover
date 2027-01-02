@@ -22,6 +22,11 @@
   width: 40em;
   height: 15em;
 
+  @media (width < 44rem) and (orientation: portrait) {
+    left: 7em;
+    width: 36em;
+  }
+
   & pre {
     height: 100%;
     background: rgb(24 24 27);
@@ -35,6 +40,11 @@
     overflow-wrap: anywhere;
     padding: 0.5em 0.8em;
     white-space: pre-wrap;
+
+    @media (width < 44rem) and (orientation: portrait) {
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
   }
 
   & b {

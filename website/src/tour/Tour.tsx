@@ -52,7 +52,6 @@ export function Tour({ desktop, steps, lang = "shellscript" }: TourProps): React
               <span className={styles.number}>
                 {index + 1}/{steps.length}
                 {index === 0 && " · scroll ↓"}
-                {index === 0 && <span className={styles.keys}> or press →</span>}
               </span>
               <h2>{step.title}</h2>
               {step.text}

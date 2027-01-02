@@ -3,62 +3,93 @@
  * scrolling never moves it.
  */
 .tour {
-  --bar-height: 5.5rem;
+  --commands-height: 5.5rem;
+  --bar-height: var(--commands-height);
   --bar-font: 0.8em;
 
   /* As large as the height of the window allows, as the desktop is 4:3. */
   --stage-width: min(100vw - 18rem, 46rem, max(18rem, (100vh - 11rem - var(--bar-height)) * 4 / 3));
 
-  /* Where the desktop sticks. */
+  /* What is above the desktop on the screen, and where it sticks. */
   --top: calc(var(--header-height) + var(--platforms-height));
+  --stick-top: calc(var(--stick) + var(--platforms-height));
 
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--stage-width);
   gap: 2rem;
   margin: 0 0 -4rem;
 
-  @media (width < 56rem) {
-    --stage-width: min(
-      100vw -
-      2.5rem,
-      46rem,
-      max(16rem, (100vh - 22rem - var(--bar-height)) * 4 / 3)
-    );
-
-    display: block;
-    width: var(--stage-width);
-    margin: 0 auto -4rem;
+  /* Phones do not run the commands. */
+  @media (width < 44rem), (height < 30rem) and (orientation: landscape) {
+    --bar-height: 0rem;
   }
 
-  @media (width < 32rem) {
-    /* The header takes two lines. */
-    --top: calc(4.5rem + var(--platforms-height));
+  /* The texts are above the desktop, where no height of the screen cuts them off. */
+  @media (width < 56rem) {
+    --text-height: 9rem;
+    --stage-width: min(
+      100%,
+      46rem,
+      max(14rem, (100svh - var(--top) - var(--text-height) - var(--bar-height) - 2rem) * 4 / 3)
+    );
+
+    grid-template-columns: 100%;
+  }
+
+  /* Only the titles, and a square desktop from edge to edge. */
+  @media (width < 44rem) and (orientation: portrait) {
+    --text-height: 3rem;
+    --stage-width: min(100%, max(14rem, 100svh - var(--top) - var(--text-height) - 0.5rem));
+  }
+
+  /* Phones on their side have no room above it. */
+  @media (height < 30rem) and (orientation: landscape) {
+    --text-height: 0rem;
+    --stage-width: min(50vw, (100svh - var(--top) - 1rem) * 4 / 3);
+
+    grid-template-columns: minmax(0, 1fr) var(--stage-width);
   }
 }
 
 /* Has room for a line more. */
 .tall {
-  --bar-height: 6.75rem;
+  --commands-height: 6.75rem;
   --bar-font: 0.77em;
 }
 
 .stage {
   position: sticky;
   z-index: 1;
-  top: var(--top);
+  top: var(--stick-top);
   display: grid;
   /* Without it, a long command widens the column. */
   grid-template-columns: 100%;
-  align-content: center;
+  align-content: start;
   align-self: start;
   gap: 0.75rem;
   order: 1;
   height: calc(100vh - var(--top));
 
   @media (width < 56rem) {
+    grid-area: 1 / 1;
+    top: calc(var(--stick-top) + var(--text-height));
+    grid-template-columns: var(--stage-width);
+    justify-content: center;
     background: var(--bg);
     height: auto;
-    padding-bottom: 1rem;
+  }
+
+  @media (width < 44rem) and (orientation: portrait) {
+    margin: 0 -1.25rem;
+  }
+
+  @media (height < 30rem) and (orientation: landscape) {
+    grid-area: 1 / 2;
+    height: auto;
+  }
+
+  @media (scripting: none) {
+    grid-area: auto;
   }
 }
 
@@ -66,6 +97,10 @@
 .bar {
   position: relative;
   height: var(--bar-height);
+
+  @media (width < 44rem), (height < 30rem) and (orientation: landscape) {
+    display: none;
+  }
 
   & pre {
     font-size: var(--bar-font);
@@ -89,6 +124,18 @@
 /* The texts stick over the track, whose parts are what scrolls. */
 .story {
   display: grid;
+
+  @media (width < 56rem) {
+    grid-area: 1 / 1;
+  }
+
+  @media (height < 30rem) and (orientation: landscape) {
+    grid-area: 1 / 1;
+  }
+
+  @media (scripting: none) {
+    grid-area: auto;
+  }
 }
 
 .texts {
@@ -97,7 +144,7 @@
   /* Below the platforms and, on narrow screens, the desktop, which cover a text that leaves. */
   z-index: 0;
   /* Leaves room for the previous text above. */
-  top: max(36vh, 21rem);
+  top: calc(var(--stick-top) + 12.5rem);
   display: grid;
   align-items: start;
   align-self: start;
@@ -105,9 +152,8 @@
   padding: 0;
   list-style: none;
 
-  @media (width < 56rem) {
-    /* Below the desktop, whose height is 3/4 of its width, and the bar. */
-    top: calc(var(--top) + var(--stage-width) * 0.75 + 2rem + var(--bar-height));
+  @media (width < 56rem), (height < 30rem) and (orientation: landscape) {
+    top: calc(var(--stick-top) + 0.5rem);
   }
 
   @media (scripting: none) {
@@ -123,12 +169,27 @@
     pointer-events: none;
   }
 
+  @media (width < 44rem) and (orientation: portrait) {
+    & > :not(h2, .number) {
+      display: none;
+    }
+  }
+
   & h2 {
     margin: 0;
+
+    @media (width < 56rem) {
+      font-size: 1.25rem;
+    }
   }
 
   & p {
     margin: 0.5rem 0;
+
+    @media (width < 56rem) {
+      margin: 0.25rem 0;
+      line-height: 1.5;
+    }
   }
 
   @media (scripting: none) {
@@ -158,13 +219,19 @@
   }
 }
 
+.withCommands {
+  @media (width < 44rem), (height < 30rem) and (orientation: landscape) {
+    display: none;
+  }
+}
+
 .number {
   color: var(--muted);
   font-family: var(--font-mono);
-}
 
-.keys {
-  @media (hover: none) {
-    display: none;
+  @media (width < 56rem) {
+    float: right;
+    font-size: 0.9rem;
+    line-height: 2rem;
   }
 }
