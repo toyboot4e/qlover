@@ -168,8 +168,13 @@ pub const DEFAULT_PLUGIN: &str = "qlover-defaults";
 /// URL that [`DEFAULT_PLUGIN`] installs from.
 pub const DEFAULT_PLUGIN_URL: &str = "https://github.com/toyboot4e/qlover-defaults";
 
-/// Name of the profile used when the file names no default profile.
-pub const DEFAULT_PROFILE: &str = "default";
+/// Name of the profile used when the file names no default profile, and has no
+/// [`OLD_DEFAULT_PROFILE`].
+pub const DEFAULT_PROFILE: &str = "my profile";
+
+/// Name that [`DEFAULT_PROFILE`] had, which the files of earlier versions may leave to be used
+/// without naming it.
+pub const OLD_DEFAULT_PROFILE: &str = "default";
 
 /// Name of the configuration file in its directory.
 pub const CONFIG_FILE: &str = "config.toml";
@@ -488,10 +493,12 @@ fn install_hint(install: bool) -> String {
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 struct ConfigFile {
-    /// Profile used when none is given, [`DEFAULT_PROFILE`] if `None`.
+    /// Profile used when none is given, [`Config::initial_profile`] if `None`.
     #[cfg_attr(
         test,
-        schemars(description = "Profile used when none is given, `default` if left out.")
+        schemars(
+            description = "Profile used when none is given. `my profile` if left out, or `default` if the file has that."
+        )
     )]
     default_profile: Option<String>,
     /// Settings of the application.
@@ -1914,12 +1921,24 @@ impl Config {
     /// Returns the name of the profile to use: the given one, or else the default one.
     pub fn profile_name<'a>(&'a self, name: Option<&'a str>) -> &'a str {
         name.or(self.file.default_profile.as_deref())
-            .unwrap_or(DEFAULT_PROFILE)
+            .unwrap_or(self.initial_profile())
+    }
+
+    /// Returns the name of the profile that is there without the file defining it.
+    ///
+    /// Of [`DEFAULT_PROFILE`] and [`OLD_DEFAULT_PROFILE`], it is the first one that the file
+    /// defines, or else the one that it names.
+    fn initial_profile(&self) -> &'static str {
+        let names = [DEFAULT_PROFILE, OLD_DEFAULT_PROFILE];
+        let known = |name: &String| names.into_iter().find(|known| name == known);
+        let mut defined = self.file.profiles.keys().filter_map(known);
+        let named = || self.file.default_profile.as_ref().and_then(known);
+        defined.next().or_else(named).unwrap_or(DEFAULT_PROFILE)
     }
 
     /// Returns a profile with its dictionary paths resolved against the directory of the file.
     ///
-    /// [`DEFAULT_PROFILE`] reads as an empty profile when the file does not define it.
+    /// That of a new user reads as an empty profile when the file does not define it.
     ///
     /// # Errors
     ///
@@ -1927,7 +1946,7 @@ impl Config {
     pub fn profile(&self, name: &str) -> Result<Profile, ConfigError> {
         match self.file.profiles.get(name) {
             Some(profile) => Ok(self.resolve(profile)),
-            None if name == DEFAULT_PROFILE => Ok(Profile::default()),
+            None if name == self.initial_profile() => Ok(Profile::default()),
             None => Err(ConfigError::UnknownProfile {
                 name: name.to_owned(),
                 path: self.path.clone(),
@@ -2244,8 +2263,9 @@ impl Config {
         let mut checked_systems = Vec::new();
         let mut checked = Vec::new();
         // The file may leave out the default profile, or not exist.
-        let unlisted = !self.file.profiles.contains_key(DEFAULT_PROFILE)
-            && self.profile_name(profile) == DEFAULT_PROFILE;
+        let initial = self.initial_profile();
+        let unlisted =
+            !self.file.profiles.contains_key(initial) && self.profile_name(profile) == initial;
         let unlisted = unlisted.then(Profile::default);
         let listed = self.file.profiles.values().map(|p| self.resolve(p));
         for profile in listed.chain(unlisted) {
@@ -2993,7 +3013,9 @@ impl Setup {
             Err(e) if profile.is_none() || !known.is_empty() => {
                 problems.push(e);
                 let first = config.file.profiles.keys().next();
-                profile_name = first.map_or(DEFAULT_PROFILE, String::as_str).to_owned();
+                profile_name = first
+                    .map_or(config.initial_profile(), String::as_str)
+                    .to_owned();
                 config.profile(&profile_name)?
             }
             read => read?,

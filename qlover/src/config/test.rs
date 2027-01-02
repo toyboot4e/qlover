@@ -11,8 +11,8 @@ use qlover_core::spelling::Spelling;
 use test_strategy::proptest;
 
 use super::{
-    CONFIG_FILE, Config, ConfigError, DEFAULT_PROFILE, DictionaryConfig, DictionarySource, Profile,
-    Setting, Setup, SpacePlacement, SystemSource,
+    CONFIG_FILE, Config, ConfigError, DEFAULT_PROFILE, DictionaryConfig, DictionarySource,
+    OLD_DEFAULT_PROFILE, Profile, Setting, Setup, SpacePlacement, SystemSource,
     app::{AppSetting, AppSettings, Appearance, Language, WindowLayout},
     expand_home,
     schema::split_line,
@@ -113,7 +113,7 @@ fn test_dictionaries_load_with_the_first_taking_precedence() {
 fn missing_dictionaries_read_as_those_of_the_system() {
     let (_dir, path) = write_config("[profiles.default]\n");
     let config = Config::load(Some(&path)).unwrap();
-    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let profile = config.profile(OLD_DEFAULT_PROFILE).unwrap();
     assert_eq!(profile.system, SystemSource("english".into()));
     assert_eq!(profile.dictionaries, None);
     assert_eq!(
@@ -142,7 +142,7 @@ fn system_folder_brings_its_keys_and_dictionaries() {
     fs::write(system_dir.join("words.json"), r#"{"KAT": "cat"}"#).unwrap();
 
     let config = Config::load(Some(&path)).unwrap();
-    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let profile = config.profile(OLD_DEFAULT_PROFILE).unwrap();
     assert_eq!(profile.system, SystemSource("mine".into()));
     let system = config.load_system(&profile).unwrap();
     assert_eq!(system.files().dir(), system_dir);
@@ -406,7 +406,7 @@ fn a_system_of_a_plugin_names_only_files_in_it(
     fs::write(&system, toml.replace(from, to)).unwrap();
 
     let config = Config::load(Some(&path)).unwrap();
-    let source = config.profile(DEFAULT_PROFILE).unwrap().system;
+    let source = config.profile(OLD_DEFAULT_PROFILE).unwrap().system;
     let read = config.find_system(&source).unwrap().read();
     prop_assert_eq!(read.is_err(), of_plugin && out);
 }
@@ -419,7 +419,7 @@ fn a_system_comes_with_its_program() {
     let toml = format!("program = \"a.wasm\"\n{toml}");
     fs::write(&system, toml).unwrap();
     let config = Config::load(Some(&path)).unwrap();
-    let load = || config.load_system(&config.profile(DEFAULT_PROFILE).unwrap());
+    let load = || config.load_system(&config.profile(OLD_DEFAULT_PROFILE).unwrap());
 
     let module = system.with_file_name("a.wasm");
     assert!(matches!(load(), Err(ConfigError::Read { path, .. }) if path == module));
@@ -645,7 +645,7 @@ fn listed_dictionaries_leave_out_unlisted_builtin_ones() {
     let (_dir, path) = write_config("[profiles.default]\ndictionaries = []\n");
     let config = Config::load(Some(&path)).unwrap();
     let dicts = config
-        .profile(DEFAULT_PROFILE)
+        .profile(OLD_DEFAULT_PROFILE)
         .unwrap()
         .load_dictionaries(&english())
         .unwrap();
@@ -664,6 +664,31 @@ fn empty_file_gives_an_empty_default_profile() {
     let config = Config::load(Some(&path)).unwrap();
     assert_eq!(config.profile_name(None), DEFAULT_PROFILE);
     assert_eq!(config.profile(DEFAULT_PROFILE).unwrap(), Profile::default());
+}
+
+#[test]
+fn a_file_of_an_earlier_version_keeps_its_default_profile() {
+    for (text, name) in [
+        ("", DEFAULT_PROFILE),
+        ("[profiles.b]\n", DEFAULT_PROFILE),
+        ("[profiles.default]\n", OLD_DEFAULT_PROFILE),
+        ("[profiles.b]\n[profiles.default]\n", OLD_DEFAULT_PROFILE),
+        ("default_profile = \"default\"\n", OLD_DEFAULT_PROFILE),
+        (
+            "[profiles.\"my profile\"]\n[profiles.default]\n",
+            DEFAULT_PROFILE,
+        ),
+        (
+            "[profiles.default]\n[profiles.\"my profile\"]\n",
+            OLD_DEFAULT_PROFILE,
+        ),
+        ("default_profile = \"b\"\n[profiles.b]\n", "b"),
+    ] {
+        let (_dir, path) = write_config(text);
+        let config = Config::load(Some(&path)).unwrap();
+        assert_eq!(config.profile_name(None), name, "{text}");
+        assert!(config.profile(name).is_ok(), "{text}");
+    }
 }
 
 #[test]
@@ -752,7 +777,7 @@ fn missing_given_file_is_an_error() {
 fn missing_dictionary_is_an_error() {
     let (_dir, path) = write_config("[profiles.default]\ndictionaries = [\"none.json\"]\n");
     let config = Config::load(Some(&path)).unwrap();
-    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let profile = config.profile(OLD_DEFAULT_PROFILE).unwrap();
     assert!(matches!(
         profile.load_dictionaries(&english()),
         Err(ConfigError::Read { .. })
@@ -764,7 +789,7 @@ fn invalid_dictionary_is_an_error() {
     let (dir, path) = write_config("[profiles.default]\ndictionaries = [\"bad.json\"]\n");
     fs::write(dir.path().join("bad.json"), "[1, 2]").unwrap();
     let config = Config::load(Some(&path)).unwrap();
-    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let profile = config.profile(OLD_DEFAULT_PROFILE).unwrap();
     assert!(matches!(
         profile.load_dictionaries(&english()),
         Err(ConfigError::Dictionary { .. })
@@ -803,7 +828,10 @@ fn save_setting_creates_the_file_and_the_profile() {
         problems: Vec::new(),
     };
     config
-        .save_setting(DEFAULT_PROFILE, Setting::ChordMode(ChordMode::AllKeysUp))
+        .save_setting(
+            OLD_DEFAULT_PROFILE,
+            Setting::ChordMode(ChordMode::AllKeysUp),
+        )
         .unwrap();
 
     let saved = fs::read_to_string(&path).unwrap();
@@ -917,7 +945,10 @@ fn load_dir_reads_its_config_file_and_resolves_paths_against_it(exists: bool) {
     prop_assert_eq!(config.dir(), dir.path());
     let expected = exists.then(|| vec![DictionarySource::File(dir.path().join("d.json")).into()]);
     prop_assert_eq!(
-        config.profile(DEFAULT_PROFILE).unwrap().dictionaries,
+        config
+            .profile(config.profile_name(None))
+            .unwrap()
+            .dictionaries,
         expected
     );
 }
@@ -1011,7 +1042,7 @@ fn word_list_in_the_system_folder_is_read_and_checked() {
     fs::write(system_dir.join("system.toml"), toml).unwrap();
     fs::write(system_dir.join("words.txt"), "gentlely 1\n").unwrap();
     let config = Config::load(Some(&path)).unwrap();
-    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let profile = config.profile(OLD_DEFAULT_PROFILE).unwrap();
     let system = config.load_system(&profile).unwrap();
     assert_eq!(system.orthography().add_suffix("gentle", "ly"), "gentlely");
 
@@ -1028,7 +1059,7 @@ fn profile_reads_the_output_settings() {
     let (_dir, path) = write_config(text);
     let profile = Config::load(Some(&path))
         .unwrap()
-        .profile(DEFAULT_PROFILE)
+        .profile(OLD_DEFAULT_PROFILE)
         .unwrap();
     assert_eq!(profile.space_placement, SpacePlacement::After);
     assert_eq!(
@@ -1055,7 +1086,7 @@ fn entries_go_to_the_first_dictionary_file() {
     );
     fs::write(dir.path().join("user.json"), "{\"KAT\": \"cat\"}").unwrap();
     let config = Config::load(Some(&path)).unwrap();
-    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let profile = config.profile(OLD_DEFAULT_PROFILE).unwrap();
     let system = english();
     let (index, user) = profile.writable_dictionary(&system).unwrap();
     assert_eq!((index, user.clone()), (1, dir.path().join("user.json")));
@@ -1081,7 +1112,7 @@ fn disabled_dictionaries_load_without_translating() {
     fs::write(dir.path().join("a.json"), "{\"KAT\": \"cat\"}").unwrap();
     fs::write(dir.path().join("b.json"), "{\"KAT\": \"Cat\"}").unwrap();
     let config = Config::load(Some(&path)).unwrap();
-    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let profile = config.profile(OLD_DEFAULT_PROFILE).unwrap();
     let system = english();
     let dicts = profile.load_dictionaries(&system).unwrap();
     assert_eq!(dicts.stack.len(), 2);
@@ -1147,11 +1178,11 @@ fn saved_dictionaries_read_back_keeping_the_paths_as_written(
 fn saving_default_dictionaries_lists_them() {
     let (_dir, path) = write_config("[profiles.default]\n");
     let mut config = Config::load(Some(&path)).unwrap();
-    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let profile = config.profile(OLD_DEFAULT_PROFILE).unwrap();
     let mut dictionaries = profile.dictionary_sources(&english());
     dictionaries[0].enabled = false;
     config
-        .save_dictionaries(DEFAULT_PROFILE, &dictionaries)
+        .save_dictionaries(OLD_DEFAULT_PROFILE, &dictionaries)
         .unwrap();
 
     let saved = fs::read_to_string(&path).unwrap();
@@ -1161,7 +1192,7 @@ fn saving_default_dictionaries_lists_them() {
     );
     let reloaded = Config::load(Some(&path)).unwrap();
     assert_eq!(
-        reloaded.profile(DEFAULT_PROFILE).unwrap().dictionaries,
+        reloaded.profile(OLD_DEFAULT_PROFILE).unwrap().dictionaries,
         Some(dictionaries)
     );
 }
@@ -1173,14 +1204,14 @@ fn reload_reads_the_edited_file_and_dictionaries() {
     let config = Config::load(Some(&path)).unwrap();
 
     fs::write(dir.path().join("a.json"), "{\"KAT\": \"kitty\"}").unwrap();
-    let setup = Setup::reload(&config, DEFAULT_PROFILE).unwrap();
+    let setup = Setup::reload(&config, OLD_DEFAULT_PROFILE).unwrap();
     assert_eq!(
         setup.dicts.get(&outline("KAT")).as_deref(),
         Some(&string("kitty"))
     );
 
     fs::write(&path, "[profiles.default]\nchord_mode = \"all-keys-up\"\n").unwrap();
-    let setup = Setup::reload(&config, DEFAULT_PROFILE).unwrap();
+    let setup = Setup::reload(&config, OLD_DEFAULT_PROFILE).unwrap();
     assert_eq!(setup.profile.chord_mode, ChordMode::AllKeysUp);
     assert_eq!(
         setup.dicts.get(&outline("KAT")).as_deref(),
@@ -1189,7 +1220,7 @@ fn reload_reads_the_edited_file_and_dictionaries() {
 
     fs::write(&path, "[profiles.default]\nchord_mode = \n").unwrap();
     assert!(matches!(
-        Setup::reload(&config, DEFAULT_PROFILE),
+        Setup::reload(&config, OLD_DEFAULT_PROFILE),
         Err(ConfigError::Parse { .. })
     ));
 }
@@ -1481,7 +1512,7 @@ fn saved_settings_read_back_and_leave_the_rest(
 fn the_default_profile_is_listed_and_can_change() {
     let (_dir, path) = write_config("[profiles.b]\n[profiles.z]\n");
     let mut config = Config::load(Some(&path)).unwrap();
-    assert_eq!(config.profile_names(), ["default", "b", "z"]);
+    assert_eq!(config.profile_names(), ["my profile", "b", "z"]);
     config.save_default_profile("z").unwrap();
     assert!(matches!(
         config.save_default_profile("none"),
@@ -1585,7 +1616,7 @@ fn a_profile_is_copied_and_removed_without_touching_the_rest() {
     config.add_profile(" a b ", Some("b")).unwrap();
     let read = Config::load(Some(&path)).unwrap();
     for config in [&config, &read] {
-        assert_eq!(config.profile_names(), ["default", "b", "z", "a b"]);
+        assert_eq!(config.profile_names(), ["my profile", "b", "z", "a b"]);
         assert_eq!(config.profile("a b").unwrap(), config.profile("b").unwrap());
     }
     let written = fs::read_to_string(&path).unwrap();
@@ -1596,7 +1627,7 @@ fn a_profile_is_copied_and_removed_without_touching_the_rest() {
         text.trim_end()
     );
 
-    for (name, from) in [(" ", "b"), ("b", "z"), ("default", "b"), ("new", "none")] {
+    for (name, from) in [(" ", "b"), ("b", "z"), ("my profile", "b"), ("new", "none")] {
         assert!(config.add_profile(name, Some(from)).is_err(), "{name:?}");
     }
     assert!(config.remove_profile("none").is_err());
@@ -1760,7 +1791,7 @@ fn a_profile_takes_no_blank_or_taken_name() {
     let text = "[profiles.b]\n[profiles.z]\n";
     let (_dir, path) = write_config(text);
     let mut config = Config::load(Some(&path)).unwrap();
-    for (name, new) in [("b", " "), ("b", "z"), ("b", "default"), ("none", "new")] {
+    for (name, new) in [("b", " "), ("b", "z"), ("b", "my profile"), ("none", "new")] {
         assert!(config.rename_profile(name, new).is_err(), "{name} {new}");
     }
     assert!(config.move_profile("none", 0).is_err());
@@ -1776,7 +1807,7 @@ fn the_default_profile_stays_first_once_it_is_written() {
         .save_setting(DEFAULT_PROFILE, Setting::StartCapitalized(true))
         .unwrap();
     for config in [&config, &Config::load(Some(&path)).unwrap()] {
-        assert_eq!(config.profile_names(), ["default", "b"]);
+        assert_eq!(config.profile_names(), ["my profile", "b"]);
     }
 }
 
@@ -1785,7 +1816,7 @@ fn profiles_grow_from_a_missing_file() {
     let dir = tempfile::tempdir().unwrap();
     let mut config = Config::load_dir(dir.path()).unwrap();
     config.add_profile("work", None).unwrap();
-    assert_eq!(config.profile_names(), ["default", "work"]);
+    assert_eq!(config.profile_names(), ["my profile", "work"]);
     config.remove_profile(DEFAULT_PROFILE).unwrap();
     let read = Config::load_dir(dir.path()).unwrap();
     assert_eq!(read.profile_names(), ["work"]);
@@ -1831,7 +1862,7 @@ fn the_first_of_several_serial_machines_counts() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("config.toml"), text).unwrap();
     let config = Config::load_dir(dir.path()).unwrap();
-    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    let profile = config.profile(OLD_DEFAULT_PROFILE).unwrap();
     assert_eq!(profile.inputs().serial, Some(Machine::TxBolt));
     let on = profile.settings().into_iter().filter(
         |setting| matches!(setting, Setting::Machine(machine, true) if machine.is_serial()),

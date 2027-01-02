@@ -1,7 +1,7 @@
 //! Names as they show.
 
 use crate::{app::App, i18n::fl};
-use qlover::config::{DEFAULT_PROFILE, SystemSource};
+use qlover::config::{OLD_DEFAULT_PROFILE, SystemSource};
 
 /// Returns the name of a choice, which tells whether it is the default.
 pub(crate) fn choice_name(name: String, is_default: bool) -> String {
@@ -23,9 +23,10 @@ pub(in crate::view) fn default_note(is_default: bool) -> String {
 
 /// Returns the name of a profile, with a note if qlover starts with it.
 pub(in crate::view) fn profile_label(app: &App, name: &str) -> String {
-    let is_default = app.session.config().profile_name(None) == name;
-    // The note would only repeat this name.
-    if is_default && name != DEFAULT_PROFILE {
+    let config = app.session.config();
+    let is_default = config.profile_name(None) == name;
+    // The note would only repeat the name, or tell nothing without others.
+    if is_default && name != OLD_DEFAULT_PROFILE && config.profile_names().len() > 1 {
         fl!("choice-default", name = name)
     } else {
         name.to_owned()

@@ -582,7 +582,7 @@
       "description": "Settings of the application."
     },
     "default_profile": {
-      "description": "Profile used when none is given, `default` if left out.",
+      "description": "Profile used when none is given. `my profile` if left out, or `default` if the file has that.",
       "type": "string"
     },
     "keymap": {

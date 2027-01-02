@@ -76,6 +76,8 @@ check_updates = true # or false, to not look for new versions, which only the do
 
 The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) or [Taplo](https://github.com/tamasfe/taplo), which then complete and check the fields. Qlover writes it into a new file. A tag in place of `main` picks the fields of that version.
 
+Without `default_profile`, Qlover starts with the profile `my profile`, or with `default` if the file has that, as earlier versions named it.
+
 Every Plover HID keyboard is read, so there is nothing to set for one. See [platforms.md](platforms.md#machines) for the others.
 
 A serial port is read as one protocol, so only one of `gemini_pr`, `tx_bolt`, `passport`, `procat` and `stentura` is on at a time. Turning one on in the GUI or the TUI turns off the others. If the file has several, the first of them in this order counts.

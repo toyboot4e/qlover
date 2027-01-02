@@ -7,7 +7,7 @@ use jiff::civil::Time;
 use qlover::{
     EntryField,
     config::{
-        DEFAULT_PLUGIN, DEFAULT_PROFILE, DictionaryConfig, Setting, SystemSource, shorten_home,
+        DEFAULT_PLUGIN, DictionaryConfig, OLD_DEFAULT_PROFILE, Setting, SystemSource, shorten_home,
     },
     input::{self, DeviceRow, DeviceState, Health},
     model::{
@@ -1249,13 +1249,14 @@ fn window_content(app: &App, window: &Window) -> Content {
         Window::Profiles { selected } => {
             let config = app.session.config();
             let default = config.profile_name(None);
+            let is_only = config.profile_names().len() == 1;
             let line = |(i, name): (usize, &str)| {
                 let current = name == app.session.profile_name();
                 let line = Line::from(vec![
                     if current { "● ".green() } else { "  ".into() },
                     name.to_owned().into(),
-                    // The note would only repeat this name.
-                    if name == default && name != DEFAULT_PROFILE {
+                    // The note would only repeat the name, or tell nothing without others.
+                    if name == default && name != OLD_DEFAULT_PROFILE && !is_only {
                         "  (default)".dim()
                     } else {
                         "".into()
