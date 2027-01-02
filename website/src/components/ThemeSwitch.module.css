@@ -5,7 +5,7 @@
   margin: 0;
   padding: 2px;
 
-  &[hidden] {
+  @media (scripting: none) {
     display: none;
   }
 
@@ -31,7 +31,10 @@
       background: var(--active-bg);
     }
 
-    &[aria-pressed="true"] {
+    /* By the root, which tells the theme before `public/theme.js` marks the buttons. */
+    :root:not([data-theme]) &[data-theme-choice="system"],
+    :root[data-theme="light"] &[data-theme-choice="light"],
+    :root[data-theme="dark"] &[data-theme-choice="dark"] {
       background: var(--bg);
       color: var(--accent);
     }

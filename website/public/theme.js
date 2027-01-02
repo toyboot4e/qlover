@@ -1,12 +1,16 @@
 // Loaded before the body, so that the page is not drawn in the wrong theme first.
 const root = document.documentElement;
 const key = "theme";
+// The color of the page before its stylesheet is there.
+const scheme = document.querySelector('meta[name="color-scheme"]');
 
 function apply(theme) {
   if (theme === "light" || theme === "dark") {
     root.dataset.theme = theme;
+    scheme.content = theme;
   } else {
     delete root.dataset.theme;
+    scheme.content = "light dark";
   }
 }
 
@@ -28,5 +32,4 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
   mark();
-  document.querySelector("#theme").hidden = false;
 });

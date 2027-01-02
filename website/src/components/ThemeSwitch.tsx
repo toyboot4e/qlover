@@ -19,10 +19,10 @@ const themes = [
   },
 ] as const;
 
-/** Chooses the theme of the page. `public/theme.js` shows it, as it does nothing without that. */
+/** Chooses the theme of the page. It does nothing without `public/theme.js`. */
 export function ThemeSwitch(): ReactElement {
   return (
-    <fieldset id="theme" className={styles.themes} aria-label="Theme" hidden={true}>
+    <fieldset className={styles.themes} aria-label="Theme">
       {themes.map(({ name, label, icon }) => (
         <button
           key={name}

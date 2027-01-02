@@ -48,6 +48,20 @@
   color-scheme: dark;
 }
 
+/* Fades from page to page, below a header that stays. */
+@media (prefers-reduced-motion: no-preference) {
+  /* biome-ignore lint/suspicious/useBaseline: browsers without it only switch at once */
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 0.12s;
+}
+
 html {
   /* Only vertical, as a swipe to the side goes back in the history. */
   /* biome-ignore lint/suspicious/useBaseline: browsers without it only bounce */
