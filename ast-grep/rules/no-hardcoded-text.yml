@@ -1,0 +1,64 @@
+id: no-hardcoded-text
+language: rust
+severity: error
+message: Text of the window goes in the Fluent files of `qlover-gui/i18n/`.
+note: Add a message to each language and show it with `fl!`. For a string that no user reads, add `// ast-grep-ignore` above it.
+files:
+  - qlover-gui/src/app.rs
+  - qlover-gui/src/app/update.rs
+  - qlover-gui/src/tray.rs
+  - qlover-gui/src/tray/*.rs
+  - qlover-gui/src/view.rs
+  - qlover-gui/src/view/**
+ignores:
+  - "**/test.rs"
+  - "**/test/**"
+rule:
+  kind: string_literal
+  # A word with a capital letter, or several words.
+  regex: '^"([^"]*[\s}])?[A-Z][a-z]|[A-Za-z][,:]? [{A-Za-z]|} [A-Za-z]'
+  not:
+    any:
+      - inside:
+          kind: attribute_item
+          stopBy: end
+      - inside:
+          stopBy: end
+          kind: macro_invocation
+          has:
+            field: macro
+            regex: '^(fl|assert|assert_eq|debug_assert|panic|unreachable|log::\w+)$'
+      # Names that egui tells widgets apart by, and reasons for developers.
+      - inside:
+          stopBy: end
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              regex: '(^|::|\.)(unique|with|id_salt|from_id_salt|push_id|expect|request_discard|debug_struct)$'
+      - nthChild: 2
+        inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              regex: '^(confirm|framed_field|drop_down)$'
+      - nthChild: 2
+        inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              regex: '^LongText::new$'
+      - inside:
+          kind: tuple_expression
+          inside:
+            kind: arguments
+            inside:
+              kind: call_expression
+              has:
+                field: function
+                regex: '^LongText::new$'

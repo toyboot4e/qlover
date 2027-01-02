@@ -5,7 +5,7 @@ use qlover::{
     cli::Args,
     config::{
         Profile, Setting, SpacePlacement,
-        app::{AppSetting, Appearance, WindowLayout},
+        app::{AppSetting, Appearance, Language, WindowLayout},
         portable::{self, PORTABLE_DIR},
         shorten_home,
     },
@@ -21,17 +21,16 @@ use super::{
     profiles::draw_profiles,
     update::draw_update_settings,
     widgets::{
-        ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card_title,
-        card_with_margin, check_row, choice_name, choice_row, counted, draw_card_line,
-        draw_field_row, draw_group, draw_items, draw_link, draw_section, draw_tab_row, drop_down,
-        focus_field, focus_stroke, is_macos, join_card_tab, light_row, palette, set_label,
-        split_row, tab_name,
+        ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, card_title, card_with_margin,
+        check_row, choice_name, choice_row, draw_card_line, draw_field_row, draw_group, draw_items,
+        draw_link, draw_section, draw_tab_row, drop_down, focus_field, focus_stroke, is_macos,
+        join_card_tab, light_row, palette, set_label, split_row, tab_name,
     },
 };
-use crate::app::{App, SettingsPage};
-
-/// Note beside the heading of settings that do nothing for Gemini PR, which names the others.
-pub(crate) const NOT_FOR_GEMINI_PR: &str = "Plover HID and ordinary keyboards only";
+use crate::{
+    app::{App, SettingsPage},
+    i18n::{fl, names},
+};
 
 /// Size of the icon of Qlover.
 const ICON: f32 = 48.0;
@@ -168,12 +167,13 @@ fn draw_section_names(app: &mut App, ui: &mut Ui) -> &'static str {
     let mut sections = settings.iter().map(Setting::section).collect::<Vec<_>>();
     sections.dedup();
     // The system brings dictionaries, so they come after it.
+    // ast-grep-ignore
     let system = sections.iter().position(|section| *section == "System");
     sections.insert(system.map_or(sections.len(), |at| at + 1), DICTIONARIES);
     let shown = app.settings_section.unwrap_or(sections[0]);
     draw_tab_row(ui, 0.0, sections.len(), |ui| {
         for section in sections {
-            if tab_name(ui, section == shown, false, section).clicked() {
+            if tab_name(ui, section == shown, false, names::section(section)).clicked() {
                 app.settings_section = Some(section);
             }
         }
@@ -182,33 +182,35 @@ fn draw_section_names(app: &mut App, ui: &mut Ui) -> &'static str {
 }
 
 /// Returns the heading above a setting, if it is the first of a group.
-fn group_title(setting: &Setting) -> Option<&'static str> {
+fn group_title(setting: &Setting) -> Option<String> {
     match setting {
         Setting::System(_) | Setting::ChordMode(_) | Setting::SpacePlacement(_) => {
-            Some(setting.label())
+            Some(names::setting(setting))
         }
-        Setting::DoubleTapRepeat(_) => Some("Repeat"),
-        Setting::StartCapitalized(_) => Some("First word"),
-        Setting::UndoLevels(_) => Some("Typing"),
+        Setting::DoubleTapRepeat(_) => Some(fl!("group-repeat")),
+        Setting::StartCapitalized(_) => Some(fl!("group-first-word")),
+        Setting::UndoLevels(_) => Some(fl!("group-typing")),
         _ => None,
     }
 }
 
 /// Section of a profile with its dictionaries, which are no [`Setting`].
-const DICTIONARIES: &str = "Dictionaries";
+const DICTIONARIES: &str = "Dictionaries"; // ast-grep-ignore
 
 /// Draws how many dictionaries the profile in use has, and the button that shows them in their tab.
 fn draw_dictionary_summary(app: &mut App, ui: &mut Ui) {
     let dictionaries = app.session.dictionaries();
-    let mut summary = counted(dictionaries.len(), "dictionar", "y", "ies");
+    let count = dictionaries.len();
     let off = dictionaries.iter().filter(|d| !d.enabled).count();
-    if off > 0 {
-        summary = format!("{summary}, {off} off");
-    }
+    let summary = if off > 0 {
+        fl!("dictionaries-count-off", count = count, off = off)
+    } else {
+        fl!("dictionaries-count", count = count)
+    };
     ui.horizontal(|ui| {
         ui.label(summary);
-        let edit = ui.button("Edit dictionaries");
-        if edit.on_hover_text("Show them in their tab").clicked() {
+        let edit = ui.button(fl!("dictionaries-edit"));
+        if edit.on_hover_text(fl!("dictionaries-edit-hint")).clicked() {
             app.show_dictionaries();
         }
     });
@@ -229,8 +231,8 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
     for setting in settings {
         if let Some(title) = group_title(&setting) {
             // The user reads it before trying them, unlike a note below them.
-            let note = setting.note().map_or("", |_| NOT_FOR_GEMINI_PR);
-            draw_group(ui, title, note);
+            let note = setting.note().map(|_| fl!("setting-not-for-gemini-pr"));
+            draw_group(ui, &title, &note.unwrap_or_default());
         }
         ui.horizontal(|ui| {
             let is_number = matches!(
@@ -250,20 +252,21 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
 }
 
 /// Draws a setting of the application with its few choices by their names.
-fn draw_app_choice(
+fn draw_app_choice<const N: usize>(
     app: &mut App,
     ui: &mut Ui,
     current: AppSetting,
-    choices: [(&str, AppSetting); 3],
+    choices: [(String, AppSetting); N],
 ) {
-    draw_group(ui, current.label(), "");
+    draw_group(ui, &names::app_setting(current), "");
     let defaults = [
+        AppSetting::Language(Language::default()),
         AppSetting::Appearance(Appearance::default()),
         AppSetting::Layout(WindowLayout::default()),
     ];
     for (name, choice) in choices {
         let is_current = choice == current;
-        let name = choice_name(capitalized(name), defaults.contains(&choice));
+        let name = choice_name(name, defaults.contains(&choice));
         let row = match choice {
             AppSetting::Layout(layout) => layout_row(ui, is_current, &name, layout),
             _ => choice_row(ui, is_current, name),
@@ -279,20 +282,22 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     let settings = app.session.config().app();
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
     ui.spacing_mut().interact_size.y = ROW;
-    let appearances = Appearance::ALL.map(|a| (a.name(), AppSetting::Appearance(a)));
+    let languages = Language::ALL.map(|l| (l.label().to_owned(), AppSetting::Language(l)));
+    draw_app_choice(app, ui, AppSetting::Language(settings.language), languages);
+    let appearances = Appearance::ALL.map(|a| (names::appearance(a), AppSetting::Appearance(a)));
     draw_app_choice(
         app,
         ui,
         AppSetting::Appearance(settings.appearance),
         appearances,
     );
-    let layouts = WindowLayout::ALL.map(|l| (l.name(), AppSetting::Layout(l)));
+    let layouts = WindowLayout::ALL.map(|l| (names::layout(l), AppSetting::Layout(l)));
     draw_app_choice(app, ui, AppSetting::Layout(settings.layout), layouts);
     let keep_running = (
         AppSetting::KeepRunning as fn(bool) -> _,
         settings.keep_running,
     );
-    draw_group(ui, "Window", "");
+    draw_group(ui, &fl!("app-window"), "");
     for (setting, mut on) in [
         (
             AppSetting::AlwaysOnTop as fn(bool) -> _,
@@ -303,16 +308,16 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     .into_iter()
     .chain(app.has_tray.then_some(keep_running))
     {
-        let label = setting(on).label();
-        let mut check = check_row(ui, &mut on, label);
+        let label = names::app_setting(setting(on));
+        let mut check = check_row(ui, &mut on, &label);
         if matches!(setting(on), AppSetting::KeepRunning(_)) {
             check = check.on_hover_ui(|ui| {
                 ui.horizontal(|ui| {
                     draw_icon(ui, ICON);
                     ui.label(if is_macos(ui.ctx()) {
-                        "Look for this icon in the menu bar, at the top right of the screen"
+                        fl!("app-keep-running-menu-bar")
                     } else {
-                        "Look for this icon in the system tray, beside the clock"
+                        fl!("app-keep-running-tray")
                     });
                 });
             });
@@ -322,46 +327,44 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
         }
     }
     if let Some((_, mut on)) = app.startup
-        && check_row(ui, &mut on, "Start at login").changed()
+        && check_row(ui, &mut on, &fl!("app-start-at-login")).changed()
     {
         app.start_at_login(on);
     }
     draw_update_settings(app, ui);
     ui.spacing_mut().item_spacing.y = gap;
-    draw_section(ui, "Configuration folder");
+    draw_section(ui, &fl!("config-folder"));
     let dir = shorten_home(app.session.config().dir());
     ui.horizontal(|ui| {
         let buttons = |ui: &mut Ui| {
-            let open = ActionButton::new("Open folder").hint("Show it in the file manager");
+            let open = ActionButton::new(fl!("folder-open")).hint(fl!("folder-open-hint"));
             if open.clicked(ui) {
                 app.show_config_dir();
             }
-            let reload = ActionButton::new("Reload")
-                .label("Reload the configuration")
-                .hint("Read the configuration and the dictionaries again");
+            let reload = ActionButton::new(fl!("config-reload"))
+                .label(fl!("config-reload-label"))
+                .hint(fl!("config-reload-hint"));
             if reload.clicked(ui) {
                 app.reload_config();
             }
         };
         split_row(ui, buttons, |ui| {
-            ui.label("In use");
+            ui.label(fl!("config-in-use"));
             LongText::new(ui, "configuration folder", RichText::new(dir).weak()).show(ui);
         });
     });
     if portable::has(app.session.config()) {
-        ui.weak(format!(
-            "Portable: settings are kept next to Qlover in {PORTABLE_DIR}/"
-        ));
+        ui.weak(fl!("config-portable", folder = PORTABLE_DIR));
     }
     let named = !app.config_dir.trim().is_empty();
     let mut chooses = false;
-    let edit = TextEdit::singleline(&mut app.config_dir).hint_text("Other folder path");
-    let asked = draw_field_row(ui, "Path of the configuration folder", edit, |ui| {
-        chooses = ActionButton::new("Choose…")
-            .hint("Pick another folder to use")
+    let edit = TextEdit::singleline(&mut app.config_dir).hint_text(fl!("config-other"));
+    let asked = draw_field_row(ui, &fl!("config-path"), edit, |ui| {
+        chooses = ActionButton::new(fl!("config-choose"))
+            .hint(fl!("config-choose-hint"))
             .clicked(ui);
-        ActionButton::new("Load")
-            .enabled(named, "Enter a path first")
+        ActionButton::new(fl!("config-load"))
+            .enabled(named, fl!("config-path-first"))
             .clicked(ui)
     });
     if chooses {
@@ -375,6 +378,7 @@ fn draw_app_settings(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         draw_icon(ui, ICON);
         ui.weak(Args::TITLE);
+        // ast-grep-ignore
         draw_link(ui, "GitHub", REPOSITORY);
     });
 }
@@ -392,7 +396,7 @@ pub(super) fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
             ui.vertical(|ui| draw_devices(app, ui));
         }
         Setting::KeyboardLayout(ref layout) => {
-            draw_list(app, ui, &setting, setting.label().into(), || {
+            draw_list(app, ui, &setting, names::setting(&setting).into(), || {
                 let layouts = Setting::keyboard_layouts(layout.as_deref());
                 layouts.into_iter().map(Setting::KeyboardLayout).collect()
             })
@@ -425,12 +429,12 @@ pub(super) fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
 /// Draws where the log of strokes and translations is.
 fn draw_log_path(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
-        let open = ActionButton::new("Open folder").hint("Show it in the file manager");
+        let open = ActionButton::new(fl!("folder-open")).hint(fl!("folder-open-hint"));
         let ((), opens) = split_row(
             ui,
             |ui| open.clicked(ui),
             |ui| {
-                ui.label("Log file");
+                ui.label(fl!("log-file"));
                 let path = shorten_home(&app.session.log_path());
                 LongText::new(ui, "log file", RichText::new(path).weak()).show(ui);
             },
@@ -441,23 +445,13 @@ fn draw_log_path(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Returns the value of a setting as it shows, which starts with a capital letter unless it is a
-/// name.
-pub(crate) fn value_label(value: &Setting) -> String {
-    match value {
-        Setting::System(_) | Setting::KeyboardLayout(Some(_)) => value.to_string(),
-        Setting::ChordMode(ChordMode::Arpeggiate) => "Arpeggiate (ordinary keyboards)".to_owned(),
-        _ => capitalized(&value.to_string()),
-    }
-}
-
 /// Draws the values that a setting can take, each in a row.
 fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting]) {
     ui.vertical(|ui| {
         let defaults = Profile::default().settings();
         for value in choices {
             let selected = *value == setting;
-            let name = choice_name(value_label(value), defaults.contains(value));
+            let name = choice_name(names::value(value), defaults.contains(value));
             let is_system = matches!(value, Setting::System(_));
             let problem = app
                 .session
@@ -475,7 +469,7 @@ fn draw_choices(app: &mut App, ui: &mut Ui, setting: Setting, choices: &[Setting
                 None => choice_row(ui, selected, name),
             };
             if let Setting::ChordMode(mode) = value {
-                choice = choice.on_hover_text(chord_mode_hint(*mode));
+                choice = choice.on_hover_text(names::chord_mode_hint(*mode));
             }
             if choice.clicked() && !selected {
                 app.set(value.clone());
@@ -490,23 +484,23 @@ pub(super) fn draw_board_list(app: &mut App, ui: &mut Ui, shape: BoardShape) -> 
     let setting = Setting::Board(shape);
     let has_room = ui.available_width() >= FULL_TITLE;
     let title = if has_room {
-        setting.label()
+        names::setting(&setting)
     } else {
-        "Keyboard"
+        fl!("setting-board-short")
     };
-    ui.label(card_title(ui, title));
+    ui.label(card_title(ui, &title));
     let (mut picked, mut pointed) = (shape, None);
-    let list = drop_down(ui, setting.key(), value_label(&setting), |ui| {
+    let list = drop_down(ui, setting.key(), names::value(&setting), |ui| {
         draw_items(ui, |ui, items| {
             for choice in BoardShape::ALL {
-                if items.draw(ui, choice == shape, value_label(&Setting::Board(choice))) {
+                if items.draw(ui, choice == shape, names::value(&Setting::Board(choice))) {
                     picked = choice;
                 }
             }
             pointed = items.hovered.or(items.focused);
         });
     });
-    set_label(ui, &list, setting.label());
+    set_label(ui, &list, &names::setting(&setting));
     if picked != shape {
         app.set(Setting::Board(picked));
         return None;
@@ -528,10 +522,10 @@ fn draw_list(
 ) {
     let label = ui.label(label);
     let mut picked = setting.clone();
-    drop_down(ui, setting.key(), value_label(setting), |ui| {
+    drop_down(ui, setting.key(), names::value(setting), |ui| {
         draw_items(ui, |ui, items| {
             for choice in choices() {
-                if items.draw(ui, choice == *setting, value_label(&choice)) {
+                if items.draw(ui, choice == *setting, names::value(&choice)) {
                     picked = choice;
                 }
             }
@@ -551,17 +545,8 @@ fn draw_switch(
     mut on: bool,
     make: impl Fn(bool) -> Setting,
 ) {
-    if check_row(ui, &mut on, setting.label()).changed() {
+    if check_row(ui, &mut on, &names::setting(&setting)).changed() {
         app.set(make(on));
-    }
-}
-
-/// Returns when a stroke ends in a chord mode.
-pub(crate) fn chord_mode_hint(mode: ChordMode) -> &'static str {
-    match mode {
-        ChordMode::FirstUp => "The stroke ends as soon as you release any key",
-        ChordMode::AllKeysUp => "The stroke ends once you release all keys",
-        ChordMode::Arpeggiate => "Press keys one by one, and space to end the stroke",
     }
 }
 
@@ -579,7 +564,7 @@ fn draw_number<N: egui::emath::Numeric>(
         .data(|d| d.get_temp::<f64>(id))
         .map_or(saved, N::from_f64);
     let row = light_row(ui, id.with("row"));
-    let label = ui.add(egui::Label::new(setting.label()).selectable(false));
+    let label = ui.add(egui::Label::new(names::setting(&setting)).selectable(false));
     let field = ui.scope(|ui| {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = ui.visuals().text_edit_bg_color();
         let number = egui::DragValue::new(&mut n).range(N::MIN..=N::from_f64(100_000.0));
@@ -589,8 +574,12 @@ fn draw_number<N: egui::emath::Numeric>(
     let default = Profile::default().settings();
     let default = default.into_iter().find(|s| s.key() == setting.key());
     if let Some(default) = default.filter(|default| *default != setting) {
-        let reset = ui.button(format!("Reset to {}", value_label(&default)));
-        set_label(ui, &reset, &format!("Reset {}", setting.label()));
+        let reset = ui.button(fl!("setting-reset", value = names::value(&default)));
+        set_label(
+            ui,
+            &reset,
+            &fl!("setting-reset-label", setting = names::setting(&setting)),
+        );
         if reset.clicked() {
             ui.data_mut(|d| d.remove_temp::<f64>(id));
             app.set(default);

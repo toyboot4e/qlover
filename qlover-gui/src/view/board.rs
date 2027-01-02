@@ -17,7 +17,7 @@ use super::{
         from_right, palette, short_system,
     },
 };
-use crate::app::App;
+use crate::{app::App, i18n::fl};
 
 /// Seconds that a key takes to light up or go dark.
 const KEY_FADE: f32 = 0.08;
@@ -120,10 +120,11 @@ fn draw_system_name(app: &App, ui: &mut Ui) {
     }
     let system = app.session.system_name();
     let name = short_system(system);
-    let hint = format!("System of the profile: {system}");
+    let hint = fl!("board-system", system = system.to_string());
     let (name, hint) = match app.session.system_problem() {
         Some((status, why)) => (
-            RichText::new(format!("{name} ({status})")).color(palette(ui).bad),
+            RichText::new(fl!("board-system-problem", system = name, status = status))
+                .color(palette(ui).bad),
             format!("{hint}\n{why}"),
         ),
         None => (RichText::new(name).weak(), hint),
@@ -137,7 +138,7 @@ fn draw_system_name(app: &App, ui: &mut Ui) {
 /// Draws the last stroke with its translation in the center.
 fn draw_last_stroke(app: &App, ui: &mut Ui) {
     let Some((stroke, translation)) = &app.last_stroke else {
-        ui.weak("Stroke something");
+        ui.weak(fl!("board-empty"));
         return;
     };
     let mut text = LayoutJob::default();
@@ -179,7 +180,7 @@ fn draw_suggestion(ui: &mut Ui, index: usize, suggestion: &Suggestion, height: f
         }
         .show(ui);
         if suggestion.outlines.is_empty() {
-            ui.add(egui::Label::new(RichText::new("No outlines").weak()).truncate());
+            ui.add(egui::Label::new(RichText::new(fl!("suggestion-none")).weak()).truncate());
         } else {
             LongText::new(ui, ("outlines", id), outlines).show(ui);
         }
@@ -216,9 +217,9 @@ fn draw_suggestion_list(
 
 /// Draws the outlines of the last words.
 fn draw_suggestions(app: &App, ui: &mut Ui) {
-    draw_section(ui, "Suggestions");
-    let hint = "Outlines of your last words show here";
+    draw_section(ui, &fl!("suggestions-title"));
+    let hint = fl!("suggestions-empty");
     let row = ui.text_style_height(&egui::TextStyle::Body);
     let height = SUGGESTION_ROWS * (row + SUGGESTION_GAP) - SUGGESTION_GAP;
-    draw_suggestion_list(ui, "suggestions", &app.suggestions, hint, height);
+    draw_suggestion_list(ui, "suggestions", &app.suggestions, &hint, height);
 }

@@ -15,14 +15,14 @@ use qlover::config::{
 
 use super::icon::{draw_check, draw_icon};
 use super::widgets::{
-    ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, capitalized, card, card_title, choice_row,
+    ActionButton, CARD_MARGIN, DENSE_GAP, LongText, ROW, card, card_title, choice_row,
     collapsing_row, confirm, draw_error, draw_field_row, draw_group, draw_link, draw_section,
     draw_section_line, fill_row, from_right, palette, section_title, split_row,
 };
-use crate::app::{App, InstallFailure, Installed, SourceChange};
-
-/// Why the buttons of the plugins are disabled while one is installed or updated.
-const BUSY_WITH_PLUGINS: &str = "Busy with a plugin";
+use crate::{
+    app::{App, InstallFailure, Installed, SourceChange},
+    i18n::{fl, names},
+};
 
 /// Size of the icon beside the title of the welcome.
 const WELCOME_ICON: f32 = 32.0;
@@ -44,11 +44,17 @@ fn draw_failure(ui: &mut Ui, failure: &InstallFailure) {
     if matches!(error, CommandError::NoGit) {
         draw_git_advice(ui);
     } else {
-        let what = match source {
-            Some(source) => format!("{source} not"),
-            None => "Not".to_owned(),
+        let (done, error) = (names::done(done), format!("{error:#}"));
+        let failure = match source {
+            Some(source) => fl!(
+                "plugin-failed-source",
+                what = source.as_str(),
+                done = done,
+                error = error
+            ),
+            None => fl!("plugin-failed", done = done, error = error),
         };
-        draw_error(ui, &format!("{what} {done}: {error:#}"));
+        draw_error(ui, &failure);
     }
 }
 
@@ -56,12 +62,16 @@ fn draw_failure(ui: &mut Ui, failure: &InstallFailure) {
 fn draw_installed(ui: &mut Ui, installed: &Installed) {
     let Installed { name, done, .. } = installed;
     if installed.plugin.is_none() {
-        let what = capitalized(done);
-        ui.colored_label(palette(ui).good, format!("{what} {name}"));
+        ui.colored_label(palette(ui).good, names::plugin_done(done, name));
     }
     if let Some(problem) = &installed.problem {
         let problem = if installed.plugin.is_some() {
-            format!("{name} {done}, but the plugins do not load: {problem}")
+            fl!(
+                "plugin-reload-failed",
+                name = name.as_str(),
+                done = names::done(done),
+                problem = problem.as_str()
+            )
         } else {
             problem.clone()
         };
@@ -71,23 +81,23 @@ fn draw_installed(ui: &mut Ui, installed: &Installed) {
 
 /// Draws how to get `git`, which installing and updating plugins needs.
 fn draw_git_advice(ui: &mut Ui) {
-    ui.colored_label(palette(ui).bad, "This needs git, which is missing.");
+    ui.colored_label(palette(ui).bad, fl!("plugin-git-missing"));
     ui.horizontal_wrapped(|ui| match ui.ctx().os() {
         egui::os::OperatingSystem::Mac => {
             let command = "xcode-select --install";
-            ui.label("Run this in a terminal, then try again:");
+            ui.label(fl!("plugin-git-command"));
             ui.monospace(command);
-            if ui.button("Copy command").clicked() {
+            if ui.button(fl!("permission-copy")).clicked() {
                 ui.ctx().copy_text(command.to_owned());
             }
         }
         egui::os::OperatingSystem::Windows => {
-            ui.label("Get it here, then start Qlover again:");
+            ui.label(fl!("plugin-git-download"));
             let page = "https://git-scm.com/downloads/win";
             draw_link(ui, page, page);
         }
         _ => {
-            ui.label("Install the package git of your system, then try again.");
+            ui.label(fl!("plugin-git-package"));
         }
     });
 }
@@ -97,24 +107,21 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
             draw_icon(ui, WELCOME_ICON);
-            ui.label(card_title(ui, "Welcome to Qlover!"));
+            ui.label(card_title(ui, &fl!("welcome-title")));
             let dismiss =
-                ActionButton::new("Dismiss").hint("Settings > Plugins can install it later");
+                ActionButton::new(fl!("welcome-dismiss")).hint(fl!("welcome-dismiss-hint"));
             if from_right(ui, |ui| dismiss.clicked(ui)) {
                 app.dismiss_welcome();
             }
         });
-        ui.label(format!(
-            "It needs a steno system to translate strokes. {DEFAULT_PLUGIN} has some to get \
-             started."
-        ));
+        ui.label(fl!("welcome-text", plugin = DEFAULT_PLUGIN));
         draw_portable_choice(app, ui);
         ui.horizontal_wrapped(|ui| {
             let installing = app.is_installing();
             let text = if installing {
-                "Installing…"
+                fl!("plugin-installing")
             } else {
-                "Install"
+                fl!("plugin-install")
             };
             if ui
                 .add_enabled(!installing, egui::Button::new(text))
@@ -124,7 +131,7 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
                 app.install_plugin();
             }
             let source = DEFAULT_PLUGIN_URL.trim_start_matches("https://");
-            ui.weak(format!("from {source}"));
+            ui.weak(fl!("welcome-source", source = source));
         });
         // The settings tell of a source.
         let failure = app.install_error.as_ref();
@@ -139,21 +146,17 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
 fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
     let other = app.other_place();
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, DENSE_GAP);
-    draw_group(ui, &format!("Install {DEFAULT_PLUGIN}"), "");
+    draw_group(ui, &fl!("welcome-place", plugin = DEFAULT_PLUGIN), "");
     let enabled = !app.is_installing();
     ui.add_enabled_ui(enabled, |ui| {
         ui.spacing_mut().interact_size.y = ROW;
-        let in_portable = format!(
-            "In {PORTABLE_DIR} beside the program, to carry them together. Your settings are kept \
-             there too."
-        );
         for (choice, text, hint) in [
+            (false, fl!("welcome-user"), fl!("welcome-user-hint")),
             (
-                false,
-                "In my user folder",
-                "Each user of the computer has their own. Your settings are kept there too.",
+                true,
+                fl!("welcome-portable"),
+                fl!("welcome-portable-hint", folder = PORTABLE_DIR),
             ),
-            (true, "Next to Qlover (portable)", in_portable.as_str()),
         ] {
             ui.scope(|ui| {
                 let is_other = choice == other.portable;
@@ -166,11 +169,13 @@ fn draw_portable_choice(app: &mut App, ui: &mut Ui) {
                 }
                 let folders = (app.portable_folders)(choice);
                 let folders = folders.iter().map(|dir| shorten_home(dir));
-                let folders = folders.collect::<Vec<_>>().join(" and ");
-                let note = other.note.filter(|_| is_other).map(str::to_owned);
+                let folders = folders.reduce(|first, second| {
+                    fl!("welcome-folders-and", first = first, second = second)
+                });
+                let note = other.note.filter(|_| is_other).map(names::place_note);
                 // A row is as tall as a button otherwise.
                 ui.spacing_mut().interact_size.y = 0.0;
-                for (i, line) in [folders].into_iter().chain(note).enumerate() {
+                for (i, line) in folders.into_iter().chain(note).enumerate() {
                     ui.horizontal(|ui| {
                         let spacing = ui.spacing();
                         let indent = CARD_MARGIN + spacing.icon_width + spacing.icon_spacing;
@@ -197,16 +202,16 @@ pub(super) fn draw_welcome_end(app: &mut App, ui: &mut Ui) {
             if installed.problem.is_none() {
                 draw_check(ui, INSTALLED_CHECK);
             }
-            let title = format!("{} is installed", installed.name);
+            let title = fl!("welcome-done", plugin = installed.name.as_str());
             ui.label(card_title(ui, &title).color(palette(ui).good));
-            if from_right(ui, |ui| ui.button("Close").clicked()) {
+            if from_right(ui, |ui| ui.button(fl!("welcome-close")).clicked()) {
                 app.installed = None;
             }
         });
         match &installed.problem {
             Some(problem) => draw_error(ui, problem),
             None => {
-                ui.label("Qlover is ready for your strokes. The settings have the other systems.");
+                ui.label(fl!("welcome-done-text"));
             }
         }
     });
@@ -350,24 +355,22 @@ fn draw_plugin_row<'a>(
                 return;
             }
             let button =
-                |text: &str| ActionButton::new(text).enabled(!installing, BUSY_WITH_PLUGINS);
-            let uninstall = button("×")
-                .label(format!("Uninstall {}", folder_name(plugin)))
-                .hint("Uninstall…");
+                |text: String| ActionButton::new(text).enabled(!installing, fl!("plugins-busy"));
+            let uninstall = button("×".to_owned())
+                .label(fl!("plugin-uninstall-label", name = folder_name(plugin)))
+                .hint(fl!("plugin-uninstall"));
             if uninstall.clicked(ui) {
                 action = Some(PluginsAction::Uninstall(plugin));
             }
             if !plugin.join(".git").exists() {
                 return;
             }
-            let reinstall = button("Reinstall…").hint("Replaces it with a new copy");
+            let reinstall = button(fl!("plugin-reinstall")).hint(fl!("plugin-reinstall-hint"));
             if reinstall.clicked(ui) {
                 action = Some(PluginsAction::Reinstall(plugin));
             }
-            let update = button("Update").hint(format!(
-                "Runs `qlover plugin update {}` to update this plugin",
-                folder_name(plugin)
-            ));
+            let update = button(fl!("plugin-update"))
+                .hint(fl!("plugin-update-hint", name = folder_name(plugin)));
             if update.clicked(ui) {
                 action = Some(PluginsAction::Update(Some(plugin)));
             }
@@ -389,7 +392,8 @@ fn draw_plugin_row<'a>(
         });
     });
     let dir = shorten_home(plugin);
-    row.response.on_hover_text(format!("Loaded from {dir}"));
+    row.response
+        .on_hover_text(fl!("plugin-loaded-from", folder = dir));
     action
 }
 
@@ -416,7 +420,7 @@ fn draw_sources<'a>(
         0 => None,
         1..=OPEN_SOURCES => ui.indent(("sources", plugin.dir()), draw).inner,
         _ => {
-            let title = format!("{count} optional, {fetched} downloaded");
+            let title = fl!("plugin-sources", count = count, fetched = fetched);
             collapsing_row(ui, ("sources", plugin.dir()), title, draw).flatten()
         }
     };
@@ -426,6 +430,7 @@ fn draw_sources<'a>(
         .filter(|installed| is_here(&installed.plugin));
     let failure = list.failure.filter(|failure| is_here(&failure.plugin));
     if installed.is_some() || failure.is_some() {
+        // ast-grep-ignore
         ui.indent(("source notice", plugin.dir()), |ui| {
             if let Some(installed) = installed {
                 draw_installed(ui, installed);
@@ -460,23 +465,23 @@ fn draw_source<'a>(
         let check = ui
             .add_enabled(enabled, egui::Checkbox::new(&mut on, source.name))
             .on_hover_text(if on {
-                "Remove its files"
+                fl!("plugin-source-remove")
             } else {
-                "Download it"
+                fl!("plugin-source-fetch")
             })
             .on_disabled_hover_text(if is_of_user {
-                BUSY_WITH_PLUGINS
+                fl!("plugins-busy")
             } else {
-                "Only plugins in the default folder can change"
+                fl!("plugin-source-fixed")
             });
         // The description comes later, so that it still shows in full under the pointer.
         if enabled {
             fill_row(ui, behind, &check, false);
         }
         let text = match change.map(|change| change.fetched) {
-            Some(true) => "Downloading…",
-            Some(false) => "Removing…",
-            None => source.description.unwrap_or_default(),
+            Some(true) => fl!("plugin-source-fetching"),
+            Some(false) => fl!("plugin-source-removing"),
+            None => source.description.unwrap_or_default().to_owned(),
         };
         let id = ("source", plugin, source.name);
         let text = LongText::new(ui, id, RichText::new(text).weak());
@@ -514,21 +519,18 @@ pub(crate) fn draw_plugins<'a>(
     let mut action = None;
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
-        ui.label(section_title(ui, "Installed"));
+        ui.label(section_title(ui, &fl!("plugins-title")));
         from_right(ui, |ui| {
-            let reload = ActionButton::new("Reload").hint("Read the plugins again");
+            let reload = ActionButton::new(fl!("plugins-reload")).hint(fl!("plugins-reload-hint"));
             if reload.clicked(ui) {
                 action = Some(PluginsAction::Reload);
             }
             let has_user_dir = dirs
                 .iter()
                 .any(|dir| matches!(dir, PluginsDir::User(path) if path.is_dir()));
-            let update = ActionButton::new("Update all")
-                .hint("Update the plugins in the default folder")
-                .enabled(
-                    has_user_dir && !installing,
-                    "No plugins to update, or busy with some",
-                );
+            let update = ActionButton::new(fl!("plugins-update"))
+                .hint(fl!("plugins-update-hint"))
+                .enabled(has_user_dir && !installing, fl!("plugins-update-none"));
             if update.clicked(ui) {
                 action = Some(PluginsAction::Update(None));
             }
@@ -536,7 +538,7 @@ pub(crate) fn draw_plugins<'a>(
     });
     draw_section_line(ui);
     if plugins.is_empty() && errors.is_empty() {
-        ui.weak("No plugins");
+        ui.weak(fl!("plugins-none"));
     }
     for error in errors {
         if let Some(dir) = error.plugin_dir() {
@@ -570,21 +572,24 @@ pub(crate) fn draw_plugin_folders<'a>(
     dirs: &'a [PluginsDir],
 ) -> Option<PluginsAction<'a>> {
     let mut action = None;
-    draw_section(ui, "Plugin folders");
+    draw_section(ui, &fl!("plugin-folders"));
     for (i, dir) in dirs.iter().enumerate() {
         let exists = dir.path().is_dir();
         let (origin, hint) = match dir {
-            PluginsDir::Variable(_) => ("QLOVER_PLUGINS", "Set by the environment variable"),
-            PluginsDir::User(_) => ("Default", "`qlover plugin install` puts plugins here"),
+            PluginsDir::Variable(_) => ("QLOVER_PLUGINS".to_owned(), fl!("plugin-folder-variable")),
+            PluginsDir::User(_) => (fl!("plugin-folder-user"), fl!("plugin-folder-user-hint")),
             PluginsDir::Program(_) if !exists => continue,
-            PluginsDir::Program(_) => ("Built in", "Comes with Qlover"),
+            PluginsDir::Program(_) => (
+                fl!("plugin-folder-program"),
+                fl!("plugin-folder-program-hint"),
+            ),
         };
         // Opening the one of the user creates it.
         let can_open = exists || matches!(dir, PluginsDir::User(_));
         ui.horizontal(|ui| {
-            let open = ActionButton::new("Open folder")
-                .hint("Show it in the file manager")
-                .enabled(can_open, "It does not exist");
+            let open = ActionButton::new(fl!("folder-open"))
+                .hint(fl!("folder-open-hint"))
+                .enabled(can_open, fl!("plugin-folder-missing"));
             let ((), opens) = split_row(
                 ui,
                 |ui| open.clicked(ui),
@@ -611,24 +616,24 @@ fn draw_plugin_install(
     command: Option<&str>,
 ) -> Option<PluginsAction<'static>> {
     let installing = command.is_some();
-    draw_section(ui, "Install a plugin");
+    draw_section(ui, &fl!("plugin-install-title"));
     let ready = !installing && !url.trim().is_empty();
     let edit = TextEdit::singleline(url)
-        .hint_text("Git repository URL")
+        .hint_text(fl!("plugin-install-url"))
         .interactive(!installing);
-    let asked = draw_field_row(ui, "Plugin URL", edit, |ui| {
+    let asked = draw_field_row(ui, &fl!("plugin-install-url-label"), edit, |ui| {
         let text = match command {
-            Some("update") => "Updating…",
-            Some("install" | "reinstall") => "Installing…",
-            _ => "Install",
+            Some("update") => fl!("plugin-updating"),
+            Some("install" | "reinstall") => fl!("plugin-installing"),
+            _ => fl!("plugin-install"),
         };
         let missing = if installing {
-            BUSY_WITH_PLUGINS
+            fl!("plugins-busy")
         } else {
-            "Enter a URL first"
+            fl!("plugin-install-url-first")
         };
         ActionButton::new(text)
-            .hint("Runs `qlover plugin install` to install it into the default folder")
+            .hint(fl!("plugin-install-hint"))
             .enabled(ready, missing)
             .clicked(ui)
     });
@@ -638,10 +643,13 @@ fn draw_plugin_install(
 /// Draws the button that fills in the URL of the plugin with systems to get started.
 fn draw_defaults_url(ui: &mut Ui, url: &mut String) {
     ui.horizontal_wrapped(|ui| {
-        if ui.button(format!("Fill in {DEFAULT_PLUGIN}")).clicked() {
+        if ui
+            .button(fl!("plugin-install-defaults", plugin = DEFAULT_PLUGIN))
+            .clicked()
+        {
             *url = DEFAULT_PLUGIN_URL.to_owned();
         }
-        ui.weak("Systems to get started");
+        ui.weak(fl!("plugin-install-defaults-note"));
     });
 }
 
@@ -650,11 +658,17 @@ pub(super) fn draw_plugin_replacement(app: &mut App, ctx: &egui::Context) {
     let Some(dir) = app.replaced_plugin.as_ref().map(|plugin| &plugin.dir) else {
         return;
     };
-    let title = format!("Replace {}?", folder_name(dir));
-    let answer = confirm(ctx, "replace plugin", &title, "Replace", |ui| {
-        ui.label("A new copy replaces the one there, and changes in its folder are lost:");
-        ui.weak(shorten_home(dir));
-    });
+    let title = fl!("plugin-replace-title", name = folder_name(dir));
+    let answer = confirm(
+        ctx,
+        "replace plugin",
+        &title,
+        &fl!("plugin-replace-confirm"),
+        |ui| {
+            ui.label(fl!("plugin-replace-text"));
+            ui.weak(shorten_home(dir));
+        },
+    );
     match answer {
         Some(true) => app.replace_plugin(),
         Some(false) => app.replaced_plugin = None,
@@ -667,15 +681,21 @@ pub(super) fn draw_plugin_removal(app: &mut App, ctx: &egui::Context) {
     let Some(dir) = &app.uninstalled_plugin else {
         return;
     };
-    let title = format!("Uninstall {}?", folder_name(dir));
-    let answer = confirm(ctx, "uninstall plugin", &title, "Uninstall", |ui| {
-        if app.session.has_system_in(dir) {
-            let system = app.session.system_name();
-            ui.label(format!("The system in use, {system}, comes from it."));
-        }
-        ui.label("Its folder is deleted, and changes in it are lost:");
-        ui.weak(shorten_home(dir));
-    });
+    let title = fl!("plugin-uninstall-title", name = folder_name(dir));
+    let answer = confirm(
+        ctx,
+        "uninstall plugin",
+        &title,
+        &fl!("plugin-uninstall-confirm"),
+        |ui| {
+            if app.session.has_system_in(dir) {
+                let system = app.session.system_name();
+                ui.label(fl!("plugin-uninstall-system", system = system.to_string()));
+            }
+            ui.label(fl!("plugin-uninstall-text"));
+            ui.weak(shorten_home(dir));
+        },
+    );
     match answer {
         Some(true) => app.uninstall_plugin(),
         Some(false) => app.uninstalled_plugin = None,

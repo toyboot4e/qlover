@@ -109,6 +109,15 @@
           "description": "Whether closing the window leaves Qlover running in the menu bar or the system tray.",
           "type": "boolean"
         },
+        "language": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Language"
+            }
+          ],
+          "default": "en",
+          "description": "Language."
+        },
         "layout": {
           "allOf": [
             {
@@ -294,6 +303,21 @@
         }
       },
       "type": "object"
+    },
+    "Language": {
+      "description": "Language of the GUI.",
+      "oneOf": [
+        {
+          "const": "en",
+          "description": "English.",
+          "type": "string"
+        },
+        {
+          "const": "ja",
+          "description": "Japanese.",
+          "type": "string"
+        }
+      ]
     },
     "Profile": {
       "additionalProperties": false,

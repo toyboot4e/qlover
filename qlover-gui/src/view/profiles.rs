@@ -6,20 +6,26 @@ use super::widgets::{
     ActionButton, CARD_MARGIN, DENSE_GAP, ROW, Radio, confirm, field_margin, focus_field,
     framed_field, naming_end, next_row, paint_shown_row, palette, profile_label, set_label,
 };
-use crate::app::{App, NamedProfile, NamingEnd, ProfileToName};
-
-/// Why the buttons of the profiles are disabled while the user names a new one.
-const NAME_FIRST: &str = "Name the new profile first";
+use crate::{
+    app::{App, NamedProfile, NamingEnd, ProfileToName},
+    i18n::fl,
+};
 
 /// Asks whether to remove the profile in use, over the rest of the window.
 pub(super) fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
     if !app.removing_profile {
         return;
     }
-    let title = format!("Remove {}?", app.session.profile_name());
-    let answer = confirm(ctx, "remove profile", &title, "Remove", |ui| {
-        ui.label("Its settings are lost.");
-    });
+    let title = fl!("profile-removal-title", name = app.session.profile_name());
+    let answer = confirm(
+        ctx,
+        "remove profile",
+        &title,
+        &fl!("profile-removal-confirm"),
+        |ui| {
+            ui.label(fl!("profile-removal-text"));
+        },
+    );
     match answer {
         Some(true) => app.remove_profile(),
         Some(false) => app.removing_profile = false,
@@ -196,27 +202,27 @@ fn draw_profile_buttons(app: &App, ui: &mut Ui, names_new: bool) -> Option<Profi
     let buttons = [
         (
             ProfilesAction::New,
-            RichText::new("+ New…").color(accent),
-            "Add a profile with the default settings".to_owned(),
+            RichText::new(fl!("profile-new")).color(accent),
+            fl!("profile-new-hint"),
             None,
         ),
         (
             ProfilesAction::Clone,
-            RichText::new("Clone"),
-            format!("Add a copy of {shown}"),
+            RichText::new(fl!("profile-clone")),
+            fl!("profile-clone-hint", name = shown),
             None,
         ),
         (
             ProfilesAction::Remove,
-            RichText::new("Remove…"),
-            format!("Remove {shown}"),
-            is_only.then(|| "The only profile stays".to_owned()),
+            RichText::new(fl!("profile-remove")),
+            fl!("profile-remove-hint", name = shown),
+            is_only.then(|| fl!("profile-remove-only")),
         ),
         (
             ProfilesAction::MakeDefault,
-            RichText::new("Make default"),
-            format!("Start Qlover with {shown}"),
-            is_default.then(|| format!("Already the default: {shown}")),
+            RichText::new(fl!("profile-make-default")),
+            fl!("profile-make-default-hint", name = shown),
+            is_default.then(|| fl!("profile-is-default", name = shown)),
         ),
     ];
     let mut action = None;
@@ -224,7 +230,7 @@ fn draw_profile_buttons(app: &App, ui: &mut Ui, names_new: bool) -> Option<Profi
         ui.spacing_mut().item_spacing.y = ui.spacing().item_spacing.x;
         for (asked, text, hint, problem) in buttons {
             let problem = if names_new {
-                Some(NAME_FIRST.to_owned())
+                Some(fl!("profile-name-first"))
             } else {
                 problem
             };
@@ -247,13 +253,13 @@ fn draw_named_profile(
     profile: &mut NamedProfile,
 ) -> (egui::Response, Option<NamingEnd>) {
     let hint = match profile.profile {
-        ProfileToName::Old(_) => "Profile name",
-        ProfileToName::New => "New profile name",
+        ProfileToName::Old(_) => fl!("profile-name"),
+        ProfileToName::New => fl!("profile-new-name"),
     };
     let edit = TextEdit::singleline(&mut profile.typed).hint_text(hint);
     let (margin, width) = (field_margin(ui), ui.available_width());
     let field = framed_field(ui, "named profile", edit, margin, width);
-    set_label(ui, &field, "Profile name");
+    set_label(ui, &field, &fl!("profile-name"));
     if profile.is_added {
         // It has the focus again if the name is taken.
         profile.takes_focus = true;
@@ -275,8 +281,8 @@ fn draw_rename_button(ui: &mut Ui, row: egui::Rect, names_new: bool) -> bool {
     let mut end = ui.new_child(egui::UiBuilder::new().max_rect(inside).layout(layout));
     end.spacing_mut().interact_size.y = RENAME_HEIGHT;
     end.spacing_mut().button_padding.y = 2.0;
-    ActionButton::new("Rename…")
-        .enabled(!names_new, NAME_FIRST)
+    ActionButton::new(fl!("profile-rename"))
+        .enabled(!names_new, fl!("profile-name-first"))
         .clicked(&mut end)
 }
 

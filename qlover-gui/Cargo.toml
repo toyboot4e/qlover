@@ -14,21 +14,26 @@ default = ["dynamic"]
 # Links the large dependencies dynamically in debug builds, for faster rebuilds.
 dynamic = ["dep:qlover-gui-dylib"]
 # Builds the test that saves pictures of the window, which `just screenshots` runs.
-screenshots = ["dep:egui_system_font_provider", "egui_kittest/wgpu"]
+screenshots = ["egui_kittest/wgpu"]
 
 [dependencies]
 anyhow = "1.0.105"
 eframe = "0.38.1"
-egui_system_font_provider = { version = "0.38.1", optional = true }
+egui_system_font_provider = "0.38.1"
 env_logger = "0.11.13"
+i18n-embed = { version = "0.16.0", features = ["fluent-system"] }
+i18n-embed-fl = "0.10.1"
 jiff = "1.1.1"
 log = "0.4.35"
 qlover = { version = "0.1.0", path = "../qlover" }
 rfd = "0.18.0"
+# Without `debug-embed`, debug builds would not notice changes of the messages.
+rust-embed = { version = "8.0.0", features = ["debug-embed"] }
 
 [dev-dependencies]
 egui_kittest = "0.38.1"
 proptest = "1.12.0"
+fluent-syntax = "0.12.0"
 tempfile = "3.27.0"
 test-strategy = "0.4.5"
 

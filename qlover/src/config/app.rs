@@ -60,11 +60,48 @@ impl WindowLayout {
     }
 }
 
+/// Language of the GUI.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema, serde::Serialize))]
+pub enum Language {
+    /// English.
+    #[default]
+    #[serde(rename = "en")]
+    English,
+    /// Japanese.
+    #[serde(rename = "ja")]
+    Japanese,
+}
+
+impl Language {
+    /// Every [`Language`], in the order that a user interface lists them.
+    pub const ALL: [Self; 2] = [Self::English, Self::Japanese];
+
+    /// Returns the name of the language in the configuration file, which is its BCP 47 tag, such as
+    /// `en`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::Japanese => "ja",
+        }
+    }
+
+    /// Returns what the language calls itself, which its speakers find whatever language shows.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::English => "English",
+            Self::Japanese => "日本語",
+        }
+    }
+}
+
 /// Settings of the application, in the table `app` of the configuration file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct AppSettings {
+    /// Language.
+    pub language: Language,
     /// Colors.
     pub appearance: Appearance,
     /// Places of the keyboard and the tabs in the window.
@@ -82,6 +119,7 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            language: Language::default(),
             appearance: Appearance::default(),
             layout: WindowLayout::default(),
             always_on_top: false,
@@ -95,6 +133,8 @@ impl Default for AppSettings {
 /// Value of one of the [`AppSettings`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppSetting {
+    /// Language.
+    Language(Language),
     /// Colors.
     Appearance(Appearance),
     /// Places of the keyboard and the tabs in the window.
@@ -113,6 +153,7 @@ impl AppSetting {
     /// Returns the key of the setting in the configuration file.
     pub fn key(self) -> &'static str {
         match self {
+            Self::Language(_) => "language",
             Self::Appearance(_) => "appearance",
             Self::Layout(_) => "layout",
             Self::AlwaysOnTop(_) => "always_on_top",
@@ -125,6 +166,7 @@ impl AppSetting {
     /// Returns what a user interface calls the setting.
     pub fn label(self) -> &'static str {
         match self {
+            Self::Language(_) => "Language",
             Self::Appearance(_) => "Appearance",
             Self::Layout(_) => "Layout",
             Self::AlwaysOnTop(_) => "Keep above other windows",
@@ -137,6 +179,7 @@ impl AppSetting {
     /// Changes the setting of the [`AppSettings`].
     pub fn apply(self, app: &mut AppSettings) {
         match self {
+            Self::Language(language) => app.language = language,
             Self::Appearance(appearance) => app.appearance = appearance,
             Self::Layout(layout) => app.layout = layout,
             Self::AlwaysOnTop(on) => app.always_on_top = on,
@@ -149,6 +192,7 @@ impl AppSetting {
     /// Returns the value as the configuration file has it.
     pub(super) fn to_toml(self) -> toml_edit::Value {
         match self {
+            Self::Language(language) => language.name().into(),
             Self::Appearance(appearance) => appearance.name().into(),
             Self::Layout(layout) => layout.name().into(),
             Self::AlwaysOnTop(on)
@@ -162,6 +206,7 @@ impl AppSetting {
 impl fmt::Display for AppSetting {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Language(language) => f.write_str(language.label()),
             Self::Appearance(appearance) => f.write_str(appearance.name()),
             Self::Layout(layout) => f.write_str(layout.name()),
             Self::AlwaysOnTop(on)

@@ -25,7 +25,10 @@ use super::{
         tab_padding,
     },
 };
-use crate::app::{App, SettingsPage};
+use crate::{
+    app::{App, SettingsPage},
+    i18n::{fl, names},
+};
 
 /// Height of all that is in the bar, which is easier to click than a usual
 /// [`ROW`]. With the margins, the bar is as high as macOS centers the buttons of
@@ -128,7 +131,7 @@ pub(super) fn draw_bar(app: &mut App, ui: &mut Ui) {
         profile: (button_text_width(ui, app.shown_profile()) + arrow + 2.0 * sides).ceil(),
         output: last[0],
         settings: last[1],
-        settings_name: button_text_width(ui, "Settings") + 2.0 * padding,
+        settings_name: button_text_width(ui, &fl!("bar-settings")) + 2.0 * padding,
         // A failure, which comes and goes, does not move the buttons.
         connection: status_width(ui, &capitalized(&app.connection().0)),
         least_status: if hides_permission(app) {
@@ -208,10 +211,10 @@ fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Respon
     let open = app.show_settings;
     let behind = ui.painter().add(egui::Shape::Noop);
     let button = soft(ui, false, |ui| {
-        let name = "Settings";
+        let name = fl!("bar-settings");
         let padding = ui.spacing().button_padding.x;
         let width = if named {
-            2.0 * padding + GEAR + DOT_GAP + button_text_width(ui, name)
+            2.0 * padding + GEAR + DOT_GAP + button_text_width(ui, &name)
         } else {
             DOT_BUTTON
         };
@@ -219,7 +222,7 @@ fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Respon
         let (area, button) = ui.allocate_exact_size(size, Sense::click());
         let is_enabled = ui.is_enabled();
         button.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::accesskit::Role::Button, is_enabled, name)
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Button, is_enabled, &name)
         });
         if named {
             let gear = area.left_center() + vec2(padding + GEAR / 2.0, 0.0);
@@ -240,9 +243,12 @@ fn draw_settings_button(app: &mut App, ui: &mut Ui, named: bool) -> egui::Respon
             .with_max_y(button.rect.bottom() + BAR_MARGIN + 1.0);
         paint_card_tab(ui, behind, area);
     }
-    let does = if open { "Close" } else { "Show" };
     let shortcut = shortcut_text(ui.ctx(), &SETTINGS_SHORTCUT);
-    let button = button.on_hover_text(format!("{does} the settings ({shortcut})"));
+    let button = button.on_hover_text(if open {
+        fl!("bar-settings-close", shortcut = shortcut)
+    } else {
+        fl!("bar-settings-show", shortcut = shortcut)
+    });
     if button.clicked() {
         app.show_settings = !open;
     }
@@ -270,19 +276,15 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
         paint_layout(ui, area.center(), columns, is_auto);
         button
     });
-    set_label(ui, &button, "Layout");
+    set_label(ui, &button, &fl!("bar-layout"));
     egui::Popup::menu(&button).show(|ui| {
         show_frames(ui);
         Frame::new().inner_margin(DEVICES_MARGIN).show(ui, |ui| {
             ui.set_width(LAYOUTS_WIDTH);
             ui.spacing_mut().interact_size.y = ROW;
             ui.spacing_mut().item_spacing.y = DENSE_GAP;
-            for (name, choice) in [
-                ("Auto", WindowLayout::Auto),
-                ("Columns", WindowLayout::Columns),
-                ("Rows", WindowLayout::Rows),
-            ] {
-                let name = choice_name(name.to_owned(), choice == WindowLayout::default());
+            for choice in WindowLayout::ALL {
+                let name = choice_name(names::layout(choice), choice == WindowLayout::default());
                 let row = layout_row(ui, choice == layout, &name, choice);
                 if row.clicked() && choice != layout {
                     app.set_app(AppSetting::Layout(choice));
@@ -291,9 +293,7 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
         });
     });
     let shortcut = shortcut_text(ui.ctx(), &LAYOUT_SHORTCUT);
-    button.on_hover_text(format!(
-        "Pick the layout\n{shortcut} switches between columns and rows"
-    ))
+    button.on_hover_text(fl!("bar-layout-hint", shortcut = shortcut))
 }
 
 /// Draws a layout to pick, with the symbol that the button of the bar has while it is picked.
@@ -341,17 +341,17 @@ fn paint_layout(ui: &Ui, center: egui::Pos2, columns: bool, is_auto: bool) {
 
 /// Draws the switch of the output.
 fn draw_output_switch(app: &mut App, ui: &mut Ui) {
-    let name = "Steno";
+    let name = fl!("bar-steno");
     let on = app.output_enabled;
     let colors = palette(ui);
     let padding = ui.spacing().button_padding.x;
-    let width = 2.0 * padding + SWITCH.x + DOT_GAP + button_text_width(ui, name);
+    let width = 2.0 * padding + SWITCH.x + DOT_GAP + button_text_width(ui, &name);
     let switch = soft(ui, false, |ui| {
         let size = vec2(width.ceil(), BAR_ROW);
         let (area, switch) = ui.allocate_exact_size(size, Sense::click());
         let is_enabled = ui.is_enabled();
         switch.widget_info(|| {
-            egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, is_enabled, on, name)
+            egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, is_enabled, on, &name)
         });
         let shown = ui
             .ctx()
@@ -372,9 +372,7 @@ fn draw_output_switch(app: &mut App, ui: &mut Ui) {
         switch
     });
     let shortcut = shortcut_text(ui.ctx(), &STENO_SHORTCUT);
-    let switch = switch.on_hover_text(format!(
-        "On: your strokes type text. Off: they only show in this window.\n{shortcut} turns it on and off"
-    ));
+    let switch = switch.on_hover_text(fl!("bar-steno-hint", shortcut = shortcut));
     if switch.clicked() {
         app.set_output(!on);
     }
@@ -414,13 +412,17 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             .truncate()
     };
     if hides_permission(app) {
-        let name = "Permission missing";
-        let whole = status_width(ui, name) + ui.spacing().item_spacing.x + DOT_BUTTON;
+        let name = fl!("permission-missing");
+        let whole = status_width(ui, &name) + ui.spacing().item_spacing.x + DOT_BUTTON;
         let fits = whole <= ui.available_width();
-        let missing = ui.add(problem(if fits { name } else { "Allow…" }));
+        let missing = ui.add(problem(&if fits {
+            name.clone()
+        } else {
+            fl!("permission-allow")
+        }));
         fill_bar(ui, &missing);
-        set_label(ui, &missing, name);
-        if missing.on_hover_text("Show how to grant it").clicked() {
+        set_label(ui, &missing, &name);
+        if missing.on_hover_text(fl!("permission-show")).clicked() {
             app.toggle_permissions();
         }
         if ui.available_width() < DOT_BUTTON {
@@ -473,9 +475,9 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             ui.painter().circle_filled(center, DOT / 2.0, color);
         }
         set_label(ui, &response, &text);
-        let hint = "Show the devices";
+        let hint = fl!("bar-devices");
         response.on_hover_text(if fits {
-            hint.to_owned()
+            hint
         } else {
             format!("{text}\n{hint}")
         });
@@ -510,22 +512,23 @@ fn draw_permission_list(app: &mut App, ui: &mut Ui) {
             .inner_margin(Margin::symmetric(10, 6))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(capitalized(&permission.to_string())).color(colors.bad));
-                ui.label(capitalized(permission.advice()));
+                ui.label(RichText::new(names::permission(&permission)).color(colors.bad));
+                ui.label(names::permission_advice(&permission));
                 if let Some(command) = permission.command() {
                     ui.label(RichText::new(&command).monospace());
-                    if ui.button("Copy command").clicked() {
+                    if ui.button(fl!("permission-copy")).clicked() {
                         ui.ctx().copy_text(command);
                     }
                 }
                 ui.horizontal(|ui| {
-                    if permission.has_settings() && ui.button("Open System Settings").clicked() {
+                    if permission.has_settings() && ui.button(fl!("permission-settings")).clicked()
+                    {
                         app.grant(&permission);
                     }
-                    if ui.button("Hide").clicked() {
+                    if ui.button(fl!("permission-hide")).clicked() {
                         app.toggle_permissions();
                     }
-                    draw_link(ui, "Documentation", &permission.guide());
+                    draw_link(ui, fl!("permission-guide"), &permission.guide());
                 });
             });
     }
@@ -550,14 +553,14 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
                     }
                 }
                 ui.separator();
-                edits = items.draw(ui, false, "Edit profile");
+                edits = items.draw(ui, false, fl!("bar-profile-edit"));
             });
         });
         list.response
     };
     let list = soft(ui, false, draw_list);
-    set_label(ui, &list, "Profile");
-    list.on_hover_text("Profile in use");
+    set_label(ui, &list, &fl!("bar-profile"));
+    list.on_hover_text(fl!("bar-profile-hint"));
     if picked != current {
         app.switch_profile(&picked);
     }
@@ -577,7 +580,7 @@ const DEVICES_WIDTH: f32 = 200.0;
 /// picks those at serial ports.
 pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
     if app.devices.is_empty() {
-        ui.weak("Looking for devices");
+        ui.weak(fl!("devices-searching"));
         return;
     }
     ui.spacing_mut().interact_size.y = ROW;
@@ -589,7 +592,7 @@ pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
             match row {
                 DeviceRow::Machine(machine, _) => {
                     let mut on = inputs.has_machine(machine);
-                    if check_row(ui, &mut on, &row.label()).changed() {
+                    if check_row(ui, &mut on, &names::device(&row)).changed() {
                         turned_machine = Some((machine, on));
                     }
                 }
@@ -600,11 +603,11 @@ pub(super) fn draw_devices(app: &mut App, ui: &mut Ui) {
                     let size = egui::Vec2::splat(ui.spacing().icon_width);
                     let (area, _) = ui.allocate_exact_size(size, Sense::hover());
                     ui.painter().circle_filled(area.center(), 4.0, color);
-                    ui.label(row.label());
+                    ui.label(names::device(&row));
                 }
             }
-            if let Some(note) = row.note() {
-                let note = RichText::new(capitalized(note)).weak();
+            if let Some(note) = names::device_note(&row) {
+                let note = RichText::new(note).weak();
                 // To select its text would take the clicks of the row.
                 ui.add(egui::Label::new(note).selectable(false));
             }

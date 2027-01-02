@@ -1,0 +1,19 @@
+id: no-hardcoded-text
+valid:
+  - 'fn f() { ui.label(fl!("profile-name-first")); }'
+  - 'fn f() { let id = Id::unique("drop target"); }'
+  - 'fn f() { log::error!("the tray icon does not change: {e}"); }'
+  - 'fn f() { confirm(ctx, "remove profile", &title, &act, |ui| {}); }'
+  - 'fn f() { LongText::new(ui, ("last stroke", stroke), text); }'
+  - 'fn f() { format!("{message}: {:#}", e); }'
+  - 'fn f() { Command::new("xdg-open"); }'
+  - |
+    #[expect(clippy::unused_self, reason = "the icon may go away")]
+    fn f() {}
+invalid:
+  - 'fn f() { ui.label("Strokes"); }'
+  - 'fn f() { ui.weak("no strokes yet"); }'
+  - 'fn f() { format!("Remove {name}"); }'
+  - 'fn f() { format!("{name} copy"); }'
+  - 'fn f() { confirm(ctx, "remove profile", &title, "Remove", |ui| {}); }'
+  - 'const NAME_FIRST: &str = "Name the new profile first";'

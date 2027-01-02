@@ -63,7 +63,7 @@ pub(in crate::view) fn card_with_margin<R>(
 }
 
 /// Name of the area of the button that the card of the settings hangs from.
-const CARD_TAB: &str = "card tab";
+const CARD_TAB: &str = "card-tab";
 
 /// Paints `behind` a button what makes it a part of the card below, into which the area goes.
 pub(in crate::view) fn paint_card_tab(ui: &Ui, behind: egui::layers::ShapeIdx, area: egui::Rect) {

@@ -27,7 +27,6 @@ use qlover::{
             child::{self, CommandError, RunCommand},
         },
         portable::{self, OtherPlace},
-        rename_failure,
     },
     input::{self, ConnectError, DeviceStatus, Health, Machine},
     model::{
@@ -48,6 +47,7 @@ use qlover::{
 
 use self::update::Updates;
 use crate::{
+    i18n::{self, fl, names},
     startup::Startup,
     worker::{Control, Event},
 };
@@ -78,7 +78,7 @@ impl fmt::Display for Reading {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Setting(setting) => setting.fmt(f),
-            Self::Profile(name) => write!(f, "profile {name}"),
+            Self::Profile(name) => f.write_str(&fl!("reading-profile", name = name.as_str())),
             Self::Other(what) => f.write_str(what),
         }
     }
@@ -123,12 +123,12 @@ impl SettingsPage {
     ];
 
     /// Returns the name of the page.
-    pub(crate) fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> String {
         match self {
-            Self::Profiles => "Profiles",
-            Self::Keymaps => "Keymaps",
-            Self::Plugins => "Plugins",
-            Self::Application => "Application",
+            Self::Profiles => fl!("page-profiles"),
+            Self::Keymaps => fl!("page-keymaps"),
+            Self::Plugins => fl!("page-plugins"),
+            Self::Application => fl!("page-application"),
         }
     }
 }
@@ -430,25 +430,25 @@ pub(crate) struct App {
 fn dictionary_dialog(title: &str, dir: &Path) -> rfd::FileDialog {
     rfd::FileDialog::new()
         .set_title(title)
-        .add_filter("Dictionaries", &["json", "modal"])
+        .add_filter(fl!("pick-filter"), &["json", "modal"])
         .set_directory(dir)
 }
 
 /// Asks the user for dictionary files to add.
 fn pick_files(dir: &Path) -> Vec<PathBuf> {
-    let dialog = dictionary_dialog("Add dictionaries", dir);
+    let dialog = dictionary_dialog(&fl!("pick-dictionaries"), dir);
     dialog.pick_files().unwrap_or_default()
 }
 
 /// Asks the user for one dictionary file, for a place among the others.
 fn pick_file(dir: &Path) -> Option<PathBuf> {
-    dictionary_dialog("Pick a dictionary", dir).pick_file()
+    dictionary_dialog(&fl!("pick-dictionary"), dir).pick_file()
 }
 
 /// Asks the user for a configuration directory.
 fn pick_folder(dir: &Path) -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Pick a configuration folder")
+        .set_title(fl!("pick-folder"))
         .set_directory(dir)
         .pick_folder()
 }
@@ -630,7 +630,7 @@ impl App {
 
     /// Tells which version of qlover started, in the messages.
     pub(crate) fn greet(&mut self) {
-        self.push(Entry::Message(format!("{} started", Args::TITLE)));
+        self.push(Entry::Message(fl!("log-started", name = Args::TITLE)));
     }
 
     /// Shows the problems of the profile that qlover starts with, if any, in a window that does not
@@ -646,14 +646,14 @@ impl App {
             self.log_tab = LogTab::Messages;
         }
         for problem in problems {
-            self.fail("profile not fully loaded", problem);
+            self.fail(&fl!("log-profile-problem"), problem);
         }
     }
 
     /// Returns the kinds of devices that are read, and how well the devices work.
     pub(crate) fn connection(&self) -> (String, Health) {
         let (_, health) = input::summary(&self.devices);
-        (self.session.inputs().label(), health)
+        (names::inputs(&self.session.inputs()), health)
     }
 
     /// Returns the permissions that typing and the devices lack.
@@ -693,7 +693,10 @@ impl App {
     /// Opens the settings that grant a permission.
     pub(crate) fn grant(&mut self, permission: &Permission) {
         if let Err(e) = (self.open_settings)(permission) {
-            self.push(Entry::Error(format!("settings not opened: {e}")));
+            self.push(Entry::Error(fl!(
+                "log-settings-not-opened",
+                error = e.to_string()
+            )));
         }
     }
 
@@ -709,6 +712,7 @@ impl App {
         if self.shown == Some(app) {
             return;
         }
+        i18n::show(app.language);
         ctx.set_theme(match app.appearance {
             Appearance::System => egui::ThemePreference::System,
             Appearance::Light => egui::ThemePreference::Light,
@@ -832,7 +836,7 @@ impl App {
                 }
                 Err(mpsc::TryRecvError::Empty) => return,
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    let message = format!("{} not loaded: it crashed", loading.what);
+                    let message = fl!("log-crashed", what = loading.what.to_string());
                     self.loading = None;
                     self.source_change = None;
                     self.push(Entry::Error(message));
@@ -866,7 +870,7 @@ impl App {
             if app.session.profile_name() == profile {
                 act(app);
             } else {
-                let message = format!("not done, {what}: profile {profile} is not in use");
+                let message = fl!("log-not-in-use", what = what, profile = profile);
                 app.push(Entry::Error(message));
             }
         });
@@ -904,7 +908,10 @@ impl App {
     fn event(&mut self, event: Event, ctx: &egui::Context) {
         match event {
             Event::Connected(device) => {
-                self.push(Entry::Message(format!("connected to {device}")));
+                self.push(Entry::Message(fl!(
+                    "log-connected",
+                    device = device.to_string()
+                )));
             }
             Event::NotConnected(e) => self.push(Entry::Error(e.to_string())),
             Event::Devices(devices) => {
@@ -938,7 +945,10 @@ impl App {
                 self.push(Entry::NotTranslated(message));
             }
             Event::Command(EngineCommand::Disconnected(device)) => {
-                self.push(Entry::Message(format!("disconnected {device}")));
+                self.push(Entry::Message(fl!(
+                    "log-disconnected",
+                    device = device.to_string()
+                )));
             }
             // The words of a field in a window are not those of the text.
             Event::Suggestions(found) if self.focus.is_none() && !found.is_empty() => {
@@ -965,23 +975,32 @@ impl App {
             Event::UntypableEntries(counts) => self.session.set_untypable(counts),
             Event::OutputPermission(missing) => {
                 self.push(match &missing {
-                    Some(permission) => Entry::Error(format!("Qlover cannot type: {permission}")),
-                    None => Entry::Message("Qlover can type now".to_owned()),
+                    Some(permission) => Entry::Error(fl!(
+                        "log-cannot-type",
+                        reason = names::permission(permission)
+                    )),
+                    None => Entry::Message(fl!("log-can-type")),
                 });
                 self.output_permission = missing;
                 self.forget_granted();
             }
             Event::OutputEnabled(enabled) => {
                 self.output_enabled = enabled;
-                let state = if enabled { "enabled" } else { "disabled" };
-                self.push(Entry::Message(format!("steno {state}")));
+                self.push(Entry::Message(if enabled {
+                    fl!("log-steno-enabled")
+                } else {
+                    fl!("log-steno-disabled")
+                }));
                 if let Some(Err(e)) = self.state.as_mut().map(|s| s.set_steno(enabled)) {
-                    self.fail("state not saved", e);
+                    self.fail(&fl!("log-state-not-saved"), e);
                 }
             }
             Event::Failed(reason) => {
                 log::error!("{reason}");
-                self.push(Entry::Error(format!("engine stopped: {reason}")));
+                self.push(Entry::Error(fl!(
+                    "log-engine-stopped",
+                    reason = reason.as_str()
+                )));
                 self.failure = Some(reason);
             }
         }
@@ -1018,7 +1037,7 @@ impl App {
             EngineRequest::ReloadConfig => self.reload_config(),
             EngineRequest::SetConfig(options) => match Setting::from_command(&options) {
                 Ok(settings) => settings.into_iter().for_each(|s| self.set(s)),
-                Err(e) => self.fail("settings not changed", e),
+                Err(e) => self.fail(&fl!("log-settings-not-changed"), e),
             },
             EngineRequest::ReconnectMachine => {
                 self.reload_dictionaries();
@@ -1119,13 +1138,13 @@ impl App {
             text,
         } = edited;
         let result = self.session.replace_entry(entry, outline, text);
-        self.entry_changed(result, "not changed")
+        self.entry_changed(result, &fl!("log-not-changed"))
     }
 
     /// Removes an entry from its dictionary file.
     pub(crate) fn remove_entry(&mut self, entry: &FoundEntry) {
         let result = self.session.remove_entry(entry);
-        self.entry_changed(result, "not removed");
+        self.entry_changed(result, &fl!("log-not-removed"));
     }
 
     /// Passes on a change of an entry and logs it, or shows why it failed. Returns whether it
@@ -1228,7 +1247,7 @@ impl App {
                 self.find_entries();
                 self.entry_edited(message);
             }
-            Err(e) => self.fail("not added", e),
+            Err(e) => self.fail(&fl!("log-not-added"), e),
         }
     }
 
@@ -1241,7 +1260,7 @@ impl App {
     pub(crate) fn dismiss_welcome(&mut self) {
         self.welcome_dismissed = true;
         if let Some(Err(e)) = self.state.as_mut().map(AppState::dismiss_welcome) {
-            self.fail("state not saved", e);
+            self.fail(&fl!("log-state-not-saved"), e);
         }
     }
 
@@ -1255,7 +1274,7 @@ impl App {
         let dir = match (self.switch_portable)(portable) {
             Ok(dir) => dir,
             Err(e) => {
-                self.fail("place of the settings not changed", e);
+                self.fail(&fl!("log-place-not-changed"), e);
                 self.log_tab = LogTab::Messages;
                 return;
             }
@@ -1264,17 +1283,17 @@ impl App {
         if let (Some(state), Some(path)) = (&mut self.state, Config::default_state_path())
             && let Err(e) = state.move_to(path)
         {
-            self.fail("state not saved", e);
+            self.fail(&fl!("log-state-not-saved"), e);
         }
         self.load(
-            Reading::Other("configuration".to_owned()),
+            Reading::Other(fl!("reading-config")),
             move |session| Ok(session.start_in(&dir)?),
             |app, started: anyhow::Result<_>| {
                 let (update, problems) = started.map_or_else(
                     |e| (Err(e), Vec::new()),
                     |(update, problems)| (Ok(update), problems),
                 );
-                app.reloaded(update, "configuration");
+                app.reloaded(update, &fl!("reading-config"));
                 app.report(problems);
             },
         );
@@ -1297,14 +1316,18 @@ impl App {
         self.send(Control::Update(change.update));
         match change.saved {
             Ok(()) => self.push(Entry::Message(message.to_owned())),
-            Err(e) => self.fail(&format!("{message}, but not saved"), e),
+            Err(e) => self.fail(&fl!("log-not-saved", what = message), e),
         }
         self.report_ignored();
     }
 
     /// Changes a setting and saves it to the profile.
     pub(crate) fn set(&mut self, setting: Setting) {
-        let message = format!("{}: {setting}", setting.label());
+        let message = fl!(
+            "log-setting",
+            setting = names::setting(&setting),
+            value = setting.to_string()
+        );
         if self.loading.is_some() {
             self.next_settings.push(setting.clone());
             self.when_in_use(&message, move |app| app.set(setting));
@@ -1319,7 +1342,7 @@ impl App {
                     app.follow_dictionaries();
                 }
             }
-            Err(e) => app.fail(&format!("not changed, {message}"), e),
+            Err(e) => app.fail(&fl!("log-not-changed-setting", what = message), e),
         };
         // Only another system reads files.
         if matches!(setting, Setting::System(_)) {
@@ -1345,7 +1368,7 @@ impl App {
         }
         match self.session.keymaps_of(system) {
             Ok(keymaps) => self.other_keymaps = Some(keymaps),
-            Err(e) => self.fail(&format!("cannot read the system {system}"), e),
+            Err(e) => self.fail(&fl!("log-system-not-read", system = system.to_string()), e),
         }
     }
 
@@ -1373,7 +1396,7 @@ impl App {
         let mut keymaps = match keymaps {
             Ok(keymaps) => keymaps,
             Err(e) => {
-                self.fail(&format!("not changed, {message}"), e);
+                self.fail(&fl!("log-not-changed-setting", what = message), e);
                 return;
             }
         };
@@ -1386,7 +1409,7 @@ impl App {
         let message = if system == *self.session.system_name() {
             message
         } else {
-            format!("{message} in {system}")
+            fl!("log-in-system", what = message, system = system.to_string())
         };
         self.follow(&change.update);
         self.apply(change, &message);
@@ -1401,8 +1424,13 @@ impl App {
         key: Option<LetterWithSide>,
     ) {
         let name = machine.key_name(bit).unwrap_or_default();
-        let pressed = key.map_or_else(|| "nothing".to_owned(), |key| key.to_string());
-        let message = format!("{} key {name} presses {pressed}", machine.label());
+        let pressed = key.map_or_else(|| fl!("keymap-nothing"), |key| key.to_string());
+        let message = fl!(
+            "log-key",
+            machine = names::machine(machine),
+            name = name,
+            pressed = pressed
+        );
         self.change_keymaps(system, message, move |session, keymaps| {
             session.set_key(keymaps, machine, bit, key)
         });
@@ -1412,7 +1440,7 @@ impl App {
     pub(crate) fn reset_keymap(&mut self, machine: Machine) {
         self.resetting_keymap = None;
         let system = self.shown_keymaps().system().clone();
-        let message = format!("{} keymap reset", machine.label());
+        let message = fl!("log-keymap-reset", machine = names::machine(machine));
         self.change_keymaps(system, message, move |session, keymaps| {
             session.reset_keymap(keymaps, machine)
         });
@@ -1425,10 +1453,14 @@ impl App {
             self.session.show_app(setting);
             return self.when_loaded(move |app| app.set_app(setting));
         }
-        let message = format!("{}: {setting}", setting.label());
+        let message = fl!(
+            "log-setting",
+            setting = names::app_setting(setting),
+            value = setting.to_string()
+        );
         match self.session.set_app(setting) {
             Ok(()) => self.push(Entry::Message(message)),
-            Err(e) => self.fail(&format!("{message}, but not saved"), e),
+            Err(e) => self.fail(&fl!("log-not-saved", what = message), e),
         }
     }
 
@@ -1465,10 +1497,13 @@ impl App {
         *is_on = startup.is_on();
         match result {
             Ok(()) => {
-                let starts = if on { "starts" } else { "does not start" };
-                self.push(Entry::Message(format!("Qlover {starts} at login")));
+                self.push(Entry::Message(if on {
+                    fl!("log-login-on")
+                } else {
+                    fl!("log-login-off")
+                }));
             }
-            Err(e) => self.fail("start at login not changed", e),
+            Err(e) => self.fail(&fl!("log-login-not-changed"), e),
         }
     }
 
@@ -1533,13 +1568,13 @@ impl App {
 
     /// Adds a copy of the profile in use, under a name that is not taken, and switches to it.
     pub(crate) fn clone_profile(&mut self) {
-        self.when_in_use("cloning", Self::clone_profile_in_use);
+        self.when_in_use(&fl!("log-cloning"), Self::clone_profile_in_use);
     }
 
     /// Adds a copy of the profile in use at once.
     fn clone_profile_in_use(&mut self) {
         let names = self.session.config().profile_names();
-        let copy = format!("{} copy", self.session.profile_name());
+        let copy = fl!("profile-copy-name", name = self.session.profile_name());
         let numbered = (2..).map(|i| format!("{copy} {i}"));
         let mut free = std::iter::once(copy.clone()).chain(numbered);
         if let Some(name) = free.find(|name| !names.contains(&name.as_str())) {
@@ -1552,7 +1587,7 @@ impl App {
     /// taken.
     pub(crate) fn add_profile(&mut self, name: &str, copy: bool, retries: bool) {
         let name = name.to_owned();
-        let what = format!("profile {}", name.trim());
+        let what = fl!("reading-profile", name = name.trim());
         self.load(
             Reading::Other(what.clone()),
             move |session| Ok(session.add_profile(&name, copy)?),
@@ -1578,11 +1613,18 @@ impl App {
         match self.session.rename_profile(name, new) {
             Ok(()) => {
                 let new = new.trim();
-                self.push(Entry::Message(format!("renamed profile {name} to {new}")));
+                self.push(Entry::Message(fl!(
+                    "log-profile-renamed",
+                    old = name,
+                    new = new
+                )));
                 true
             }
             Err(e) => {
-                self.fail(&rename_failure(&format!("profile {name}"), new.trim()), e);
+                self.fail(
+                    &rename_failure(&fl!("reading-profile", name = name), new.trim()),
+                    e,
+                );
                 false
             }
         }
@@ -1595,13 +1637,13 @@ impl App {
             return self.when_loaded(move |app| app.move_profile(&name, to));
         }
         if let Err(e) = self.session.move_profile(name, to) {
-            self.fail(&format!("not moved, profile {name}"), e);
+            self.fail(&fl!("log-profile-not-moved", name = name), e);
         }
     }
 
     /// Asks whether to remove the profile in use.
     pub(crate) fn ask_remove_profile(&mut self) {
-        self.when_in_use("removing", |app| app.removing_profile = true);
+        self.when_in_use(&fl!("log-removing"), |app| app.removing_profile = true);
     }
 
     /// Removes the profile in use, which gives way to the default one.
@@ -1610,17 +1652,17 @@ impl App {
         let name = self.session.profile_name().to_owned();
         let removed = name.clone();
         self.load(
-            Reading::Other("another profile".to_owned()),
+            Reading::Other(fl!("reading-other-profile")),
             move |session| Ok(session.remove_profile(&removed)?),
             move |app, update: anyhow::Result<_>| match update {
                 Ok(update) => {
-                    app.push(Entry::Message(format!("removed profile {name}")));
+                    app.push(Entry::Message(fl!("log-profile-removed", name = name)));
                     if let Some(update) = update {
-                        let what = format!("profile {}", app.session.profile_name());
+                        let what = fl!("reading-profile", name = app.session.profile_name());
                         app.reloaded(Ok(update), &what);
                     }
                 }
-                Err(e) => app.fail(&format!("not removed, profile {name}"), e),
+                Err(e) => app.fail(&fl!("log-profile-not-removed", name = name), e),
             },
         );
     }
@@ -1635,7 +1677,7 @@ impl App {
         });
         match self.session.save_paper_tape(lines) {
             Ok(message) => self.push(Entry::Message(message)),
-            Err(e) => self.fail("strokes not saved", e),
+            Err(e) => self.fail(&fl!("log-strokes-not-saved"), e),
         }
         self.log_tab = LogTab::Messages;
     }
@@ -1647,7 +1689,7 @@ impl App {
 
     /// Makes the profile in use the one that qlover starts with.
     pub(crate) fn save_default_profile(&mut self) {
-        self.when_in_use("making it the default", Self::save_profile_in_use);
+        self.when_in_use(&fl!("log-making-default"), Self::save_profile_in_use);
     }
 
     /// Makes the profile in use the default one at once.
@@ -1655,9 +1697,9 @@ impl App {
         match self.session.save_default_profile() {
             Ok(()) => {
                 let name = self.session.profile_name();
-                self.push(Entry::Message(format!("default profile: {name}")));
+                self.push(Entry::Message(fl!("log-profile-default", name = name)));
             }
-            Err(e) => self.fail("default profile not saved", e),
+            Err(e) => self.fail(&fl!("log-profile-default-not-saved"), e),
         }
     }
 
@@ -1680,21 +1722,30 @@ impl App {
         };
         let before = self.session.dictionaries().to_vec();
         let name = self.session.short_name(&before[index].source);
-        let (change, what) = match action {
-            DictionaryAction::Enable(i, true) => {
-                (self.session.enable_dictionary(i, true), "enabled")
-            }
-            DictionaryAction::Enable(i, false) => {
-                (self.session.enable_dictionary(i, false), "disabled")
-            }
-            DictionaryAction::Remove(i) => (self.session.remove_dictionary(i), "removed"),
-            DictionaryAction::Move(from, to) => (self.session.move_dictionary(from, to), "moved"),
+        let name = name.as_str();
+        let (change, message) = match action {
+            DictionaryAction::Enable(i, true) => (
+                self.session.enable_dictionary(i, true),
+                fl!("log-dictionary-enabled", name = name),
+            ),
+            DictionaryAction::Enable(i, false) => (
+                self.session.enable_dictionary(i, false),
+                fl!("log-dictionary-disabled", name = name),
+            ),
+            DictionaryAction::Remove(i) => (
+                self.session.remove_dictionary(i),
+                fl!("log-dictionary-removed", name = name),
+            ),
+            DictionaryAction::Move(from, to) => (
+                self.session.move_dictionary(from, to),
+                fl!("log-dictionary-moved", name = name),
+            ),
             DictionaryAction::View(_)
             | DictionaryAction::Rename(_)
             | DictionaryAction::Insert(..)
             | DictionaryAction::InsertFile(_) => return,
         };
-        self.apply_edit(change, format!("{what} {name}"), before);
+        self.apply_edit(change, message, before);
     }
 
     /// Shows the text field that renames the file of a dictionary in its row.
@@ -1727,7 +1778,11 @@ impl App {
         match self.session.rename_dictionary(&before, &name) {
             Ok(after) if after == before => {}
             Ok(after) => {
-                let message = format!("renamed {old_name} to {}", self.session.short_name(&after));
+                let message = fl!(
+                    "log-dictionary-renamed",
+                    old = old_name,
+                    new = self.session.short_name(&after)
+                );
                 self.renamed(&before, &after);
                 self.push(Entry::Message(message.clone()));
                 self.history.renamed(message, before, after);
@@ -1778,10 +1833,14 @@ impl App {
         let before = self.session.dictionaries().to_vec();
         match self.session.insert_dictionary(index, path) {
             Ok(change) => {
-                self.apply_edit(change, format!("added {}", self.short_name(path)), before);
+                self.apply_edit(
+                    change,
+                    fl!("log-dictionary-added", name = self.short_name(path)),
+                    before,
+                );
                 self.select_dictionary(index);
             }
-            Err(e) => self.fail(&format!("not added {path}"), e),
+            Err(e) => self.fail(&fl!("log-dictionary-not-added", path = path), e),
         }
     }
 
@@ -1810,11 +1869,18 @@ impl App {
     /// Undoes the last change of the dictionaries or their entries, or does the last undone one
     /// again.
     pub(crate) fn edit_again(&mut self, redo: bool) {
-        if self.next_edit(redo).is_none() {
+        let Some(edit) = self.next_edit(redo).map(str::to_owned) else {
             return;
-        }
-        let Some((message, result)) = self.history.step(&mut self.session, redo) else {
+        };
+        let Some((_, result)) = self.history.step(&mut self.session, redo) else {
             return;
+        };
+        let edit = edit.as_str();
+        let message = match (redo, result.is_ok()) {
+            (false, true) => fl!("log-undone", edit = edit),
+            (false, false) => fl!("log-not-undone", edit = edit),
+            (true, true) => fl!("log-redone", edit = edit),
+            (true, false) => fl!("log-not-redone", edit = edit),
         };
         match result {
             Ok(Step::List(change)) => {
@@ -1848,7 +1914,7 @@ impl App {
     pub(crate) fn create_dictionary(&mut self) {
         match self.session.config().create_dictionary() {
             Ok(path) => _ = self.add_dictionary(&path.display().to_string()),
-            Err(e) => self.fail("dictionary not created", e),
+            Err(e) => self.fail(&fl!("log-dictionary-not-created"), e),
         }
     }
 
@@ -1857,7 +1923,7 @@ impl App {
     pub(crate) fn add_dictionary(&mut self, path: &str) -> bool {
         if self.loading.is_some() {
             let path = path.to_owned();
-            let what = format!("adding {path}");
+            let what = fl!("log-adding", path = path.as_str());
             self.when_in_use(&what, move |app| _ = app.add_dictionary(&path));
             return true;
         }
@@ -1866,11 +1932,15 @@ impl App {
         let path = path.trim();
         match added {
             Ok(change) => {
-                self.apply_edit(change, format!("added {}", self.short_name(path)), before);
+                self.apply_edit(
+                    change,
+                    fl!("log-dictionary-added", name = self.short_name(path)),
+                    before,
+                );
                 true
             }
             Err(e) => {
-                self.fail(&format!("not added {path}"), e);
+                self.fail(&fl!("log-dictionary-not-added", path = path), e);
                 false
             }
         }
@@ -1880,13 +1950,13 @@ impl App {
     pub(crate) fn switch_config_dir(&mut self) {
         let dir = self.config_dir.clone();
         self.load(
-            Reading::Other("configuration".to_owned()),
+            Reading::Other(fl!("reading-config")),
             move |session| Ok(session.switch_dir(&dir)?),
             |app, update| {
                 if update.is_ok() {
                     app.config_dir.clear();
                 }
-                app.reloaded(update, "configuration");
+                app.reloaded(update, &fl!("reading-config"));
             },
         );
     }
@@ -1904,14 +1974,14 @@ impl App {
     pub(crate) fn show_dictionaries_dir(&mut self) {
         let dir = self.session.config().dictionaries_dir();
         if let Err(e) = fs::create_dir_all(&dir).and_then(|()| (self.show_folder)(&dir)) {
-            self.fail("dictionary folder not opened", e);
+            self.fail(&fl!("log-dictionary-folder-not-opened"), e);
         }
     }
 
     /// Shows the configuration directory in the file manager.
     pub(crate) fn show_config_dir(&mut self) {
         let path = self.session.config().path().to_owned();
-        self.show_folder_of(&path, "configuration");
+        self.show_folder_of(&path, &fl!("log-config-folder-not-opened"));
     }
 
     /// Shows a directory of plugins in the file manager. That of the user is created if it does not
@@ -1922,29 +1992,30 @@ impl App {
             _ => Ok(()),
         };
         if let Err(e) = created.and_then(|()| (self.show_folder)(dir.path())) {
-            self.fail("plugin folder not opened", e);
+            self.fail(&fl!("log-plugin-folder-not-opened"), e);
         }
     }
 
     /// Shows the directory of the log of strokes in the file manager.
     pub(crate) fn show_log_dir(&mut self) {
         let path = self.session.log_path();
-        self.show_folder_of(&path, "log");
+        self.show_folder_of(&path, &fl!("log-log-folder-not-opened"));
     }
 
-    /// Shows the directory of a file, which may not exist yet, in the file manager.
-    fn show_folder_of(&mut self, file: &Path, what: &str) {
+    /// Shows the directory of a file, which may not exist yet, in the file manager, or logs a
+    /// failure.
+    fn show_folder_of(&mut self, file: &Path, failure: &str) {
         // A file given without a directory is in the current one, which has an empty path.
         let shown = std::path::absolute(file)
             .and_then(|path| (self.show_folder)(path.parent().unwrap_or(&path)));
         if let Err(e) = shown {
-            self.fail(&format!("{what} folder not opened"), e);
+            self.fail(failure, e);
         }
     }
 
     /// Reads the dictionaries again.
     fn reload_dictionaries(&mut self) {
-        let what = Reading::Other("dictionaries".to_owned());
+        let what = Reading::Other(fl!("reading-dictionaries"));
         self.reload(what, |session| Ok(session.reload_dictionaries()?));
     }
 
@@ -2009,6 +2080,7 @@ impl App {
         let (tx, events) = mpsc::channel();
         let (install, ctx) = (self.install_plugin, self.ctx.clone());
         let of_source = source.as_deref().unwrap_or_default();
+        // ast-grep-ignore
         let line = format!("qlover plugin {command} {target} {of_source}");
         self.push(Entry::Message(line.trim_end().to_owned()));
         let (name, of) = (target.clone(), source.clone());
@@ -2082,21 +2154,22 @@ impl App {
                     self.plugin_url.clear();
                 }
                 let name = if let Some(source) = &source {
-                    source
+                    source.clone()
                 } else if target.is_empty() {
-                    "all plugins"
+                    fl!("plugin-all")
                 } else {
-                    PluginCommand::plugin_name(&target).unwrap_or(&target)
+                    let name = PluginCommand::plugin_name(&target);
+                    name.unwrap_or(&target).to_owned()
                 };
                 let mut installed = Installed {
-                    name: name.to_owned(),
+                    name,
                     done,
                     plugin,
                     from_welcome: done == "installed" && self.shows_welcome(),
                     problem: None,
                 };
                 self.load(
-                    Reading::Other("plugins".to_owned()),
+                    Reading::Other(fl!("reading-plugins")),
                     |session| Ok(session.reload_plugins()?),
                     |app, update: anyhow::Result<Update>| {
                         installed.problem = update.as_ref().err().map(|e| format!("{e:#}"));
@@ -2104,17 +2177,22 @@ impl App {
                         if installed.plugin.is_none() || installed.problem.is_some() {
                             app.installed = Some(installed);
                         }
-                        app.reloaded(update, "plugins");
+                        app.reloaded(update, &fl!("reading-plugins"));
                     },
                 );
             }
             Err(e) => {
                 let what = match &source {
-                    Some(source) => source,
-                    None if is_update => "plugins",
-                    None => "plugin",
+                    Some(source) => source.clone(),
+                    None if is_update => fl!("reading-plugins"),
+                    None => fl!("reading-plugin"),
                 };
-                self.push(Entry::Error(format!("{what} not {done}: {e:#}")));
+                self.push(Entry::Error(fl!(
+                    "plugin-failed-source",
+                    what = what,
+                    done = names::done(done),
+                    error = format!("{e:#}")
+                )));
                 self.source_change = None;
                 self.install_error = Some(InstallFailure {
                     done,
@@ -2133,13 +2211,13 @@ impl App {
 
     /// Reads the plugins again, with the system in use.
     pub(crate) fn reload_plugins(&mut self) {
-        let what = Reading::Other("plugins".to_owned());
+        let what = Reading::Other(fl!("reading-plugins"));
         self.reload(what, |session| Ok(session.reload_plugins()?));
     }
 
     /// Reads the configuration and the files of the profile in use again.
     pub(crate) fn reload_config(&mut self) {
-        let what = Reading::Other("configuration".to_owned());
+        let what = Reading::Other(fl!("reading-config"));
         self.reload(what, |session| Ok(session.reload()?));
     }
 
@@ -2164,17 +2242,17 @@ impl App {
                 self.resetting_keymap = None;
                 self.send(Control::Update(update));
                 self.follow_dictionaries();
-                self.push(Entry::Message(format!("{what} loaded")));
+                self.push(Entry::Message(fl!("log-loaded", what = what)));
                 self.report_ignored();
             }
-            Err(e) => self.fail(&format!("{what} not loaded"), e),
+            Err(e) => self.fail(&fl!("log-not-loaded", what = what), e),
         }
     }
 
     /// Logs what was ignored in the configuration that was read again, if any.
     fn report_ignored(&mut self) {
         for problem in self.session.take_problems() {
-            self.fail("profile not fully loaded", problem);
+            self.fail(&fl!("log-profile-problem"), problem);
         }
     }
 
@@ -2200,6 +2278,16 @@ impl App {
                 push_line(&mut self.messages, (ZonedDateTime::now().time(), entry));
             }
         }
+    }
+}
+
+/// Returns what the log calls a failure to give something another name, which is empty if the user
+/// typed none.
+fn rename_failure(old: &str, new: &str) -> String {
+    if new.is_empty() {
+        fl!("log-rename-empty", old = old)
+    } else {
+        fl!("log-rename-failed", old = old, new = new)
     }
 }
 

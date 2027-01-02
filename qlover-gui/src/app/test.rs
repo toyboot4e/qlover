@@ -25,7 +25,7 @@ use qlover::{
     cli::Args,
     config::{
         Config, PluginsDir, Setting, Setup, SystemSource,
-        app::{AppSetting, AppSettings, Appearance, WindowLayout},
+        app::{AppSetting, AppSettings, Appearance, Language, WindowLayout},
         plugin::Plugin,
     },
     input::{
@@ -106,6 +106,9 @@ impl Gui {
             .with_size(vec2(1000.0, 1100.0))
             .with_max_steps(16)
             .with_step_dt(seconds)
+            // The application finds other characters in the fonts of the system, which tests do not
+            // depend on.
+            .allow_missing_glyphs()
             .build_ui_state(
                 |ui, app: &mut App| {
                     app.receive(&ui.ctx().clone());
@@ -119,9 +122,6 @@ impl Gui {
         harness.state_mut().show_folder = |_| Ok(());
         harness.state_mut().taken_dir = |_| None;
         theme::apply(&harness.ctx);
-        // The application finds arrows in the fonts of the system, which tests do not depend on.
-        let tofu = eframe::epaint::text::MissingGlyphPolicy::Tofu;
-        harness.ctx.set_missing_glyph_policy(tofu);
         let mut gui = Self {
             harness,
             worker,
@@ -208,7 +208,8 @@ impl Gui {
 
     /// Clicks the tab of a page of the settings, which comes before a heading of the same name.
     fn click_page(&mut self, page: SettingsPage) {
-        let mut tabs = self.harness.query_all_by_label(page.label());
+        let label = page.label();
+        let mut tabs = self.harness.query_all_by_label(&label);
         tabs.next().unwrap().click();
         drop(tabs);
         self.run();
@@ -2247,7 +2248,7 @@ fn settings_tell_which_devices_they_are_for() {
         }
         let notes = gui
             .harness
-            .query_all_by_label(view::settings::NOT_FOR_GEMINI_PR);
+            .query_all_by_label("Plover HID and ordinary keyboards only");
         let notes = notes.map(|h| h.rect()).collect::<Vec<_>>();
         let shown = settings.iter().filter(|s| s.section() == section);
         for setting in shown {
@@ -2740,7 +2741,7 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     gui.open_settings();
     let picked = |gui: &Gui| {
         ChordMode::ALL.map(|mode| {
-            let label = view::settings::value_label(&Setting::ChordMode(mode));
+            let label = crate::i18n::names::value(&Setting::ChordMode(mode));
             let label = view::widgets::choice_name(label, mode == ChordMode::default());
             let button = gui.harness.get_by_role_and_label(Role::RadioButton, &label);
             button.accesskit_node().toggled() == Some(Toggled::True)
@@ -3793,6 +3794,25 @@ fn the_settings_of_the_application_change_by_their_controls() {
     };
     assert_eq!(gui.app().session.config().app(), expected);
     assert_eq!(Gui::new(dir.path()).app().session.config().app(), expected);
+}
+
+#[test]
+fn another_language_shows_at_once_and_in_the_next_run() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_page(SettingsPage::Application);
+    assert!(gui.shows("English (default)"));
+    gui.click("日本語");
+    assert!(gui.shows("最小化して起動する"));
+    assert!(!gui.shows("Start minimized"));
+    let app = |gui: &Gui| gui.app().session.config().app().language;
+    assert_eq!(app(&gui), Language::Japanese);
+    let mut next = Gui::new(dir.path());
+    assert_eq!(app(&next), Language::Japanese);
+    next.click("設定");
+    next.click("アプリ");
+    next.click("English (既定)");
+    assert!(next.shows("Start minimized"));
 }
 
 /// Checks that the list tells which profile qlover starts with, whichever is in use.

@@ -12,7 +12,7 @@ use test_strategy::proptest;
 use super::{
     CONFIG_FILE, Config, ConfigError, DEFAULT_PROFILE, DictionaryConfig, DictionarySource, Profile,
     Setting, Setup, SpacePlacement, SystemSource,
-    app::{AppSetting, AppSettings, Appearance, WindowLayout},
+    app::{AppSetting, AppSettings, Appearance, Language, WindowLayout},
     expand_home,
     schema::split_line,
     xdg_dir,
@@ -1818,6 +1818,7 @@ fn a_device_shows_by_its_name() {
 /// Any [`AppSetting`].
 pub(crate) fn app_setting() -> impl Strategy<Value = AppSetting> {
     prop_oneof![
+        prop::sample::select(&Language::ALL).prop_map(AppSetting::Language),
         prop::sample::select(&Appearance::ALL).prop_map(AppSetting::Appearance),
         prop::sample::select(&WindowLayout::ALL).prop_map(AppSetting::Layout),
         any::<bool>().prop_map(AppSetting::AlwaysOnTop),
@@ -1879,6 +1880,7 @@ fn an_app_setting_that_cannot_be_saved_still_holds(
 #[test]
 fn a_user_interface_names_each_app_setting_and_its_value() {
     let names = [
+        AppSetting::Language(Language::Japanese),
         AppSetting::Appearance(Appearance::Dark),
         AppSetting::Layout(WindowLayout::Rows),
         AppSetting::AlwaysOnTop(true),
@@ -1890,6 +1892,7 @@ fn a_user_interface_names_each_app_setting_and_its_value() {
     assert_eq!(
         names,
         [
+            "Language: 日本語",
             "Appearance: dark",
             "Layout: rows",
             "Keep above other windows: on",

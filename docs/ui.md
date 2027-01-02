@@ -4,6 +4,12 @@ Rules that the window of the GUI follows. A new control follows them too, or thi
 
 Names in parentheses are the helpers that apply a rule, or the tests in [`test.rs`](../qlover-gui/src/app/test.rs) that check it. A rule without a test needs a look at `just screenshots`.
 
+## Languages
+
+- Text is in the Fluent files of [`i18n/`](../qlover-gui/i18n/), a folder for each language, and shows by `fl!`. Errors, and what the library tells of a dictionary or a change of an entry, are in English alone. ast-grep finds text in the code of the window (`no-hardcoded-text`), and every language has every message. (`every_language_has_the_messages_of_english`)
+- A message is a whole sentence or label, as the order of words differs by language.
+- A new language is a folder in `i18n/` and a value of `Language` in [`app.rs`](../qlover/src/config/app.rs).
+
 ## Invariants
 
 These hold in every window from 420 points wide, whatever the names, files and devices are.

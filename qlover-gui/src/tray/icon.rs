@@ -4,6 +4,8 @@ use std::sync::LazyLock;
 
 use eframe::icon_data::from_png_bytes;
 
+use crate::i18n::fl;
+
 /// Width and height of the icon in pixels.
 pub(super) const SIZE: u32 = 36;
 
@@ -23,11 +25,11 @@ static SHAPE: LazyLock<Vec<u8>> = LazyLock::new(|| {
 });
 
 /// Returns the text that shows over the icon.
-pub(super) fn tooltip(typing: bool) -> &'static str {
+pub(super) fn tooltip(typing: bool) -> String {
     if typing {
-        "Qlover: typing"
+        fl!("tray-typing")
     } else {
-        "Qlover: steno disabled"
+        fl!("tray-disabled")
     }
 }
 

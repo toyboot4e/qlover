@@ -27,4 +27,9 @@ impl Tray {
     pub(crate) fn show_output(&mut self, _enabled: bool) {
         match *self {}
     }
+
+    /// Shows the text again, which may be in another language now.
+    pub(crate) fn translate(&self) {
+        match *self {}
+    }
 }

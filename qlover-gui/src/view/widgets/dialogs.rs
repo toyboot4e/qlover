@@ -3,6 +3,7 @@
 use eframe::egui::{self, Frame, Id, RichText, Ui};
 
 use super::{ActionButton, card_title, draw_heading, from_right, palette, split_row};
+use crate::i18n::fl;
 
 /// Width of a dialog that asks for a confirmation.
 const CONFIRM_WIDTH: f32 = 360.0;
@@ -40,8 +41,8 @@ pub(in crate::view) fn confirm(
             ui.add(egui::Label::new(card_title(ui, title)).truncate());
         });
         contents(ui);
-        ui.label("This cannot be undone.");
-        let (acts, cancels) = draw_answers(ui, "Cancel", |ui| {
+        ui.label(fl!("dialog-final"));
+        let (acts, cancels) = draw_answers(ui, &fl!("dialog-cancel"), |ui| {
             let act = RichText::new(act).color(palette(ui).bad);
             ui.button(act).clicked()
         });
@@ -60,8 +61,8 @@ pub(in crate::view) fn draw_window_heading(ui: &mut Ui, title: impl FnOnce(&mut 
     let mut closes = false;
     draw_heading(ui, |ui| {
         let close = ActionButton::new("×")
-            .label("Close window")
-            .hint("Close (Esc)");
+            .label(fl!("dialog-close"))
+            .hint(fl!("dialog-close-hint"));
         ((), closes) = split_row(ui, |ui| close.clicked(ui), title);
     });
     closes

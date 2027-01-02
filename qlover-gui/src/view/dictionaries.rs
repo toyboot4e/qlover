@@ -14,7 +14,10 @@ use super::{
         palette, set_label, shortcut_text, show_frames, split_row,
     },
 };
-use crate::app::{App, DictionaryAction, EMPTY, LogTab, NamedDictionary, NamingEnd, Reading};
+use crate::{
+    app::{App, DictionaryAction, EMPTY, LogTab, NamedDictionary, NamingEnd, Reading},
+    i18n::fl,
+};
 
 /// Seconds that a dictionary takes to slide to its new place.
 const ROW_SLIDE: f32 = 0.18;
@@ -29,20 +32,16 @@ const REDO_SHORTCUT: KeyboardShortcut =
 /// Height of the row of a dictionary, for buttons of full size.
 const DICTIONARY_ROW: f32 = 32.0;
 
-/// What the order of the dictionaries is for.
-const DICTIONARY_ORDER: &str = "The first one with the longest outline wins";
-
-/// Why a change of what is being read again is not possible.
-pub(super) const WHILE_READING: &str = "Wait until the files are read";
-
-/// What a read-only dictionary means for the user.
-const READ_ONLY: &str = "Read-only: its entries cannot be added, changed or removed here";
-
 /// Space around the list of the available dictionaries.
 const MENU_MARGIN: i8 = 8;
 
 /// Room for the lock of a read-only dictionary.
 pub(super) const LOCK_WIDTH: f32 = 18.0;
+
+/// Returns why a change of what is being read again is not possible.
+pub(super) fn while_reading() -> String {
+    fl!("dictionaries-busy")
+}
 
 /// Draws the dictionaries, which scroll, above the controls, which stay at a height of
 /// the window.
@@ -52,9 +51,9 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     let mut area = fixed_area(ui, height_left(ui, bottom));
     let profile = app.shown_profile();
     let title = if matches!(app.loading(), Some(Reading::Profile(_))) {
-        format!("Loading the dictionaries of {profile}…")
+        fl!("dictionaries-loading", profile = profile)
     } else {
-        format!("Dictionaries of {profile}")
+        fl!("dictionaries-title", profile = profile)
     };
     area.horizontal(|ui| {
         split_row(
@@ -65,7 +64,7 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
             },
             |ui| {
                 ui.add(egui::Label::new(title).truncate())
-                    .on_hover_text(DICTIONARY_ORDER);
+                    .on_hover_text(fl!("dictionaries-order"));
             },
         );
     });
@@ -118,7 +117,7 @@ fn draw_dictionary_list(app: &mut App, ui: &mut Ui, takes_click: bool) {
         .map(|d| app.session.config().source_name(&d.source))
         .collect::<Vec<_>>();
     if names.is_empty() {
-        ui.weak("No dictionaries");
+        ui.weak(fl!("dictionaries-none"));
         return;
     }
     let list = ui.scope_id();
@@ -221,8 +220,8 @@ pub(super) fn draw_lock(ui: &mut Ui) {
     let lock = egui::Label::new(RichText::new("🔒").color(palette(ui).weak));
     let lock = ui.add(lock.selectable(false));
     ui.ctx()
-        .accesskit_node_builder(lock.id, |node| node.set_value("Read-only"));
-    lock.on_hover_text(READ_ONLY);
+        .accesskit_node_builder(lock.id, |node| node.set_value(fl!("dictionary-read-only")));
+    lock.on_hover_text(fl!("dictionary-read-only-hint"));
 }
 
 /// Draws the row of a dictionary, which has an [`Id`](egui::Id) among those of the list.
@@ -297,9 +296,9 @@ fn draw_named_dictionary(ui: &mut Ui, named: &mut NamedDictionary) -> Option<Nam
     ui.add_space(4.0);
     let extension = button_text_width(ui, &named.extension) + ui.spacing().item_spacing.x;
     let width = ui.available_width() - extension - 4.0;
-    let edit = TextEdit::singleline(&mut named.typed).hint_text("Dictionary name");
+    let edit = TextEdit::singleline(&mut named.typed).hint_text(fl!("dictionary-name"));
     let field = framed_field(ui, "named dictionary", edit, field_margin(ui), width);
-    set_label(ui, &field, "Dictionary name");
+    set_label(ui, &field, &fl!("dictionary-name"));
     ui.add(egui::Label::new(RichText::new(&named.extension).weak()).selectable(false));
     if std::mem::take(&mut named.takes_focus) {
         focus_field(ui, &field, &named.typed);
@@ -413,22 +412,22 @@ fn draw_dictionary_contents(
         ui.interact(area, behind, Sense::CLICK | Sense::DRAG);
         ui.add_space(4.0);
         let remove = ActionButton::new("×")
-            .label(format!(
-                "Remove {}",
-                app.session.short_name(&dictionary.source)
+            .label(fl!(
+                "dictionary-remove-label",
+                name = app.session.short_name(&dictionary.source)
             ))
-            .hint("Remove, keeping the file");
+            .hint(fl!("dictionary-remove-hint"));
         let removes = remove.clicked(ui);
-        let view = ActionButton::new("View").hint("List its entries");
+        let view = ActionButton::new(fl!("dictionary-view")).hint(fl!("dictionary-view-hint"));
         let views = view.clicked(ui);
         let renames = has_room
             && app.session.config().can_rename(&dictionary.source)
-            && ActionButton::new("Rename…")
-                .label(format!(
-                    "Rename {}",
-                    app.session.short_name(&dictionary.source)
+            && ActionButton::new(fl!("dictionary-rename"))
+                .label(fl!(
+                    "dictionary-rename-label",
+                    name = app.session.short_name(&dictionary.source)
                 ))
-                .hint("Rename its file")
+                .hint(fl!("dictionary-rename-hint"))
                 .clicked(ui);
         ui.data_mut(|d| d.insert_temp(behind, ui.min_rect().left()));
         if views {
@@ -465,7 +464,7 @@ fn draw_dictionary_name(
     let short_name = app.session.short_name(source);
     let own_width = button_text_width(ui, &short_name);
     let text = if *source == EMPTY {
-        RichText::new("Empty").color(weak)
+        RichText::new(fl!("dictionary-empty")).color(weak)
     } else {
         RichText::new(short_name)
     };
@@ -532,10 +531,10 @@ fn draw_candidates(app: &App, ui: &mut Ui) -> Option<Option<String>> {
         let unused = unused
             .map(|name| (app.short_name(&name), name))
             .collect::<Vec<_>>();
-        let open = "Open…";
+        let open = fl!("dictionaries-open");
         let names = unused.iter().map(|(short, _)| short.as_str());
         let widest = names
-            .chain([open])
+            .chain([open.as_str()])
             .map(|name| button_text_width(ui, name))
             .fold(0.0, f32::max);
         // The items fill the menu, which would be as wide as the window has room for.
@@ -561,7 +560,10 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
     let last = app.session.dictionaries().len() - 1;
     let enabled = app.session.dictionaries()[index].enabled;
     let mut action = None;
-    for (label, at) in [("Insert above", index), ("Insert below", index + 1)] {
+    for (label, at) in [
+        (fl!("dictionary-insert-above"), index),
+        (fl!("dictionary-insert-below"), index + 1),
+    ] {
         let menu = ui.menu_button(label, |ui| draw_candidates(app, ui));
         if let Some(picked) = menu.inner.flatten() {
             action = Some(match picked {
@@ -573,35 +575,54 @@ fn draw_dictionary_menu(app: &App, ui: &mut Ui, index: usize) -> Option<Dictiona
     ui.separator();
     let mut command = |ui: &mut Ui, possible, label, asked| {
         // Only the moves are ever disabled.
-        let button = ActionButton::new(label).enabled(possible, "It is at the end already");
+        let button = ActionButton::new(label).enabled(possible, fl!("dictionary-at-end"));
         if button.clicked(ui) {
             action = Some(asked);
         }
     };
-    command(ui, true, "View entries", DictionaryAction::View(index));
+    command(
+        ui,
+        true,
+        fl!("dictionary-view-entries"),
+        DictionaryAction::View(index),
+    );
     if app
         .session
         .config()
         .can_rename(&app.session.dictionaries()[index].source)
     {
-        command(ui, true, "Rename…", DictionaryAction::Rename(index));
+        command(
+            ui,
+            true,
+            fl!("dictionary-rename"),
+            DictionaryAction::Rename(index),
+        );
     }
-    let toggle = if enabled { "Disable" } else { "Enable" };
+    let toggle = if enabled {
+        fl!("dictionary-disable")
+    } else {
+        fl!("dictionary-enable")
+    };
     command(ui, true, toggle, DictionaryAction::Enable(index, !enabled));
     let above = DictionaryAction::Move(index, index.saturating_sub(1));
-    command(ui, index > 0, "Move up", above);
+    command(ui, index > 0, fl!("dictionary-move-up"), above);
     let below = DictionaryAction::Move(index, index + 1);
-    command(ui, index < last, "Move down", below);
+    command(ui, index < last, fl!("dictionary-move-down"), below);
     ui.separator();
-    command(ui, true, "Remove", DictionaryAction::Remove(index));
+    command(
+        ui,
+        true,
+        fl!("dictionary-remove"),
+        DictionaryAction::Remove(index),
+    );
     action
 }
 
 /// Returns what the button to undo is about, for where nothing else tells it.
 pub(super) fn last_edit(app: &App) -> String {
     match app.next_edit(false) {
-        Some(edit) => format!("Last edit: {edit}"),
-        None => "No dictionary edits to undo".to_owned(),
+        Some(edit) => fl!("edit-last", edit = edit),
+        None => fl!("edit-none"),
     }
 }
 
@@ -609,8 +630,8 @@ pub(super) fn last_edit(app: &App) -> String {
 /// again, in a row from the right or from the left.
 pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
     let mut buttons = [
-        ("Undo", UNDO_SHORTCUT, false),
-        ("Redo", REDO_SHORTCUT, true),
+        (fl!("edit-undo"), UNDO_SHORTCUT, false),
+        (fl!("edit-redo"), REDO_SHORTCUT, true),
     ];
     if from_right {
         buttons.reverse();
@@ -618,11 +639,18 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
     for (label, shortcut, redo) in buttons {
         let edit = app.next_edit(redo);
         let shortcut = shortcut_text(ui.ctx(), &shortcut);
-        let hint = format!("{label} ({shortcut}): {}", edit.unwrap_or_default());
-        let disabled = if app.loading().is_some() {
-            WHILE_READING.to_owned()
+        let changed = edit.unwrap_or_default();
+        let hint = if redo {
+            fl!("edit-redo-hint", shortcut = shortcut, edit = changed)
         } else {
-            format!("Nothing to {}", label.to_lowercase())
+            fl!("edit-undo-hint", shortcut = shortcut, edit = changed)
+        };
+        let disabled = if app.loading().is_some() {
+            while_reading()
+        } else if redo {
+            fl!("edit-redo-none")
+        } else {
+            fl!("edit-undo-none")
         };
         let button = ActionButton::new(label)
             .hint(hint)
@@ -637,7 +665,7 @@ pub(super) fn draw_undo_buttons(app: &mut App, ui: &mut Ui, from_right: bool) {
 /// shows the folder of the user.
 fn draw_controls(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
-        if ui.button("Add translation…").clicked() {
+        if ui.button(fl!("translation-add")).clicked() {
             app.ask_add_translation();
         }
         draw_undo_buttons(app, ui, false);
@@ -647,8 +675,7 @@ fn draw_controls(app: &mut App, ui: &mut Ui) {
 
 /// Draws the button that creates a dictionary.
 pub(super) fn draw_create_button(app: &mut App, ui: &mut Ui) {
-    let create = ActionButton::new("New user dictionary")
-        .hint("Create an empty dictionary for your own translations");
+    let create = ActionButton::new(fl!("dictionaries-new")).hint(fl!("dictionaries-new-hint"));
     if create.clicked(ui) {
         app.create_dictionary();
     }
@@ -657,16 +684,16 @@ pub(super) fn draw_create_button(app: &mut App, ui: &mut Ui) {
 /// Draws the button that shows the folder of the dictionaries of the user, with a shorter text if
 /// there is little room.
 fn draw_folder_button(app: &mut App, ui: &mut Ui) {
-    let label = "Open dictionary folder";
-    let width = button_text_width(ui, label) + 2.0 * ui.spacing().button_padding.x;
+    let label = fl!("dictionaries-folder");
+    let width = button_text_width(ui, &label) + 2.0 * ui.spacing().button_padding.x;
     let text = if width <= ui.available_width() {
-        label
+        label.clone()
     } else {
-        "Folder"
+        fl!("dictionaries-folder-short")
     };
     let open = ActionButton::new(text)
         .label(label)
-        .hint("Show the folder of your dictionaries in the file manager");
+        .hint(fl!("dictionaries-folder-hint"));
     if open.clicked(ui) {
         app.show_dictionaries_dir();
     }
@@ -675,7 +702,7 @@ fn draw_folder_button(app: &mut App, ui: &mut Ui) {
 /// Draws the button that adds dictionaries. Its list has those that Qlover finds by itself, which
 /// stays open while the user checks those that the profile is to have, and an item to pick files.
 fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
-    let button = ui.button("Add");
+    let button = ui.button(fl!("dictionaries-add"));
     let popup =
         egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
     popup.show(|ui| {
@@ -699,14 +726,15 @@ fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
             }
             ui.separator();
             ui.spacing_mut().button_padding = ui.ctx().global_style().spacing.button_padding;
-            let open = ActionButton::new("Open…").hint("Pick dictionary files");
+            let open =
+                ActionButton::new(fl!("dictionaries-open")).hint(fl!("dictionaries-open-hint"));
             if open.clicked(ui) {
                 ui.close();
                 app.open_dictionaries();
             }
         });
     });
-    button.on_hover_text("Add existing dictionaries to this profile");
+    button.on_hover_text(fl!("dictionaries-add-hint"));
 }
 
 /// Undoes or redoes changes of the dictionaries by the keys, unless they are for a text field or

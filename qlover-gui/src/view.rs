@@ -18,7 +18,10 @@ use eframe::egui::{
 };
 use qlover::{EngineRequest, EntryField, config::app::WindowLayout};
 
-use crate::app::{App, Entry, LogTab};
+use crate::{
+    app::{App, Entry, LogTab},
+    i18n::fl,
+};
 use bar::{BAR_HEIGHT, act_as_title_bar, draw_bar, draw_permissions, switch_layout};
 use board::draw_board;
 use dictionaries::{draw_dictionaries, take_undo_keys};
@@ -31,8 +34,8 @@ use settings::draw_settings;
 use update::draw_update;
 use widgets::{
     ActionButton, BAR_MARGIN, CARD_CORNER, CARD_MARGIN, CARD_OUTLINE, LAYOUT_SHORTCUT, NARROW_TABS,
-    ROW, SETTINGS_SHORTCUT, STENO_SHORTCUT, card, counted, draw_tab_row, fixed_area, is_macos,
-    palette, set_label, tab_name,
+    ROW, SETTINGS_SHORTCUT, STENO_SHORTCUT, card, draw_tab_row, fixed_area, is_macos, palette,
+    set_label, tab_name,
 };
 
 /// Space around the cards, except below the bar.
@@ -57,7 +60,7 @@ const LOADING_PART: f32 = 0.3;
 const SETTINGS_DROP: f32 = 12.0;
 
 /// Name of whether something had the keyboard focus in the last frame.
-const HAD_FOCUS: &str = "had focus";
+const HAD_FOCUS: &str = "had-focus";
 
 /// Size of the names of the tabs in a narrow card.
 const SMALL_TAB: f32 = 13.0;
@@ -287,7 +290,7 @@ fn show_drop_target(app: &App, ctx: &egui::Context) {
         .fixed_pos(window.min)
         .show(ctx, |ui| {
             let (area, target) = ui.allocate_exact_size(window.size(), Sense::hover());
-            let text = format!("Drop to add to the dictionaries of {}", app.shown_profile());
+            let text = fl!("drop-target", profile = app.shown_profile());
             set_label(ui, &target, &text);
             let palette = palette(ui);
             let painter = ui.painter();
@@ -317,7 +320,7 @@ fn show_loading(app: &App, ctx: &egui::Context) {
         .show(ctx, |ui| {
             let size = vec2(window.width(), LOADING_LINE);
             let (area, line) = ui.allocate_exact_size(size, Sense::hover());
-            set_label(ui, &line, &format!("Loading {what}"));
+            set_label(ui, &line, &fl!("loading", what = what.to_string()));
             let phase = (ui.input(|i| i.time) / LOADING_ROUND).fract() as f32;
             let run = area.width() * LOADING_PART;
             let left = area.left() - run + phase * (area.width() + run);
@@ -344,11 +347,11 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
         }
         button
     };
-    tab(app, LogTab::Lookup, "Lookup".into());
-    tab(app, LogTab::Dictionaries, "Dictionaries".into());
-    tab(app, LogTab::Strokes, "Strokes".into());
+    tab(app, LogTab::Lookup, fl!("tab-lookup").into());
+    tab(app, LogTab::Dictionaries, fl!("tab-dictionaries").into());
+    tab(app, LogTab::Strokes, fl!("tab-strokes").into());
     let errors = app.unread_errors;
-    let mut messages = RichText::new("Messages");
+    let mut messages = RichText::new(fl!("tab-messages"));
     if errors > 0 {
         messages = messages.color(bad);
     }
@@ -361,7 +364,11 @@ fn draw_tab_names(app: &mut App, ui: &mut Ui, narrow: bool) {
     } else {
         "99+".to_owned()
     };
-    set_label(ui, &messages, &format!("Messages ({count})"));
+    set_label(
+        ui,
+        &messages,
+        &fl!("tab-messages-unread", count = count.as_str()),
+    );
     // It is beside the name, in the padding, so that the names stay where they are as errors come.
     let end = messages.rect.right() - ui.spacing().button_padding.x + 1.0;
     let at = pos2(end, messages.rect.center().y);
@@ -404,14 +411,14 @@ fn draw_strokes(app: &mut App, ui: &mut Ui, bottom: f32) {
     let colors = palette(ui);
     ui.horizontal(|ui| {
         ui.spacing_mut().interact_size.y = ROW;
-        ui.checkbox(&mut app.paper_tape, "Paper tape");
-        let save = ActionButton::new("Save")
-            .hint("Save the strokes to a file")
-            .enabled(app.strokes > 0, "No strokes yet");
+        ui.checkbox(&mut app.paper_tape, fl!("strokes-paper-tape"));
+        let save = ActionButton::new(fl!("strokes-save"))
+            .hint(fl!("strokes-save-hint"))
+            .enabled(app.strokes > 0, fl!("strokes-none"));
         if save.clicked(ui) {
             app.save_paper_tape();
         }
-        let count = RichText::new(counted(app.strokes, "stroke", "", "s"));
+        let count = RichText::new(fl!("strokes-count", count = app.strokes));
         ui.add(egui::Label::new(count.color(colors.weak)).truncate());
     });
     if app.paper_tape {
@@ -426,7 +433,7 @@ fn draw_strokes(app: &mut App, ui: &mut Ui, bottom: f32) {
         .show(&mut child, |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             if app.chords.is_empty() {
-                ui.weak("Your strokes show here");
+                ui.weak(fl!("strokes-empty"));
             }
             for entry in &app.chords {
                 draw_entry(ui, entry, app.paper_tape);
@@ -446,7 +453,7 @@ fn draw_messages(app: &App, ui: &mut Ui, bottom: f32) {
             ui.spacing_mut().item_spacing.y = 3.0;
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             if app.messages.is_empty() {
-                ui.weak("No messages yet");
+                ui.weak(fl!("messages-empty"));
             }
             for (time, entry) in &app.messages {
                 ui.horizontal_top(|ui| {

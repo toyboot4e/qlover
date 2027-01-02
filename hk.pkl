@@ -9,7 +9,8 @@ steps {
         exclusive = true
     }
     ["cargo_clippy"] {
-        glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock")
+        // `fl!` checks the Fluent files when it compiles.
+        glob = List("**/*.rs", "**/Cargo.toml", "Cargo.lock", "qlover-gui/i18n.toml", "qlover-gui/i18n/**/*.ftl")
         check = "cargo clippy --workspace --all-targets --quiet -- -D warnings"
         // `--fix` caps denied lints to warnings, so a second pass is what fails the hook.
         fix = "cargo clippy --workspace --all-targets --fix --allow-dirty --allow-staged --quiet && cargo clippy --workspace --all-targets --quiet -- -D warnings"
@@ -25,6 +26,12 @@ steps {
         exclusive = true
         env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
     }
+    ["fluent"] {
+        glob = List("qlover-gui/src/**/*.rs", "qlover-gui/i18n.toml", "qlover-gui/i18n/**/*.ftl")
+        check = "cargo nextest run -p qlover-gui --cargo-quiet --status-level fail i18n::"
+        exclusive = true
+        env { ["CARGO_TERM_PROGRESS_WHEN"] = "never" }
+    }
     ["tombi"] {
         glob = List("qlover/testdata/**/*.toml", "qlover/src/model/board/*.toml", "schema/*.json", "tombi.toml")
         check = "tombi lint --offline --error-on-warnings qlover/testdata qlover/src/model/board"
@@ -37,7 +44,7 @@ steps {
             ["CARGO_TERM_PROGRESS_WHEN"] = "never"
         }
     }
-    // Keeps test modules out of line, so that only `#[cfg(test)]` builds read them.
+    // Keeps test modules out of line, so that only `#[cfg(test)]` builds read them, and text in the Fluent files.
     ["ast_grep"] {
         glob = List("**/*.rs", "sgconfig.yml", "ast-grep/**")
         check = "ast-grep scan && ast-grep test --skip-snapshot-tests"

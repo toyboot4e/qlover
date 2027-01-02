@@ -18,6 +18,7 @@ use eframe::egui;
 use qlover::EngineRequest;
 
 use super::{App, Entry};
+use crate::i18n::fl;
 
 /// Time from one look for a new version to the next.
 const INTERVAL: Duration = Duration::from_hours(24);
@@ -193,7 +194,7 @@ impl Updates {
         self.step = Step::Offered;
         self.put_off = false;
         let release = self.release.as_ref()?;
-        Some(format!("Qlover {} is available", release.version))
+        Some(fl!("update-available", version = release.version.as_str()))
     }
 }
 
@@ -218,7 +219,10 @@ impl App {
                 Event::Installed(Err(e)) => {
                     updates.step = Step::Failed(format!("{e:#}"));
                     updates.put_off = false;
-                    messages.push(Entry::Error(format!("Qlover not updated: {e:#}")));
+                    messages.push(Entry::Error(fl!(
+                        "log-not-updated",
+                        reason = format!("{e:#}")
+                    )));
                 }
             }
         }

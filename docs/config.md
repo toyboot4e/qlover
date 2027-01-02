@@ -60,6 +60,7 @@ A- = ["c", "space"]
 ime_on = { run = ["fcitx5-remote", "-o"] }
 
 [app] # GUI, whichever profile is in use
+language = "en" # or "ja"
 appearance = "system" # or "light", "dark"
 layout = "rows" # or "columns", which needs a wide window, or "auto" by the shape of the window
 always_on_top = false

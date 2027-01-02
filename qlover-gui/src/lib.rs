@@ -5,6 +5,7 @@ mod app;
 mod console;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
+mod i18n;
 #[cfg(target_os = "macos")]
 mod macos;
 mod startup;
@@ -31,9 +32,10 @@ use std::{
 };
 
 use eframe::egui::{self, os::OperatingSystem};
+use egui_system_font_provider::SystemFontProvider;
 use qlover::{
     cli::Args,
-    config::{Config, Setup, portable},
+    config::{Config, Setup, app::Language, portable},
     remote::{self, Remote},
     session::Session,
     state::AppState,
@@ -83,6 +85,8 @@ struct Frontend {
     app: App,
     /// Tray icon, if the platform has one.
     tray: Option<Tray>,
+    /// Language that the fonts and the tray icon are for.
+    language: Language,
     /// Whether the Dock was last told that the window is hidden.
     #[cfg(target_os = "macos")]
     hidden: bool,
@@ -100,6 +104,14 @@ impl eframe::App for Frontend {
         if let Some(tray) = &mut self.tray {
             tray.show_output(self.app.output_enabled);
             self.app.tray_shows_window(tray.shows_window(), ctx);
+        }
+        let language = self.app.session.config().app().language;
+        if self.language != language {
+            self.language = language;
+            use_fonts(ctx, language);
+            if let Some(tray) = &self.tray {
+                tray.translate();
+            }
         }
         #[cfg(target_os = "macos")]
         if self.hidden != self.app.hidden {
@@ -119,6 +131,18 @@ impl eframe::App for Frontend {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         view::draw(&mut self.app, ui);
     }
+}
+
+/// Finds the characters that egui has no font for in the fonts that the system has for a
+/// [`Language`], as Chinese and Japanese share characters that they draw differently.
+fn use_fonts(ctx: &egui::Context, language: Language) {
+    let fonts = SystemFontProvider::new();
+    let fonts = match language {
+        // The system tells which of them the user reads.
+        Language::English => fonts,
+        Language::Japanese => fonts.with_locale(Some(language.name())),
+    };
+    ctx.set_font_providers(vec![Arc::new(fonts)]);
 }
 
 /// Listens for another GUI that starts with the same configuration directory.
@@ -223,6 +247,8 @@ pub fn run(args: &Args, updater: Option<Updater>) -> anyhow::Result<()> {
         .map(|updater| Updates::new(updater.find.clone(), restarts.clone()));
     let options = eframe::NativeOptions {
         viewport,
+        // `use_fonts` does this by the language of the window.
+        system_font_fallback: false,
         #[cfg(target_os = "macos")]
         event_loop_builder: starts_hidden.then(macos::start_in_menu_bar),
         ..eframe::NativeOptions::default()
@@ -237,6 +263,9 @@ pub fn run(args: &Args, updater: Option<Updater>) -> anyhow::Result<()> {
             if os == OperatingSystem::Mac {
                 macos::make_room_for_bar();
             }
+            let language = setup.config.app().language;
+            i18n::show(language);
+            use_fonts(&cc.egui_ctx, language);
             let (session, start) = Session::new(setup);
             let commands = Remote::listen_or_log(session.config().dir());
             let remotes = commands.into_iter().chain(other_guis).collect();
@@ -257,6 +286,7 @@ pub fn run(args: &Args, updater: Option<Updater>) -> anyhow::Result<()> {
             Ok(Box::new(Frontend {
                 app,
                 tray,
+                language,
                 #[cfg(target_os = "macos")]
                 hidden: false,
                 #[cfg(target_os = "macos")]

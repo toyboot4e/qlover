@@ -76,8 +76,8 @@ run-new *args:
 run-without-git *args:
     just runner={{ quote(without_git) }} run-new {{ args }}
 
-# Saves pictures of `all` screens of the GUI, or those that differ `by_platform`, without opening a window.
-screenshots which="all" to="screenshots":
+# Saves pictures of `all` screens of the GUI, or those that differ `by_platform`, in a language such as `ja`, without opening a window.
+screenshots which="all" to="screenshots" language="en":
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p {{ quote(to) }}
@@ -90,7 +90,7 @@ screenshots which="all" to="screenshots":
     cp -R qlover/testdata/plugins/test "$home/qlover-data/plugins/test"
     # Only a git checkout has the buttons to update it.
     mkdir "$home/qlover-data/plugins/test/.git"
-    env -u QLOVER_PLUGINS QLOVER_FAKE_PROGRAM_DIR="$home" QLOVER_SCREENSHOTS="$to" \
+    env -u QLOVER_PLUGINS QLOVER_FAKE_PROGRAM_DIR="$home" QLOVER_SCREENSHOTS="$to" QLOVER_SCREENSHOTS_LANGUAGE={{ quote(language) }} \
         cargo test --quiet -p qlover-gui --features screenshots {{ quote("screenshots::" + which) }} -- --ignored
     echo "saved to $to"
 

@@ -27,7 +27,7 @@ use ksni::{
     menu::{CheckmarkItem, StandardItem},
 };
 
-use crate::app::TrayAction;
+use crate::{app::TrayAction, i18n::fl};
 
 /// Icon with its menu.
 pub(crate) struct Tray {
@@ -79,9 +79,9 @@ pub(crate) fn is_wayland() -> bool {
 }
 
 /// Returns a menu item that does an action.
-fn item(label: &str, action: TrayAction) -> MenuItem<Item> {
+fn item(label: String, action: TrayAction) -> MenuItem<Item> {
     StandardItem {
-        label: label.to_owned(),
+        label,
         activate: Box::new(move |tray: &mut Item, _| tray.send(action)),
         ..StandardItem::default()
     }
@@ -94,12 +94,13 @@ impl ksni::Tray for Item {
     }
 
     fn title(&self) -> String {
+        // ast-grep-ignore
         "Qlover".to_owned()
     }
 
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip {
-            title: icon::tooltip(self.typing).to_owned(),
+            title: icon::tooltip(self.typing),
             ..ksni::ToolTip::default()
         }
     }
@@ -125,9 +126,9 @@ impl ksni::Tray for Item {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let show = self
             .hides_window
-            .then(|| item("Show Qlover", TrayAction::Show));
+            .then(|| item(fl!("tray-show"), TrayAction::Show));
         let typing = CheckmarkItem {
-            label: "Enable steno".to_owned(),
+            label: fl!("tray-steno"),
             checked: self.typing,
             activate: Box::new(|tray: &mut Self, _| tray.send(TrayAction::ToggleOutput)),
             ..CheckmarkItem::default()
@@ -135,9 +136,9 @@ impl ksni::Tray for Item {
         show.into_iter()
             .chain([
                 typing.into(),
-                item("Reconnect", TrayAction::Reconnect),
+                item(fl!("tray-reconnect"), TrayAction::Reconnect),
                 MenuItem::Separator,
-                item("Quit Qlover", TrayAction::Quit),
+                item(fl!("tray-quit"), TrayAction::Quit),
             ])
             .collect()
     }
@@ -198,5 +199,10 @@ impl Tray {
             self.shows_typing = enabled;
             self.handle.update(|item| item.typing = enabled);
         }
+    }
+
+    /// Shows the text again, which may be in another language now.
+    pub(crate) fn translate(&self) {
+        self.handle.update(|_| ());
     }
 }

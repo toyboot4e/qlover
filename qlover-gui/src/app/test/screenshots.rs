@@ -1,7 +1,7 @@
 //! Pictures of the window in each of its states, drawn without a screen.
 
 use egui_system_font_provider::SystemFontProvider;
-use qlover::config::app::{AppSetting, Appearance, WindowLayout};
+use qlover::config::app::{AppSetting, Appearance, Language, WindowLayout};
 
 use super::*;
 use crate::app::{
@@ -419,6 +419,13 @@ fn install_defaults(gui: &mut Gui) {
     gui.wait_for_plugin();
 }
 
+/// Returns the language that `QLOVER_SCREENSHOTS_LANGUAGE` names, or the default one.
+fn language() -> Language {
+    let name = std::env::var("QLOVER_SCREENSHOTS_LANGUAGE").unwrap_or_default();
+    let mut languages = Language::ALL.into_iter();
+    languages.find(|l| l.name() == name).unwrap_or_default()
+}
+
 /// Saves pictures of a screen, in each size and appearance.
 fn save(to: &Path, screen: &Screen) {
     for (size, width, height) in [("wide", 1000.0, 640.0), ("narrow", 420.0, 960.0)] {
@@ -427,13 +434,21 @@ fn save(to: &Path, screen: &Screen) {
             let mut gui = (screen.start)(dir.path());
             gui.harness.set_size(vec2(width, height));
             // eframe adds it only to a real window.
-            let fonts = std::sync::Arc::new(SystemFontProvider::new());
+            let fonts = SystemFontProvider::new().with_locale(Some(language().name()));
+            let fonts = std::sync::Arc::new(fonts);
             gui.harness.ctx.add_font_provider(fonts);
             let app = gui.harness.state_mut();
             app.set_app(AppSetting::Appearance(appearance));
             app.messages.clear();
             gui.run();
             (screen.open)(&mut gui);
+            if language() != Language::default() {
+                // The screens open by their names in English.
+                let app = gui.harness.state_mut();
+                app.set_app(AppSetting::Language(language()));
+                // Dragged files keep the window from settling.
+                gui.harness.run_steps(4);
+            }
             let file = to.join(format!("{}-{size}-{theme}.png", screen.name));
             gui.harness.render().unwrap().save(file).unwrap();
         }

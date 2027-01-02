@@ -1,0 +1,6 @@
+# `fl!` checks the messages of this language when it compiles, and the others fall back to it.
+fallback_language = "en"
+
+[fluent]
+assets_dir = "i18n"
+domain = "qlover"

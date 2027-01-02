@@ -10,9 +10,12 @@ use super::{
         palette,
     },
 };
-use crate::app::{
-    App,
-    update::{Look, Step, Updates},
+use crate::{
+    app::{
+        App,
+        update::{Look, Step, Updates},
+    },
+    i18n::{fl, names},
 };
 
 /// Draws the new version that the user has not put off, over the bottom of the window.
@@ -39,7 +42,7 @@ pub(super) fn draw_update(app: &mut App, ctx: &egui::Context) {
                 .inner_margin(Margin::symmetric(14, 10))
                 .show(ui, |ui| {
                     ui.set_width(width - 28.0);
-                    let title = format!("Qlover {} is available", release.version);
+                    let title = fl!("update-available", version = release.version.as_str());
                     ui.label(card_title(ui, &title));
                     draw_step(updates, ui);
                     if let Err(reason) = &release.install {
@@ -49,13 +52,13 @@ pub(super) fn draw_update(app: &mut App, ctx: &egui::Context) {
                         if release.install.is_ok() {
                             draw_install_button(updates, ui);
                         }
-                        let later = ActionButton::new("Later")
-                            .hint("Settings > Application still has it")
-                            .enabled(!updates.is_installing(), "It is being installed");
+                        let later = ActionButton::new(fl!("update-later"))
+                            .hint(fl!("update-later-hint"))
+                            .enabled(!updates.is_installing(), fl!("update-busy"));
                         if later.clicked(ui) {
                             updates.put_off = true;
                         }
-                        draw_link(ui, "What is new", &release.page);
+                        draw_link(ui, fl!("update-news"), &release.page);
                     });
                 });
         });
@@ -66,13 +69,13 @@ fn draw_step(updates: &Updates, ui: &mut Ui) {
     match &updates.step {
         Step::Offered => {
             let version = env!("CARGO_PKG_VERSION");
-            ui.weak(format!("You have {version}"));
+            ui.weak(fl!("update-current-version", version = version));
         }
         Step::Installing(part) => {
-            ui.label(format!("Downloading… {:.0}%", part * 100.0));
+            ui.label(fl!("update-downloading", percent = (part * 100.0).round()));
         }
         Step::Failed(reason) => {
-            let text = format!("Not updated: {reason}");
+            let text = fl!("update-failed", reason = reason.as_str());
             ui.colored_label(palette(ui).bad, text);
         }
     }
@@ -81,13 +84,13 @@ fn draw_step(updates: &Updates, ui: &mut Ui) {
 /// Draws the button that installs the new version.
 fn draw_install_button(updates: &mut Updates, ui: &mut Ui) {
     let text = match updates.step {
-        Step::Offered => "Update and restart",
-        Step::Installing(_) => "Updating…",
-        Step::Failed(_) => "Try again",
+        Step::Offered => fl!("update-install"),
+        Step::Installing(_) => fl!("update-installing"),
+        Step::Failed(_) => fl!("update-retry"),
     };
     let install = ActionButton::new(text)
-        .hint("Download it, put it in the place of this version and start it")
-        .enabled(!updates.is_installing(), "It is being installed");
+        .hint(fl!("update-install-hint"))
+        .enabled(!updates.is_installing(), fl!("update-busy"));
     if install.clicked(ui) {
         updates.install(&ui.ctx().clone());
     }
@@ -98,10 +101,10 @@ pub(super) fn draw_update_settings(app: &mut App, ui: &mut Ui) {
     if app.updates.is_none() {
         return;
     }
-    draw_group(ui, "Updates", "");
+    draw_group(ui, &fl!("update-title"), "");
     let mut on = app.session.config().app().check_updates;
-    let label = AppSetting::CheckUpdates(on).label();
-    if check_row(ui, &mut on, label).changed() {
+    let label = names::app_setting(AppSetting::CheckUpdates(on));
+    if check_row(ui, &mut on, &label).changed() {
         app.set_app(AppSetting::CheckUpdates(on));
     }
     let Some(updates) = &mut app.updates else {
@@ -112,33 +115,33 @@ pub(super) fn draw_update_settings(app: &mut App, ui: &mut Ui) {
             if release.install.is_ok() {
                 draw_install_button(updates, ui);
             }
-            ui.label(format!("Qlover {} is available", release.version));
+            ui.label(fl!("update-available", version = release.version.as_str()));
             if let Err(reason) = &release.install {
                 ui.weak(reason);
             }
             if updates.step != Step::Offered {
                 draw_step(updates, ui);
             }
-            draw_link(ui, "What is new", &release.page);
+            draw_link(ui, fl!("update-news"), &release.page);
             return;
         }
         let is_running = updates.look == Look::Running;
-        let look = ActionButton::new("Check now")
-            .hint("Look for a new version on GitHub")
-            .enabled(!is_running, "It is being looked for");
+        let look = ActionButton::new(fl!("update-check"))
+            .hint(fl!("update-check-hint"))
+            .enabled(!is_running, fl!("update-check-busy"));
         if look.clicked(ui) {
             updates.look(&ui.ctx().clone());
         }
         match &updates.look {
             Look::Never => {}
             Look::Running => {
-                ui.weak("Checking…");
+                ui.weak(fl!("update-checking"));
             }
             Look::Done => {
-                ui.weak("This is the latest version");
+                ui.weak(fl!("update-is-latest"));
             }
             Look::Failed(reason) => {
-                let text = format!("Not checked: {reason}");
+                let text = fl!("update-check-failed", reason = reason.as_str());
                 ui.colored_label(palette(ui).bad, text);
             }
         }

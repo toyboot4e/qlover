@@ -10,15 +10,21 @@ use tray_icon::{
     menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
 
-use crate::app::TrayAction;
+use crate::{app::TrayAction, i18n::fl};
 use icon::tooltip;
 
 /// Icon with its menu.
 pub(crate) struct Tray {
     /// Icon, which goes away once dropped.
     icon: TrayIcon,
+    /// Item that shows the window.
+    show: MenuItem,
     /// Item that tells whether the engine types.
     typing: CheckMenuItem,
+    /// Item that connects to the devices again.
+    reconnect: MenuItem,
+    /// Item that ends the application.
+    quit: MenuItem,
     /// Whether the icon shows that the engine types.
     shows_typing: bool,
     /// Receives what the user picks.
@@ -37,10 +43,10 @@ impl Tray {
 
     /// Adds the icon.
     fn build(ctx: &egui::Context) -> anyhow::Result<Self> {
-        let show = MenuItem::new("Show Qlover", true, None);
-        let typing = CheckMenuItem::new("Enable steno", true, true, None);
-        let reconnect = MenuItem::new("Reconnect", true, None);
-        let quit = MenuItem::new("Quit Qlover", true, None);
+        let show = MenuItem::new(fl!("tray-show"), true, None);
+        let typing = CheckMenuItem::new(fl!("tray-steno"), true, true, None);
+        let reconnect = MenuItem::new(fl!("tray-reconnect"), true, None);
+        let quit = MenuItem::new(fl!("tray-quit"), true, None);
         let menu = Menu::with_items(&[
             &show,
             &typing,
@@ -92,7 +98,10 @@ impl Tray {
         let builder = builder.with_icon(icon);
         Ok(Self {
             icon: builder.build()?,
+            show,
             typing,
+            reconnect,
+            quit,
             shows_typing: true,
             actions,
         })
@@ -129,6 +138,17 @@ impl Tray {
         });
         if let Err(e) = changed {
             log::error!("the tray icon does not change: {e}");
+        }
+    }
+
+    /// Shows the text again, which may be in another language now.
+    pub(crate) fn translate(&self) {
+        self.show.set_text(fl!("tray-show"));
+        self.typing.set_text(fl!("tray-steno"));
+        self.reconnect.set_text(fl!("tray-reconnect"));
+        self.quit.set_text(fl!("tray-quit"));
+        if let Err(e) = self.icon.set_tooltip(Some(tooltip(self.shows_typing))) {
+            log::error!("the tooltip of the tray icon does not change: {e}");
         }
     }
 }

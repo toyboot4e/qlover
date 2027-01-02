@@ -99,6 +99,7 @@
             root = ./.;
             fileset = pkgs.lib.fileset.unions [
               (craneLib.fileset.commonCargoSources ./.)
+              ./qlover-gui/i18n
               ./qlover-gui/icons
               ./qlover-update/release.pub
             ];

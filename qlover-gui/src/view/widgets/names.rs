@@ -1,12 +1,12 @@
 //! Names as they show.
 
-use crate::app::App;
+use crate::{app::App, i18n::fl};
 use qlover::config::{DEFAULT_PROFILE, SystemSource};
 
 /// Returns the name of a choice, which tells whether it is the default.
 pub(crate) fn choice_name(name: String, is_default: bool) -> String {
     if is_default {
-        format!("{name} (default)")
+        fl!("choice-default", name = name)
     } else {
         name
     }
@@ -17,7 +17,7 @@ pub(in crate::view) fn profile_label(app: &App, name: &str) -> String {
     let is_default = app.session.config().profile_name(None) == name;
     // The note would only repeat this name.
     if is_default && name != DEFAULT_PROFILE {
-        format!("{name} (default)")
+        fl!("choice-default", name = name)
     } else {
         name.to_owned()
     }
@@ -46,12 +46,6 @@ pub(in crate::view) fn profile_systems(app: &App) -> Vec<(String, Option<String>
         }
     }
     profiles
-}
-
-/// Returns a number with what it counts, which adds an ending to a word for any number but one.
-pub(in crate::view) fn counted(count: usize, word: &str, one: &str, many: &str) -> String {
-    let end = if count == 1 { one } else { many };
-    format!("{count} {word}{end}")
 }
 
 /// Returns a text with its first letter in upper case, for those that the TUI shows in lower case.

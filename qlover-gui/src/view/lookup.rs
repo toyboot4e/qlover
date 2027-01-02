@@ -5,22 +5,24 @@ use qlover::{
     EntryField,
     config::DictionarySource,
     model::entries::{EntryFilter, FoundEntry},
-    session::EntryError,
 };
 
 use super::{
     dictionaries::{
-        LOCK_WIDTH, WHILE_READING, draw_create_button, draw_lock, draw_undo_buttons, file_hint,
-        last_edit,
+        LOCK_WIDTH, draw_create_button, draw_lock, draw_undo_buttons, file_hint, last_edit,
+        while_reading,
     },
     height_left,
     widgets::{
-        ActionButton, LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, card_title, counted,
+        ActionButton, LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, card_title,
         draw_answers, draw_items, draw_window_heading, drop_down, entered, field_margin,
         fixed_area, focus_field, framed_field, palette, set_label, split_row,
     },
 };
-use crate::app::{App, EditedEntry, LogTab, Window};
+use crate::{
+    app::{App, EditedEntry, LogTab, Window},
+    i18n::fl,
+};
 
 /// Height of the entries of a dictionary, if there are enough to scroll.
 ///
@@ -53,15 +55,15 @@ pub(super) fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<Ent
     if changed {
         app.find_entries();
     }
-    let (found, count) = &app.found_entries;
+    let (shown, count) = (app.found_entries.0.len(), app.found_entries.1);
     ui.weak(if app.lookup.is_blank() {
-        "Type how a text or an outline starts".to_owned()
+        fl!("lookup-start")
     } else if app.session.dictionaries().is_empty() {
-        "This profile has no dictionaries to look in".to_owned()
-    } else if found.len() < *count {
-        format!("First {} of {count} entries", found.len())
+        fl!("lookup-no-dictionaries")
+    } else if shown < count {
+        fl!("lookup-first", shown = shown, count = count)
     } else {
-        counted(*count, "entr", "y", "ies")
+        fl!("entries-count", count = count)
     });
     draw_entry_error(app, ui);
     let below = ROW + ui.spacing().item_spacing.y;
@@ -94,6 +96,7 @@ fn draw_entry_error(app: &App, ui: &mut Ui) {
 fn field(ui: &mut Ui, label: &str, text: &mut String) -> egui::Response {
     let name = ui.label(label);
     let (margin, width) = (field_margin(ui), ui.available_width());
+    // ast-grep-ignore
     let id = format!("{label} in {:?}", ui.layer_id());
     framed_field(ui, &id, TextEdit::singleline(text), margin, width).labelled_by(name.id)
 }
@@ -112,9 +115,9 @@ fn draw_entry_fields(
         Some(_) => ("", ""),
         None => (&*app.entry_info.0, &*app.entry_info.1),
     };
-    let text_field = field(ui, "Text", text);
+    let text_field = field(ui, &fl!("entry-text"), text);
     ui.weak(text_info);
-    let outline_field = field(ui, "Outline", outline);
+    let outline_field = field(ui, &fl!("entry-outline"), outline);
     ui.weak(outline_info);
     if takes_focus {
         // The one filled in from the last stroke or word leaves the other to type.
@@ -151,10 +154,10 @@ fn draw_edited_entry(app: &mut App, ui: &mut Ui, mut edited: EditedEntry) -> Opt
     let (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
     let loads = app.loading().is_some();
     let source = &app.session.dictionaries()[entry.dictionary].source;
-    ui.weak(format!("In {}", app.session.short_name(source)));
-    let (saves, back) = draw_answers(ui, "Back", |ui| {
-        ActionButton::new("Save")
-            .enabled(!loads, WHILE_READING)
+    ui.weak(fl!("entry-in", name = app.session.short_name(source)));
+    let (saves, back) = draw_answers(ui, &fl!("entry-back"), |ui| {
+        ActionButton::new(fl!("entry-save"))
+            .enabled(!loads, while_reading())
             .clicked(ui)
     });
     let done = ((saves || (enter && !loads)) && app.replace_entry(&edited)) || back;
@@ -175,12 +178,12 @@ fn draw_filter(
     takes_focus: bool,
 ) -> (bool, Option<EntryField>) {
     ui.columns(2, |columns| {
-        let text = field(&mut columns[0], "Text starts with", &mut filter.text);
+        let text = field(&mut columns[0], &fl!("lookup-text"), &mut filter.text);
         if takes_focus {
             focus_field(&columns[0], &text, &filter.text);
             text.scroll_to_me(None);
         }
-        let outline = field(&mut columns[1], "Outline starts with", &mut filter.outline);
+        let outline = field(&mut columns[1], &fl!("lookup-outline"), &mut filter.outline);
         let changed = outline.changed() || text.changed();
         (changed, focused(&outline, &text))
     })
@@ -214,7 +217,7 @@ fn draw_viewed_list(
     title: &str,
 ) -> Option<DictionarySource> {
     let mut picked = None;
-    ui.add(egui::Label::new(card_title(ui, "Entries of")).selectable(false));
+    ui.add(egui::Label::new(card_title(ui, &fl!("entries-of"))).selectable(false));
     ui.spacing_mut().combo_width = ui.available_width().min(VIEWED_WIDTH);
     let list = drop_down(ui, "viewed", app.session.short_name(viewed), |ui| {
         draw_items(ui, |ui, items| {
@@ -262,9 +265,9 @@ fn draw_view(
             }
         });
     ui.weak(match entries.len() {
-        _ if app.viewed.is_none() => "Reading…".to_owned(),
-        0 if filter.is_blank() => "No entries to list".to_owned(),
-        count => counted(count, "entr", "y", "ies"),
+        _ if app.viewed.is_none() => fl!("entries-reading"),
+        0 if filter.is_blank() => fl!("entries-none"),
+        count => fl!("entries-count", count = count),
     });
     focus
 }
@@ -284,18 +287,23 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
             let end = |ui: &mut Ui| {
                 let name = app.session.short_name(&dictionary.source);
                 let read_only = if loads {
-                    WHILE_READING.to_owned()
+                    while_reading()
                 } else {
-                    format!("{name} is read-only")
+                    fl!("entry-read-only", name = name.as_str())
                 };
                 let removes = ActionButton::new("×")
-                    .label(format!("Remove {} → {}", entry.outline, entry.text))
-                    .hint("Remove from the file")
+                    .label(fl!(
+                        "entry-remove-label",
+                        outline = entry.outline.to_string(),
+                        text = entry.text.as_str()
+                    ))
+                    .hint(fl!("entry-remove-hint"))
                     .enabled(writable && !loads, &read_only);
                 if removes.clicked(ui) {
                     remove = Some(entry.clone());
                 }
-                let edits = ActionButton::new("Edit").enabled(writable && !loads, read_only);
+                let edits =
+                    ActionButton::new(fl!("entry-edit")).enabled(writable && !loads, read_only);
                 if edits.clicked(ui) {
                     edit = Some(entry.clone());
                 }
@@ -316,7 +324,7 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                 }
                 .show(ui);
                 if !dictionary.enabled {
-                    ui.weak("Off:");
+                    ui.weak(fl!("entry-off"));
                 }
             };
             split_row(ui, end, |ui| draw_entry_texts(ui, entry));
@@ -334,9 +342,12 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
 pub(super) fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryField> {
     let mut window = app.window.take()?;
     let title = match &window {
-        Window::AddTranslation { .. } => "Add translation".to_owned(),
+        Window::AddTranslation { .. } => fl!("translation-title"),
         Window::View { source, .. } => {
-            format!("Entries of {}", app.session.short_name(source))
+            fl!(
+                "entries-of-dictionary",
+                name = app.session.short_name(source)
+            )
         }
     };
     // An entry being changed in the lookup would also take the key.
@@ -374,14 +385,16 @@ pub(super) fn draw_window(app: &mut App, ctx: &egui::Context) -> Option<EntryFie
                     (enter, focus) = draw_entry_fields(app, ui, outline, text, takes_focus);
                     draw_target(app, ui, target);
                     let loads = app.loading().is_some();
-                    let (adds, cancels) = draw_answers(ui, "Cancel", |ui| {
+                    let (adds, cancels) = draw_answers(ui, &fl!("dialog-cancel"), |ui| {
                         let can_add = target.is_some() && !loads;
                         let why = if loads {
-                            WHILE_READING
+                            while_reading()
                         } else {
-                            "No dictionary takes entries"
+                            fl!("translation-no-target")
                         };
-                        ActionButton::new("Add").enabled(can_add, why).clicked(ui)
+                        ActionButton::new(fl!("translation-confirm"))
+                            .enabled(can_add, why)
+                            .clicked(ui)
                     });
                     let adds = adds || (enter && !loads);
                     if adds {
@@ -434,17 +447,14 @@ fn draw_target(app: &mut App, ui: &mut Ui, target: &mut Option<usize>) {
         app.session.short_name(source)
     };
     let Some(selected) = target else {
-        ui.colored_label(
-            palette(ui).bad,
-            capitalized(&EntryError::NoDictionary.to_string()),
-        );
+        ui.colored_label(palette(ui).bad, fl!("translation-read-only"));
         draw_create_button(app, ui);
         *target = app.session.writable().first().map(|w| w.0);
         return;
     };
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
-        let label = ui.label("Add to");
+        let label = ui.label(fl!("translation-target"));
         drop_down(ui, "target", name(*selected), |ui| {
             draw_items(ui, |ui, items| {
                 for (index, _) in app.session.writable() {
