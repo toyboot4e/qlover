@@ -8,7 +8,7 @@ export function Demo(): ReactElement {
   return (
     <Layout title="Demo" description="Write a sentence in chords in the browser." path="/demo/">
       <Prose>
-        <h1>Demo</h1>
+        <h1>Demo (Desktop)</h1>
         <p className={styles.forKeyboard}>
           This demo assumes a QWERTY keyboard. You could also{" "}
           <a href="/hardware/steno-keyboards/">get a steno keyboard</a>.
