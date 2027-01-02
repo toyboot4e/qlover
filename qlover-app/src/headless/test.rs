@@ -98,7 +98,7 @@ fn a_stroke_changes_settings(#[strategy(1..500usize)] levels: usize, valid: bool
         let keys = text.chars().map(|c| (Key::Char(c), Modifiers::empty()));
         keys.collect::<Vec<_>>()
     };
-    // As in Plover, the command came before without a space after it.
+    // As in Plover, a new placement keeps the space due from the old one, which was before words.
     let expected = text(if after { " cat " } else { " cat" });
     prop_assert_eq!(keys(&mut cli, &typed, "KAT"), expected);
     let expected = text(if after { "cat " } else { " cat" });

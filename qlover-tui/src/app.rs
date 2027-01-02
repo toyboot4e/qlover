@@ -1836,7 +1836,7 @@ impl App {
     /// Adds a dictionary by its path or name at an index, and returns whether it could be read.
     fn insert_dictionary(&mut self, at: usize, path: &str) -> bool {
         let before = self.session.dictionaries().to_vec();
-        // They may have been read again meanwhile.
+        // The dictionaries may have been read again since the index was chosen.
         let at = at.min(before.len());
         match self.session.insert_dictionary(at, path) {
             Ok(change) => {

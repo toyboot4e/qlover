@@ -412,9 +412,9 @@ fn an_installation_replaces_nothing() {
     ));
     assert_eq!(fs::read_dir(&taken).unwrap().count(), 0);
 
-    // A package put it there, which qlover leaves alone.
     fs::remove_dir(&taken).unwrap();
     repositories.install().unwrap();
+    // Without `.git`, the folder is not a checkout of qlover, which leaves it alone.
     fs::remove_dir_all(taken.join("sources/words/.git")).unwrap();
     let Err(InstallError::Sources { source, .. }) = fetch_needed(&taken, &taken) else {
         panic!("the folder of the source is taken");

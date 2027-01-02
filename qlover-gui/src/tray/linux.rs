@@ -60,7 +60,7 @@ struct Item {
 impl Item {
     /// Passes on what the user picked.
     fn send(&mut self, action: TrayAction) {
-        // Fails only once the application ends.
+        // This fails only once the application ends.
         let _ = self.actions.send(action);
         self.ctx.request_repaint();
     }

@@ -160,7 +160,7 @@ pub(crate) fn apply(ctx: &Context) {
         style.animation_time = FADE;
         style.spacing.combo_width = crate::view::widgets::DROP_DOWN_WIDTH;
         style.spacing.window_margin = Margin::same(14);
-        // Buttons and text fields are as high as a row, `view::ROW`.
+        // This padding makes buttons and text fields as high as a row, `view::ROW`.
         style.spacing.button_padding = vec2(10.0, 6.0);
         style.text_styles.extend([
             (TextStyle::Body, FontId::proportional(14.0)),

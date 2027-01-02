@@ -63,7 +63,6 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
     let card = ui.scope(|ui| {
         // The margin is that of the contents, as the names of tabs in it start at its edge.
         card_with_margin(ui, 0.0, |ui| {
-            // The card fills the window, whatever the open page holds.
             ui.set_min_height(ui.available_height());
             let inside = ui.max_rect();
             ui.painter().add(mark(ui, inside));

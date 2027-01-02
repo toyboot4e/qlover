@@ -770,7 +770,7 @@ fn plugin_lines(app: &App, selected: usize) -> Vec<Item> {
         PluginRow::Source { description, .. } => words(description, NOTE_WIDTH),
     };
     let mut reasons = rows.iter().map(reason).collect::<Vec<_>>();
-    // They keep their place, so that the window does not move.
+    // Every reason takes the height of the longest one, so that the window does not move.
     let height = reasons.iter().map(Vec::len).max().unwrap_or(0);
     let line = |(i, row): (usize, PluginRow)| {
         let line = match row {
@@ -957,7 +957,7 @@ fn window_content(app: &App, window: &Window) -> Content {
                 let line = Line::from(vec![key_name, what.into()]);
                 (line, Some(Target::Command(key)))
             };
-            // The help tells the others only, to fit on a small terminal.
+            // The help leaves out its own key, to fit on a small terminal.
             let keys = KEYS.iter().filter(|key| key.0 != '?');
             let mut lines = Vec::new();
             if app.session.inputs().keyboard {
@@ -1057,7 +1057,7 @@ fn window_content(app: &App, window: &Window) -> Content {
             let reasons = problems
                 .map(|p| p.map_or_else(Vec::new, |p| words(&p.why, NOTE_WIDTH)))
                 .collect::<Vec<_>>();
-            // They keep their place, so that the window does not move.
+            // Every reason takes the height of the longest one, so that the window does not move.
             let height = reasons.iter().map(Vec::len).max().unwrap_or(0);
             if height > 0 {
                 let mut reason = reasons.get(*selected).cloned().unwrap_or_default();

@@ -65,7 +65,7 @@ impl Tray {
         let send = {
             let ctx = ctx.clone();
             move |action| {
-                // Fails only once the application ends.
+                // This fails only once the application ends.
                 let _ = tx.send(action);
                 ctx.request_repaint();
             }

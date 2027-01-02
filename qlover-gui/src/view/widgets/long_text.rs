@@ -51,7 +51,7 @@ impl SharedScroll {
         let offset = (shared.offset + by).clamp(0.0, longest);
         if wheel != 0.0 && offset != shared.offset {
             shared.offset = offset;
-            // Those drawn before this one follow.
+            // The texts drawn before this one only follow in the next frame.
             ui.ctx().request_repaint();
         }
         ui.data_mut(|d| d.insert_temp(id, shared));

@@ -133,7 +133,7 @@ pub(super) fn draw_welcome(app: &mut App, ui: &mut Ui) {
             let source = DEFAULT_PLUGIN_URL.trim_start_matches("https://");
             ui.weak(fl!("welcome-source", source = source));
         });
-        // The settings tell of a source.
+        // The settings show the failure of a source.
         let failure = app.install_error.as_ref();
         if let Some(failure) = failure.filter(|failure| failure.plugin.is_none()) {
             draw_failure(ui, failure);

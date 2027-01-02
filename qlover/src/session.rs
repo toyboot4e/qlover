@@ -880,7 +880,7 @@ impl Session {
             self.config.remove_profile(name)?;
             return Ok(None);
         };
-        // Read first, so that a broken profile leaves the one in use alone.
+        // The next profile is read first, so that a broken one leaves the one in use alone.
         let mut setup = Setup::reload(&self.config, &next)?;
         setup.config.remove_profile(name)?;
         Ok(Some(self.replace(setup)))

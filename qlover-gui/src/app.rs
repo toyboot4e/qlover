@@ -702,7 +702,7 @@ impl App {
 
     /// Asks something of the engine thread.
     fn send(&self, control: Control) {
-        // Fails only once the engine thread stopped, which `failure` tells the user.
+        // This fails only once the engine thread stopped, which `failure` tells the user.
         let _ = self.controls.send(control);
     }
 
@@ -1512,8 +1512,8 @@ impl App {
         let name = name.to_owned();
         self.next_profile = Some(name.clone());
         let what = Reading::Profile(name.clone());
-        // Another profile that is read only for the user to go on to this one can be dropped, as
-        // reading it changes nothing.
+        // Reading a profile changes nothing, so one that the user already left for this one can be
+        // dropped.
         if matches!(self.loading(), Some(Reading::Profile(_))) && self.deferred.is_empty() {
             self.loading = None;
         }
@@ -1808,7 +1808,7 @@ impl App {
         let Some(mut named) = self.named_dictionary.take() else {
             return;
         };
-        // A list that is about to be another one takes no names.
+        // The list is about to be replaced, so it takes no names.
         if end == NamingEnd::Cancel || self.loading.is_some() {
             return;
         }

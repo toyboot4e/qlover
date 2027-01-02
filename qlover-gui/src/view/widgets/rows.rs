@@ -187,7 +187,7 @@ impl egui::Widget for Radio {
         let colors = palette(ui);
         let mark = ui.spacing().icon_width;
         let gap = ui.spacing().icon_spacing + self.space;
-        // Among others in rows that wrap, it may go to the next one.
+        // In a layout that wraps, the button can go to the next line, which has the whole width.
         let room = if ui.layout().main_wrap() {
             ui.max_rect().width()
         } else {

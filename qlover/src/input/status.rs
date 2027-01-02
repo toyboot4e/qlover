@@ -75,7 +75,7 @@ impl DeviceRow<'_> {
     pub fn label(&self) -> String {
         match self {
             Self::Machine(machine, _) => machine.label().to_owned(),
-            // The kind is above it.
+            // The row above already names the kind.
             Self::Device(status) if status.device.machine == Machine::PloverHid => {
                 status.device.name.clone()
             }

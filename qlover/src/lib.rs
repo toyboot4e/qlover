@@ -871,7 +871,7 @@ impl Engine {
         self.dicts = dicts;
         self.reset_chords();
         self.forget_text();
-        // It means nothing to the program of another system.
+        // The mode means nothing to the program of another system.
         self.translator.mode = Value::Null;
         if let Some((translator, _)) = &mut self.suspended {
             translator.mode = Value::Null;

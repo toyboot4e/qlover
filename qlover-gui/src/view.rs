@@ -173,7 +173,7 @@ fn draw_main(app: &mut App, ui: &mut Ui) -> Option<EntryField> {
         ScrollArea::vertical().show(ui, |ui| {
             let bottom = ui.cursor().top() + height;
             draw_board(app, ui);
-            // Their height does not depend on what they hold, which would scroll the window.
+            // The window would scroll if the height of the tabs depended on what they hold.
             let bottom = bottom.max(ui.cursor().top() + height.clamp(MIN_TABS, ROOMY_TABS));
             lookup_focus = draw_tabs(app, ui, bottom);
         });

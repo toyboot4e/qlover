@@ -140,7 +140,7 @@ impl Gui {
                 std::thread::sleep(std::time::Duration::from_millis(1));
                 self.harness.step();
             }
-            // The line that tells of it moves on until it is done.
+            // The line that tells of loading is animated, so a run fails while something loads.
             let ran = self.harness.try_run();
             if self.app().loading().is_some() {
                 continue;
@@ -635,7 +635,7 @@ fn a_lookup_finds_outlines_and_gives_the_focus_back() {
     assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\"dog\"");
     gui.press(Key::Escape);
     assert_eq!(typed(&mut gui.worker.engine, "TKOG"), "\" dog\"");
-    // Another one starts anew, even from the settings of a narrow window.
+    // Another lookup starts anew, even from the settings of a narrow window.
     gui.harness.set_size(vec2(500.0, 1100.0));
     gui.harness.state_mut().show_settings = true;
     gui.run();
@@ -873,7 +873,7 @@ fn another_directory_replaces_the_profile_or_leaves_it() {
         assert_eq!(gui.app().suggestions, []);
         assert!(gui.worker.engine.dictionaries().stack.is_empty());
     }
-    // It stays to be corrected.
+    // The path that failed stays in the field, so that the user can correct it.
     assert_eq!(gui.app().config_dir, "/no/such/folder");
     assert!(matches!(
         gui.app().messages.back(),
@@ -1858,7 +1858,7 @@ fn a_start_without_a_system_offers_the_default_plugin() {
         assert_eq!(command, "reinstall");
         Ok(())
     };
-    // One that is broken is there but does not count as installed.
+    // A broken plugin takes the folder, but does not count as installed.
     app.taken_dir = |_| Some(PathBuf::from("plugins/qlover-defaults"));
     gui.click("Install");
     assert!(gui.shows("Replace qlover-defaults?"));
@@ -2070,7 +2070,7 @@ fn the_tabs_fit_on_one_line(
         prop_assert!((pair[0].center().y - pair[1].center().y).abs() < 1.0);
         prop_assert!(pair[0].height() >= 36.0, "{}", pair[0].height());
     }
-    // They share what is left up to a point, so that they are easy to click.
+    // The tabs widen into the space that is left until they are easy to click.
     let last = tabs[3].right();
     let left = width - tabs[0].left() - last;
     let is_wide = tabs[0].width() > 80.0;
@@ -2824,7 +2824,7 @@ fn the_chord_mode_shown_is_that_of_the_profile() {
     let dir = directory();
     let path = dir.path().join("config.toml");
     let config = fs::read_to_string(&path).unwrap();
-    // It goes to the last profile, which is the quiet one.
+    // The line goes into the last table of the file, which is that of the quiet profile.
     fs::write(&path, format!("{config}chord_mode = \"all-keys-up\"\n")).unwrap();
     let mut gui = Gui::new(dir.path());
     gui.open_settings();
@@ -2950,7 +2950,7 @@ fn a_profile_is_renamed_in_its_place(
             .get_by_role_and_label(Role::RadioButton, &profile_choice(&names[index]))
             .click_secondary();
     } else {
-        // The steps of the harness are too long for one otherwise.
+        // The steps of the harness are otherwise too long for a double click.
         let options = |o: &mut eframe::egui::Options| o.input_options.max_double_click_delay = 0.9;
         gui.harness.ctx.options_mut(options);
         for _ in 0..2 {
@@ -3451,7 +3451,7 @@ fn a_dictionary_shows_its_own_entries_to_read() {
     assert!(gui.harness.query_by_label("Edit…").is_none());
     gui.type_text("dog");
     assert!(gui.shows("1 entry") && gui.shows("TKOG"));
-    // It is listed wherever it moves, until it is removed.
+    // The entry stays listed wherever its dictionary moves.
     for action in [DictionaryAction::Move(1, 0), DictionaryAction::Move(0, 1)] {
         gui.harness.state_mut().change_dictionaries(action);
         gui.run();
@@ -6487,7 +6487,7 @@ fn the_bar_cuts_the_names_of_the_devices(#[strategy(420.0..1000.0f32)] width: f3
     let rect = |label: &str| gui.harness.get_by_label(label).rect();
     let (devices, layout) = (rect(&name), rect("Layout"));
     prop_assert!(devices.right() <= layout.left() + 0.5);
-    // Either all of it shows or it takes the room, unless that is too little for any of it.
+    // The names show in full or take all of the room, unless that is too little for any of them.
     let left = layout.left() - rect("Steno").right() - 16.0;
     prop_assert!(
         devices.width() >= left.min(190.0) - 14.0 || left < 72.0,

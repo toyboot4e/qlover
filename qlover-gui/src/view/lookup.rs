@@ -308,7 +308,7 @@ fn draw_found_entries(app: &mut App, ui: &mut Ui) {
                 if edits.clicked(ui) {
                     edit = Some(entry.clone());
                 }
-                // The names end at the same place whichever have it.
+                // The space of the lock stays without one, so that the names end at the same place.
                 let size = vec2(LOCK_WIDTH, ui.spacing().interact_size.y);
                 ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
                     ui.set_min_size(size);

@@ -46,7 +46,6 @@ pub(super) fn paint_key(ui: &Ui, area: egui::Rect, unit: f32, lit: f32) -> egui:
         .key_edge
         .lerp_to_gamma(colors.accent.gamma_multiply(0.5), lit);
     painter.rect_filled(area, radius, shadow);
-    // A pressed key sinks onto its edge.
     let face = egui::Rect::from_min_size(
         area.min + vec2(0.0, edge * lit),
         area.size() - vec2(0.0, edge),

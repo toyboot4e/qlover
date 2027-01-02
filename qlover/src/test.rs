@@ -1010,7 +1010,6 @@ fn each_device_has_its_own_chords(
     let mut alone = [(); 3].map(|()| ChordDetector::new(mode));
     for (i, bits) in steps {
         let (machine, events) = &senders[i];
-        // Every bit is a steno key.
         let held = (0..64)
             .filter(|&bit| engine.device_keys(*machine).get(bit).is_some())
             .enumerate()
