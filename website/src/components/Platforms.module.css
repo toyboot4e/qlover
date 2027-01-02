@@ -21,6 +21,19 @@
   }
 }
 
+/* The buttons show it, but screen readers need a heading. */
+.title {
+  @media (scripting: enabled) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+
 .list {
   display: flex;
   height: calc(var(--platforms-height) - 1rem);

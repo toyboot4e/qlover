@@ -16,6 +16,10 @@ it("fenced code is highlighted for both color schemes", async () => {
   expect(code).toContain("--shiki-dark:");
 });
 
+it("fenced code has a button to copy it", async () => {
+  expect(await html("```rust\nfn main() {}\n```")).toContain("data-copy");
+});
+
 it("GitHub Flavored Markdown tables are rendered", async () => {
   expect(await html("| a |\n| - |\n| b |")).toContain("<table>");
 });

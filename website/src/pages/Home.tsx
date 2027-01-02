@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { Layout } from "../components/Layout.tsx";
+import styles from "../components/Platforms.module.css";
 import { Platforms } from "../components/Platforms.tsx";
 import { LinuxWayland, LinuxX11 } from "../platforms/linux.tsx";
 import { MacOs } from "../platforms/macos.tsx";
@@ -33,9 +34,7 @@ export function Home(): ReactElement {
       <script src="/platform.js" />
       {platforms.map(({ id, name }) => (
         <section key={id} aria-label={name} data-platform-steps={id}>
-          <noscript>
-            <h1>{name}</h1>
-          </noscript>
+          <h1 className={styles.title}>{name}</h1>
           {firstSteps[id]}
         </section>
       ))}

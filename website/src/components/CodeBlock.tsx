@@ -1,20 +1,13 @@
 import type { ReactElement } from "react";
 import { highlight, type Language } from "../highlight.ts";
-import styles from "./CodeBlock.module.css";
+import { CodeFrame } from "./CodeFrame.tsx";
 
 interface CodeBlockProps {
   readonly lines: readonly string[];
   readonly lang?: Language;
 }
 
-/** Commands, with a button to copy them that `public/copy.js` shows. */
+/** Commands, with a button to copy them. */
 export function CodeBlock({ lines, lang = "shellscript" }: CodeBlockProps): ReactElement {
-  return (
-    <div className={styles.block}>
-      {highlight(lines.join("\n"), lang)}
-      <button type="button" className={styles.copy} data-copy="" hidden={true}>
-        Copy
-      </button>
-    </div>
-  );
+  return <CodeFrame>{highlight(lines.join("\n"), lang)}</CodeFrame>;
 }

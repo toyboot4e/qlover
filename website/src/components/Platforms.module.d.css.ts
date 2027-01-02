@@ -2,5 +2,6 @@
 declare const styles: {
   readonly list: string;
   readonly platforms: string;
+  readonly title: string;
 };
 export default styles;

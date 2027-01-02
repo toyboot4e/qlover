@@ -1,5 +1,12 @@
 .block {
   position: relative;
+
+  /* A line for the button, which would cover code that is as wide as the screen. */
+  @media (width < 68rem) and (scripting: enabled) {
+    & > pre {
+      padding-top: var(--copy-room, 2.5rem);
+    }
+  }
 }
 
 .copy {
@@ -8,7 +15,7 @@
   right: 0.4rem;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   color: var(--muted);
   cursor: pointer;
   font: inherit;

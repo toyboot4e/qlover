@@ -91,6 +91,9 @@
 
 /* Keeps its height while empty, so that the desktop stays where it is. */
 .bar {
+  /* Its height has no room for a line above the commands. */
+  --copy-room: 0.75rem;
+
   position: relative;
   height: var(--bar-height);
 
