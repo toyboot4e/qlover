@@ -1,30 +1,61 @@
-.hero {
+.page {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  align-items: center;
-  gap: 3rem;
-  margin: 2rem 0 4rem;
+  grid-template: "intro tape" auto "more tape" 1fr / minmax(0, 1fr) 19rem;
+  gap: 0 4.5rem;
+  margin-top: 1.5rem;
 
   @media (width < 56rem) {
-    grid-template-columns: 100%;
-    gap: 2rem;
-    margin: 0 0 2.5rem;
-  }
-
-  & h1 {
-    font-size: clamp(2rem, 1.4rem + 2.6vw, 3rem);
-    line-height: 1.15;
-    margin: 0;
+    grid-template: "intro" "tape" "more" / 100%;
+    gap: 1.5rem;
+    margin-top: 0;
   }
 
   & p {
-    font-size: 1.15rem;
-    margin: 1.25rem 0 0;
+    max-width: 38rem;
+    margin: 1rem 0 0;
+    font-size: 1.1rem;
   }
+}
+
+.intro {
+  grid-area: intro;
+
+  & h1 {
+    font-size: 1.9rem;
+    line-height: 1.25;
+    margin: 0;
+  }
+}
+
+.tape {
+  grid-area: tape;
+  /* Level with the letters of the heading, and with the bottom of the picture. */
+  padding-top: 0.5rem;
+
+  @media (width < 56rem) {
+    justify-self: center;
+    width: 100%;
+    max-width: 19rem;
+    /* The stroke below it. */
+    padding-bottom: 2rem;
+  }
+}
+
+.more {
+  grid-area: more;
+}
+
+.page .next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  font-weight: 600;
 }
 
 .screenshot {
   container-type: inline-size;
+  max-width: 27rem;
+  margin-top: 2.5rem;
 }
 
 /* As on the desktop of the first steps, where the window is 36 ems wide. */
@@ -39,58 +70,4 @@
 
 .window {
   inset: 0;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-
-  & a {
-    padding: 0.6rem 1.25rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--fg);
-    text-decoration: none;
-
-    &:hover {
-      background: var(--hover-bg);
-      border-color: var(--hover);
-    }
-
-    &:active {
-      background: var(--active-bg);
-    }
-  }
-
-  & .primary {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-fg);
-
-    &:hover,
-    &:active {
-      border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent), var(--fg) 15%);
-    }
-  }
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: 1.5rem 2rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  & h2 {
-    font-size: 1.1rem;
-    margin: 0;
-  }
-
-  & p {
-    margin: 0.35rem 0 0;
-  }
 }

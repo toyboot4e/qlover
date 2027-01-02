@@ -1,0 +1,136 @@
+.machine {
+  --line: 1.6rem;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Comes up out of the machine, as high as there is room. */
+.paper {
+  display: flex;
+  flex: 1 0 calc(var(--line) * 8);
+  flex-direction: column;
+  justify-content: flex-end;
+  /* Without it, the lines set the height. */
+  height: 0;
+  margin: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  background: light-dark(rgb(255 254 247), rgb(33 33 30));
+  overflow: hidden;
+
+  /* Fades out a line that is cut off. */
+  &::before {
+    position: absolute;
+    z-index: 1;
+    top: 1px;
+    right: calc(0.75rem + 1px);
+    left: calc(0.75rem + 1px);
+    height: var(--line);
+    background: linear-gradient(
+      light-dark(rgb(255 254 247), rgb(33 33 30)) 25%,
+      light-dark(rgb(255 254 247 / 0%), rgb(33 33 30 / 0%))
+    );
+    content: "";
+  }
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  height: var(--line);
+  padding: 0 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: var(--line);
+  white-space: pre;
+
+  & b {
+    font-family: var(--font-sans);
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+
+  /* What the visitor strokes. */
+  &[data-own] {
+    color: var(--accent);
+  }
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  grid-auto-rows: 1.6rem;
+  gap: 0.25rem;
+  position: relative;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: light-dark(rgb(38 46 43), rgb(44 52 49));
+}
+
+.key {
+  display: grid;
+  place-items: center;
+  border-radius: 3px 3px 6px 6px;
+  background: light-dark(rgb(66 76 72), rgb(70 80 76));
+  color: rgb(226 234 230);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  transition: background 0.35s;
+
+  &:is([data-steno="S-"], [data-steno="*"]) {
+    grid-row: span 2;
+  }
+
+  &[data-steno="A-"] {
+    grid-column: 3;
+  }
+
+  &[data-steno="-E"] {
+    grid-column: 6;
+  }
+
+  &[data-down] {
+    background: rgb(104 211 165);
+    color: rgb(15 17 21);
+    transform: translateY(1px);
+    transition: none;
+  }
+}
+
+/* The last stroke in the notation of dictionaries, in the columns of the tape. */
+.stroke {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  min-height: 1.6rem;
+  margin: 0.5rem calc(1.5rem + 1px) 0;
+  line-height: 1.6rem;
+
+  & > span {
+    /* The column of the number key, which no stroke here has. */
+    margin-left: 1ch;
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+
+  & > b {
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+}
