@@ -288,13 +288,14 @@ check:
 advisories:
     cargo deny check advisories
 
-# Checks that the links of the Markdown files and the source are alive, those to this repository as of the checkout. The commit hook checks the relative ones.
+# Checks that the links of the Markdown files, the source and the website are alive, those to this repository as of the checkout. The commit hook checks the relative ones. The wiki of Plover refuses programs.
 links *args:
-    git ls-files -z '*.md' '*.rs' | xargs -0 lychee --no-progress --scheme http --scheme https --scheme file \
+    git ls-files -z '*.md' '*.rs' 'website/src/*.ts' 'website/src/*.tsx' | xargs -0 lychee --no-progress --scheme http --scheme https --scheme file \
         --include-fragments --exclude-loopback --root-dir "$PWD" \
         --remap "https://github.com/toyboot4e/qlover/blob/main/ file://$PWD/" \
         --remap "https://raw.githubusercontent.com/toyboot4e/qlover/main/(schema(/[a-z0-9-]+[.]json)?).* file://$PWD/"'$1' \
-        --exclude "^file://$PWD/(docs/[a-z-]+|download)/?$" {{ args }}
+        --exclude "^file://$PWD/(docs/[a-z-]+|download)/?$" \
+        --exclude '^file:///%7B' --exclude '^https://plover[.]wiki/' {{ args }}
 
 # Lints the code of the other platforms, for the targets in `rust-toolchain.toml`.
 check-targets:

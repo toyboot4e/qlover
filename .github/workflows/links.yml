@@ -1,0 +1,30 @@
+name: Links
+
+# Links die without a change here, so this is not a part of CI.
+on:
+  schedule:
+    - cron: "37 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@v2.91.6
+        with:
+          tool: just,lychee
+      # GitHub limits how many of its pages one may read without a token.
+      - run: just links
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
