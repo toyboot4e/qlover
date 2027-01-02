@@ -33,10 +33,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-
-  &[data-rejected] {
-    animation: shake 0.3s;
-  }
 }
 
 .word {
@@ -52,6 +48,10 @@
 
   &[aria-current] {
     opacity: 1;
+  }
+
+  &[data-rejected] {
+    animation: shake 0.3s;
   }
 
   &[data-written] {
@@ -253,7 +253,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   /* Only this tells that a stroke is wrong, so that it stays, without moving. */
-  .sentence[data-rejected] {
+  .word[data-rejected] {
     animation: fade 0.4s;
   }
 

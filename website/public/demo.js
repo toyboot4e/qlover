@@ -37,10 +37,7 @@ class Demo {
       tab.addEventListener("click", () => this.show(tab.dataset.tab));
     }
     this.list.addEventListener("animationend", (event) => {
-      // Those of the words get here too.
-      if (event.target === this.list) {
-        this.list.removeAttribute("data-rejected");
-      }
+      event.target.removeAttribute("data-rejected");
     });
     document.addEventListener("keydown", (event) => this.press(event));
     document.addEventListener("keyup", (event) => this.release(event));
@@ -166,15 +163,15 @@ class Demo {
 
   judge() {
     if (this.chord.symmetricDifference(new Set(this.expected)).size > 0) {
-      this.list.setAttribute("data-rejected", "");
+      this.words[this.written].setAttribute("data-rejected", "");
       this.clear();
       return;
     }
+    this.words[this.written].removeAttribute("data-rejected");
     this.written += 1;
     for (const [steno, key] of this.lights) {
       key.toggleAttribute("data-right", this.chord.has(steno));
     }
-    this.list.removeAttribute("data-rejected");
     this.clear();
     // It may be below the edge of the screen.
     this.done.scrollIntoView({ block: "nearest" });
