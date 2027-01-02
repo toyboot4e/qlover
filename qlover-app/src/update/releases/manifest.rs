@@ -12,7 +12,7 @@ use thiserror::Error;
 
 /// Error of a [`Manifest`] that cannot be used.
 #[derive(Debug, Error)]
-pub enum ManifestError {
+pub(crate) enum ManifestError {
     /// It is not signed by the key of Qlover.
     #[error("the release is not signed by Qlover: {0}")]
     Signature(#[from] minisign_verify::Error),
@@ -26,22 +26,22 @@ pub enum ManifestError {
 
 /// Version and files of a release, as `scripts/release.ts` writes them.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct Manifest {
+pub(crate) struct Manifest {
     /// Version, without a `v`.
-    pub version: Version,
+    pub(crate) version: Version,
     /// Files by their platforms, such as `linux-x86_64`.
-    pub files: BTreeMap<String, ReleaseFile>,
+    pub(crate) files: BTreeMap<String, ReleaseFile>,
 }
 
 /// File of a release for a platform.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct ReleaseFile {
+pub(crate) struct ReleaseFile {
     /// Name of the file.
-    pub name: String,
+    pub(crate) name: String,
     /// Size in bytes.
-    pub size: u64,
+    pub(crate) size: u64,
     /// SHA-256 hash in lowercase hexadecimal digits.
-    pub sha256: String,
+    pub(crate) sha256: String,
 }
 
 impl Manifest {
@@ -51,7 +51,7 @@ impl Manifest {
     /// # Errors
     ///
     /// Returns a [`ManifestError`] if the signature does not match or the text is no manifest.
-    pub fn verify(text: &str, signature: &str, key: &str) -> Result<Self, ManifestError> {
+    pub(crate) fn verify(text: &str, signature: &str, key: &str) -> Result<Self, ManifestError> {
         let signature = Signature::decode(signature)?;
         PublicKey::decode(key)?.verify(text.as_bytes(), &signature, false)?;
         Ok(serde_json::from_str(text)?)

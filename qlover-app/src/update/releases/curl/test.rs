@@ -1,5 +1,5 @@
 use super::*;
-use crate::test::serve;
+use crate::update::releases::test::serve;
 
 /// Downloads a path of a server with one file.
 fn read(path: &str, body: &[u8]) -> Result<Vec<u8>, DownloadError> {

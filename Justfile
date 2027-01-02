@@ -161,7 +161,11 @@ many-tests *args:
 
 # cargo-mutants ignores `cfg`, so these skip what this system does not compile or test. `.cargo/mutants.toml` has the other excludes.
 [private]
-mutants_excludes := (if os() == "macos" { "" } else { not_macos }) + (if os() == "linux" { "" } else { not_linux }) + (if os() == "windows" { on_windows } else { "" })
+mutants_excludes := not_updater + (if os() == "macos" { "" } else { not_macos }) + (if os() == "linux" { "" } else { not_linux }) + (if os() == "windows" { on_windows } else { "" })
+
+# The updater needs a feature that cargo-mutants cannot pass to the other crates, so `mutants-update` checks it.
+[private]
+not_updater := "-e 'qlover-app/src/update.rs' -e 'qlover-app/src/update/**' "
 
 [private]
 not_macos := "-e 'qlover/src/output/macos.rs' -e 'qlover/src/output/macos/**' -e 'qlover/src/permission/macos.rs' -e 'qlover-gui/src/macos.rs' "
@@ -180,6 +184,10 @@ mutants *args:
 # Looks for untested code again, with what the tests caught in earlier runs.
 mutants-fresh *args:
     cargo mutants {{ mutants_excludes }} {{ args }}
+
+# Looks for untested code of the updater.
+mutants-update *args:
+    cargo mutants -p qlover-app --features self-update -f 'qlover-app/src/update/**' --output target {{ args }}
 
 # Checks mutants of `main` in what changed since the last run, in `all` code, or since a commit.
 mutants-main since="":

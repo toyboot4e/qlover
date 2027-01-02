@@ -23,7 +23,7 @@ Qlover runs the `curl` of the system to read `latest.json` of the latest release
 `latest.json` has the hash of each download, and is signed by a key that only the release workflow has. Qlover has the public key built in, and refuses anything else. To check a download by hand, compare its SHA-256 hash with that in `latest.json`, after this:
 
 ```sh
-minisign -V -p qlover-update/release.pub -m latest.json -x latest.json.minisig
+minisign -V -p qlover-app/release.pub -m latest.json -x latest.json.minisig
 ```
 
 ## If it fails

@@ -101,7 +101,7 @@
               (craneLib.fileset.commonCargoSources ./.)
               ./qlover-gui/i18n
               ./qlover-gui/icons
-              ./qlover-update/release.pub
+              ./qlover-app/release.pub
             ];
           };
           strictDeps = true;

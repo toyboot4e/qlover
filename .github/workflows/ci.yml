@@ -16,6 +16,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # The updater is off by default, so without this its code would be neither built nor tested.
+  FEATURES: --features qlover-app/self-update
 
 jobs:
   lint:
@@ -30,7 +32,7 @@ jobs:
       - run: cargo fmt --check
       - run: npx --yes --package @ast-grep/cli@0.51.3 ast-grep scan
       - run: npx --yes --package @ast-grep/cli@0.51.3 ast-grep test --skip-snapshot-tests
-      - run: cargo doc --no-deps --document-private-items
+      - run: cargo doc ${{ env.FEATURES }} --no-deps --document-private-items
         env:
           RUSTDOCFLAGS: -D warnings
       # Only the library builds for wasm, without the code that reads devices.
@@ -108,14 +110,14 @@ jobs:
           persist-credentials: false
       - if: runner.os == 'Linux'
         run: echo "PLOVER_SRC=$GITHUB_WORKSPACE/plover-src" >> "$GITHUB_ENV"
-      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy ${{ env.FEATURES }} --all-targets -- -D warnings
       - name: Clear the desktop for the tests that take the focus
         if: matrix.os == 'windows-11-arm'
         run: .github/clear-desktop.ps1
         shell: pwsh
-      - run: $XVFB_RUN cargo nextest run --run-ignored all --no-fail-fast
+      - run: $XVFB_RUN cargo nextest run ${{ env.FEATURES }} --run-ignored all --no-fail-fast
         shell: bash
-      - run: cargo test --doc
+      - run: cargo test ${{ env.FEATURES }} --doc
 
   firmware:
     runs-on: ubuntu-24.04

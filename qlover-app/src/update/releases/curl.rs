@@ -13,7 +13,7 @@ use std::{
 
 use thiserror::Error;
 
-use crate::{hide_console, system_program};
+use super::{hide_console, system_program};
 
 /// Exit code of `curl` for a status of the server that is an error.
 const BAD_STATUS: i32 = 22;
@@ -23,7 +23,7 @@ const TIMEOUT: &str = "30";
 
 /// Error of a download.
 #[derive(Debug, Error)]
-pub enum DownloadError {
+pub(crate) enum DownloadError {
     /// `curl` is not there, which some Linux distributions leave out.
     #[error("curl is not installed")]
     NoCurl,

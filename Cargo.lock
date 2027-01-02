@@ -4412,14 +4412,19 @@ dependencies = [
  "anyhow",
  "env_logger",
  "log",
+ "minisign",
+ "minisign-verify",
  "proptest",
  "qlover",
  "qlover-gui",
  "qlover-tui",
- "qlover-update",
+ "semver",
+ "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "test-strategy",
+ "thiserror 2.0.30",
  "winresource",
 ]
 
@@ -4498,22 +4503,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "test-strategy",
-]
-
-[[package]]
-name = "qlover-update"
-version = "0.1.0"
-dependencies = [
- "minisign",
- "minisign-verify",
- "proptest",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "test-strategy",
- "thiserror 2.0.30",
 ]
 
 [[package]]

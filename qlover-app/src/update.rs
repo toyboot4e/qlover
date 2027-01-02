@@ -1,9 +1,11 @@
 //! Updates of the GUI from GitHub Releases.
 
+mod releases;
+
 use std::{env, io, sync::Arc};
 
 use qlover_gui::{InstallRelease, RESTARTED, Release, Updater};
-use qlover_update::{Place, PlaceError, Releases};
+use releases::{Place, PlaceError, Releases};
 
 /// Returns what replaces this program with new releases.
 pub(crate) fn updater() -> Updater {
@@ -34,7 +36,7 @@ fn find(place: &Arc<Result<Place, PlaceError>>) -> anyhow::Result<Option<Release
 fn installer(
     place: Arc<Result<Place, PlaceError>>,
     releases: Releases,
-    release: qlover_update::Release,
+    release: releases::Release,
 ) -> Result<InstallRelease, String> {
     let place = place
         .as_ref()

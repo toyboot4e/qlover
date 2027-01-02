@@ -184,7 +184,7 @@ jobs:
           minisign() { nix shell --inputs-from . nixpkgs#minisign --command minisign "$@"; }
           minisign -S -W -s "$RUNNER_TEMP/minisign.key" -m dist/latest.json -x dist/latest.json.minisig
           rm "$RUNNER_TEMP/minisign.key"
-          minisign -V -p qlover-update/release.pub -m dist/latest.json -x dist/latest.json.minisig
+          minisign -V -p qlover-app/release.pub -m dist/latest.json -x dist/latest.json.minisig
         env:
           MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
       - run: gh release create "$TAG" --draft --verify-tag --generate-notes --title "Qlover ${TAG#v}" dist/*

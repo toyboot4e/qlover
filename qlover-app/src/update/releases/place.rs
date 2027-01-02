@@ -12,7 +12,7 @@ use std::{
 
 use thiserror::Error;
 
-use crate::{current_program, hide_console, system_program};
+use super::{current_program, hide_console, system_program};
 
 /// Name of the folder beside the program that the new one is unpacked in.
 const STAGING: &str = ".qlover-update";
@@ -57,7 +57,7 @@ fn manager(program: &Path) -> Option<&'static str> {
 
 /// Error of a program that cannot be replaced.
 #[derive(Debug, Error)]
-pub enum PlaceError {
+pub(crate) enum PlaceError {
     /// A package manager has the program, and would not know of another one in its place.
     #[error("Qlover was installed by {0}, so update it with that")]
     Managed(&'static str),
@@ -83,7 +83,7 @@ pub enum PlaceError {
 
 /// Program that a release takes the place of: an application on macOS, or else a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Place {
+pub(crate) struct Place {
     /// Path of the program or the application.
     path: PathBuf,
     /// Path in the archive of a release that takes its place.
@@ -115,7 +115,7 @@ impl Place {
     ///
     /// Returns a [`PlaceError`] if a package manager has the program, or it was not released in
     /// this form.
-    pub fn of_program() -> Result<Self, PlaceError> {
+    pub(crate) fn of_program() -> Result<Self, PlaceError> {
         let program = current_program()?;
         if let Some(manager) = manager(&program) {
             return Err(PlaceError::Managed(manager));
@@ -178,7 +178,7 @@ impl Place {
     }
 
     /// Removes what the last update left, as Windows keeps the file of a program that runs.
-    pub fn clean(&self) {
+    pub(crate) fn clean(&self) {
         let _ = remove(&self.old());
     }
 
@@ -188,7 +188,7 @@ impl Place {
     /// # Errors
     ///
     /// Returns a [`PlaceError`] if the folder of the program cannot be written to.
-    pub fn check(&self) -> Result<(), PlaceError> {
+    pub(crate) fn check(&self) -> Result<(), PlaceError> {
         self.create(PROBE).map(drop)
     }
 
@@ -252,7 +252,7 @@ impl Place {
     /// # Errors
     ///
     /// Returns an [`io::Error`] if it does not start.
-    pub fn start(&self, args: &[OsString], variable: &str) -> io::Result<()> {
+    pub(crate) fn start(&self, args: &[OsString], variable: &str) -> io::Result<()> {
         let mut command = if cfg!(target_os = "macos") {
             // The system asks for the permissions of what it opened itself.
             let mut open = Command::new("/usr/bin/open");

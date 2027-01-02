@@ -4,7 +4,7 @@
 
 1. Run `just release-keys`, with `gh` logged in as an administrator of the repository. It creates the key and the certificate that releases are signed by, and gives them to the environment `release` on GitHub.
 2. Back up the folder that it names. Without the keys, users have to update by hand.
-3. Commit `qlover-update/release.pub`.
+3. Commit `qlover-app/release.pub`.
 
 `gh secret list --env release` then shows `MINISIGN_KEY`, `MACOS_CERTIFICATE` and `MACOS_CERTIFICATE_PASSWORD`.
 

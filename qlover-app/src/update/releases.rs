@@ -21,21 +21,21 @@ use semver::Version;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-pub use curl::DownloadError;
-pub use manifest::{Manifest, ManifestError, ReleaseFile};
-pub use place::{Place, PlaceError};
+pub(crate) use curl::DownloadError;
+pub(crate) use manifest::{Manifest, ManifestError, ReleaseFile};
+pub(crate) use place::{Place, PlaceError};
 
 /// Page of the releases.
-pub const RELEASES: &str = "https://github.com/toyboot4e/qlover/releases";
+pub(crate) const RELEASES: &str = "https://github.com/toyboot4e/qlover/releases";
 
 /// Public key that releases are signed by, as `minisign` writes it.
-const PUBLIC_KEY: &str = include_str!("../release.pub");
+const PUBLIC_KEY: &str = include_str!("../../release.pub");
 
 /// Environment variable with the URL that debug builds take for [`RELEASES`].
-pub const FAKE_RELEASES: &str = "QLOVER_FAKE_RELEASES";
+pub(crate) const FAKE_RELEASES: &str = "QLOVER_FAKE_RELEASES";
 
 /// Environment variable with the file that debug builds take the public key from.
-pub const FAKE_KEY: &str = "QLOVER_FAKE_RELEASE_KEY";
+pub(crate) const FAKE_KEY: &str = "QLOVER_FAKE_RELEASE_KEY";
 
 /// Name of the [`Manifest`] among the files of a release.
 const MANIFEST: &str = "latest.json";
@@ -45,7 +45,7 @@ const MAX_MANIFEST: u64 = 64 * 1024;
 
 /// Error of [`Releases`].
 #[derive(Debug, Error)]
-pub enum UpdateError {
+pub(crate) enum UpdateError {
     /// A file cannot be downloaded.
     #[error("the release cannot be downloaded: {0}")]
     Download(#[from] DownloadError),
@@ -65,7 +65,7 @@ pub enum UpdateError {
 
 /// Place that releases are downloaded from.
 #[derive(Debug, Clone)]
-pub struct Releases {
+pub(crate) struct Releases {
     /// URL of the page of the releases.
     url: String,
     /// Public key that they are signed by.
@@ -74,18 +74,18 @@ pub struct Releases {
 
 /// Release that is newer than the program.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Release {
+pub(crate) struct Release {
     /// Its version.
-    pub version: Version,
+    pub(crate) version: Version,
     /// Page that tells what is new.
-    pub page: String,
+    pub(crate) page: String,
     /// File for this platform.
     file: ReleaseFile,
 }
 
 impl Releases {
     /// Returns the releases of Qlover, or those that [`FAKE_RELEASES`] names in debug builds.
-    pub fn of_qlover() -> Self {
+    pub(crate) fn of_qlover() -> Self {
         if cfg!(debug_assertions)
             && let (Ok(url), Ok(key)) = (env::var(FAKE_RELEASES), env::var(FAKE_KEY))
         {
@@ -107,7 +107,7 @@ impl Releases {
     /// # Errors
     ///
     /// Returns an [`UpdateError`] if it cannot be read, is not signed or lacks this platform.
-    pub fn newer_than(&self, version: &str) -> Result<Option<Release>, UpdateError> {
+    pub(crate) fn newer_than(&self, version: &str) -> Result<Option<Release>, UpdateError> {
         let current = Version::parse(version).map_err(ManifestError::Version)?;
         let text = match self.read(MANIFEST) {
             // There is no release yet.
@@ -136,7 +136,7 @@ impl Releases {
     /// # Errors
     ///
     /// Returns an [`UpdateError`] if that fails, which leaves the program as it was.
-    pub fn install(
+    pub(crate) fn install(
         &self,
         release: &Release,
         place: &Place,

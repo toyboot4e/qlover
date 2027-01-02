@@ -26,7 +26,7 @@ const USAGE = `usage: release.ts version [TAG]
        release.ts manifest DIRECTORY`;
 const USAGE_ERROR = 2;
 
-/** The names of `qlover-update`, each with the ending of its file. */
+/** The platforms of `qlover-app`, each with the ending of its file. */
 const ENDINGS: Record<string, string> = {
   macos: "zip",
   "windows-x86_64": "zip",

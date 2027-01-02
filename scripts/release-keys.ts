@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   if (!existsSync(KEY)) {
     await run(["minisign", "-G", "-E", "-W", "-p", PUBLIC_KEY, "-s", KEY]);
   }
-  writeFileSync(join(ROOT, "qlover-update/release.pub"), readFileSync(PUBLIC_KEY));
+  writeFileSync(join(ROOT, "qlover-app/release.pub"), readFileSync(PUBLIC_KEY));
   if (!existsSync(CERTIFICATE)) {
     await createCertificate();
   }
@@ -47,7 +47,7 @@ async function main(): Promise<void> {
   await send("MINISIGN_KEY", readFileSync(KEY, "utf8"));
   await send("MACOS_CERTIFICATE", readFileSync(CERTIFICATE).toString("base64"));
   await send("MACOS_CERTIFICATE_PASSWORD", readFileSync(PASSWORD, "utf8"));
-  console.info("The workflow has them. Commit qlover-update/release.pub.");
+  console.info("The workflow has them. Commit qlover-app/release.pub.");
 }
 
 /** Lets only jobs for the tags of releases read the keys, each once the user of `gh` approves it. */

@@ -46,5 +46,5 @@ fn only_a_signed_manifest_is_read(size: u64, at: prop::sample::Index, flip: bool
 
 #[test]
 fn the_public_key_of_qlover_is_valid() {
-    PublicKey::decode(crate::PUBLIC_KEY).unwrap();
+    PublicKey::decode(crate::update::releases::PUBLIC_KEY).unwrap();
 }
