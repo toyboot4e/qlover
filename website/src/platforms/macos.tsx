@@ -41,11 +41,6 @@ const steps: readonly Step[] = [
         <p>
           Add Qlover with <b>+</b> and choose Override System Protections.
         </p>
-        <p>
-          <small>
-            Plover HID keyboard not read? Allow Qlover in Input Monitoring too, and open it again.
-          </small>
-        </p>
       </>
     ),
   },

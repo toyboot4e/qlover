@@ -61,7 +61,7 @@ export function Nix(): ReactElement {
         In System Settings → Privacy &amp; Security → System &amp; App Protection Override, add
         Qlover with the plus button and choose Override System Protections. Nix cannot do this for
         you. See <a href="/docs/trouble_shooting/#permissions-on-macos">the permissions on macOS</a>
-        . If it does not read your Plover HID keyboard, allow it in Input Monitoring too.
+        .
       </p>
       <PickSystem />
     </Prose>
