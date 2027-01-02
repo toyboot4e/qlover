@@ -103,7 +103,9 @@ class Tape {
     );
     const keys = this.keysOf(line.querySelector("[data-row]").textContent);
     // `ripple.js` draws it.
-    document.dispatchEvent(new CustomEvent("stroke", { detail: keys }));
+    document.dispatchEvent(
+      new CustomEvent("stroke", { detail: { keys, isOwn: line.hasAttribute("data-own") } }),
+    );
     this.list.append(line);
     while (this.list.children.length > keptLines) {
       this.list.firstElementChild.remove();

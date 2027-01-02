@@ -5,8 +5,10 @@ const lifeSeconds = 3;
 const secondMs = 1000;
 const maxRatio = 1.5;
 const maxChannel = 255;
-// Of a source and of a color.
-const components = 3;
+const channels = 3;
+const components = 4;
+// Of the strokes that the page prints by itself, beside those of the visitor.
+const quiet = 0.5;
 // Two triangles that cover the canvas.
 const corners = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -17,16 +19,18 @@ void main() {
   gl_Position = vec4(corner, 0.0, 1.0);
 }`;
 
-// Dots, whose size is the height of the water there. A source is its place, and its age in seconds.
+// Dots, whose size is the height of the water there. A source is its place, its age in seconds and its
+// strength.
 const fragmentShader = `
 precision highp float;
 uniform vec2 size;
 uniform float ratio;
 uniform vec3 color;
-uniform vec3 sources[${maxSources}];
+uniform vec4 sources[${maxSources}];
 
 const float cell = 11.0;
-const float speed = 330.0;
+const float speed = 190.0;
+const float reach = 340.0;
 const float waveLength = 62.0;
 
 void main() {
@@ -38,14 +42,15 @@ void main() {
     if (age < 0.0) {
       continue;
     }
-    float behind = speed * age - distance(middle, sources[i].xy);
+    float away = distance(middle, sources[i].xy);
+    float behind = speed * age - away;
     float packet = exp(-pow((behind - 70.0) / 90.0, 2.0));
-    float fade = 1.0 - smoothstep(0.3, ${lifeSeconds.toFixed(1)}, age);
-    height += sin(behind * 6.2832 / waveLength) * packet * fade;
+    float fade = 1.0 - smoothstep(0.2, ${lifeSeconds.toFixed(1)}, age);
+    height += sin(behind * 6.2832 / waveLength) * packet * fade * sources[i].w * (1.0 - smoothstep(0.3 * reach, reach, away));
   }
-  float radius = clamp(height * 2.2, 0.0, cell * 0.45);
+  float radius = clamp(height * 2.0, 0.0, cell * 0.3);
   float dot = 1.0 - smoothstep(radius - 0.6, radius + 0.6, distance(place, middle));
-  float alpha = dot * min(radius, 1.0) * 0.3;
+  float alpha = dot * min(radius, 1.0) * 0.17;
   gl_FragColor = vec4(color * alpha, alpha);
 }`;
 
@@ -83,14 +88,18 @@ class Ripples {
     );
   }
 
-  stroke(keys) {
+  stroke({ keys, isOwn }) {
     if (calm.matches || document.hidden) {
       return;
     }
     const born = performance.now();
+    let strength = quiet;
+    if (isOwn) {
+      strength = 1;
+    }
     for (const key of keys) {
       const { left, top, width, height } = key.getBoundingClientRect();
-      this.sources.push({ x: left + width / 2, y: top + height / 2, born });
+      this.sources.push({ x: left + width / 2, y: top + height / 2, born, strength });
     }
     this.sources = this.sources.slice(-maxSources);
     this.resize();
@@ -110,22 +119,22 @@ class Ripples {
     }
     gl.uniform2f(uniforms.size, clientWidth, height / ratio);
     gl.uniform1f(uniforms.ratio, ratio);
-    const channels = getComputedStyle(canvas)
+    const color = getComputedStyle(canvas)
       .color.match(/[\d.]+/gu)
-      .slice(0, components);
+      .slice(0, channels);
     gl.uniform3fv(
       uniforms.color,
-      channels.map((channel) => Number(channel) / maxChannel),
+      color.map((channel) => Number(channel) / maxChannel),
     );
   }
 
   draw(now) {
     this.sources = this.sources.filter(({ born }) => now - born < lifeSeconds * secondMs);
     const data = new Float32Array(maxSources * components).fill(-1);
-    for (const [index, { x, y, born }] of this.sources.entries()) {
-      data.set([x, y, Math.max(now - born, 0) / secondMs], index * components);
+    for (const [index, { x, y, born, strength }] of this.sources.entries()) {
+      data.set([x, y, Math.max(now - born, 0) / secondMs, strength], index * components);
     }
-    this.gl.uniform3fv(this.uniforms.sources, data);
+    this.gl.uniform4fv(this.uniforms.sources, data);
     this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, corners.length / 2);
     this.frame = undefined;
     if (this.sources.length > 0) {
