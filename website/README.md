@@ -15,5 +15,5 @@ README. Each one is also served as Markdown at `/docs/<slug>.md` and listed in `
 
 `just tour`, in the repository, takes the pictures of Qlover for each desktop, which git leaves
 out. It needs an installed qlover-defaults. Without the pictures, the windows are empty. `just serve`,
-in the repository, takes them if they are missing or older than the code, then runs
-`just dev`.
+in the repository, runs `just dev`, and meanwhile takes them if they are missing or older
+than the code.

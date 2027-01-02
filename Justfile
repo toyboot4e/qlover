@@ -19,12 +19,15 @@ mod website
 default:
     @just --list
 
-# Serves the website and rebuilds it on change, after taking the pictures of its tour if they are missing or older than the code.
+# Serves the website and rebuilds it on change, while taking the pictures of its tour if they are missing or older than the code.
 serve:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ ! -d website/pictures ] || [ -n "$(find qlover qlover-core qlover-gui Cargo.lock -type f -newer website/pictures -print -quit)" ]; then
-        just tour || echo "the pictures of the tour are missing or old: see website/README.md" >&2
+    # The server watches the folder only if it exists when it starts.
+    mkdir -p website/pictures
+    taken=website/pictures/.taken
+    if [ ! -e "$taken" ] || [ -n "$(find qlover qlover-core qlover-gui Cargo.lock -type f -newer "$taken" -print -quit)" ]; then
+        (just tour || echo "the pictures of the tour are missing or old: see website/README.md" >&2) &
     fi
     exec just website::dev
 
@@ -100,7 +103,9 @@ tour plugin=(env("XDG_DATA_HOME", home_directory() / ".local/share") / "qlover/p
     set -euo pipefail
     home=$(mktemp -d)
     trap 'rm -rf "$home"' EXIT
-    mkdir -p "$home/qlover-data/plugins"
+    mkdir -p "$home/qlover-data/plugins" "$home/png"
+    # Dated before the build, so that `serve` notices what changes during it.
+    touch "$home/png/.taken"
     take() {
         env -u QLOVER_PLUGINS QLOVER_FAKE_PROGRAM_DIR="$home" QLOVER_SCREENSHOTS="$home/png" \
             cargo test --quiet -p qlover-gui --features screenshots "screenshots::tour_$1" -- --ignored
@@ -108,8 +113,10 @@ tour plugin=(env("XDG_DATA_HOME", home_directory() / ".local/share") / "qlover/p
     take welcome
     ln -s {{ quote(plugin) }} "$home/qlover-data/plugins/qlover-defaults"
     take hello
-    rm -rf website/pictures
-    cp -R "$home/png" website/pictures
+    # `just serve` watches the folder itself, so only its contents are replaced.
+    mkdir -p website/pictures
+    rm -rf website/pictures/{linux,macos,windows}
+    cp -Rp "$home/png/." website/pictures
     echo "saved to website/pictures"
 
 # Takes the screenshots that differ by platform on GitHub, from the pushed `main`, and downloads them.
