@@ -2,7 +2,10 @@ use proptest::prelude::*;
 use test_strategy::proptest;
 
 use super::CommandError;
-use crate::config::{Setting, SpacePlacement, SystemSource, test::setting};
+use crate::{
+    config::{Setting, SpacePlacement, SystemSource, test::setting},
+    input::Machine,
+};
 
 /// Writes a setting as an option of a command, or `None` for one without a value, or with a list,
 /// which commands cannot write.
@@ -68,7 +71,7 @@ fn options_of_plover_have_their_names_and_values() {
     );
     assert_eq!(
         read("'machine_type':'Gemini PR','machine_type':'Keyboard','machine_type':'Plover HID'"),
-        [false, true, false].map(Setting::Keyboard)
+        [false, true, false].map(|on| Setting::Machine(Machine::Keyboard, on))
     );
     assert_eq!(
         read("'system_name':'Test Steno','system':'mine'"),
@@ -98,7 +101,7 @@ fn invalid_commands_tell_why() {
         "'translation_frame_opacity':100",
         "'undo_levels':0",
         "'undo_levels':'many'",
-        "'machine_type':'TX Bolt'",
+        "'machine_type':'Treal'",
         "'log_file':'other.log'",
     ] {
         let read = Setting::from_command(text);

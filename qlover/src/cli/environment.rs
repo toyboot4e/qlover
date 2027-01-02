@@ -103,7 +103,7 @@ impl Environment {
         let mut missing = Vec::from_iter(permission::missing_for_output());
         let mut devices = Vec::new();
         if let Ok(mut hid) = HidApi::new() {
-            devices = input::devices(&mut hid);
+            devices = input::devices(&mut hid, inputs.serial);
             devices.retain(|device| inputs.has(device));
             if inputs.has_machine(Machine::PloverHid) {
                 missing.extend(input::plover_hid::missing(&hid));

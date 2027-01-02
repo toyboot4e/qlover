@@ -87,13 +87,16 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
   machine options. A chord stroked, then pressed again and held past the delay, repeats at each interval, and chords
   and repeats match Plover's machine loop on random key reports in both chord modes. One difference: in all-keys-up
   mode Plover strokes a repeated chord once more when it is released, against its own comment; Qlover does not. The
-  keyboard repeats too, and Gemini PR does not.
+  keyboard repeats too, and the devices at serial ports do not.
 - Output settings: `space_placement = "before"` or `"after"`, `start_capitalized` and `start_attached` in a profile,
   as Plover's output settings.
 - Numbers: the builtin dictionary `builtin:numbers` translates each stroke of `#` with digit keys to its digits, as
   Plover writes an untranslated number stroke. A profile lists it among its dictionaries, or leaves it out.
-- Machines: Plover HID, Gemini PR and the keyboard, all at once, where Plover has one machine at a time. The chart of Gemini PR and the keymaps of Gemini PR and the keyboard
-  match Plover's; all three go through the Plover HID keymap of the system. The keyboard is captured only as long as
+- Machines: Plover HID, one of Gemini PR, TX Bolt, Passport, ProCAT and Stentura, and the keyboard, all at once, where
+  Plover has one machine at a time. The keys and the keymaps match Plover's; all go through the Plover HID keymap of the
+  system. A malformed Passport packet is dropped, where it stops Plover's machine. A Stentura writer that does not
+  answer is asked again until it does, where Plover gives up, and its strokes arrive without waiting for the next
+  answer. ProCAT has a keymap of its own, where Plover has that of TX Bolt. The keyboard is captured only as long as
   typing is on, and keys held with a modifier pass. `chord_mode = "arpeggiate"` strokes the keys pressed one after
   another once the space bar follows.
 - Keymap: the table `keymap` changes which device keys press a steno key, for each system and machine as in Plover, and
@@ -116,7 +119,8 @@ What Qlover keeps from Plover's English system (`plover/system/english_stenotype
 
 | Feature              | Plover                                                             | Reason                                                                                                         |
 |----------------------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------|
-| Other machines       | Passport, ProCAT, Stentura, TX Bolt, Treal                         | Devices made today speak Gemini PR or Plover HID.                                                              |
+| Treal                | A keymap for the machine of a plugin                               | Plover itself does not read the device.                                                                        |
+| Serial parameters    | Parity, stop bits, flow control and so on of a port                | Each has Plover's default. Only the speed can change, by `baud_rate` in a profile.                             |
 | Digit rendering      | `#S` rendered as `1`                                               | Numbers belong in dictionaries, not in the system. Digits are only read when loading Plover dictionaries.      |
 | Feral number key     | `#` anywhere in a stroke, as in `ST#`, from RTF/CRE                | Only parse-time leniency for imported dictionaries. Where the number key sits on a machine is a keymap matter. |
 | RTF/CRE dictionaries | Reads and writes `.rtf` dictionaries of CAT software               | Qlover reads Plover JSON dictionaries only.                                                                    |

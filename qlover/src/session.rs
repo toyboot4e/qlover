@@ -50,8 +50,8 @@ use crate::{
 pub struct Settings {
     /// Devices to connect to.
     pub inputs: Inputs,
-    /// What the keys of each kind of device press.
-    pub device_keys: [DeviceKeys; Machine::ALL.len()],
+    /// What the keys of each kind of device press, apart as the [`actions`](Self::actions) are.
+    pub device_keys: Box<[DeviceKeys; Machine::ALL.len()]>,
     /// When chords are reported.
     pub chord_mode: ChordMode,
     /// Double-tap repeat, or `None` if off.
@@ -80,7 +80,7 @@ impl Settings {
         } = session;
         Self {
             inputs: profile.inputs(),
-            device_keys: Machine::ALL.map(|machine| session.device_keys(machine)),
+            device_keys: Box::new(Machine::ALL.map(|machine| session.device_keys(machine))),
             chord_mode: profile.chord_mode,
             repeat: profile.repeat(),
             format: profile.format_options(),
@@ -96,7 +96,7 @@ impl Settings {
     /// Applies the settings to an [`Engine`].
     fn apply(self, engine: &mut Engine) {
         engine.set_inputs(self.inputs);
-        for keys in self.device_keys {
+        for keys in *self.device_keys {
             engine.set_device_keys(keys);
         }
         engine.set_chord_mode(self.chord_mode);

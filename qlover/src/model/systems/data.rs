@@ -25,8 +25,9 @@
 //! `prefixes = { "" = "", "+" = "{^}" }` and `suffixes = { "-s" = "{^}s" }`.
 //!
 //! Keymaps map each steno key to the device keys that press it; device keys left out press
-//! nothing. `[keymaps.gemini_pr]` and `[keymaps.keyboard]` are optional, and list only the steno
-//! keys that other keys press than those that stand for the Plover HID ones.
+//! nothing. The tables of the other machines, such as `[keymaps.gemini_pr]` and
+//! `[keymaps.keyboard]`, are optional, and list only the steno keys that other keys press than
+//! those that stand for the Plover HID ones.
 //!
 //! Default dictionaries are files relative to the folder of the file, `builtin:<name>`, or
 //! `<source>:<path>` for a file in a source of the [`plugin`](crate::config::plugin) of the system.
@@ -170,6 +171,18 @@ struct KeymapsSection {
     /// Device keys of the steno keys that differ on a Gemini PR device, by the names of Gemini PR.
     #[serde(default)]
     gemini_pr: Keymap,
+    /// Device keys of the steno keys that differ on a TX Bolt device, by the names of that.
+    #[serde(default)]
+    tx_bolt: Keymap,
+    /// Device keys of the steno keys that differ on a Passport device, by the names of that.
+    #[serde(default)]
+    passport: Keymap,
+    /// Device keys of the steno keys that differ on a `ProCAT` writer, by the names of that.
+    #[serde(default)]
+    procat: Keymap,
+    /// Device keys of the steno keys that differ on a Stentura writer, by the names of that.
+    #[serde(default)]
+    stentura: Keymap,
     /// Keys of the keyboard of the steno keys that differ there, by what they type on a US one, or
     /// `space`.
     #[serde(default)]
@@ -356,6 +369,10 @@ impl DataSystem {
             match keys.machine() {
                 Machine::PloverHid => {}
                 Machine::GeminiPr => keys.remap(&file.keymaps.gemini_pr, &kbd)?,
+                Machine::TxBolt => keys.remap(&file.keymaps.tx_bolt, &kbd)?,
+                Machine::Passport => keys.remap(&file.keymaps.passport, &kbd)?,
+                Machine::Procat => keys.remap(&file.keymaps.procat, &kbd)?,
+                Machine::Stentura => keys.remap(&file.keymaps.stentura, &kbd)?,
                 Machine::Keyboard => keys.remap(&file.keymaps.keyboard, &kbd)?,
             }
         }

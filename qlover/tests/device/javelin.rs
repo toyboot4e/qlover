@@ -196,7 +196,7 @@ impl TestKeyboard for Javelin {
         let mode = match machine {
             Machine::PloverHid => "plover_hid",
             Machine::GeminiPr => "gemini",
-            Machine::Keyboard => panic!("the tests do not type"),
+            _ => panic!("the tests use no other protocol"),
         };
         let before = self.run("get_parameter steno_mode");
         self.mode.get_or_insert(before);

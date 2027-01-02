@@ -17,6 +17,26 @@
           "type": "string"
         },
         {
+          "const": "tx-bolt",
+          "description": "Serial device that speaks the TX Bolt protocol.",
+          "type": "string"
+        },
+        {
+          "const": "passport",
+          "description": "Serial device that speaks the Passport protocol.",
+          "type": "string"
+        },
+        {
+          "const": "procat",
+          "description": "ProCAT writer at a serial port.",
+          "type": "string"
+        },
+        {
+          "const": "stentura",
+          "description": "Stentura writer at a serial port.",
+          "type": "string"
+        },
+        {
           "const": "keyboard",
           "description": "Ordinary keyboards, built in or not.",
           "type": "string"

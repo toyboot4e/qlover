@@ -118,11 +118,11 @@ fn english() -> DataSystem {
 
 /// Opens the first Plover HID keyboard.
 fn connect(hid: &mut HidApi) -> Result<DeviceLink, ConnectError> {
-    let device = devices(hid)
+    let device = devices(hid, None)
         .into_iter()
         .find(|device| device.machine == Machine::PloverHid)
         .ok_or(ConnectError::NotFound)?;
-    qlover::input::open(&device, hid, &Arc::new(keyboard::Modes::default()))
+    qlover::input::open(&device, hid, &Arc::new(keyboard::Modes::default()), None)
 }
 
 /// Returns whether a device of a machine is among those that an engine connected to.
@@ -134,9 +134,9 @@ fn is_connected(found: &[Result<DeviceInfo, ConnectError>], machine: Machine) ->
 /// Returns an engine that is connected to a machine.
 fn connected(hid: &mut HidApi, machine: Machine, mode: ChordMode) -> Engine {
     let mut engine = Engine::new(Box::new(english()), mode);
-    if machine == Machine::GeminiPr {
+    if machine.is_serial() {
         engine.set_inputs(Inputs {
-            gemini_pr: true,
+            serial: Some(machine),
             ..Inputs::default()
         });
     }

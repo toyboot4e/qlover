@@ -259,10 +259,9 @@ section-log-files = Log files
 group-repeat = Repeat
 group-first-word = First word
 group-typing = Typing
-setting-not-for-gemini-pr = Plover HID and ordinary keyboards only
+setting-not-for-serial = Plover HID and ordinary keyboards only
 setting-system = System
-setting-plover-hid = Use Plover HID keyboards
-setting-gemini-pr = Use Gemini PR keyboards
+setting-protocol = Use { $protocol } keyboards
 setting-keyboard = Use ordinary keyboards
 setting-board = Keyboard display
 # Takes the place of setting-board where there is little room.

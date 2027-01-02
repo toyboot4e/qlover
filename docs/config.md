@@ -33,11 +33,16 @@ default_profile = "main"
 system = "english" # or "qlover-defaults/english", with the name of the plugin
 plover_hid = true # every Plover HID keyboard
 gemini_pr = false # Gemini PR keyboards at every USB serial port
-serial_ports = [] # ports for `gemini_pr` that are not USB, such as "/dev/ttyS0"
+tx_bolt = false # the same for TX Bolt, in place of `gemini_pr`
+passport = false # or Passport
+procat = false # or ProCAT
+stentura = false # or Stentura
+serial_ports = [] # ports for these that are not USB, such as "/dev/ttyS0"
+baud_rate = 9600 # speed of the serial ports, if not that of the protocol: 38400 for Passport, 9600 for the others
 keyboard = false # stroke on every ordinary keyboard too
 board = "steno-machine" # keyboard display, or "uni-v4", "mejiro-31", "jarne", "leversteno", "polyglot", "asterisk" (also Picosteno), "multisteno", "ecosteno", "jaffle", "keyboard"
-chord_mode = "first-up" # or "all-keys-up", or "arpeggiate" for `keyboard`: space ends a stroke. Not for Gemini PR
-double_tap_repeat = false # not for Gemini PR: a chord stroked, then held, repeats
+chord_mode = "first-up" # or "all-keys-up", or "arpeggiate" for `keyboard`: space ends a stroke. Not for serial ports
+double_tap_repeat = false # not for serial ports: a chord stroked, then held, repeats
 repeat_delay_ms = 200
 repeat_interval_ms = 30
 dictionaries = ["user.json", "system:main.json", "builtin:numbers"] # first wins
@@ -52,7 +57,7 @@ log_strokes = false
 log_translations = false
 log_file = "strokes.log" # for both, relative to this file
 
-[keymap.english.keyboard] # or `plover-hid`, `gemini-pr`: keys that differ from the system
+[keymap.english.keyboard] # or `plover-hid`, `gemini-pr`, `tx-bolt` and so on: keys that differ from the system
 "*" = ["t", "g", "b"]
 A- = ["c", "space"]
 
@@ -73,7 +78,9 @@ The first line is for editors with [Tombi](https://github.com/tombi-toml/tombi) 
 
 Every Plover HID keyboard is read, so there is nothing to set for one. See [platforms.md](platforms.md#machines) for the others.
 
-`chord_mode` and the settings of the repeat do nothing for Gemini PR, whose keyboards send whole chords: they decide themselves when one is complete, and do not tell when keys are held. `arpeggiate` is for `keyboard` only, and Plover HID keyboards then wait for all keys to be up.
+A serial port is read as one protocol, so only one of `gemini_pr`, `tx_bolt`, `passport`, `procat` and `stentura` is on at a time. Turning one on in the GUI or the TUI turns off the others. If the file has several, the first of them in this order counts.
+
+`chord_mode` and the settings of the repeat do nothing for the devices at serial ports, which send whole chords: they decide themselves when one is complete, and do not tell when keys are held. `arpeggiate` is for `keyboard` only, and Plover HID keyboards then wait for all keys to be up.
 
 `keymap` has a table for each system and machine, which all profiles with the system share. A system has its name as in a profile, in quotes if it has a `/`. Each machine has its own keys: [keys.md](keys.md) names them. A steno key in it is pressed by the device keys listed and no others, and a device key moves to the steno key that lists it. An empty list leaves a steno key without any. The other keys stay as in the system. The settings of the GUI edit it too: click a key to pick what it presses. In the TUI, `k` lists the keys.
 

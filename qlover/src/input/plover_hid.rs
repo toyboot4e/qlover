@@ -47,6 +47,14 @@ pub fn key_bit(name: &str) -> Option<usize> {
         .map(|i| 63 - i)
 }
 
+/// Returns the name of the steno key that a key in [`KEY_NAMES`] is named after, as `S-` of `S1-`.
+pub fn steno_name(name: &str) -> String {
+    if name.starts_with('#') {
+        return "#".to_owned();
+    }
+    name.replace(|c: char| c.is_ascii_digit(), "")
+}
+
 /// Reads the held keys from one input report of a Plover HID device.
 ///
 /// The report data excludes the report ID byte. Returns `None` for a report of another ID or one

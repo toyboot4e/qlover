@@ -1,6 +1,7 @@
 //! Threads that read a device, and connecting to one.
 
 use std::{
+    num::NonZeroU32,
     sync::{
         Arc, Weak,
         mpsc::{self, TryIter},
@@ -12,7 +13,7 @@ use hidapi::HidApi;
 use thiserror::Error;
 
 use crate::{
-    input::{DeviceInfo, Machine, gemini_pr, keyboard, plover_hid, plover_hid::Bitmask},
+    input::{DeviceInfo, Machine, keyboard, plover_hid, plover_hid::Bitmask, serial},
     permission::Permission,
 };
 
@@ -139,19 +140,20 @@ fn refresh(hid: &mut HidApi) {
 
 /// Returns the devices plugged in that [`open`] can use, other than the keyboard.
 ///
-/// Any USB serial port is among them, as only strokes tell whether it speaks Gemini PR.
-pub fn devices(hid: &mut HidApi) -> Vec<DeviceInfo> {
+/// Given the [`Inputs::serial`](crate::input::Inputs::serial), any USB serial port is among them, as
+/// only strokes tell whether it speaks the protocol.
+pub fn devices(hid: &mut HidApi, serial: Option<Machine>) -> Vec<DeviceInfo> {
     refresh(hid);
     plover_hid::device_list(hid)
         .map(plover_hid::describe)
-        .chain(gemini_pr::ports())
+        .chain(serial.into_iter().flat_map(serial::ports))
         .collect()
 }
 
 /// Opens a device, which is one of [`devices`] as of now, the keyboard, or at any serial port.
 ///
 /// The keyboard follows the [`Modes`](keyboard::Modes), and types as usual while they do not
-/// suppress it.
+/// suppress it. A serial port is opened at the given speed, or else at that of its protocol.
 ///
 /// # Errors
 ///
@@ -160,6 +162,7 @@ pub fn open(
     device: &DeviceInfo,
     hid: &HidApi,
     keyboard: &Arc<keyboard::Modes>,
+    baud_rate: Option<NonZeroU32>,
 ) -> Result<DeviceLink, ConnectError> {
     let failed =
         |e: &dyn std::fmt::Display| ConnectError::Failed(format!("cannot use {device}: {e}"));
@@ -173,10 +176,10 @@ pub fn open(
                 .map_err(|e| plover_hid::denied(info).unwrap_or_else(|| failed(&e)))?;
             Ok(plover_hid::spawn_hid_thread(device.clone(), opened))
         }
-        Machine::GeminiPr => gemini_pr::open(device),
         Machine::Keyboard => keyboard::capture(Arc::clone(keyboard)).map_err(|e| match e {
             keyboard::CaptureError::Denied(permission) => ConnectError::Denied(permission),
             e => failed(&e),
         }),
+        _ => serial::open(device, baud_rate),
     }
 }

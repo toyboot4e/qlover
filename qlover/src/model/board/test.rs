@@ -321,6 +321,10 @@ fn every_key_of_a_machine_has_a_place_of_its_own() {
     for (machine, count) in [
         (Machine::PloverHid, 64),
         (Machine::GeminiPr, 42),
+        (Machine::TxBolt, 23),
+        (Machine::Passport, 28),
+        (Machine::Procat, 23),
+        (Machine::Stentura, 24),
         (Machine::Keyboard, SPACE + 1),
     ] {
         let places = key_places(machine);

@@ -1044,11 +1044,13 @@ fn the_list_of_the_devices_stays_in_the_window(
     gui.harness.set_size(vec2(width, 900.0));
     let port = DeviceInfo {
         name,
-        ..DeviceInfo::serial_port("/dev/ttyACM0")
+        ..DeviceInfo::serial_port(Machine::GeminiPr, "/dev/ttyACM0")
     };
     let devices = vec![status(port, DeviceState::Silent)];
     gui.events.send(Event::Devices(devices)).unwrap();
-    gui.harness.state_mut().set(Setting::GeminiPr(true));
+    gui.harness
+        .state_mut()
+        .set(Setting::Machine(Machine::GeminiPr, true));
     gui.run();
     gui.click("Plover HID, Gemini PR");
     let list = gui.harness.ctx.memory(|m| {
@@ -2266,7 +2268,7 @@ fn devices_turn_on_and_off_in_their_list() {
     assert!(gui.shows("Looking for devices"));
     let port = DeviceInfo {
         name: "Arduino Uno".to_owned(),
-        ..DeviceInfo::serial_port("/dev/ttyACM0")
+        ..DeviceInfo::serial_port(Machine::GeminiPr, "/dev/ttyACM0")
     };
     let send = |gui: &mut Gui, hid: Option<DeviceInfo>, state| {
         let hid = hid.map(|hid| status(hid, DeviceState::Connected));
@@ -2281,7 +2283,7 @@ fn devices_turn_on_and_off_in_their_list() {
     send(&mut gui, None, DeviceState::Off);
     assert!(!gui.shows("Arduino Uno (/dev/ttyACM0)"));
     gui.click("Gemini PR");
-    assert!(gui.worker.engine.inputs().gemini_pr);
+    assert!(gui.worker.engine.inputs().has_machine(Machine::GeminiPr));
     assert!(gui.shows("Arduino Uno (/dev/ttyACM0)"));
     // The list stays open.
     gui.click("Keyboard");
@@ -6478,7 +6480,10 @@ fn the_lookup_tells_that_there_are_no_dictionaries() {
 fn the_bar_cuts_the_names_of_the_devices(#[strategy(420.0..1000.0f32)] width: f32) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
-    for setting in [Setting::GeminiPr(true), Setting::Keyboard(true)] {
+    for setting in [
+        Setting::Machine(Machine::GeminiPr, true),
+        Setting::Machine(Machine::Keyboard, true),
+    ] {
         gui.harness.state_mut().set(setting);
     }
     gui.harness.set_size(vec2(width, 900.0));

@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// Any packet.
-pub(super) fn packet() -> impl Strategy<Value = [u8; PACKET_LEN]> {
+pub(in crate::input) fn packet() -> impl Strategy<Value = [u8; PACKET_LEN]> {
     any::<[u8; PACKET_LEN]>().prop_map(|mut packet| {
         packet[0] |= FIRST_BYTE;
         for byte in &mut packet[1..] {
@@ -20,7 +20,7 @@ pub(super) fn packet() -> impl Strategy<Value = [u8; PACKET_LEN]> {
 }
 
 /// Reads bytes, and returns the keys of every packet.
-pub(super) fn read(bytes: &[u8]) -> Vec<Bitmask> {
+pub(in crate::input) fn read(bytes: &[u8]) -> Vec<Bitmask> {
     let mut reader = PacketReader::default();
     bytes.iter().filter_map(|&b| reader.push(b)).collect()
 }

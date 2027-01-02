@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -1417,9 +1418,8 @@ pub(super) fn setting() -> impl Strategy<Value = Setting> {
     let ms = 0..5000u64;
     prop_oneof![
         "[a-z/]{1,9}".prop_map(|s| Setting::System(SystemSource(s.into()))),
-        any::<bool>().prop_map(Setting::PloverHid),
-        any::<bool>().prop_map(Setting::GeminiPr),
-        any::<bool>().prop_map(Setting::Keyboard),
+        (prop::sample::select(&Machine::ALL), any::<bool>())
+            .prop_map(|(machine, on)| Setting::Machine(machine, on)),
         prop::sample::select(&BoardShape::ALL).prop_map(Setting::Board),
         prop::sample::select(&ChordMode::ALL).prop_map(Setting::ChordMode),
         prop::sample::select(&SpacePlacement::ALL).prop_map(Setting::SpacePlacement),
@@ -1533,6 +1533,10 @@ fn a_user_interface_names_each_setting_and_its_value() {
             "Time between repeats (ms): 30",
             "Use Plover HID keyboards: on",
             "Use Gemini PR keyboards: off",
+            "Use TX Bolt keyboards: off",
+            "Use Passport keyboards: off",
+            "Use ProCAT keyboards: off",
+            "Use Stentura keyboards: off",
             "Use ordinary keyboards: off",
             "Keyboard display: Steno machine",
             "Spaces go: before words",
@@ -1788,25 +1792,59 @@ fn profiles_grow_from_a_missing_file() {
     assert_eq!(read.profile_name(None), "work");
 }
 
-/// Checks that a kind of device is read once its setting is on, whatever the others are.
-#[proptest]
+/// Checks that a kind of device is read once its setting is on, whatever the others are, but that
+/// serial ports are read as one of them only, also once the file is read again.
+#[proptest(cases = 32)]
 fn devices_turn_on_and_off_by_their_settings(
-    #[strategy(prop::collection::vec((0..3usize, any::<bool>()), 0..8))] steps: Vec<(usize, bool)>,
+    #[strategy(prop::collection::vec((prop::sample::select(&Machine::ALL), any::<bool>()), 0..8))]
+    steps: Vec<(Machine, bool)>,
 ) {
-    let mut profile = Profile::default();
-    let mut expected = [true, false, false];
-    for (i, on) in steps {
-        Setting::of_machine(Machine::ALL[i], on).apply(&mut profile);
-        expected[i] = on;
-        let inputs = profile.inputs();
-        prop_assert_eq!(Machine::ALL.map(|m| inputs.has_machine(m)), expected);
-        prop_assert_eq!(inputs.has(&DeviceInfo::serial_port("COM3")), expected[1]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = Config::load_dir(dir.path()).unwrap();
+    let mut expected = BTreeSet::from(["plover-hid"]);
+    for (machine, on) in steps {
+        config
+            .save_setting(DEFAULT_PROFILE, Setting::Machine(machine, on))
+            .unwrap();
+        expected.remove(machine.name());
+        if on {
+            expected.retain(|name| {
+                !machine.is_serial() || Machine::SERIAL.iter().all(|m| m.name() != *name)
+            });
+            expected.insert(machine.name());
+        }
+        for config in [&config, &Config::load_dir(dir.path()).unwrap()] {
+            let inputs = config.profile(DEFAULT_PROFILE).unwrap().inputs();
+            for machine in Machine::ALL {
+                let is_on = expected.contains(machine.name());
+                prop_assert_eq!(inputs.has_machine(machine), is_on);
+                let port = DeviceInfo::serial_port(machine, "COM3");
+                prop_assert_eq!(inputs.has(&port), is_on);
+            }
+        }
     }
 }
 
 #[test]
+fn the_first_of_several_serial_machines_counts() {
+    let text = "[profiles.default]\nstentura = true\ntx_bolt = true\n";
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("config.toml"), text).unwrap();
+    let config = Config::load_dir(dir.path()).unwrap();
+    let profile = config.profile(DEFAULT_PROFILE).unwrap();
+    assert_eq!(profile.inputs().serial, Some(Machine::TxBolt));
+    let on = profile.settings().into_iter().filter(
+        |setting| matches!(setting, Setting::Machine(machine, true) if machine.is_serial()),
+    );
+    assert_eq!(
+        on.collect::<Vec<_>>(),
+        [Setting::Machine(Machine::TxBolt, true)]
+    );
+}
+
+#[test]
 fn a_device_shows_by_its_name() {
-    let mut port = DeviceInfo::serial_port("COM3");
+    let mut port = DeviceInfo::serial_port(Machine::GeminiPr, "COM3");
     assert_eq!(port.to_string(), "COM3");
     port.name = "Arduino Uno".to_owned();
     assert_eq!(port.to_string(), "Arduino Uno (COM3)");

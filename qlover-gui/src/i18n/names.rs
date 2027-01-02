@@ -17,7 +17,7 @@ pub(crate) fn machine(machine: Machine) -> String {
     match machine {
         Machine::Keyboard => fl!("machine-keyboard"),
         // These are names in every language.
-        Machine::PloverHid | Machine::GeminiPr => machine.label().to_owned(),
+        _ => machine.label().to_owned(),
     }
 }
 
@@ -100,9 +100,8 @@ pub(crate) fn section(section: &str) -> String {
 pub(crate) fn setting(setting: &Setting) -> String {
     match setting {
         Setting::System(_) => fl!("setting-system"),
-        Setting::PloverHid(_) => fl!("setting-plover-hid"),
-        Setting::GeminiPr(_) => fl!("setting-gemini-pr"),
-        Setting::Keyboard(_) => fl!("setting-keyboard"),
+        Setting::Machine(Machine::Keyboard, _) => fl!("setting-keyboard"),
+        Setting::Machine(machine, _) => fl!("setting-protocol", protocol = machine.label()),
         Setting::Board(_) => fl!("setting-board"),
         Setting::ChordMode(_) => fl!("setting-chord-mode"),
         Setting::SpacePlacement(_) => fl!("setting-space-placement"),

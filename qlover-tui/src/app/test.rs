@@ -827,9 +827,7 @@ fn every_setting_steps_there_and_back_by_each_key() {
         }
         // A switch goes around either way.
         let values = match before[i] {
-            Setting::PloverHid(_)
-            | Setting::GeminiPr(_)
-            | Setting::Keyboard(_)
+            Setting::Machine(..)
             | Setting::SpacePlacement(_)
             | Setting::StartCapitalized(_)
             | Setting::StartAttached(_)
@@ -869,7 +867,7 @@ fn a_board_and_a_system_show_at_once() {
     let before = app.board.clone();
     press(&mut app, KeyCode::Char('e'));
     let pick_next = |app: &mut App, to: KeyCode| {
-        for key in [to; 8] {
+        for key in [to; 12] {
             press(app, key);
         }
         for key in [KeyCode::Enter, KeyCode::Down, KeyCode::Enter] {
@@ -1054,34 +1052,33 @@ fn devices_turn_on_and_off_in_their_window(
     let mut app = app(dir.path());
     app.devices = devices();
     press(&mut app, KeyCode::Char('i'));
-    // The kinds are Plover HID, Gemini PR and the keyboard.
-    let (mut row, mut on) = (0, [true, false, false]);
+    // The kinds are those of `Machine::ALL`, with a device of the first, the second and the last.
+    let (mut row, mut on) = (0, [true, false, false, false, false, false, false]);
     for key in keys {
         press(&mut app, key);
         match key {
             KeyCode::Up => row = usize::saturating_sub(row, 1),
             KeyCode::Down => {
-                let last = 2 + usize::from(on[0]) + usize::from(on[1]);
+                let last = 6 + usize::from(on[0]) + usize::from(on[1]);
                 row = (row + 1).min(last);
             }
             _ => {
-                let rows = [
-                    (true, Some(0)),
-                    (on[0], None),
-                    (true, Some(1)),
-                    (on[1], None),
-                    (true, Some(2)),
-                ];
-                let mut shown = rows.into_iter().filter(|(shown, _)| *shown);
-                if let Some((_, Some(i))) = shown.nth(row) {
-                    on[i] = !on[i];
+                let rows = (0..7).flat_map(|i| {
+                    let has_device = i < 2 && on[i];
+                    [Some(Some(i)), has_device.then_some(None)]
+                });
+                if let Some(Some(i)) = rows.flatten().nth(row) {
+                    let was_on = on[i];
+                    if (1..6).contains(&i) {
+                        on[1..6].fill(false);
+                    }
+                    on[i] = !was_on;
                 }
             }
         }
         prop_assert_eq!(&app.window, &Some(Window::Devices { selected: row }));
         for inputs in [&app.session.inputs(), app.engine.inputs()] {
-            let read = app.devices.iter().map(|d| inputs.has(&d.device));
-            prop_assert_eq!(read.collect::<Vec<_>>(), [on[0], on[2], on[1]]);
+            prop_assert_eq!(Machine::ALL.map(|m| inputs.has_machine(m)), on);
         }
     }
 }
@@ -1096,7 +1093,10 @@ pub(crate) fn devices() -> Vec<DeviceStatus> {
     [
         (hid, DeviceState::Connected),
         (DeviceInfo::keyboard(), DeviceState::Off),
-        (DeviceInfo::serial_port("/dev/ttyACM0"), DeviceState::Off),
+        (
+            DeviceInfo::serial_port(Machine::GeminiPr, "/dev/ttyACM0"),
+            DeviceState::Off,
+        ),
     ]
     .map(|(device, state)| DeviceStatus { device, state })
     .to_vec()

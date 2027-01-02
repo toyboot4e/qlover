@@ -21,7 +21,7 @@
 
 ## Platforms
 
-Qlover runs on macOS, Windows and Linux, with X11 or Wayland. It reads strokes from a Plover HID device, a Gemini PR device or the keyboard of the computer. See [docs/platforms.md](docs/platforms.md) for the permissions that these need.
+Qlover runs on macOS, Windows and Linux, with X11 or Wayland. It reads strokes from a Plover HID device, a serial device that speaks Gemini PR, TX Bolt, Passport or the protocol of ProCAT or Stentura writers, or the keyboard of the computer. See [docs/platforms.md](docs/platforms.md) for the permissions that these need.
 
 It can also translate on the keyboard itself, with QMK, ZMK or RMK, though only QMK has run on a real keyboard so far. See [docs/firmware.md](docs/firmware.md).
 

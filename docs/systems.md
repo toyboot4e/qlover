@@ -51,7 +51,7 @@ Only `name`, `version`, `keys` and `keymaps.plover_hid` are needed. Paths are re
 
 `[keymaps.plover_hid]` lists the device keys that press each steno key, by the names of [keys.md](keys.md#plover-hid). A device key that is not listed presses nothing, and one may not press two steno keys.
 
-The keys of Gemini PR and the keyboard stand for those of Plover HID, so most systems need no more. `[keymaps.gemini_pr]` and `[keymaps.keyboard]` list the steno keys that other keys press there, by the names of those machines, and leave the others as they are.
+The keys of the other machines stand for those of Plover HID, so most systems need no more. `[keymaps.gemini_pr]`, `[keymaps.tx_bolt]`, `[keymaps.passport]`, `[keymaps.procat]`, `[keymaps.stentura]` and `[keymaps.keyboard]` list the steno keys that other keys press there, by the names of those machines, and leave the others as they are.
 
 The user changes keymaps in the [configuration](config.md#fields), without a copy of the system.
 

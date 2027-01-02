@@ -232,7 +232,11 @@ pub fn key_places(machine: Machine) -> Vec<(usize, Place)> {
     ]
     .into_iter()
     .flatten()
-    .filter_map(|(name, place)| Some((machine.key_bit(name?)?, place)))
+    .filter_map(|(name, place)| {
+        let hid_bit = plover_hid::key_bit(name?);
+        let bit = (0..64).find(|&bit| hid_bit.is_some() && machine.hid_bit(bit) == hid_bit)?;
+        Some((bit, place))
+    })
     .collect::<Vec<_>>();
     let others = (0..64)
         .rev()
@@ -265,7 +269,7 @@ impl DeviceKeymap {
         };
         let mut hid = [None; 64];
         for bit in 0..64 {
-            if let Some(hid_bit) = machine.hid_bit(bit) {
+            for hid_bit in machine.hid_bits(bit) {
                 hid[hid_bit] = index(bit);
             }
         }
@@ -280,7 +284,7 @@ impl DeviceKeymap {
     fn get(&self, machine: Machine, bit: usize) -> Option<usize> {
         match machine {
             Machine::Keyboard => self.keyboard[bit],
-            Machine::PloverHid | Machine::GeminiPr => self.hid[machine.hid_bit(bit)?],
+            _ => self.hid[machine.hid_bit(bit)?],
         }
     }
 
@@ -294,11 +298,7 @@ impl DeviceKeymap {
     /// keys of a layout without a system.
     pub(crate) fn by_name(layout: &StenoKeyboardLayout) -> Self {
         Self::from_hid(std::array::from_fn(|bit| {
-            let name = plover_hid::key_name(bit)?;
-            let name = match name.chars().next()? {
-                '#' => "#".to_owned(),
-                _ => name.replace(|c: char| c.is_ascii_digit(), ""),
-            };
+            let name = plover_hid::steno_name(plover_hid::key_name(bit)?);
             let key = LetterWithSide::parse(&name)?;
             layout.keys.iter().position(|&k| k == key)
         }))

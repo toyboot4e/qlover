@@ -1724,7 +1724,7 @@ impl App {
 
     /// Makes the profile read a kind of device or not.
     pub(crate) fn turn_machine(&mut self, machine: Machine, on: bool) {
-        self.set(Setting::of_machine(machine, on));
+        self.set(Setting::Machine(machine, on));
     }
 
     /// Makes the profile in use the one that qlover starts with.

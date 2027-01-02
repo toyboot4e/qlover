@@ -187,10 +187,7 @@ fn a_system_file_changes_the_keys_of_each_machine(
         (own.keyboard().keys[key].to_string(), names.collect())
     });
     let keymap = keymap.collect::<Keymap>();
-    let table = match machine {
-        Machine::GeminiPr => "gemini_pr",
-        _ => "keyboard",
-    };
+    let table = machine.name().replace('-', "_");
     let text = toml::to_string(&keymap).unwrap();
     let system = DataSystem::from_toml(&format!("{ENGLISH_TOML}\n[keymaps.{table}]\n{text}"));
 

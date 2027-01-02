@@ -14,7 +14,7 @@ pub enum DeviceState {
     Missing,
     /// It is read.
     Connected,
-    /// Its serial port is open, but no stroke came that tells that it speaks Gemini PR.
+    /// Its serial port is open, but no stroke came that tells that it speaks the protocol.
     Silent,
     /// It is to be read, but cannot be used.
     Failed(ConnectError),
@@ -117,7 +117,7 @@ pub fn rows<'a>(devices: &'a [DeviceStatus], inputs: &Inputs) -> Vec<DeviceRow<'
 /// How well the devices work together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Health {
-    /// At least one is read, even if no stroke came that tells that it speaks Gemini PR.
+    /// At least one is read, even if no stroke came that tells that it speaks the protocol.
     Connected,
     /// None is there.
     Waiting,

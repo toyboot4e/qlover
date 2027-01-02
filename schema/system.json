@@ -67,6 +67,17 @@
           "description": "Keys of the keyboard of the steno keys that differ there, by what they type on a US one, or\n`space`.",
           "type": "object"
         },
+        "passport": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Device keys of the steno keys that differ on a Passport device, by the names of that.",
+          "type": "object"
+        },
         "plover_hid": {
           "additionalProperties": {
             "items": {
@@ -75,6 +86,39 @@
             "type": "array"
           },
           "description": "Device keys of each steno key on a Plover HID device.",
+          "type": "object"
+        },
+        "procat": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Device keys of the steno keys that differ on a `ProCAT` writer, by the names of that.",
+          "type": "object"
+        },
+        "stentura": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Device keys of the steno keys that differ on a Stentura writer, by the names of that.",
+          "type": "object"
+        },
+        "tx_bolt": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Device keys of the steno keys that differ on a TX Bolt device, by the names of that.",
           "type": "object"
         }
       },

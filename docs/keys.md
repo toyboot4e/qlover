@@ -13,10 +13,14 @@ flowchart TD
     subgraph P3["Plover HID"]
         HID1["64-bit report"] --> HID2["Plover HID keys<br/>S1-, T-, X1, …"]
     end
+    subgraph P4["TX Bolt, Passport, ProCAT, Stentura"]
+        SER1["Packet"] --> SER2["Keys of the protocol<br/>S-, T-, …"]
+    end
 
     KB2 --> KEYMAP
     GEM2 --> KEYMAP
     HID2 --> KEYMAP
+    SER2 --> KEYMAP
 
     SYSTEM["Keymap of the system"] -.->|defaults| KEYMAP
     USER["Your changes"] -.->|on top| KEYMAP
@@ -29,7 +33,7 @@ flowchart TD
 ```
 
 - **Device keys** are the keys of a machine, each kind with its own names, as below. The keymap of the machine tells which steno key each one presses.
-- **Plover HID keys** are the 64 bits of a Plover HID report. 38 of them have names, after the places of the keys on a steno machine, and the others are `X1` to `X26`. A system has one keymap, for these keys. Most keys of the other machines stand for one of them and press the same steno key by default, where Plover has a keymap for each machine. The rest press nothing by default.
+- **Plover HID keys** are the 64 bits of a Plover HID report. 38 of them have names, after the places of the keys on a steno machine, and the others are `X1` to `X26`. A system has one keymap, for these keys. Most keys of the other machines stand for one or more of them and press the same steno key by default, where Plover has a keymap for each machine. The rest press nothing by default.
 - **Your changes** are in the `keymap` of the [configuration](config.md), for each system and machine.
 - **Steno keys** are the keys that a system defines, and that its strokes and dictionaries are written with. In the keymap of English, `S1-` and `S2-` both press `S-`.
 - A **stroke** is the steno keys pressed together, and an **outline** is one or more strokes in a row.
@@ -87,3 +91,26 @@ A report has the keys held at the time in eight bytes, after the report ID `0x50
 | 8    | `X19` | `X20` | `X21` | `X22` | `X23` | `X24` | `X25` | `X26` |
 
 Qlover reads the bytes as one 64-bit number, the first byte highest, so `S1-` is bit 63 and `X26` is bit 0. `X1` to `X26` are for the keys that a device has beyond those of a steno machine. Only a Plover HID device can send them.
+
+## TX Bolt, ProCAT and Stentura
+
+These have one key each for `#`, `S-` and `*`, which stands for all the Plover HID keys of that name, such as `S1-` and `S2-`. The others have the names of Plover HID: `T-`, `K-`, `P-`, `W-`, `H-`, `R-`, `A-`, `O-`, `-E`, `-U`, `-F`, `-R`, `-P`, `-B`, `-L`, `-G`, `-T`, `-S`, `-D` and `-Z`.
+
+Stentura also has the stenomark `^`, which only the `keymap` of the configuration can use.
+
+## Passport
+
+Each key has a letter or a sign, and stands for the Plover HID key below it:
+
+```text
+ S   T   P   H   ~   F   N   L   Y   D
+S1- T-  P-  H-  *1  -F  -P  -L  -T  -D
+
+ C   K   W   R   *   Q   B   G   X   Z
+S2- K-  W-  R-  *2  -R  -B  -G  -S  -Z
+
+         A   O       E   U
+         A-  O-      -E  -U
+```
+
+`~` stands for `*3` too, `*` for `*4` too, and `#` for `#1` to `#C`. Plover HID has no `!`, `^` and `+`, so only the `keymap` of the configuration can use them.

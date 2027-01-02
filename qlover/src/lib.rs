@@ -180,7 +180,7 @@ struct Connection {
 impl Connection {
     /// Returns what is known of the device.
     fn state(&self) -> input::DeviceState {
-        if self.link.device().machine == Machine::GeminiPr && !self.heard {
+        if self.link.device().machine.is_serial() && !self.heard {
             input::DeviceState::Silent
         } else {
             input::DeviceState::Connected
@@ -501,14 +501,18 @@ impl Engine {
 
     /// Changes the devices that [`Engine::connect`] connects to, dropping those that are not among
     /// them anymore, which [`Engine::poll`] reports as [`EngineCommand::Disconnected`].
+    ///
+    /// Those at serial ports are dropped too if the speed changes, to be opened again.
     pub fn set_inputs(&mut self, inputs: Inputs) {
+        #[cfg(not(target_family = "wasm"))]
+        let same_speed = self.inputs.baud_rate == inputs.baud_rate;
         self.inputs = inputs;
         #[cfg(not(target_family = "wasm"))]
         {
             let inputs = &self.inputs;
             self.connections.retain(|connection| {
                 let device = connection.link.device();
-                let keep = inputs.has(device);
+                let keep = inputs.has(device) && (same_speed || !device.machine.is_serial());
                 if !keep {
                     self.dropped.push(device.clone());
                 }
@@ -887,9 +891,12 @@ impl Engine {
         &mut self,
         hid: &mut hidapi::HidApi,
     ) -> Vec<Result<input::DeviceInfo, input::ConnectError>> {
-        let plugged = input::devices(hid);
+        let plugged = input::devices(hid, self.inputs.serial);
         let keyboard = Arc::clone(&self.keyboard);
-        self.connect_among(plugged, |device| input::open(device, hid, &keyboard))
+        let baud_rate = self.inputs.baud_rate;
+        self.connect_among(plugged, |device| {
+            input::open(device, hid, &keyboard, baud_rate)
+        })
     }
 
     /// Connects to devices as [`Engine::connect`] does, given those plugged in and how to open one.
@@ -906,13 +913,10 @@ impl Engine {
         let others = [DeviceInfo::keyboard()]
             .into_iter()
             .chain(self.connections.iter().map(|c| c.link.device().clone()))
-            .chain(
-                self.inputs
-                    .serial_ports
-                    .iter()
-                    .map(|p| DeviceInfo::serial_port(p))
-                    .filter(|port| self.inputs.has(port)),
-            );
+            .chain(self.inputs.serial.into_iter().flat_map(|machine| {
+                let ports = self.inputs.serial_ports.iter();
+                ports.map(move |port| DeviceInfo::serial_port(machine, port))
+            }));
         for device in others {
             if !found.iter().any(|d| d.is_same(&device)) {
                 found.push(device);
@@ -921,7 +925,7 @@ impl Engine {
         found.sort_by_key(|device| match device.machine {
             Machine::PloverHid => 0,
             Machine::Keyboard => 1,
-            Machine::GeminiPr => 2,
+            _ => 2,
         });
 
         let mut news = Vec::new();

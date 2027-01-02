@@ -14,7 +14,7 @@ Qlover detects the permissions that it lacks and tells how to grant them: the GU
 | Linux                     | write access to `/dev/uinput`      | `keyboard`         | yes      | udev rule                                                     |
 | Linux                     | read access to `/dev/input/event*` | `keyboard`         | yes      | group `input`, then a new login                               |
 | Linux                     | access to `/dev/hidraw*`           | `plover-hid`       | yes      | udev rule for the device                                      |
-| Linux                     | access to the serial port          | `gemini-pr`        | yes      | the group of the port, then a new login                       |
+| Linux                     | access to the serial port          | each serial port   | yes      | the group of the port, then a new login                       |
 
 ### Permissions on macOS
 

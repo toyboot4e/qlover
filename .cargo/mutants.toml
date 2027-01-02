@@ -20,9 +20,9 @@ exclude_re = [
     # The tests never write to the registry.
     "startup\\.rs.*registry::",
     # Only Windows needs the guard.
-    "gemini_pr/device\\.rs.*cfg!\\(windows\\) with false",
+    "input/serial\\.rs.*cfg!\\(windows\\) with false",
     # What these return depends on what is plugged in.
-    "gemini_pr/device\\.rs.*replace (ports|port_choices) ",
+    "input/serial\\.rs.*replace ports ",
     "input/link\\.rs.*replace (refresh|devices) ",
     # This loop reads devices and types, so the tests never run it.
     "qlover-gui/src/worker\\.rs.*( in run$|replace run )",

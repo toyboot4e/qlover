@@ -12,7 +12,12 @@
 //! system = "english"
 //! plover_hid = true
 //! gemini_pr = false
+//! tx_bolt = false
+//! passport = false
+//! procat = false
+//! stentura = false
 //! serial_ports = []
+//! baud_rate = 9600
 //! keyboard = false
 //! board = "steno-machine"
 //! chord_mode = "first-up"
@@ -42,8 +47,11 @@
 //! check_updates = true
 //! ```
 //!
-//! `plover_hid` reads every Plover HID device, `gemini_pr` every USB serial port and those of
-//! `serial_ports`, such as `/dev/ttyS0`, and `keyboard` every ordinary one, as in [`Inputs`].
+//! `plover_hid` reads every Plover HID device, and `keyboard` every ordinary one, as in
+//! [`Inputs`]. `gemini_pr`, `tx_bolt`, `passport`, `procat` and `stentura` read every USB serial
+//! port and those of `serial_ports`, such as `/dev/ttyS0`. Only the first of them that is on
+//! counts, as a port speaks one protocol. `baud_rate` is the speed of the ports, if not that of the
+//! protocol.
 //! `board` is the keyboard that strokes show on, `steno-machine`, `uni-v4`, `polyglot`,
 //! `asterisk`, which is Picosteno too, `leversteno`, `multisteno`, `ecosteno`, `jarne`, `jaffle`,
 //! `mejiro-31` or `keyboard`.
@@ -62,8 +70,8 @@
 //! translations are logged to `log_file` as Plover does.
 //!
 //! `keymap` has a table for each system, by its name as in a profile, which all profiles with the
-//! system share. It changes which keys of `plover-hid`, `gemini-pr` or `keyboard` press the steno
-//! keys it lists, as in [`DeviceKeys::remap`](crate::model::keymap::DeviceKeys::remap).
+//! system share. It changes which keys of a machine, such as `gemini-pr` or `keyboard`, press the
+//! steno keys it lists, as in [`DeviceKeys::remap`](crate::model::keymap::DeviceKeys::remap).
 //!
 //! `actions` has what `{@name}` does, as [`ActionConfig`] reads it, for every system, in place of
 //! the actions of the plugin of the system.
@@ -84,7 +92,7 @@ use std::{
     ffi::{OsStr, OsString},
     fmt, fs,
     io::{self, Write},
-    num::NonZeroUsize,
+    num::{NonZeroU32, NonZeroUsize},
     panic,
     path::{Path, PathBuf},
     sync::{
@@ -512,8 +520,25 @@ pub struct Profile {
     pub plover_hid: bool,
     /// Whether strokes come from Gemini PR devices, by opening every USB serial port.
     pub gemini_pr: bool,
-    /// Serial ports of Gemini PR devices that are not at USB, such as `/dev/ttyS0`.
+    /// Whether strokes come from TX Bolt devices, by opening every USB serial port.
+    pub tx_bolt: bool,
+    /// Whether strokes come from Passport devices, by opening every USB serial port.
+    pub passport: bool,
+    /// Whether strokes come from `ProCAT` writers, by opening every USB serial port.
+    pub procat: bool,
+    /// Whether strokes come from Stentura writers, by opening every USB serial port.
+    pub stentura: bool,
+    /// Serial ports to open that are not at USB, such as `/dev/ttyS0`.
     pub serial_ports: Vec<String>,
+    /// Speed of the serial ports in baud, or `None` for that of the protocol: 38400 for Passport,
+    /// and 9600 for the others.
+    #[cfg_attr(
+        test,
+        schemars(
+            description = "Speed of the serial ports in baud. That of the protocol if left out: 38400 for Passport, and 9600 for the others."
+        )
+    )]
+    pub baud_rate: Option<NonZeroU32>,
     /// Whether strokes come from every ordinary keyboard too, which then types no letters.
     pub keyboard: bool,
     /// Keyboard that strokes show on.
@@ -580,7 +605,12 @@ impl Default for Profile {
             system: SystemSource::default(),
             plover_hid: true,
             gemini_pr: false,
+            tx_bolt: false,
+            passport: false,
+            procat: false,
+            stentura: false,
             serial_ports: Vec::new(),
+            baud_rate: None,
             keyboard: false,
             board: BoardShape::default(),
             chord_mode: ChordMode::default(),
@@ -607,12 +637,10 @@ impl Default for Profile {
 pub enum Setting {
     /// Steno system.
     System(SystemSource),
-    /// Whether strokes come from every Plover HID device.
-    PloverHid(bool),
-    /// Whether strokes come from the Gemini PR devices at the serial ports.
-    GeminiPr(bool),
-    /// Whether strokes come from every ordinary keyboard too.
-    Keyboard(bool),
+    /// Whether strokes come from the devices of a [`Machine`].
+    ///
+    /// Turning on one of [`Machine::SERIAL`] turns off the others.
+    Machine(Machine, bool),
     /// Keyboard that strokes show on.
     Board(BoardShape),
     /// When chords are reported.
@@ -648,9 +676,13 @@ impl Setting {
     pub fn key(&self) -> &'static str {
         match self {
             Self::System(_) => "system",
-            Self::PloverHid(_) => "plover_hid",
-            Self::GeminiPr(_) => "gemini_pr",
-            Self::Keyboard(_) => "keyboard",
+            Self::Machine(Machine::PloverHid, _) => "plover_hid",
+            Self::Machine(Machine::GeminiPr, _) => "gemini_pr",
+            Self::Machine(Machine::TxBolt, _) => "tx_bolt",
+            Self::Machine(Machine::Passport, _) => "passport",
+            Self::Machine(Machine::Procat, _) => "procat",
+            Self::Machine(Machine::Stentura, _) => "stentura",
+            Self::Machine(Machine::Keyboard, _) => "keyboard",
             Self::Board(_) => "board",
             Self::ChordMode(_) => "chord_mode",
             Self::SpacePlacement(_) => "space_placement",
@@ -672,9 +704,13 @@ impl Setting {
     pub fn label(&self) -> &'static str {
         match self {
             Self::System(_) => "System",
-            Self::PloverHid(_) => "Use Plover HID keyboards",
-            Self::GeminiPr(_) => "Use Gemini PR keyboards",
-            Self::Keyboard(_) => "Use ordinary keyboards",
+            Self::Machine(Machine::PloverHid, _) => "Use Plover HID keyboards",
+            Self::Machine(Machine::GeminiPr, _) => "Use Gemini PR keyboards",
+            Self::Machine(Machine::TxBolt, _) => "Use TX Bolt keyboards",
+            Self::Machine(Machine::Passport, _) => "Use Passport keyboards",
+            Self::Machine(Machine::Procat, _) => "Use ProCAT keyboards",
+            Self::Machine(Machine::Stentura, _) => "Use Stentura keyboards",
+            Self::Machine(Machine::Keyboard, _) => "Use ordinary keyboards",
             Self::Board(_) => "Keyboard display",
             Self::ChordMode(_) => "Chord mode",
             Self::SpacePlacement(_) => "Spaces go",
@@ -695,9 +731,7 @@ impl Setting {
     /// Returns the title of the settings that a user interface shows this one with.
     pub fn section(&self) -> &'static str {
         match self {
-            Self::PloverHid(_) | Self::GeminiPr(_) | Self::Keyboard(_) | Self::Board(_) => {
-                "Devices"
-            }
+            Self::Machine(..) | Self::Board(_) => "Devices",
             Self::System(_)
             | Self::ChordMode(_)
             | Self::DoubleTapRepeat(_)
@@ -714,24 +748,15 @@ impl Setting {
         }
     }
 
-    /// Returns the setting that turns a kind of device on or off.
-    pub fn of_machine(machine: Machine, on: bool) -> Self {
-        match machine {
-            Machine::PloverHid => Self::PloverHid(on),
-            Machine::GeminiPr => Self::GeminiPr(on),
-            Machine::Keyboard => Self::Keyboard(on),
-        }
-    }
-
     /// Returns which devices the setting has no effect on, for a user interface to tell, or `None`
     /// if it does not depend on the device.
     pub fn note(&self) -> Option<&'static str> {
         match self {
             Self::ChordMode(_) => {
-                Some("No effect on Gemini PR. Arpeggiate is for ordinary keyboards only.")
+                Some("No effect at serial ports. Arpeggiate is for ordinary keyboards only.")
             }
             Self::DoubleTapRepeat(_) | Self::RepeatDelayMs(_) | Self::RepeatIntervalMs(_) => {
-                Some("No effect on Gemini PR.")
+                Some("No effect at serial ports.")
             }
             _ => None,
         }
@@ -752,13 +777,26 @@ impl Setting {
             .collect()
     }
 
+    /// Returns the machines that the setting turns off, as a serial port is read as one only.
+    fn turned_off(&self) -> impl Iterator<Item = Machine> {
+        let turned_on = match *self {
+            Self::Machine(machine, true) if machine.is_serial() => Some(machine),
+            _ => None,
+        };
+        let others = Machine::SERIAL.into_iter();
+        others.filter(move |&other| turned_on.is_some_and(|machine| machine != other))
+    }
+
     /// Changes the setting of a [`Profile`].
     pub fn apply(self, profile: &mut Profile) {
         match self {
             Self::System(source) => profile.system = source,
-            Self::PloverHid(on) => profile.plover_hid = on,
-            Self::GeminiPr(on) => profile.gemini_pr = on,
-            Self::Keyboard(on) => profile.keyboard = on,
+            Self::Machine(machine, on) => {
+                for other in self.turned_off() {
+                    *profile.machine_mut(other) = false;
+                }
+                *profile.machine_mut(machine) = on;
+            }
             Self::Board(shape) => profile.board = shape,
             Self::ChordMode(mode) => profile.chord_mode = mode,
             Self::SpacePlacement(placement) => profile.space_placement = placement,
@@ -786,9 +824,7 @@ impl Setting {
             Self::Board(shape) => shape.name().into(),
             Self::ChordMode(mode) => mode.name().into(),
             Self::SpacePlacement(placement) => placement.name().into(),
-            Self::PloverHid(on)
-            | Self::GeminiPr(on)
-            | Self::Keyboard(on)
+            Self::Machine(_, on)
             | Self::StartCapitalized(on)
             | Self::StartAttached(on)
             | Self::UnicodeInput(on)
@@ -811,9 +847,7 @@ impl fmt::Display for Setting {
             Self::Board(shape) => f.write_str(shape.label()),
             Self::ChordMode(mode) => f.write_str(mode.name()),
             Self::SpacePlacement(placement) => write!(f, "{} words", placement.name()),
-            Self::PloverHid(on)
-            | Self::GeminiPr(on)
-            | Self::Keyboard(on)
+            Self::Machine(_, on)
             | Self::StartCapitalized(on)
             | Self::StartAttached(on)
             | Self::UnicodeInput(on)
@@ -992,23 +1026,24 @@ impl Profile {
                 Setting::UnicodeInput(self.unicode_input),
             ]
         });
+        let inputs = self.inputs();
         [
             Setting::System(self.system.clone()),
             Setting::ChordMode(self.chord_mode),
             Setting::DoubleTapRepeat(self.double_tap_repeat),
             Setting::RepeatDelayMs(self.repeat_delay_ms),
             Setting::RepeatIntervalMs(self.repeat_interval_ms),
-            Setting::PloverHid(self.plover_hid),
-            Setting::GeminiPr(self.gemini_pr),
-            Setting::Keyboard(self.keyboard),
+        ]
+        .into_iter()
+        .chain(Machine::ALL.map(|machine| Setting::Machine(machine, inputs.has_machine(machine))))
+        .chain([
             Setting::Board(self.board),
             Setting::SpacePlacement(self.space_placement),
             Setting::StartCapitalized(self.start_capitalized),
             Setting::StartAttached(self.start_attached),
             Setting::UndoLevels(self.undo_levels),
             Setting::KeyDelayMs(self.key_delay_ms),
-        ]
-        .into_iter()
+        ])
         .chain(of_layout.into_iter().flatten())
         .chain([
             Setting::LogStrokes(self.log_strokes),
@@ -1017,13 +1052,43 @@ impl Profile {
         .collect()
     }
 
+    /// Returns whether the file turns on a [`Machine`].
+    fn machine(&self, machine: Machine) -> bool {
+        match machine {
+            Machine::PloverHid => self.plover_hid,
+            Machine::GeminiPr => self.gemini_pr,
+            Machine::TxBolt => self.tx_bolt,
+            Machine::Passport => self.passport,
+            Machine::Procat => self.procat,
+            Machine::Stentura => self.stentura,
+            Machine::Keyboard => self.keyboard,
+        }
+    }
+
+    /// Returns whether the file turns on a [`Machine`], to change.
+    fn machine_mut(&mut self, machine: Machine) -> &mut bool {
+        match machine {
+            Machine::PloverHid => &mut self.plover_hid,
+            Machine::GeminiPr => &mut self.gemini_pr,
+            Machine::TxBolt => &mut self.tx_bolt,
+            Machine::Passport => &mut self.passport,
+            Machine::Procat => &mut self.procat,
+            Machine::Stentura => &mut self.stentura,
+            Machine::Keyboard => &mut self.keyboard,
+        }
+    }
+
     /// Returns the devices to connect to.
+    ///
+    /// Of several serial machines that the file turns on, the first one of [`Machine::SERIAL`]
+    /// counts.
     pub fn inputs(&self) -> Inputs {
         Inputs {
             plover_hid: self.plover_hid,
-            gemini_pr: self.gemini_pr,
+            serial: Machine::SERIAL.into_iter().find(|&m| self.machine(m)),
             keyboard: self.keyboard,
             serial_ports: self.serial_ports.clone(),
+            baud_rate: self.baud_rate,
         }
     }
 
@@ -2230,10 +2295,18 @@ impl Config {
     ///
     /// Returns a [`ConfigError`] if the file cannot be read, parsed or written.
     pub fn save_setting(&mut self, profile: &str, setting: Setting) -> Result<(), ConfigError> {
-        self.edit_profile(profile, |table| match setting.to_toml() {
-            Some(value) => set_value(table, setting.key(), value),
-            None => {
-                table.remove(setting.key());
+        self.edit_profile(profile, |table| {
+            for other in setting.turned_off() {
+                let key = Setting::Machine(other, false).key();
+                if table.contains_key(key) {
+                    set_value(table, key, false.into());
+                }
+            }
+            match setting.to_toml() {
+                Some(value) => set_value(table, setting.key(), value),
+                None => {
+                    table.remove(setting.key());
+                }
             }
         })?;
         setting.apply(self.profile_mut(profile));

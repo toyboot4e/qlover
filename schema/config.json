@@ -290,6 +290,17 @@
           "description": "Keys of the keyboard, by what they type on a US one, or `space`.",
           "type": "object"
         },
+        "passport": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Keys of a Passport device.",
+          "type": "object"
+        },
         "plover-hid": {
           "additionalProperties": {
             "items": {
@@ -299,6 +310,39 @@
           },
           "default": {},
           "description": "Keys of a Plover HID device.",
+          "type": "object"
+        },
+        "procat": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Keys of a `ProCAT` writer.",
+          "type": "object"
+        },
+        "stentura": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Keys of a Stentura writer.",
+          "type": "object"
+        },
+        "tx-bolt": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Keys of a TX Bolt device.",
           "type": "object"
         }
       },
@@ -323,6 +367,11 @@
       "additionalProperties": false,
       "description": "Settings of one setup.",
       "properties": {
+        "baud_rate": {
+          "description": "Speed of the serial ports in baud. That of the protocol if left out: 38400 for Passport, and 9600 for the others.",
+          "minimum": 1,
+          "type": "integer"
+        },
         "board": {
           "allOf": [
             {
@@ -388,9 +437,19 @@
           "description": "Whether translations are logged to the file.",
           "type": "boolean"
         },
+        "passport": {
+          "default": false,
+          "description": "Whether strokes come from Passport devices, by opening every USB serial port.",
+          "type": "boolean"
+        },
         "plover_hid": {
           "default": true,
           "description": "Whether strokes come from every Plover HID device.",
+          "type": "boolean"
+        },
+        "procat": {
+          "default": false,
+          "description": "Whether strokes come from `ProCAT` writers, by opening every USB serial port.",
           "type": "boolean"
         },
         "repeat_delay_ms": {
@@ -407,7 +466,7 @@
         },
         "serial_ports": {
           "default": [],
-          "description": "Serial ports of Gemini PR devices that are not at USB, such as `/dev/ttyS0`.",
+          "description": "Serial ports to open that are not at USB, such as `/dev/ttyS0`.",
           "items": {
             "type": "string"
           },
@@ -432,6 +491,11 @@
           "description": "Whether the first word is capitalized.",
           "type": "boolean"
         },
+        "stentura": {
+          "default": false,
+          "description": "Whether strokes come from Stentura writers, by opening every USB serial port.",
+          "type": "boolean"
+        },
         "system": {
           "allOf": [
             {
@@ -440,6 +504,11 @@
           ],
           "default": "english",
           "description": "Steno system."
+        },
+        "tx_bolt": {
+          "default": false,
+          "description": "Whether strokes come from TX Bolt devices, by opening every USB serial port.",
+          "type": "boolean"
         },
         "undo_levels": {
           "default": 100,

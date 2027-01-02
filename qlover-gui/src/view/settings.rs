@@ -9,7 +9,7 @@ use qlover::{
         portable::{self, PORTABLE_DIR},
         shorten_home,
     },
-    input::chord::ChordMode,
+    input::{Machine, chord::ChordMode},
     model::board::BoardShape,
 };
 
@@ -52,10 +52,12 @@ const FULL_TITLE: f32 = 240.0;
 
 /// Returns whether a setting shows without opening the settings, or with another one there.
 fn is_elsewhere(setting: &Setting) -> bool {
-    matches!(
-        setting,
-        Setting::GeminiPr(_) | Setting::Keyboard(_) | Setting::Board(_)
-    )
+    match setting {
+        // The list of the devices shows with the first machine.
+        Setting::Machine(machine, _) => *machine != Machine::PloverHid,
+        Setting::Board(_) => true,
+        _ => false,
+    }
 }
 
 /// Draws the open page of the settings in a card, below the tabs of all, which stay as it scrolls.
@@ -228,7 +230,7 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
     for setting in settings {
         if let Some(title) = group_title(&setting) {
             // The user reads it before trying them, unlike a note below them.
-            let note = setting.note().map(|_| fl!("setting-not-for-gemini-pr"));
+            let note = setting.note().map(|_| fl!("setting-not-for-serial"));
             draw_group(ui, &title, &note.unwrap_or_default());
         }
         ui.horizontal(|ui| {
@@ -393,7 +395,7 @@ pub(super) fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
             let choices = systems.map(Setting::System).collect::<Vec<_>>();
             draw_choices(app, ui, setting, &choices);
         }
-        Setting::PloverHid(_) | Setting::GeminiPr(_) | Setting::Keyboard(_) => {
+        Setting::Machine(..) => {
             let widest = ui.available_width();
             ui.vertical(|ui| draw_devices(app, ui, widest));
         }

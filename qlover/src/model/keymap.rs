@@ -27,6 +27,14 @@ pub struct Keymaps {
     pub plover_hid: Keymap,
     /// Keys of a Gemini PR device.
     pub gemini_pr: Keymap,
+    /// Keys of a TX Bolt device.
+    pub tx_bolt: Keymap,
+    /// Keys of a Passport device.
+    pub passport: Keymap,
+    /// Keys of a `ProCAT` writer.
+    pub procat: Keymap,
+    /// Keys of a Stentura writer.
+    pub stentura: Keymap,
     /// Keys of the keyboard, by what they type on a US one, or `space`.
     pub keyboard: Keymap,
 }
@@ -37,6 +45,10 @@ impl Keymaps {
         match machine {
             Machine::PloverHid => &self.plover_hid,
             Machine::GeminiPr => &self.gemini_pr,
+            Machine::TxBolt => &self.tx_bolt,
+            Machine::Passport => &self.passport,
+            Machine::Procat => &self.procat,
+            Machine::Stentura => &self.stentura,
             Machine::Keyboard => &self.keyboard,
         }
     }
@@ -46,6 +58,10 @@ impl Keymaps {
         match machine {
             Machine::PloverHid => &mut self.plover_hid,
             Machine::GeminiPr => &mut self.gemini_pr,
+            Machine::TxBolt => &mut self.tx_bolt,
+            Machine::Passport => &mut self.passport,
+            Machine::Procat => &mut self.procat,
+            Machine::Stentura => &mut self.stentura,
             Machine::Keyboard => &mut self.keyboard,
         }
     }

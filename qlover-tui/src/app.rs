@@ -505,9 +505,7 @@ fn step(setting: Setting, up: bool, systems: &[SystemSource]) -> Setting {
             SpacePlacement::Before => SpacePlacement::After,
             SpacePlacement::After => SpacePlacement::Before,
         }),
-        Setting::PloverHid(on) => Setting::PloverHid(!on),
-        Setting::GeminiPr(on) => Setting::GeminiPr(!on),
-        Setting::Keyboard(on) => Setting::Keyboard(!on),
+        Setting::Machine(machine, on) => Setting::Machine(machine, !on),
         Setting::StartCapitalized(on) => Setting::StartCapitalized(!on),
         Setting::StartAttached(on) => Setting::StartAttached(!on),
         Setting::UnicodeInput(on) => Setting::UnicodeInput(!on),
@@ -2060,7 +2058,7 @@ impl App {
         let inputs = self.session.inputs();
         let row = input::rows(&self.devices, &inputs).get(row).copied();
         if let Some(DeviceRow::Machine(machine, _)) = row {
-            self.set(Setting::of_machine(machine, !inputs.has_machine(machine)));
+            self.set(Setting::Machine(machine, !inputs.has_machine(machine)));
         }
     }
 

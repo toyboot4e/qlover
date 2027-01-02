@@ -81,7 +81,10 @@ fn a_row_has_plain_keys_unless_told() {
 fn a_keyboard_has_only_keys_of_its_machine() {
     let row = "x = 0, y = 0, keys = \"q\"";
     assert!(read(Machine::Keyboard, row).is_ok());
-    for machine in [Machine::PloverHid, Machine::GeminiPr] {
+    for machine in Machine::ALL {
+        if machine == Machine::Keyboard {
+            continue;
+        }
         let error = read(machine, row).unwrap_err();
         assert!(
             matches!(&error, BoardFileError::Key(name) if name == "q"),

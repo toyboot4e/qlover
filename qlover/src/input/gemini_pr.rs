@@ -3,13 +3,8 @@
 //! The device tells when a chord is complete, so each packet is a chord whatever the
 //! [`ChordMode`](crate::input::chord::ChordMode).
 
-#[cfg(not(target_family = "wasm"))]
-mod device;
 #[cfg(test)]
-mod test;
-
-#[cfg(not(target_family = "wasm"))]
-pub use device::{open, ports};
+pub(super) mod test;
 
 use crate::input::plover_hid::Bitmask;
 

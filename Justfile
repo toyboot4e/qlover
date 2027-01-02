@@ -171,7 +171,7 @@ not_linux := "-e 'qlover/src/output/x11.rs' -E 'src/permission[.]rs.*(is_denied|
 
 # The tests of serial ports need pseudo terminals.
 [private]
-on_windows := "-e 'qlover/src/input/gemini_pr/device.rs' "
+on_windows := "-e 'qlover/src/input/serial.rs' "
 
 # Looks for untested code with cargo-mutants, skipping what the tests caught in earlier runs.
 mutants *args:

@@ -41,6 +41,11 @@ print(
             "gemini_pr": machine_keymap("Gemini PR"),
             "gemini_pr_chart": list(gemini_chart),
             "keyboard": machine_keymap("Keyboard"),
+            "tx-bolt": machine_keymap("TX Bolt"),
+            "passport": machine_keymap("Passport"),
+            # Plover has the keymap of TX Bolt for ProCAT too.
+            "procat": machine_keymap("TX Bolt"),
+            "stentura": machine_keymap("Stentura"),
         }
     )
 )

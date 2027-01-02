@@ -93,7 +93,8 @@ const steno: Topic = {
       </p>
       <h2 id="protocols">Protocols</h2>
       <p>
-        Qlover reads a steno keyboard if it speaks one of two protocols, Plover HID or Gemini PR:
+        Qlover reads a steno keyboard if it speaks Plover HID, or a protocol of serial ports, such
+        as Gemini PR:
       </p>
       <ul>
         <li>
@@ -102,12 +103,12 @@ const steno: Topic = {
         </li>
         <li>
           A Gemini PR keyboard works after you turn on Gemini PR at the top of the Qlover window.
-          Linux needs a <a href="/docs/trouble_shooting/#permissions">permission</a> for it too.
+          Linux needs a <a href="/docs/trouble_shooting/#permissions">permission</a> for it too. The
+          same goes for TX Bolt, Passport, ProCAT and Stentura, which older steno machines speak.
         </li>
       </ul>
       <p>
-        <a href="/docs/platforms/#machines">Machines</a> in the docs tells more about both
-        protocols.
+        <a href="/docs/platforms/#machines">Machines</a> in the docs tells more about the protocols.
       </p>
     </>
   ),
@@ -125,7 +126,8 @@ const firmware: Topic = {
       </p>
       <h2 id="qmk">QMK</h2>
       <p>
-        QMK has both protocols built in. To choose one, add its line to <code>rules.mk</code>:
+        QMK has Gemini PR and Plover HID built in. To choose one, add its line to{" "}
+        <code>rules.mk</code>:
       </p>
       <ul>
         <li>

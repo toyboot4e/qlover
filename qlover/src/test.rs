@@ -1031,8 +1031,9 @@ enum DeviceStep {
     Plug(usize),
     /// A device cannot be opened anymore, or can again.
     Break(usize),
-    /// The user picks which devices to read: each kind of [`Machine::ALL`], and each serial port.
-    Pick([bool; 3], [bool; 2]),
+    /// The user picks which devices to read: Plover HID, a serial [`Machine`], the keyboard, and
+    /// each serial port.
+    Pick((bool, bool, bool), [bool; 2]),
     /// The engine looks for devices.
     Connect,
     /// The engine drops its devices.
@@ -1046,7 +1047,7 @@ fn every_device_to_read_is_connected(
     #[strategy(prop::collection::vec(prop_oneof![
         (0..5usize).prop_map(DeviceStep::Plug),
         (0..5usize).prop_map(DeviceStep::Break),
-        any::<([bool; 3], [bool; 2])>().prop_map(|(kinds, ports)| DeviceStep::Pick(kinds, ports)),
+        any::<((bool, bool, bool), [bool; 2])>().prop_map(|(kinds, ports)| DeviceStep::Pick(kinds, ports)),
         Just(DeviceStep::Connect),
         Just(DeviceStep::Connect),
         Just(DeviceStep::Disconnect),
@@ -1057,8 +1058,8 @@ fn every_device_to_read_is_connected(
         hid("a"),
         hid("b"),
         DeviceInfo::keyboard(),
-        DeviceInfo::serial_port("c"),
-        DeviceInfo::serial_port("d"),
+        DeviceInfo::serial_port(Machine::GeminiPr, "c"),
+        DeviceInfo::serial_port(Machine::GeminiPr, "d"),
     ];
     let mut engine = engine();
     let mut plugged = [false, false, true, false, false];
@@ -1080,13 +1081,14 @@ fn every_device_to_read_is_connected(
                 }
             }
             DeviceStep::Break(i) => broken[i] = !broken[i],
-            DeviceStep::Pick([plover_hid, gemini_pr, keyboard], ports) => {
+            DeviceStep::Pick((plover_hid, gemini_pr, keyboard), ports) => {
                 let ports = ["c", "d"].into_iter().zip(ports).filter(|(_, on)| *on);
                 engine.set_inputs(Inputs {
                     plover_hid,
-                    gemini_pr,
+                    serial: gemini_pr.then_some(Machine::GeminiPr),
                     keyboard,
                     serial_ports: ports.map(|(port, _)| port.to_owned()).collect(),
+                    baud_rate: None,
                 });
                 let mut gone = Vec::new();
                 for (i, sender) in senders.iter_mut().enumerate() {
@@ -1159,11 +1161,33 @@ fn every_device_to_read_is_connected(
 }
 
 #[test]
+fn a_new_speed_opens_only_the_serial_ports_again() {
+    let mut engine = engine();
+    let inputs = |baud_rate| Inputs {
+        serial: Some(Machine::TxBolt),
+        baud_rate: std::num::NonZeroU32::new(baud_rate),
+        ..Inputs::default()
+    };
+    engine.set_inputs(inputs(9600));
+    let port = DeviceInfo::serial_port(Machine::TxBolt, "b");
+    let senders = [hid("a"), port].map(|device| {
+        let (events, link) = DeviceLink::new(device);
+        engine.attach(link);
+        events
+    });
+    engine.set_inputs(inputs(9600));
+    assert!(polled(&mut engine).is_empty());
+    engine.set_inputs(inputs(19200));
+    assert_eq!(polled(&mut engine), ["disconnected b"]);
+    assert_eq!(senders.map(|events| events.is_alive()), [true, false]);
+}
+
+#[test]
 fn a_serial_port_counts_as_a_keyboard_once_it_strokes() {
     let mut engine = engine();
-    let port = DeviceInfo::serial_port("a");
+    let port = DeviceInfo::serial_port(Machine::GeminiPr, "a");
     engine.set_inputs(Inputs {
-        gemini_pr: true,
+        serial: Some(Machine::GeminiPr),
         ..Inputs::default()
     });
     let (events, link) = DeviceLink::new(port.clone());

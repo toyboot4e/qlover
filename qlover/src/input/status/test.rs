@@ -14,7 +14,7 @@ fn status() -> impl Strategy<Value = DeviceStatus> {
         DeviceState::Failed(ConnectError::Failed("why".to_owned())),
     ]);
     ("[a-z]{4}", state).prop_map(|(port, state)| DeviceStatus {
-        device: DeviceInfo::serial_port(&port),
+        device: DeviceInfo::serial_port(Machine::GeminiPr, &port),
         state,
     })
 }
@@ -52,22 +52,29 @@ fn a_summary_names_the_devices_that_decide_it(
 fn rows_have_the_devices_below_their_kind(
     #[strategy(prop::collection::vec((prop::sample::select(&Machine::ALL), status()), 1..6))]
     devices: Vec<(Machine, DeviceStatus)>,
-    on: [bool; 3],
+    plover_hid: bool,
+    keyboard: bool,
+    #[strategy(prop::option::of(prop::sample::select(&Machine::SERIAL)))] serial: Option<Machine>,
 ) {
     let devices = devices.into_iter().map(|(machine, mut status)| {
         status.device.machine = machine;
         status
     });
     let devices = devices.collect::<Vec<_>>();
-    let [plover_hid, gemini_pr, keyboard] = on;
     let inputs = Inputs {
         plover_hid,
-        gemini_pr,
+        serial,
         keyboard,
         serial_ports: Vec::new(),
+        baud_rate: None,
     };
     let label = inputs.label();
-    for (machine, on) in Machine::ALL.into_iter().zip(on) {
+    for machine in Machine::ALL {
+        let on = match machine {
+            Machine::PloverHid => plover_hid,
+            Machine::Keyboard => keyboard,
+            _ => serial == Some(machine),
+        };
         prop_assert_eq!(label.split(", ").any(|l| l == machine.label()), on);
     }
     let rows = rows(&devices, &inputs);
@@ -85,11 +92,11 @@ fn rows_have_the_devices_below_their_kind(
     prop_assert_eq!(kinds, Machine::ALL);
     let expected = devices.iter().filter(|d| match d.device.machine {
         Machine::PloverHid => plover_hid,
-        Machine::GeminiPr => gemini_pr,
         Machine::Keyboard => false,
+        machine => serial == Some(machine),
     });
     let mut expected = expected.collect::<Vec<_>>();
-    expected.sort_by_key(|d| d.device.machine == Machine::GeminiPr);
+    expected.sort_by_key(|d| d.device.machine.is_serial());
     prop_assert_eq!(listed, expected);
 }
 

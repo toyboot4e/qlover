@@ -320,7 +320,7 @@ const SCREENS: &[Screen] = &[
         open: |gui| {
             let port = |port, name: &str| DeviceInfo {
                 name: name.to_owned(),
-                ..DeviceInfo::serial_port(port)
+                ..DeviceInfo::serial_port(Machine::GeminiPr, port)
             };
             let devices = vec![
                 status(hid("Javelin".to_owned()), DeviceState::Connected),
@@ -329,7 +329,9 @@ const SCREENS: &[Screen] = &[
                 status(port("/dev/ttyACM1", "Steno board"), DeviceState::Connected),
             ];
             gui.events.send(Event::Devices(devices)).unwrap();
-            gui.harness.state_mut().set(Setting::GeminiPr(true));
+            gui.harness
+                .state_mut()
+                .set(Setting::Machine(Machine::GeminiPr, true));
             gui.run();
             gui.click("Plover HID, Gemini PR");
         },

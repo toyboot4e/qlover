@@ -379,24 +379,25 @@ fn another_profile_of_the_system_keeps_the_translations() {
 #[test]
 fn devices_and_a_board_reach_the_engine_and_the_frontend() {
     let dir = directory(
-        "[profiles.default]\ndictionaries = []\nserial_ports = [\"/dev/ttyS0\"]\n",
+        "[profiles.default]\ndictionaries = []\nserial_ports = [\"/dev/ttyS0\"]\nbaud_rate = 19200\n",
         0,
     );
     let (mut session, mut engine) = start(dir.path());
     let before = session.board();
     for setting in [
-        Setting::PloverHid(false),
-        Setting::GeminiPr(true),
-        Setting::Keyboard(true),
+        Setting::Machine(Machine::PloverHid, false),
+        Setting::Machine(Machine::GeminiPr, true),
+        Setting::Machine(Machine::Keyboard, true),
         Setting::Board(BoardShape::UniV4),
     ] {
         apply(session.set(setting).unwrap(), &mut engine);
     }
     let expected = Inputs {
         plover_hid: false,
-        gemini_pr: true,
+        serial: Some(Machine::GeminiPr),
         keyboard: true,
         serial_ports: vec!["/dev/ttyS0".to_owned()],
+        baud_rate: std::num::NonZeroU32::new(19200),
     };
     assert_eq!(engine.inputs(), &expected);
     assert_ne!(session.board(), before);
