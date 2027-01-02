@@ -1231,8 +1231,10 @@ impl App {
                 let update = if copy {
                     self.session.copy_profile(&name)
                 } else {
-                    let added = self.session.add_profile(&name);
-                    added.and_then(|()| self.session.switch_profile(name.trim()))
+                    match self.session.add_profile(&name) {
+                        Ok(()) => self.session.switch_profile(name.trim()),
+                        Err(e) => Err(e),
+                    }
                 };
                 self.reload(update, &format!("profile {}", name.trim()));
             }
