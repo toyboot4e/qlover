@@ -1,10 +1,11 @@
 //! Profiles in the settings.
 
-use eframe::egui::{self, Align, Id, Key, Layout, Modifiers, RichText, Sense, TextEdit, Ui, vec2};
+use eframe::egui::{self, Align, Id, Key, Layout, Modifiers, Sense, TextEdit, Ui, vec2};
 
 use super::widgets::{
-    ActionButton, CARD_MARGIN, DENSE_GAP, ROW, Radio, confirm, field_margin, focus_field,
-    framed_field, naming_end, next_row, paint_shown_row, palette, profile_label, set_label,
+    ActionButton, CARD_MARGIN, DENSE_GAP, ROW, Radio, button_text_width, confirm, draw_error,
+    field_margin, focus_field, focus_stroke, framed_field, light_edge_row, naming_end, next_row,
+    paint_shown_row, palette, set_label,
 };
 use crate::{
     app::{App, NamedProfile, NamingEnd, ProfileToName},
@@ -33,17 +34,8 @@ pub(super) fn draw_profile_removal(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// Space at the end of the row of the profile in use for the button that renames it.
-const RENAME_WIDTH: f32 = 90.0;
-
-/// Height of that button, which leaves the color of the row around it.
-const RENAME_HEIGHT: f32 = 22.0;
-
 /// Width of the line where a dragged profile goes.
 const DROP_LINE: f32 = 2.0;
-
-/// Opacity of the color of the row under the pointer.
-const ROW_HOVER: f32 = 0.08;
 
 /// Position of the profile that the user drags to another place.
 struct DraggedProfile(usize);
@@ -129,7 +121,7 @@ fn draw_profile_rows(
         let is_named =
             |p: &&mut NamedProfile| matches!(&p.profile, ProfileToName::Old(old) if old == name);
         if let Some(profile) = named.as_mut().filter(is_named) {
-            let (field, ended) = draw_named_profile(ui, profile);
+            let (field, ended) = draw_named_profile(app, ui, profile);
             end = ended;
             rows.push(field);
         } else {
@@ -145,7 +137,7 @@ fn draw_profile_rows(
         action = Some(ProfilesAction::Move((*name).to_owned(), to));
     }
     if let Some(profile) = named.as_mut().filter(|p| is_new(p)) {
-        end = draw_named_profile(ui, profile).1;
+        end = draw_named_profile(app, ui, profile).1;
     }
     (end, action)
 }
@@ -161,11 +153,18 @@ fn draw_profile_row(
     let name = names[index];
     let is_shown = name == app.shown_profile();
     let row = next_row(ui);
-    let end = if is_shown { RENAME_WIDTH } else { 0.0 };
+    let end = if is_shown {
+        let spacing = ui.spacing();
+        let around = 2.0 * spacing.button_padding.x + spacing.item_spacing.x;
+        button_text_width(ui, &fl!("profile-rename")) + around
+    } else {
+        0.0
+    };
     let size = vec2(ui.available_width() - end, ROW);
     let layout = Layout::left_to_right(Align::Center);
     let button = ui.allocate_ui_with_layout(size, layout, |ui| {
-        draw_profile_button(ui, index, profile_label(app, name), is_shown, row)
+        let is_default = app.session.config().profile_name(None) == name;
+        draw_profile_button(ui, index, (name, is_default), is_shown, row)
     });
     let button = button.inner;
     let mut renames = is_shown && draw_rename_button(ui, row, names_new);
@@ -198,29 +197,28 @@ fn draw_profile_buttons(app: &App, ui: &mut Ui, names_new: bool) -> Option<Profi
     let shown = app.shown_profile();
     let is_only = config.profile_names().len() < 2;
     let is_default = shown == config.profile_name(None);
-    let accent = palette(ui).accent;
     let buttons = [
         (
             ProfilesAction::New,
-            RichText::new(fl!("profile-new")).color(accent),
+            fl!("profile-new"),
             fl!("profile-new-hint"),
             None,
         ),
         (
             ProfilesAction::Clone,
-            RichText::new(fl!("profile-clone")),
+            fl!("profile-clone"),
             fl!("profile-clone-hint", name = shown),
             None,
         ),
         (
             ProfilesAction::Remove,
-            RichText::new(fl!("profile-remove")),
+            fl!("profile-remove"),
             fl!("profile-remove-hint", name = shown),
             is_only.then(|| fl!("profile-remove-only")),
         ),
         (
             ProfilesAction::MakeDefault,
-            RichText::new(fl!("profile-make-default")),
+            fl!("profile-make-default"),
             fl!("profile-make-default-hint", name = shown),
             is_default.then(|| fl!("profile-is-default", name = shown)),
         ),
@@ -246,9 +244,10 @@ fn draw_profile_buttons(app: &App, ui: &mut Ui, names_new: bool) -> Option<Profi
     action
 }
 
-/// Draws the text field in the place of a profile that the user names, which waits while the
-/// session changes in another thread. Returns it with how the user ends it, if so.
+/// Draws the text field in the place of a profile that the user names, with why it cannot
+/// have the name that they typed. Returns the field with how the user ends it, if so.
 fn draw_named_profile(
+    app: &App,
     ui: &mut Ui,
     profile: &mut NamedProfile,
 ) -> (egui::Response, Option<NamingEnd>) {
@@ -256,14 +255,25 @@ fn draw_named_profile(
         ProfileToName::Old(_) => fl!("profile-name"),
         ProfileToName::New => fl!("profile-new-name"),
     };
+    let problem = app.naming_problem(profile);
     let edit = TextEdit::singleline(&mut profile.typed).hint_text(hint);
+    let edit = if problem.is_some() {
+        edit.return_key(None)
+    } else {
+        edit
+    };
     let (margin, width) = (field_margin(ui), ui.available_width());
     let field = framed_field(ui, "named profile", edit, margin, width);
     set_label(ui, &field, &fl!("profile-name"));
-    if profile.is_added {
-        // It has the focus again if the name is taken.
-        profile.takes_focus = true;
-        return (field, None);
+    if let Some(problem) = problem {
+        let stroke = egui::Stroke {
+            color: palette(ui).bad,
+            ..focus_stroke(ui)
+        };
+        let corner = ui.visuals().widgets.active.corner_radius;
+        let inside = egui::StrokeKind::Inside;
+        ui.painter().rect_stroke(field.rect, corner, stroke, inside);
+        draw_error(ui, &problem);
     }
     if std::mem::take(&mut profile.takes_focus) {
         focus_field(ui, &field, &profile.typed);
@@ -279,34 +289,37 @@ fn draw_rename_button(ui: &mut Ui, row: egui::Rect, names_new: bool) -> bool {
     let inside = row.shrink2(vec2(CARD_MARGIN, 0.0));
     let layout = Layout::right_to_left(Align::Center);
     let mut end = ui.new_child(egui::UiBuilder::new().max_rect(inside).layout(layout));
-    end.spacing_mut().interact_size.y = RENAME_HEIGHT;
-    end.spacing_mut().button_padding.y = 2.0;
     ActionButton::new(fl!("profile-rename"))
         .enabled(!names_new, fl!("profile-name-first"))
         .clicked(&mut end)
 }
 
-/// Draws the choice of a profile by its index, which follows the pointer while it is dragged. All
-/// of its row can be clicked.
+/// Draws the choice of a profile by its index, with a note if it is the default one, which follows
+/// the pointer while it is dragged. All of its row can be clicked.
 fn draw_profile_button(
     ui: &mut Ui,
     index: usize,
-    label: String,
+    (name, is_default): (&str, bool),
     selected: bool,
     row: egui::Rect,
 ) -> egui::Response {
-    let new = |label: String| Radio {
+    let new = || Radio {
+        note: if is_default {
+            fl!("choice-default", name = "")
+        } else {
+            String::new()
+        },
+        ..Radio::new(selected, name)
+    };
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let button = ui.add(Radio {
         sense: Sense::click_and_drag(),
         id: Some(choice_id(index)),
-        ..Radio::new(selected, label)
-    };
-    let button = ui.add(new(label.clone()));
+        ..new()
+    });
     let place = button.rect.min;
     let button = ui.interact(row, button.id, button.sense);
-    if button.hovered() && !selected {
-        let color = palette(ui).hover.gamma_multiply(ROW_HOVER);
-        ui.painter().rect_filled(row, 0.0, color);
-    }
+    light_edge_row(ui, behind, &button, !selected);
     button.dnd_set_drag_payload(DraggedProfile(index));
     if button.dragged()
         && let Some((at, from)) =
@@ -317,7 +330,7 @@ fn draw_profile_button(
             .order(egui::Order::Tooltip)
             .interactable(false)
             .fixed_pos(place + (at - from))
-            .show(ui.ctx(), |ui| ui.add(Radio::new(selected, label)));
+            .show(ui.ctx(), |ui| ui.add(new()));
     }
     button
 }

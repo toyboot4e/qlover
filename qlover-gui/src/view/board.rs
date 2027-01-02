@@ -20,7 +20,7 @@ use super::{
 use crate::{app::App, i18n::fl};
 
 /// Seconds that a key takes to light up or go dark.
-const KEY_FADE: f32 = 0.08;
+const KEY_FADE: f32 = 0.03;
 
 /// Height of the last stroke under the board, whether there is one or not.
 const STROKE_HEIGHT: f32 = 24.0;

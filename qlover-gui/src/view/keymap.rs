@@ -249,8 +249,15 @@ fn draw_mapped_key(
     key.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let face = paint_key(ui, area, unit, f32::from(u8::from(lit)));
     let is_open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&key));
-    if key.hovered() || key.has_focus() || is_open {
-        let outline = (1.5, colors.accent);
+    let outline = if key.has_focus() {
+        Some(colors.focus)
+    } else if is_open {
+        Some(colors.accent)
+    } else {
+        key.hovered().then_some(colors.hover)
+    };
+    if let Some(color) = outline {
+        let outline = (1.0, color);
         let inside = egui::StrokeKind::Inside;
         ui.painter().rect_stroke(face, unit * 0.16, outline, inside);
     }

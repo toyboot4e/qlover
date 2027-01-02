@@ -846,17 +846,23 @@ impl Session {
         Ok(self.save_dictionaries(Update::Dictionaries(dicts)))
     }
 
-    /// Adds a profile and switches to it.
+    /// Adds a profile with the default settings, and leaves the one in use alone.
     ///
-    /// It has the default settings, or is a copy of the one in use.
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] as [`Config::add_profile`] does, and changes nothing.
+    pub fn add_profile(&mut self, name: &str) -> Result<(), ConfigError> {
+        self.config.add_profile(name, None)
+    }
+
+    /// Adds a copy of the profile in use and switches to it.
     ///
     /// # Errors
     ///
     /// Returns a [`ConfigError`] as [`Config::add_profile`] and
     /// [`switch_profile`](Self::switch_profile) do.
-    pub fn add_profile(&mut self, name: &str, copy: bool) -> Result<Update, ConfigError> {
-        let from = copy.then_some(self.profile_name.as_str());
-        self.config.add_profile(name, from)?;
+    pub fn copy_profile(&mut self, name: &str) -> Result<Update, ConfigError> {
+        self.config.add_profile(name, Some(&self.profile_name))?;
         self.switch_profile(name.trim())
     }
 

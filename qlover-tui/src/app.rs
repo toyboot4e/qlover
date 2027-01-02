@@ -1228,7 +1228,12 @@ impl App {
             Window::NewProfile { name, copy } if code == KeyCode::Enter => {
                 let (name, copy) = (std::mem::take(&mut name.text), *copy);
                 self.close();
-                let update = self.session.add_profile(&name, copy);
+                let update = if copy {
+                    self.session.copy_profile(&name)
+                } else {
+                    let added = self.session.add_profile(&name);
+                    added.and_then(|()| self.session.switch_profile(name.trim()))
+                };
                 self.reload(update, &format!("profile {}", name.trim()));
             }
             Window::RenameProfile { profile, name } if code == KeyCode::Enter => {

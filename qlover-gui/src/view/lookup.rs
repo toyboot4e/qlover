@@ -12,7 +12,7 @@ use super::{
         LOCK_WIDTH, draw_create_button, draw_lock, draw_undo_buttons, file_hint, last_edit,
         while_reading,
     },
-    height_left,
+    height_in_sight, height_left,
     widgets::{
         ActionButton, LongText, ROW, ROW_GAP, SUGGESTION_TEXT, capitalized, card_title,
         draw_answers, draw_items, draw_window_heading, drop_down, entered, field_margin,
@@ -67,8 +67,9 @@ pub(super) fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<Ent
     });
     draw_entry_error(app, ui);
     let below = ROW + ui.spacing().item_spacing.y;
-    let height = height_left(ui, bottom) - below;
-    let mut child = fixed_area(ui, height);
+    let in_sight = height_in_sight(ui, bottom, 2.0 * below);
+    let mut area = fixed_area(ui, height_left(ui, bottom));
+    let mut child = fixed_area(&mut area, in_sight - below);
     child.spacing_mut().interact_size.y = ROW;
     child.spacing_mut().item_spacing.y = ROW_GAP;
     child.shrink_clip_rect(child.max_rect());
@@ -77,7 +78,7 @@ pub(super) fn draw_lookup(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<Ent
         .id_salt(LogTab::Lookup)
         .auto_shrink(false)
         .show(&mut child, |ui| draw_found_entries(app, ui));
-    ui.horizontal(|ui| {
+    area.horizontal(|ui| {
         ui.set_min_height(ROW);
         let edit = egui::Label::new(RichText::new(last_edit(app)).weak()).truncate();
         split_row(ui, |ui| draw_undo_buttons(app, ui, true), |ui| ui.add(edit));

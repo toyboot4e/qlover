@@ -7,11 +7,11 @@ use eframe::egui::{
 use qlover::config::{DictionarySource, shorten_home};
 
 use super::{
-    height_left,
+    height_in_sight, height_left,
     widgets::{
-        ActionButton, LongText, ROW, ROW_GAP, button_text_width, check_row, draw_items,
-        field_margin, fixed_area, focus_came, focus_field, framed_field, from_right, naming_end,
-        palette, set_label, shortcut_text, show_frames, split_row,
+        ActionButton, DENSE_GAP, LongText, POPUP_MARGIN, ROW, ROW_GAP, button_text_width,
+        check_row, draw_items, field_margin, fixed_area, focus_came, focus_field, framed_field,
+        from_right, naming_end, palette, set_label, shortcut_text, show_frames, split_row,
     },
 };
 use crate::{
@@ -32,9 +32,6 @@ const REDO_SHORTCUT: KeyboardShortcut =
 /// Height of the row of a dictionary, for buttons of full size.
 const DICTIONARY_ROW: f32 = 32.0;
 
-/// Space around the list of the available dictionaries.
-const MENU_MARGIN: i8 = 8;
-
 /// Room for the lock of a read-only dictionary.
 pub(super) const LOCK_WIDTH: f32 = 18.0;
 
@@ -44,11 +41,13 @@ pub(super) fn while_reading() -> String {
 }
 
 /// Draws the dictionaries, which scroll, above the controls, which stay at a height of
-/// the window.
+/// the window, or at the end of what shows while it scrolls.
 pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     // Drawing a menu closes it on a click beside it, which is then not for a row.
     let has_menu = egui::Popup::is_any_open(ui.ctx());
+    let in_sight = height_in_sight(ui, bottom, 0.0);
     let mut area = fixed_area(ui, height_left(ui, bottom));
+    let end = area.max_rect().top() + in_sight;
     let profile = app.shown_profile();
     let title = if matches!(app.loading(), Some(Reading::Profile(_))) {
         fl!("dictionaries-loading", profile = profile)
@@ -73,7 +72,7 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     let id = area.scope_id().with("controls");
     let controls = area.data(|d| d.get_temp::<f32>(id)).unwrap_or_default();
     let gap = area.spacing().item_spacing.y;
-    let height = (area.available_height() - controls - gap).max(DICTIONARY_ROW);
+    let height = (end - area.cursor().top() - controls - gap).max(DICTIONARY_ROW);
     ScrollArea::vertical()
         .id_salt(LogTab::Dictionaries)
         .max_height(height)
@@ -709,7 +708,8 @@ fn draw_available_dictionaries(app: &mut App, ui: &mut Ui) {
         show_frames(ui);
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         ui.spacing_mut().interact_size.y = ROW;
-        Frame::new().inner_margin(MENU_MARGIN).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = DENSE_GAP;
+        Frame::new().inner_margin(POPUP_MARGIN).show(ui, |ui| {
             if app.loading().is_some() {
                 ui.disable();
             }

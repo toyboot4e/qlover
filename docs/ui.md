@@ -28,7 +28,8 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - What can be undone does not ask. This holds for the list of the dictionaries and for their entries.
 - What cannot be undone asks in a dialog that says so (`confirm`): removing a profile, resetting a keymap, and replacing or uninstalling a plugin.
 - A click anywhere on the row of a dictionary turns it on or off, as its checkbox does, unless it drags the row or closes a menu. (`a_click_on_a_dictionary_turns_it_on_or_off`) It does not select the row: only the keys, a drag or the menu do. The row lights up under the pointer, also on its buttons, which do not select or drag it, and the window of its entries does not leave it selected. (`the_selected_dictionary_follows_the_keys`, `the_buttons_of_a_dictionary_do_not_grab_its_row`)
-- A name changes in its place, by a button, F2 or the menu, and that of a profile also by a double click. (`a_profile_is_renamed_in_its_place`, `a_dictionary_is_renamed_in_its_row`)
+- A name changes in its place, by a button, F2 or the menu, and that of a profile also by a double click. (`a_profile_is_renamed_in_its_place`, `a_dictionary_is_renamed_in_its_row`) A name that a profile cannot have has a `bad` outline with the reason below it, and enter does nothing until it changes. (`a_profile_name_that_is_not_saved_tells_why`)
+- A new profile is not in use until the user picks it. A copy is, at once. (`a_new_profile_needs_a_name`, `a_profile_is_copied_then_removed_once_confirmed`)
 - The changes of the dictionaries and of their entries share one history, and the last change is undone first. (`entries_and_dictionaries_are_undone_in_order`)
 - Whether Qlover starts at login is up to the system, so the entry there is the setting, and not one in the configuration, which other computers may share. (`starting_at_login_is_a_setting`)
 - A shortcut is never the only way. Undo and Redo are buttons wherever such a change is made, and tell under the pointer what they would change (`draw_undo_buttons`). Away from the list of the dictionaries, the last edit stands beside them, as nothing else there tells what they are about (`last_edit`).
@@ -45,11 +46,14 @@ These hold in every window from 420 points wide, whatever the names, files and d
 - The buttons of a row are at its right, in the same order in each row.
 - A text field has its buttons at the right, and enter does what the button that takes the text does (`draw_field_row`).
 - A window or dialog has a heading with a cross, and closes by the cross, the button to cancel, escape or a click beside it (`draw_window_heading`). A new translation stays open beside a click once the user typed something. (`a_click_beside_a_window_closes_it`)
-- The card of the settings hangs from their button, which looks like a tab of it while they are open. It fills the window, and fades in as it comes down a little, and what was there is back at once when it closes. (`the_settings_hang_from_their_button`, `the_settings_close_at_once`, `the_settings_fill_the_window`)
+- The card of the settings hangs from their button, which looks like a tab of it while they are open. It fills the window. It shows at once, as does what was there when it closes, as a fade would flash. (`the_settings_hang_from_their_button`, `the_settings_open_and_close_at_once`, `the_settings_fill_the_window`)
 - What the user changes while stroking is outside the settings: the devices in the bar, and the dictionaries in a tab that names the profile. What belongs to the whole application, as the plugins, is only in the settings.
 - A list is in one place. Where else it belongs, a line sums it up with a button that leads to it, as the dictionaries in the settings of a profile. (`the_settings_of_a_profile_lead_to_its_dictionaries`)
+- The controls below the list of the lookup and of the dictionaries stay at the end of what shows of their tab while the window scrolls. The list above them gets shorter, down to one row. (`the_controls_below_the_lists_stay_in_sight`)
+- The list of the profiles in the settings always notes the default one, in a `weak` color, as the note is no part of the name. (`the_default_profile_is_told_from_the_others`)
 - The profiles and their settings scroll by themselves if they are beside each other, below the names of the sections. (`each_column_of_the_settings_scrolls_by_itself`)
 - The settings close by their button and by escape, once nothing is over them. (`escape_closes_the_settings_after_what_is_over_them`)
+- What shows over the bottom of the window, as a missing permission or a new version, has the outline, corners and margin of one notice (`NOTICE_MARGIN`), and the rows of a popup are as close as those of the settings (`POPUP_MARGIN`, `DENSE_GAP`).
 - Tabs are not directly below other tabs. What only picks what to look at, as the protocol and the system of a keymap, is a list that drops down above it, beside its name: radio buttons and checkboxes change settings.
 - The button that acts is the last one at the right, after the one that cancels or goes back (`draw_answers`). In a confirmation, it is red. (`dialogs_have_the_button_that_acts_last`)
 

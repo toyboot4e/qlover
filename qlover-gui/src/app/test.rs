@@ -389,10 +389,10 @@ fn a_page_of_the_settings_shows_alone(
     gui.open_settings();
     gui.harness.set_size(vec2(width, 2400.0));
     gui.run();
-    prop_assert!(gui.shows("+ New…"));
+    prop_assert!(gui.shows("New…"));
     for page in pages {
         gui.click_page(SettingsPage::ALL[page]);
-        let shown = ["+ New…", "Reset keymap…", "Install a plugin", "Appearance"];
+        let shown = ["New…", "Reset keymap…", "Install a plugin", "Appearance"];
         let shown = shown.map(|label| gui.shows(label));
         prop_assert_eq!(shown, [0, 1, 2, 3].map(|i| i == page));
     }
@@ -2300,7 +2300,7 @@ fn a_profile_is_copied_then_removed_once_confirmed() {
         gui.click("Clone");
         assert_eq!(gui.app().session.profile_name(), name);
     }
-    gui.click("default");
+    gui.click("default (default)");
     gui.click("Clone");
     assert_eq!(gui.app().session.profile_name(), "default copy 2");
     for (name, new) in [
@@ -2310,7 +2310,7 @@ fn a_profile_is_copied_then_removed_once_confirmed() {
     ] {
         let app = gui.harness.state_mut();
         if let Some(new) = new {
-            assert!(app.rename_profile(name, new));
+            app.rename_profile(name, new).unwrap();
         } else {
             let _ = app.session.remove_profile(name).unwrap();
         }
@@ -2517,7 +2517,7 @@ fn the_profile_in_use_is_renamed() {
     for (typed, name) in [("quiet", "default"), (" work ", "work")] {
         let button = gui
             .harness
-            .get_by_role_and_label(Role::RadioButton, "default");
+            .get_by_role_and_label(Role::RadioButton, "default (default)");
         button.focus();
         gui.run();
         gui.press(Key::F2);
@@ -2526,7 +2526,7 @@ fn the_profile_in_use_is_renamed() {
         assert_eq!(gui.app().session.profile_name(), name);
     }
     assert_eq!(gui.app().named_profile, None);
-    assert_eq!(gui.app().unread_errors, 1);
+    assert_eq!(gui.app().unread_errors, 0);
     let gui = Gui::new(dir.path());
     assert_eq!(gui.app().session.profile_name(), "work");
     assert_eq!(
@@ -2804,6 +2804,46 @@ fn what_is_read_looks_picked_at_once(profile: bool, fails: bool) {
     prop_assert_eq!(picked(&gui, &old), fails);
 }
 
+/// Returns the label of a profile in the settings of [`directory`].
+fn profile_choice(name: &str) -> String {
+    view::widgets::choice_name(name.to_owned(), name == "default")
+}
+
+/// Checks that a name that could not be saved stays with the reason, and that enter does nothing
+/// until the user types another.
+#[proptest(cases = 8)]
+fn a_profile_name_that_is_not_saved_tells_why(is_new: bool, corrects: bool) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.click("Settings");
+    gui.click(if is_new { "New…" } else { "Rename…" });
+    gui.type_text("fresh");
+    let path = dir.path().join("config.toml");
+    let config = fs::read_to_string(&path).unwrap();
+    fs::write(&path, "not a configuration").unwrap();
+    gui.press(Key::Enter);
+    let why = gui.app().named_profile.clone().unwrap().failure.unwrap().1;
+    prop_assert!(gui.shows(why.lines().next().unwrap()));
+    fs::write(&path, config).unwrap();
+    gui.press(Key::Enter);
+    prop_assert!(gui.app().named_profile.is_some());
+    prop_assert_eq!(gui.app().unread_errors, 1);
+    if corrects {
+        gui.type_text("fresh2");
+        gui.press(Key::Enter);
+    } else {
+        gui.press(Key::Escape);
+    }
+    prop_assert!(gui.app().named_profile.is_none());
+    let expected = match (corrects, is_new) {
+        (false, _) => vec!["default", "quiet"],
+        (true, true) => vec!["default", "quiet", "fresh2"],
+        (true, false) => vec!["fresh2", "quiet"],
+    };
+    let config = Config::load_dir(dir.path()).unwrap();
+    prop_assert_eq!(config.profile_names(), expected);
+}
+
 /// Checks that a double or a right click renames a profile in its place, whichever is in use.
 #[proptest(cases = 24)]
 fn a_profile_is_renamed_in_its_place(
@@ -2818,7 +2858,7 @@ fn a_profile_is_renamed_in_its_place(
     let mut names = ["default", "quiet"].map(str::to_owned);
     if right {
         gui.harness
-            .get_by_role_and_label(Role::RadioButton, &names[index])
+            .get_by_role_and_label(Role::RadioButton, &profile_choice(&names[index]))
             .click_secondary();
     } else {
         // The steps of the harness are too long for one otherwise.
@@ -2826,7 +2866,7 @@ fn a_profile_is_renamed_in_its_place(
         gui.harness.ctx.options_mut(options);
         for _ in 0..2 {
             gui.harness
-                .get_by_role_and_label(Role::RadioButton, &names[index])
+                .get_by_role_and_label(Role::RadioButton, &profile_choice(&names[index]))
                 .click();
         }
     }
@@ -2836,8 +2876,10 @@ fn a_profile_is_renamed_in_its_place(
     // A taken name can be corrected.
     let other = names[1 - index].clone();
     gui.type_text(&other);
+    prop_assert!(gui.shows("There is a profile named"));
     gui.press(Key::Enter);
-    prop_assert_eq!(gui.app().unread_errors, 1);
+    prop_assert!(gui.app().named_profile.is_some());
+    prop_assert!(gui.shows("There is a profile named"));
     gui.harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
     gui.type_text(&new);
     gui.press(end);
@@ -2861,7 +2903,7 @@ fn a_profile_is_dropped_beside_the_others() {
             .get_by_role_and_label(Role::RadioButton, name)
             .rect()
     };
-    let from = place(&gui, "default").center();
+    let from = place(&gui, "default (default)").center();
     let to = place(&gui, "quiet").right_center() + vec2(60.0, 12.0);
     gui.harness.drag_at(from);
     gui.run();
@@ -2887,7 +2929,7 @@ fn profiles_are_moved_by_dragging_and_by_keys() {
         let button = gui.harness.get_by_role_and_label(Role::RadioButton, name);
         button.rect().center()
     };
-    let (from, to) = (place(&gui, "default"), place(&gui, "quiet"));
+    let (from, to) = (place(&gui, "default (default)"), place(&gui, "quiet"));
     gui.harness.drag_at(from);
     gui.run();
     gui.harness.hover_at(to);
@@ -3053,11 +3095,11 @@ fn a_new_profile_needs_a_name(
     let dir = directory();
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
-    gui.click("+ New…");
+    gui.click("New…");
     gui.type_text(typed);
     gui.press(end);
     let taken = typed == "quiet" && end != Key::Escape;
-    prop_assert_eq!(gui.app().unread_errors, usize::from(taken));
+    prop_assert_eq!(gui.app().unread_errors, 0);
     // A taken name can be corrected after enter.
     let stays = taken && end == Key::Enter;
     prop_assert_eq!(gui.app().named_profile.is_some(), stays);
@@ -3072,8 +3114,7 @@ fn a_new_profile_needs_a_name(
     names.extend(added.then_some("fresh"));
     let config = Config::load_dir(dir.path()).unwrap();
     prop_assert_eq!(config.profile_names(), names);
-    let used = if added { "fresh" } else { "default" };
-    prop_assert_eq!(gui.app().session.profile_name(), used);
+    prop_assert_eq!(gui.app().session.profile_name(), "default");
 }
 
 /// Checks that a click on another profile, which ends the naming, keeps the new name.
@@ -3083,11 +3124,11 @@ fn a_click_on_another_profile_keeps_the_name(is_new: bool) {
     let mut gui = Gui::new(dir.path());
     gui.click("Settings");
     if is_new {
-        gui.click("+ New…");
+        gui.click("New…");
     } else {
         let button = gui
             .harness
-            .get_by_role_and_label(Role::RadioButton, "default");
+            .get_by_role_and_label(Role::RadioButton, "default (default)");
         button.click_secondary();
         gui.run();
     }
@@ -3114,9 +3155,11 @@ fn a_new_profile_starts_from_the_defaults() {
     gui.pick("Profile", "Edit profile");
     assert!(gui.app().show_settings);
     assert_eq!(gui.app().settings_page, SettingsPage::Profiles);
-    gui.click("+ New…");
+    gui.click("New…");
     gui.type_text("fresh");
     gui.press(Key::Enter);
+    assert_eq!(gui.app().session.profile_name(), "default");
+    gui.click("fresh");
     assert_eq!(gui.app().session.profile_name(), "fresh");
     let defaults = [
         ("system:commands.json", true),
@@ -3829,7 +3872,7 @@ fn the_default_profile_is_told_from_the_others(
     gui.harness.state_mut().switch_profile(current);
     gui.run();
     prop_assert_eq!(gui.shows("quiet (default)"), default == "quiet");
-    prop_assert!(!gui.shows("default (default)"));
+    prop_assert_eq!(gui.shows("default (default)"), default == "default");
     prop_assert_eq!(gui.can_click("Make default"), default != current);
 }
 
@@ -4130,7 +4173,7 @@ fn the_buttons_of_the_profiles_stay_apart(
     let mut choices = choices.map(|c| (c.accesskit_node().label(), c.rect()));
     let choice = choices.find(|(label, _)| label.as_ref().is_some_and(|l| l.starts_with(&name)));
     let choice = choice.unwrap().1;
-    let buttons = ["+ New…", "Clone", "Remove…", "Make default"];
+    let buttons = ["New…", "Clone", "Remove…", "Make default"];
     let rects = buttons.map(|b| gui.harness.get_by_label(b).rect());
     for pair in rects.windows(2) {
         prop_assert!(pair[0].right() <= pair[1].left(), "{:?}", pair);
@@ -5672,7 +5715,7 @@ fn the_whole_row_of_a_profile_is_clickable(#[strategy(0.0..1.0f32)] across: f32)
         .harness
         .get_by_role_and_label(Role::RadioButton, "quiet")
         .rect();
-    let left = gui.harness.get_by_label("+ New…").rect().left() - 10.0;
+    let left = gui.harness.get_by_label("New…").rect().left() - 10.0;
     let at = pos2(left + across * 330.0, name.center().y);
     gui.harness.hover_at(at);
     gui.run();
@@ -5688,6 +5731,8 @@ fn the_profile_in_use_is_renamed_by_its_button() {
     let mut gui = Gui::new(dir.path());
     gui.open_page(SettingsPage::Profiles);
     gui.click("quiet");
+    let height = |label| gui.harness.get_by_label(label).rect().height();
+    assert_eq!(height("Rename…"), height("New…"));
     gui.click("Rename…");
     gui.type_text("work");
     gui.press(Key::Enter);
@@ -5855,7 +5900,7 @@ fn a_line_shows_where_a_dragged_profile_goes(
     gui.click("Settings");
     let rows = names.iter().map(|name| {
         gui.harness
-            .get_by_role_and_label(Role::RadioButton, name)
+            .get_by_role_and_label(Role::RadioButton, &profile_choice(name))
             .rect()
     });
     let centers = rows.map(|row| row.center()).collect::<Vec<_>>();
@@ -5971,6 +6016,33 @@ fn the_tabs_are_as_high_whichever_is_open(
     }
 }
 
+/// Checks that the controls below the lists are in the window before it scrolls to the end of the
+/// tab, and at that end once it does.
+#[proptest(cases = 12)]
+fn the_controls_below_the_lists_stay_in_sight(
+    #[strategy(420.0..740.0f32)] width: f32,
+    #[strategy(720.0..1000.0f32)] height: f32,
+    #[strategy(0.0..400.0f32)] scrolled: f32,
+) {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness
+        .state_mut()
+        .set_app(AppSetting::Layout(WindowLayout::Rows));
+    gui.harness.set_size(vec2(width, height));
+    for tab in ["Lookup", "Dictionaries"] {
+        gui.click(tab);
+        let bottom = |gui: &Gui| gui.harness.get_by_label("Undo").rect().bottom();
+        gui.scroll(-5000.0);
+        let first = bottom(&gui);
+        prop_assert!(first <= height - 14.0, "{tab} {first}");
+        gui.scroll(scrolled);
+        prop_assert!((bottom(&gui) - first).abs() < 4.0, "{tab} {first}");
+        gui.scroll(5000.0);
+        prop_assert!((bottom(&gui) - first).abs() < 4.0, "{tab} {first}");
+    }
+}
+
 /// Checks that the settings of a profile scroll under their tabs without the list of the profiles.
 #[test]
 fn each_column_of_the_settings_scrolls_by_itself() {
@@ -5980,7 +6052,7 @@ fn each_column_of_the_settings_scrolls_by_itself() {
     gui.harness.set_size(vec2(1000.0, 360.0));
     gui.run();
     let top = |gui: &Gui, label: &str| gui.harness.get_by_label(label).rect().top();
-    let still = |gui: &Gui| ["+ New…", "Output"].map(|label| top(gui, label));
+    let still = |gui: &Gui| ["New…", "Output"].map(|label| top(gui, label));
     let (before, first) = (still(&gui), top(&gui, "affixes"));
     gui.scroll(40.0);
     assert_eq!(still(&gui), before);
@@ -6045,12 +6117,11 @@ fn the_folders_in_the_settings_reload() {
     assert!(gui.app().unread_errors > 0);
 }
 
-/// Checks that the settings and what they cover never show together, that the settings come down
-/// a little as they open, and that nothing else moves.
+/// Checks that the settings and what they cover never show together, and that neither moves.
 #[test]
 fn the_settings_take_the_place_of_the_rest_at_once() {
     let dir = directory();
-    // The usual frames of the tests are longer than the transition.
+    // The usual frames of the tests are longer than most transitions.
     let setup = Setup::load(Config::load_dir(dir.path()).unwrap(), None).unwrap();
     let mut gui = Gui::with_steps(OperatingSystem::default(), setup, 0.02);
     for (label, open) in [("Profiles", true), ("Lookup", false), ("Profiles", true)] {
@@ -6061,11 +6132,7 @@ fn the_settings_take_the_place_of_the_rest_at_once() {
             assert_ne!(gui.shows("Profiles"), gui.shows("Lookup"));
             places.push(gui.harness.get_by_label(label).rect());
         }
-        let tops = places.iter().map(Rect::top).collect::<Vec<_>>();
-        let moved = tops[tops.len() - 1] - tops[0];
-        assert!(tops.is_sorted(), "{tops:?}");
-        assert_eq!(moved > 0.0, open, "{tops:?}");
-        assert!(moved <= 12.0, "{tops:?}");
+        assert!(places.iter().all(|place| *place == places[0]), "{places:?}");
     }
 }
 
@@ -6440,9 +6507,10 @@ fn the_list_of_keyboards_previews_them(
     }
 }
 
-/// Checks that the settings fade in, and that what they covered shows at once as they close.
+/// Checks that the settings show in full in their first frame, as does what they covered once they
+/// close, as a fade would flash.
 #[test]
-fn the_settings_close_at_once() {
+fn the_settings_open_and_close_at_once() {
     let dir = directory();
     let setup = Setup::load(Config::load_dir(dir.path()).unwrap(), None).unwrap();
     let mut gui = Gui::with_steps(OperatingSystem::default(), setup, 0.02);
@@ -6471,7 +6539,7 @@ fn the_settings_close_at_once() {
         assert_eq!(gui.app().show_settings, open);
         gui.harness.run_steps(30);
         let settled = texts(&gui);
-        assert_eq!(frames[1..].iter().any(|frame| *frame != settled), open);
+        assert!(frames[1..].iter().all(|frame| *frame == settled));
     }
 }
 

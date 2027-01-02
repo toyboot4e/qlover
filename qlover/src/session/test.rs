@@ -651,14 +651,14 @@ fn profiles_are_added_and_removed_while_in_use() {
     let dir = directory(config, 1);
     let (mut session, mut engine) = start(dir.path());
     stroke(&mut engine, "KAT");
-    session
-        .add_profile("work ", true)
-        .unwrap()
-        .apply(&mut engine);
+    session.copy_profile("work ").unwrap().apply(&mut engine);
     assert_eq!(session.profile_name(), "work");
     assert_eq!(session.dictionaries().len(), 1);
-    assert!(session.add_profile("work", true).is_err());
-    let _ = session.add_profile("fresh", false).unwrap();
+    assert!(session.copy_profile("work").is_err());
+    assert!(session.add_profile("work").is_err());
+    session.add_profile("fresh").unwrap();
+    assert_eq!(session.profile_name(), "work");
+    let _ = session.switch_profile("fresh").unwrap();
     assert!(
         session
             .dictionaries()
@@ -971,7 +971,7 @@ fn settings_of_the_application_hold_in_every_profile(
     setting.apply(&mut expected);
     session.set_app(setting).unwrap();
     prop_assert_eq!(session.config().app(), expected);
-    let _ = session.add_profile("other", true).unwrap();
+    let _ = session.copy_profile("other").unwrap();
     prop_assert_eq!(session.config().app(), expected);
     prop_assert_eq!(start(dir.path()).0.config().app(), expected);
 }

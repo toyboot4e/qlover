@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Align, Id, Layout, Sense, Ui, pos2, vec2};
 
-use super::{CARD_MARGIN, ROW, TAB_FADE, TAB_FILL, TAB_LINE, palette};
+use super::{CARD_MARGIN, ROW, TAB_FADE, TAB_FILL, TAB_LINE, focus_stroke, palette};
 
 /// Space beside a choice or a checkbox that has its color.
 const CHOICE_MARGIN: f32 = 3.0;
@@ -130,6 +130,22 @@ pub(in crate::view) fn paint_shown_row(ui: &Ui, beside: bool) {
     }
 }
 
+/// Sets the color `behind` a row of a card from edge to edge, which lights up under the pointer.
+pub(in crate::view) fn light_edge_row(
+    ui: &Ui,
+    behind: egui::layers::ShapeIdx,
+    row: &egui::Response,
+    lights: bool,
+) {
+    let id = row.id.with("row");
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(id, lights && row.hovered(), TAB_FADE);
+    let color = palette(ui).hover.gamma_multiply(TAB_FILL * hover);
+    ui.painter()
+        .set(behind, egui::Shape::rect_filled(row.rect, 0.0, color));
+}
+
 /// Choice of one among others, with a mark that is filled if it is selected.
 ///
 /// It is for choices that stay in sight. A list that drops down marks the selected item instead.
@@ -138,6 +154,8 @@ pub(in crate::view) struct Radio {
     pub(in crate::view) selected: bool,
     /// What it stands for, cut if it is too long.
     pub(in crate::view) text: String,
+    /// What follows the text in a weak color, as it is no part of the name.
+    pub(in crate::view) note: String,
     /// What it reacts to.
     pub(in crate::view) sense: Sense,
     /// Identity, if it is not to depend on the place.
@@ -152,6 +170,7 @@ impl Radio {
         Self {
             selected,
             text: text.into(),
+            note: String::new(),
             sense: Sense::click(),
             id: None,
             space: 0.0,
@@ -170,7 +189,13 @@ impl egui::Widget for Radio {
         } else {
             ui.available_width()
         };
-        let text = egui::WidgetText::from(self.text.as_str()).into_galley(
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let mut job = egui::text::LayoutJob::default();
+        for (part, color) in [(&self.text, colors.text), (&self.note, colors.weak)] {
+            job.append(part, 0.0, egui::TextFormat::simple(font.clone(), color));
+        }
+        let label = self.text + &self.note;
+        let text = egui::WidgetText::from(job).into_galley(
             ui,
             Some(egui::TextWrapMode::Truncate),
             (room - mark - gap).max(0.0),
@@ -181,7 +206,7 @@ impl egui::Widget for Radio {
         let choice = ui.interact(area, self.id.unwrap_or(auto_id), self.sense);
         choice.widget_info(|| {
             let role = egui::accesskit::Role::RadioButton;
-            egui::WidgetInfo::selected(role, ui.is_enabled(), self.selected, &self.text)
+            egui::WidgetInfo::selected(role, ui.is_enabled(), self.selected, &label)
         });
         let hover = ui.ctx().animate_bool_with_time(
             choice.id.with("hover"),
@@ -198,16 +223,16 @@ impl egui::Widget for Radio {
         let is_cut = text.elided;
         painter.galley(at, text, colors.text);
         if choice.has_focus() {
-            let outside = egui::StrokeKind::Outside;
+            let inside = egui::StrokeKind::Inside;
             painter.rect_stroke(
                 area.expand2(vec2(CHOICE_MARGIN, 0.0)),
                 CHOICE_CORNER,
-                (1.0, colors.accent),
-                outside,
+                focus_stroke(ui),
+                inside,
             );
         }
         if is_cut {
-            choice.on_hover_text(self.text)
+            choice.on_hover_text(label)
         } else {
             choice
         }

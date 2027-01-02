@@ -3,7 +3,7 @@
 mod layout;
 
 use eframe::egui::{
-    self, Align, Align2, Color32, Frame, Layout, Margin, RichText, Sense, Ui,
+    self, Align, Align2, Color32, Frame, Layout, RichText, Sense, Ui,
     containers::menu::{MenuButton, MenuConfig},
     pos2,
     text::{LayoutJob, TextFormat},
@@ -16,10 +16,11 @@ use qlover::{
 
 use self::layout::Contents;
 use super::{
-    has_columns,
+    BODY_MARGIN, has_columns,
     widgets::{
-        BAR_MARGIN, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH, ROW, SETTINGS_SHORTCUT, STENO_SHORTCUT,
-        TAB_FADE, button_text_width, capitalized, check_row, choice_name, choice_row_with_space,
+        BAR_MARGIN, CARD_CORNER, CARD_OUTLINE, DENSE_GAP, LAYOUT_SHORTCUT, LIST_WIDTH,
+        NOTICE_MARGIN, POPUP_MARGIN, ROW, SETTINGS_SHORTCUT, STENO_SHORTCUT, TAB_FADE,
+        button_text_width, capitalized, card_title, check_row, choice_name, choice_row_with_space,
         draw_items, draw_link, from_right, hide_frames, is_macos, paint_card_tab, palette,
         profile_label, profile_systems, set_label, shortcut_text, show_frames, soft_control,
         tab_padding,
@@ -279,7 +280,7 @@ fn draw_layout_button(app: &mut App, ui: &mut Ui, width: f32) -> egui::Response 
     set_label(ui, &button, &fl!("bar-layout"));
     egui::Popup::menu(&button).show(|ui| {
         show_frames(ui);
-        Frame::new().inner_margin(DEVICES_MARGIN).show(ui, |ui| {
+        Frame::new().inner_margin(POPUP_MARGIN).show(ui, |ui| {
             ui.set_width(LAYOUTS_WIDTH);
             ui.spacing_mut().interact_size.y = ROW;
             ui.spacing_mut().item_spacing.y = DENSE_GAP;
@@ -460,7 +461,7 @@ fn draw_status(app: &mut App, ui: &mut Ui) {
             let (response, _) = menu.ui(ui, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 show_frames(ui);
-                Frame::new().inner_margin(DEVICES_MARGIN).show(ui, |ui| {
+                Frame::new().inner_margin(POPUP_MARGIN).show(ui, |ui| {
                     ui.set_min_width(DEVICES_WIDTH);
                     draw_devices(app, ui);
                 });
@@ -489,15 +490,15 @@ pub(super) fn draw_permissions(app: &mut App, ctx: &egui::Context) {
     if app.shown_permissions().is_empty() {
         return;
     }
-    let width = ctx.content_rect().width() - 28.0;
+    let width = ctx.content_rect().width() - 2.0 * BODY_MARGIN;
     egui::Area::new(egui::Id::unique("permissions"))
         .order(egui::Order::Foreground)
-        .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -14.0))
+        .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -BODY_MARGIN))
         .show(ctx, |ui| {
             ui.set_width(width);
             Frame::new()
                 .fill(palette(ui).card)
-                .corner_radius(10)
+                .corner_radius(CARD_CORNER)
                 .show(ui, |ui| draw_permission_list(app, ui));
         });
 }
@@ -508,11 +509,13 @@ fn draw_permission_list(app: &mut App, ui: &mut Ui) {
     for permission in app.shown_permissions() {
         Frame::new()
             .fill(colors.bad.gamma_multiply(PROBLEM_FILL))
-            .corner_radius(10)
-            .inner_margin(Margin::symmetric(10, 6))
+            .stroke((CARD_OUTLINE, colors.bad))
+            .corner_radius(CARD_CORNER)
+            .inner_margin(NOTICE_MARGIN)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(names::permission(&permission)).color(colors.bad));
+                let title = names::permission(&permission);
+                ui.label(card_title(ui, &title).color(colors.bad));
                 ui.label(names::permission_advice(&permission));
                 if let Some(command) = permission.command() {
                     ui.label(RichText::new(&command).monospace());
@@ -569,9 +572,6 @@ fn draw_profile_list(app: &mut App, ui: &mut Ui) {
         app.settings_page = SettingsPage::Profiles;
     }
 }
-
-/// Space around the devices that drop down in the bar.
-const DEVICES_MARGIN: f32 = 6.0;
 
 /// Narrowest that they drop down.
 const DEVICES_WIDTH: f32 = 200.0;

@@ -199,6 +199,7 @@ pub(super) fn draw_welcome_end(app: &mut App, ui: &mut Ui) {
     };
     card(ui, |ui| {
         ui.horizontal(|ui| {
+            ui.set_min_height(ROW);
             if installed.problem.is_none() {
                 draw_check(ui, INSTALLED_CHECK);
             }

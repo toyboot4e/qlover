@@ -1,13 +1,13 @@
 //! Drawing of new versions of Qlover.
 
-use eframe::egui::{self, Align2, Frame, Id, Margin, Ui, vec2};
+use eframe::egui::{self, Align2, Frame, Id, Ui, vec2};
 use qlover::config::app::AppSetting;
 
 use super::{
     BODY_MARGIN,
     widgets::{
-        ActionButton, CARD_CORNER, CARD_OUTLINE, card_title, check_row, draw_group, draw_link,
-        palette,
+        ActionButton, CARD_CORNER, CARD_MARGIN, CARD_OUTLINE, NOTICE_MARGIN, card_title, check_row,
+        draw_group, draw_link, palette,
     },
 };
 use crate::{
@@ -39,9 +39,9 @@ pub(super) fn draw_update(app: &mut App, ctx: &egui::Context) {
                 .fill(colors.card)
                 .stroke((CARD_OUTLINE, colors.accent))
                 .corner_radius(CARD_CORNER)
-                .inner_margin(Margin::symmetric(14, 10))
+                .inner_margin(NOTICE_MARGIN)
                 .show(ui, |ui| {
-                    ui.set_width(width - 28.0);
+                    ui.set_width(width - 2.0 * (CARD_MARGIN + CARD_OUTLINE));
                     let title = fl!("update-available", version = release.version.as_str());
                     ui.label(card_title(ui, &title));
                     draw_step(updates, ui);

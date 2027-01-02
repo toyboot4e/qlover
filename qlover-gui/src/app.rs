@@ -203,8 +203,8 @@ pub(crate) struct NamedProfile {
     pub typed: String,
     /// Whether the text field still has to take the keyboard focus.
     pub takes_focus: bool,
-    /// Whether a new profile is being added under that name.
-    pub is_added: bool,
+    /// Name that could not be given to it, with why.
+    pub failure: Option<(String, String)>,
 }
 
 /// Dictionary whose file the user renames in its row.
@@ -1529,7 +1529,7 @@ impl App {
             profile: ProfileToName::New,
             typed: String::new(),
             takes_focus: true,
-            is_added: false,
+            failure: None,
         });
     }
 
@@ -1539,31 +1539,53 @@ impl App {
             typed: name.clone(),
             profile: ProfileToName::Old(name),
             takes_focus: true,
-            is_added: false,
+            failure: None,
         });
     }
 
+    /// Returns why a profile cannot have the name that the user typed, if so.
+    pub(crate) fn naming_problem(&self, named: &NamedProfile) -> Option<String> {
+        let typed = named.typed.trim();
+        if let Some((name, why)) = &named.failure
+            && name == typed
+        {
+            return Some(why.clone());
+        }
+        match &named.profile {
+            ProfileToName::Old(name) if typed == name => None,
+            ProfileToName::Old(_) if typed.is_empty() => Some(fl!("profile-name-blank")),
+            _ => {
+                let names = self.session.config().profile_names();
+                let is_taken = names.contains(&typed);
+                is_taken.then(|| fl!("profile-name-taken", name = typed))
+            }
+        }
+    }
+
     /// Takes the name that the user typed for a profile, unless they cancel. The text field stays
-    /// after enter if the name is taken, and until a new profile is added.
+    /// after enter if the profile cannot have that name.
     pub(crate) fn end_naming(&mut self, end: NamingEnd) {
         let Some(mut named) = self.named_profile.take() else {
             return;
         };
-        named.takes_focus = true;
+        if end == NamingEnd::Cancel {
+            return;
+        }
         let typed = named.typed.trim().to_owned();
-        let retries = end == NamingEnd::Enter;
-        let stays = match &named.profile {
-            _ if end == NamingEnd::Cancel => false,
-            ProfileToName::Old(name) if typed == *name => false,
-            ProfileToName::Old(name) => !self.rename_profile(name, &typed) && retries,
-            ProfileToName::New if typed.is_empty() => false,
-            ProfileToName::New => {
-                named.is_added = true;
-                self.named_profile = Some(named);
-                return self.add_profile(&typed, false, retries);
-            }
-        };
-        self.named_profile = stays.then_some(named);
+        if self.naming_problem(&named).is_none() {
+            let result = match &named.profile {
+                ProfileToName::Old(name) if typed == *name => Ok(()),
+                ProfileToName::Old(name) => self.rename_profile(name, &typed),
+                ProfileToName::New if typed.is_empty() => Ok(()),
+                ProfileToName::New => self.add_profile(&typed),
+            };
+            let Err(why) = result else {
+                return;
+            };
+            named.failure = Some((typed, why));
+        }
+        named.takes_focus = true;
+        self.named_profile = (end == NamingEnd::Enter).then_some(named);
     }
 
     /// Adds a copy of the profile in use, under a name that is not taken, and switches to it.
@@ -1578,37 +1600,56 @@ impl App {
         let numbered = (2..).map(|i| format!("{copy} {i}"));
         let mut free = std::iter::once(copy.clone()).chain(numbered);
         if let Some(name) = free.find(|name| !names.contains(&name.as_str())) {
-            self.add_profile(&name, true, false);
+            self.copy_profile(name);
         }
     }
 
-    /// Adds a profile and switches to it. It has the default settings, or is a copy of the one in
-    /// use. The text field stays until it is added, and then only if it `retries` a name that is
-    /// taken.
-    pub(crate) fn add_profile(&mut self, name: &str, copy: bool, retries: bool) {
-        let name = name.to_owned();
-        let what = fl!("reading-profile", name = name.trim());
+    /// Adds a copy of the profile in use and switches to it.
+    fn copy_profile(&mut self, name: String) {
+        let what = fl!("reading-profile", name = name.as_str());
         self.load(
             Reading::Other(what.clone()),
-            move |session| Ok(session.add_profile(&name, copy)?),
-            move |app, update| {
-                if update.is_ok() || !retries {
-                    app.named_profile = None;
-                } else if let Some(profile) = &mut app.named_profile {
-                    profile.is_added = false;
-                }
-                app.reloaded(update, &what);
-            },
+            move |session| Ok(session.copy_profile(&name)?),
+            move |app, update| app.reloaded(update, &what),
         );
     }
 
-    /// Gives a profile another name, and returns whether it could, or is about to once files are
-    /// read.
-    pub(crate) fn rename_profile(&mut self, name: &str, new: &str) -> bool {
+    /// Adds a profile with the default settings, at once or once files are read. The one in use
+    /// stays so.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it could not, which the log tells too.
+    pub(crate) fn add_profile(&mut self, name: &str) -> Result<(), String> {
+        if self.loading.is_some() {
+            let name = name.to_owned();
+            self.when_loaded(move |app| _ = app.add_profile(&name));
+            return Ok(());
+        }
+        match self.session.add_profile(name) {
+            Ok(()) => {
+                self.push(Entry::Message(fl!("log-profile-added", name = name)));
+                Ok(())
+            }
+            Err(e) => {
+                let why = Self::describe(e);
+                let what = fl!("log-profile-not-added", name = name);
+                self.push(Entry::Error(format!("{what}: {why}")));
+                Err(why)
+            }
+        }
+    }
+
+    /// Gives a profile another name, at once or once files are read.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it could not, which the log tells too.
+    pub(crate) fn rename_profile(&mut self, name: &str, new: &str) -> Result<(), String> {
         if self.loading.is_some() {
             let (name, new) = (name.to_owned(), new.to_owned());
             self.when_loaded(move |app| _ = app.rename_profile(&name, &new));
-            return true;
+            return Ok(());
         }
         match self.session.rename_profile(name, new) {
             Ok(()) => {
@@ -1618,14 +1659,13 @@ impl App {
                     old = name,
                     new = new
                 )));
-                true
+                Ok(())
             }
             Err(e) => {
-                self.fail(
-                    &rename_failure(&fl!("reading-profile", name = name), new.trim()),
-                    e,
-                );
-                false
+                let why = Self::describe(e);
+                let what = rename_failure(&fl!("reading-profile", name = name), new.trim());
+                self.push(Entry::Error(format!("{what}: {why}")));
+                Err(why)
             }
         }
     }

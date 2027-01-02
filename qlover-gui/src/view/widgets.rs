@@ -33,6 +33,9 @@ pub(super) const DENSE_GAP: f32 = 2.0;
 /// Widest that the text of a suggestion gets in its row, which leaves the rest to the outlines.
 pub(super) const SUGGESTION_TEXT: f32 = 0.6;
 
+/// Space around the rows of checkboxes or choices that drop down.
+pub(super) const POPUP_MARGIN: f32 = 6.0;
+
 /// Space between the rows of the dictionaries.
 pub(super) const ROW_GAP: f32 = 2.0;
 

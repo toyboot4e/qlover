@@ -16,6 +16,9 @@ pub(in crate::view) const CARD_OUTLINE: f32 = 1.0;
 /// Radius of the corners of a card.
 pub(in crate::view) const CARD_CORNER: u8 = 12;
 
+/// Space between the edge of a notice over the bottom of the window and its contents.
+pub(in crate::view) const NOTICE_MARGIN: Margin = Margin::symmetric(CARD_MARGIN as i8, 10);
+
 /// Shape of the shadow of a card, whose color is in the [`Palette`](crate::theme::Palette).
 const CARD_SHADOW: egui::Shadow = egui::Shadow {
     offset: [0, 3],

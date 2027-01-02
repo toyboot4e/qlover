@@ -44,9 +44,6 @@ const BODY_MARGIN: f32 = 14.0;
 /// Narrowest window with the board next to the tabs.
 const WIDE: f32 = 752.0;
 
-/// Seconds that the settings take to fade in. What they covered is back at once.
-const SETTINGS_FADE: f32 = 0.16;
-
 /// Height of the line that tells that files are read.
 const LOADING_LINE: f32 = 3.0;
 
@@ -55,9 +52,6 @@ const LOADING_ROUND: f64 = 1.2;
 
 /// Part of this line that runs along it.
 const LOADING_PART: f32 = 0.3;
-
-/// How far the settings come down from the bar as they open.
-const SETTINGS_DROP: f32 = 12.0;
 
 /// Name of whether something had the keyboard focus in the last frame.
 const HAD_FOCUS: &str = "had-focus";
@@ -152,19 +146,8 @@ pub(crate) fn draw(app: &mut App, ui: &mut Ui) {
         bottom: BODY_MARGIN as i8,
     });
     egui::CentralPanel::default().frame(body).show(ui, |ui| {
-        let shown = ui.ctx().animate_bool_with_time(
-            Id::unique("settings"),
-            app.show_settings,
-            SETTINGS_FADE,
-        );
-        // Only what the user goes to is drawn, as two pages over each other cannot be read.
         if app.show_settings {
-            let eased = egui::emath::easing::cubic_out(shown);
-            let area = ui.available_rect_before_wrap();
-            let area = area.translate(vec2(0.0, (eased - 1.0) * SETTINGS_DROP));
-            let mut page = ui.new_child(egui::UiBuilder::new().max_rect(area));
-            page.multiply_opacity(eased);
-            draw_settings(app, &mut page);
+            draw_settings(app, ui);
         } else {
             lookup_focus = draw_main(app, ui);
         }
@@ -404,6 +387,14 @@ fn draw_tabs(app: &mut App, ui: &mut Ui, bottom: f32) -> Option<EntryField> {
 /// Returns the height that is left in a card, down to a height of the window.
 fn height_left(ui: &Ui, bottom: f32) -> f32 {
     (bottom - ui.cursor().top() - CARD_MARGIN - CARD_OUTLINE).max(MIN_LOG)
+}
+
+/// Returns the height that is left in a card as [`height_left`] does, up to the end of what shows
+/// of it while the window scrolls, but at least some height. Controls at its end stay in sight.
+fn height_in_sight(ui: &Ui, bottom: f32, least: f32) -> f32 {
+    let end = ui.clip_rect().bottom() - CARD_MARGIN - CARD_OUTLINE;
+    let in_sight = (end - ui.cursor().top()).max(least);
+    height_left(ui, bottom).min(in_sight)
 }
 
 /// Draws the strokes, the newest one last, with the controls to show and save them.
