@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { type Key, keyRows, sentence } from "../chords.ts";
+import { gettingStarted } from "../site.ts";
 import styles from "./ChordDemo.module.css";
 import { DemoTabs } from "./DemoTabs.tsx";
 
@@ -73,8 +74,9 @@ export function ChordDemo(): ReactElement {
         <div data-done="" hidden={true}>
           <p className={styles.result}>🎉 You are ready to steno!</p>
           <p>
-            {characters} characters in {sentence.length} chords. <a href="/">Get Qlover</a> to write
-            everywhere, or <a href="/hardware/steno-keyboards/">find a keyboard</a> for it.
+            {characters} characters in {sentence.length} chords.{" "}
+            <a href={gettingStarted}>Get Qlover</a> to write everywhere, or{" "}
+            <a href="/hardware/steno-keyboards/">find a keyboard</a> for it.
           </p>
           <button type="button" className={styles.again} data-again="">
             Again

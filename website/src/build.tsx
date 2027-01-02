@@ -7,6 +7,7 @@ import { topics } from "./hardware.tsx";
 import { renderMarkdown } from "./markdown.ts";
 import { Demo } from "./pages/Demo.tsx";
 import { DocPage } from "./pages/DocPage.tsx";
+import { GettingStarted } from "./pages/GettingStarted.tsx";
 import { Hardware } from "./pages/Hardware.tsx";
 import { Home } from "./pages/Home.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
@@ -46,6 +47,7 @@ export async function renderSite(): Promise<readonly Output[]> {
   const docs = await loadDocs();
   return [
     page("index.html", <Home />),
+    page("getting-started/index.html", <GettingStarted />),
     page("demo/index.html", <Demo />),
     ...topics.map((topic) => page(`${topic.href.slice(1)}index.html`, <Hardware topic={topic} />)),
     page("404.html", <NotFound />),

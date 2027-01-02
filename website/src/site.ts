@@ -4,7 +4,7 @@ export const site = {
   repository: "https://github.com/toyboot4e/qlover",
 } as const;
 
-/** The platforms that the home page has first steps for. */
+/** The platforms that there are first steps for. */
 export const platforms = [
   { id: "macos", name: "macOS" },
   { id: "windows", name: "Windows" },
@@ -23,12 +23,14 @@ export interface NavItem {
   readonly label: string;
 }
 
+export const gettingStarted = "/getting-started/";
+
 /** The page that links to the docs open. The others are in its sidebar. */
 export const firstDoc = "/docs/config/";
 
 export const nav: readonly NavItem[] = [
-  { href: "/", includes: (path) => path === "/", label: "Getting started" },
   { href: "/demo/", includes: (path) => path === "/demo/", label: "Demo" },
+  { href: gettingStarted, includes: (path) => path === gettingStarted, label: "Getting started" },
   { href: firstDoc, includes: (path) => path.startsWith("/docs/"), label: "Docs" },
   { href: "/hardware/", includes: (path) => path.startsWith("/hardware/"), label: "Hardware" },
 ];
