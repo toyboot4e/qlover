@@ -1,4 +1,4 @@
-// Loaded before the body, so that the page is not drawn in the wrong theme first.
+// Loaded before the body, so that the page is not drawn in the wrong theme or without clovers first.
 const root = document.documentElement;
 const key = "theme";
 // The color of the page before its stylesheet is there.
@@ -15,6 +15,12 @@ function apply(theme) {
 }
 
 apply(localStorage.getItem(key));
+
+// The clovers of the page before, until `meadow.js` draws them.
+const field = sessionStorage.getItem("field");
+if (field !== null) {
+  root.style.setProperty("--field", `url("${field}")`);
+}
 
 document.addEventListener("DOMContentLoaded", () => {
   const choices = [...document.querySelectorAll("[data-theme-choice]")];

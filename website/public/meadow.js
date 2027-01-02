@@ -23,6 +23,8 @@ const guestMs = 900;
 // How often the clovers alone move, which are slow.
 const restMs = 50;
 const flock = 10;
+// How high the clovers get.
+const fieldHeight = 110;
 const secondMs = 1000;
 // Where the textures are, after those of the words.
 const units = { sheet: 2, clovers: 3 };
@@ -229,6 +231,22 @@ class Meadow {
     this.written = born;
   }
 
+  // Keeps a picture of the clovers, without guests, for the page that comes next.
+  keep() {
+    // The browser may come back to this page as it was.
+    const { guests, hasGuests, sources, view } = this;
+    Object.assign(this, { guests: [], hasGuests: false, sources: [], view: null });
+    this.gl.uniform4f(this.uniforms.view, 0, 0, 0, 0);
+    this.draw(performance.now());
+    Object.assign(this, { guests, hasGuests, sources, view });
+    const { canvas } = this;
+    const strip = document.createElement("canvas");
+    strip.width = canvas.width;
+    strip.height = Math.round((fieldHeight * canvas.width) / canvas.clientWidth);
+    strip.getContext("2d").drawImage(canvas, 0, strip.height - canvas.height);
+    sessionStorage.setItem("field", strip.toDataURL("image/webp"));
+  }
+
   // Draws in every frame while something moves fast.
   run(now) {
     const isBusy =
@@ -268,7 +286,9 @@ if (context !== null) {
   const meadow = new Meadow(surface, context);
   if (meadow.works) {
     meadow.load();
-    requestAnimationFrame((now) => meadow.run(now));
+    meadow.run(performance.now());
+    document.documentElement.style.removeProperty("--field");
+    addEventListener("pagehide", () => meadow.keep());
     document.addEventListener("stroke", ({ detail }) => meadow.stroke(detail));
     document.querySelector("[data-think]")?.addEventListener("click", () => meadow.think());
   }

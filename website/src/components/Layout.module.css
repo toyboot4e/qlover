@@ -155,6 +155,8 @@
 
 /* Behind the page, on all of the screen. */
 .meadow {
+  /* By `public/theme.js`. */
+  background: var(--field, none) bottom / 100% auto no-repeat;
   position: fixed;
   z-index: -1;
   inset: 0;
