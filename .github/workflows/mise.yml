@@ -1,6 +1,6 @@
 name: mise
 
-# The tools have no pinned versions, so a release can break them without a change here.
+# Most of the tools have no pinned versions, so a release can break them without a change here.
 on:
   schedule:
     - cron: "47 3 * * 1"
