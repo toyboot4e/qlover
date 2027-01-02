@@ -100,6 +100,21 @@ body > header {
   animation: none;
 }
 
+/* Firefox blanks the screen between pages, so that the clovers go and come back softly. */
+@supports (-moz-appearance: none) {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-meadow] {
+      animation: arrive 0.25s ease-out;
+    }
+
+    /* As far as the next page leaves the time, which does not wait for it. */
+    [data-meadow][data-leaving] {
+      opacity: 0;
+      transition: opacity 0.08s;
+    }
+  }
+}
+
 html {
   /* Only vertical, as a swipe to the side goes back in the history. */
   /* biome-ignore lint/suspicious/useBaseline: browsers without it only bounce */

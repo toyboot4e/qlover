@@ -233,6 +233,10 @@ class Meadow {
       born: guest.born + performance.timeOrigin,
     }));
     sessionStorage.setItem("guests", JSON.stringify(guests));
+    // `base.css` fades them in there.
+    if (CSS.supports("-moz-appearance", "none")) {
+      return;
+    }
     // Without the word. The browser may come back to this page as it was.
     const { view } = this;
     this.view = null;
@@ -281,6 +285,14 @@ if (context !== null) {
     // Browsers show what is drawn a frame later, before which the picture must not go.
     requestAnimationFrame(() => document.documentElement.style.removeProperty("--field"));
     addEventListener("pagehide", () => meadow.keep());
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest("a[href]");
+      const isPlain = !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
+      const isOther = link?.origin === location.origin && link.pathname !== location.pathname;
+      surface.toggleAttribute("data-leaving", isPlain && isOther);
+    });
+    // The browser may come back to this page as it was.
+    addEventListener("pageshow", () => surface.removeAttribute("data-leaving"));
     document.addEventListener("stroke", ({ detail }) => meadow.stroke(detail));
     document.querySelector("[data-think]")?.addEventListener("click", () => meadow.think());
   }
