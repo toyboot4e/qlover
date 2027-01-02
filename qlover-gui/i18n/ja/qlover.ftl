@@ -43,6 +43,37 @@ update-checking = 確認中…
 update-is-latest = 最新のバージョンです
 update-check-failed = 確認できませんでした: { $reason }
 
+## Feedback
+
+feedback-kind = 内容
+feedback-bug = うまく動かない
+feedback-idea = 要望・アイデア
+feedback-name = お名前
+feedback-name-note = ニックネームでもかまいません
+feedback-message = メッセージ
+feedback-bug-hint = 何をして、どうなるはずが、実際にはどうなったか
+feedback-idea-hint = やりたいことと、今はどうしているか
+feedback-email = メールアドレス
+feedback-email-note = 任意。返信が必要な場合のみ
+feedback-diagnostics = 診断情報
+feedback-attach = このコンピューター、デバイス、設定の情報も送る
+feedback-diagnostics-reading = 診断情報を読み込み中…
+feedback-diagnostics-failed = 読み込めないため送られません: { $reason }
+feedback-send-title = 送信
+feedback-privacy = ここに表示されている内容とQloverのバージョンがQloverの開発者に送られ、180日後に削除されます。
+feedback-public = 代わりにGitHubで公開して報告
+feedback-send = 送信する
+feedback-sending = 送信中…
+feedback-copy = メッセージをコピー
+feedback-copy-hint = あとで、または別の方法で送るために残します
+feedback-name-first = 先にお名前を入力してください
+feedback-message-first = 先にメッセージを入力してください
+feedback-too-long = { $bytes }バイト超過しています
+feedback-sent = ありがとうございます。届きました。
+feedback-too-many = 送信できませんでした: 短時間に送りすぎです。1分後にもう一度お試しください。
+feedback-full = 送信できませんでした: 今日はこれ以上受け付けられません。明日もう一度お試しください。
+feedback-failed = 送信できませんでした: { $reason }
+
 ## Tray icon
 
 tray-show = Qloverを表示
@@ -228,6 +259,7 @@ page-profiles = プロファイル
 page-keymaps = キーマップ
 page-plugins = プラグイン
 page-application = アプリ
+page-feedback = フィードバック
 section-devices = デバイス
 section-system = 速記システム
 section-dictionaries = 辞書

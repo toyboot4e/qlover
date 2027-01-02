@@ -5,6 +5,7 @@ message: Text of the window goes in the Fluent files of `qlover-gui/i18n/`.
 note: Add a message to each language and show it with `fl!`. For a string that no user reads, add `// ast-grep-ignore` above it.
 files:
   - qlover-gui/src/app.rs
+  - qlover-gui/src/app/feedback.rs
   - qlover-gui/src/app/update.rs
   - qlover-gui/src/tray.rs
   - qlover-gui/src/tray/*.rs

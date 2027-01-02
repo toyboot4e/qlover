@@ -43,9 +43,12 @@ use qlover::{
 #[cfg(all(feature = "dynamic", debug_assertions, not(windows)))]
 use qlover_gui_dylib as _;
 
-pub use crate::app::update::{FindRelease, InstallRelease, Release};
+pub use crate::app::{
+    feedback::{Diagnose, Feedback, SendError, SendFeedback},
+    update::{FindRelease, InstallRelease, Release},
+};
 use crate::{
-    app::{App, update::Updates},
+    app::{App, feedback::FeedbackForm, update::Updates},
     startup::Startup,
     tray::Tray,
 };
@@ -184,12 +187,17 @@ fn look() -> anyhow::Result<OperatingSystem> {
 /// Shows the window with the configuration that [`Args`] pick until the user quits.
 ///
 /// If a GUI with the same configuration directory runs already, its window shows instead. The
-/// [`Updater`] is for programs that no package manager updates.
+/// [`Updater`] is for programs that no package manager updates. Without [`Feedback`], the settings
+/// have no page for it.
 ///
 /// # Errors
 ///
 /// Returns an error if the configuration cannot be read or the window cannot open.
-pub fn run(args: &Args, updater: Option<Updater>) -> anyhow::Result<()> {
+pub fn run(
+    args: &Args,
+    updater: Option<Updater>,
+    feedback: Option<Feedback>,
+) -> anyhow::Result<()> {
     #[cfg(windows)]
     console::close_own();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -274,6 +282,7 @@ pub fn run(args: &Args, updater: Option<Updater>) -> anyhow::Result<()> {
             let mut app = App::new(session, events, controls);
             app.set_startup(startup);
             app.updates = updates;
+            app.feedback = feedback.map(FeedbackForm::new);
             app.has_tray = tray.as_ref().is_some_and(Tray::shows_window);
             app.greet();
             if let Some(path) = Config::default_state_path() {

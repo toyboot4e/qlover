@@ -23,7 +23,9 @@ node_modules/.bin/cf d1 create --name qlover-feedback
 
 Put the `uuid` that this prints into `cloudflare.config.ts`, as the `id` of the database next to its `name`. Then run `just feedback::deploy` with it. The first time, it asks for the `workers.dev` subdomain of the account, which is `toyboot4e`. If the account has another one already, change it in the dashboard of Cloudflare, under Workers & Pages.
 
-The URL is then `https://qlover-feedback.toyboot4e.workers.dev`. Neither the subdomain nor the name of the Worker can change later, as released versions of Qlover send to it.
+The URL is then `https://qlover-feedback.toyboot4e.workers.dev`. Neither the subdomain nor the name of the Worker can change later, as released versions of Qlover send to it. It is `SERVER` in [`feedback.rs`](../qlover-app/src/feedback.rs).
+
+To try the page without sending there, run a debug build with `QLOVER_FAKE_FEEDBACK` set to the URL of another server, such as that of `just feedback::dev`.
 
 ## Requests
 

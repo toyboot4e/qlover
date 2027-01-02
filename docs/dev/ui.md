@@ -100,6 +100,7 @@ A state has the same color wherever it shows. The dot of a device and that of th
 
 ## Known exceptions
 
+- How sending feedback ended shows below its button and scrolls into view, as it would otherwise be out of sight in most windows. (`the_result_scrolls_into_view`)
 - "Install" has no "…", though it asks if the plugin is there already.
 - A new version shows over the bottom of the window, as a missing permission does, and not in a dialog, so that it interrupts nobody who strokes. Its button acts at once, as it names all that it does. It stays until the user puts it off. (`the_notice_stays_in_the_window`, `a_version_is_installed_once_the_user_asks`)
 - While files from another application are over the window, all of it tells what dropping them does (`show_drop_target`). (`files_dragged_from_another_application_become_dictionaries`)

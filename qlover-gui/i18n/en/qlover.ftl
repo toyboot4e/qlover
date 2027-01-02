@@ -48,6 +48,43 @@ update-checking = Checking…
 update-is-latest = This is the latest version
 update-check-failed = Not checked: { $reason }
 
+## Feedback
+
+feedback-kind = What is it about?
+feedback-bug = Something does not work
+feedback-idea = An idea
+feedback-name = Your name
+feedback-name-note = Any name will do
+feedback-message = Message
+feedback-bug-hint = What you did, what you expected, and what happened instead
+feedback-idea-hint = What you want to do, and how you work around it now
+feedback-email = Email
+feedback-email-note = Optional, for a reply
+feedback-diagnostics = Diagnostics
+feedback-attach = Send what Qlover knows of this computer, its devices and your configuration
+feedback-diagnostics-reading = Reading the diagnostics…
+feedback-diagnostics-failed = They cannot be read, so they are left out: { $reason }
+feedback-send-title = Send
+feedback-privacy = It goes to the developer of Qlover with what you see here and the version of Qlover, and is deleted after 180 days.
+feedback-public = Report in public on GitHub instead
+feedback-send = Send
+feedback-sending = Sending…
+feedback-copy = Copy message
+feedback-copy-hint = Keep it to send it later or in another way
+# Why the button is disabled.
+feedback-name-first = Fill in a name first
+feedback-message-first = Write a message first
+# $bytes is a whole number.
+feedback-too-long =
+    { $bytes ->
+        [one] It is 1 byte too long
+       *[other] It is { $bytes } bytes too long
+    }
+feedback-sent = Thank you! It has arrived.
+feedback-too-many = Not sent: this was too much at once. Try again in a minute.
+feedback-full = Not sent: the server takes no more today. Try again tomorrow.
+feedback-failed = Not sent: { $reason }
+
 ## Tray icon
 
 tray-show = Show Qlover
@@ -251,6 +288,7 @@ page-profiles = Profiles
 page-keymaps = Keymaps
 page-plugins = Plugins
 page-application = Application
+page-feedback = Feedback
 section-devices = Devices
 section-system = System
 section-dictionaries = Dictionaries

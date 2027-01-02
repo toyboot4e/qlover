@@ -4475,6 +4475,7 @@ dependencies = [
  "qlover-gui-dylib",
  "rfd",
  "rust-embed",
+ "serde_json",
  "tempfile",
  "test-strategy",
  "tray-icon",

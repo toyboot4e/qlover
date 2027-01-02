@@ -13,7 +13,7 @@ use std::{
 
 use thiserror::Error;
 
-use super::{hide_console, system_program};
+use crate::system::{hide_console, system_program};
 
 /// Exit code of `curl` for a status of the server that is an error.
 const BAD_STATUS: i32 = 22;

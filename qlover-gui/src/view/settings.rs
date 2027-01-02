@@ -15,6 +15,7 @@ use qlover::{
 
 use super::{
     bar::{draw_devices, layout_row},
+    feedback::draw_feedback_page,
     icon::{draw_icon, mark},
     keymap::draw_keymap,
     plugins::draw_plugins_page,
@@ -36,7 +37,7 @@ use crate::{
 const ICON: f32 = 48.0;
 
 /// Page of the source code.
-const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";
+pub(super) const REPOSITORY: &str = "https://github.com/toyboot4e/qlover";
 
 /// Width of the field of a number, for the longest one.
 const NUMBER_WIDTH: f32 = 80.0;
@@ -71,7 +72,7 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
             let sides = Margin::symmetric(CARD_MARGIN as i8, 0);
             Frame::new().inner_margin(sides).show(ui, |ui| {
-                draw_tab_row(ui, 0.0, SettingsPage::ALL.len(), |ui| {
+                draw_tab_row(ui, 0.0, app.settings_pages().count(), |ui| {
                     draw_page_names(app, ui)
                 });
             });
@@ -87,6 +88,7 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
                     SettingsPage::Keymaps => draw_keymap(app, ui),
                     SettingsPage::Plugins => draw_plugins_page(app, ui),
                     SettingsPage::Application => draw_app_settings(app, ui),
+                    SettingsPage::Feedback => draw_feedback_page(app, ui),
                 }
             });
         });
@@ -96,7 +98,8 @@ pub(super) fn draw_settings(app: &mut App, ui: &mut Ui) {
 
 /// Draws the names of the pages of the settings.
 fn draw_page_names(app: &mut App, ui: &mut Ui) {
-    for page in SettingsPage::ALL {
+    let pages = app.settings_pages().collect::<Vec<_>>();
+    for page in pages {
         let first = page == SettingsPage::Profiles;
         if tab_name(ui, page == app.settings_page, first, page.label()).clicked() {
             app.settings_page = page;

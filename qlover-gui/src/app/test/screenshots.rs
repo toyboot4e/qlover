@@ -6,6 +6,7 @@ use qlover::config::app::{AppSetting, Appearance, Language, WindowLayout};
 use super::*;
 use crate::app::{
     Installed,
+    feedback::{Diagnostics, SendError, Sending},
     update::{Release, Updates},
 };
 
@@ -386,6 +387,33 @@ const SCREENS: &[Screen] = &[
             gui.click("Later");
             gui.click("Settings");
             gui.click_page(SettingsPage::Application);
+        },
+    },
+    Screen {
+        name: "feedback",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Settings");
+            gui.click_page(SettingsPage::Feedback);
+            let form = gui.harness.state_mut().feedback.as_mut().unwrap();
+            form.diagnostics = Diagnostics::Read("- Version: qlover 0.1.0".to_owned());
+            gui.run();
+        },
+    },
+    Screen {
+        name: "feedback-failed",
+        differs: None,
+        start: Gui::new,
+        open: |gui| {
+            gui.click("Settings");
+            gui.click_page(SettingsPage::Feedback);
+            let form = gui.harness.state_mut().feedback.as_mut().unwrap();
+            form.diagnostics = Diagnostics::Read("- Version: qlover 0.1.0".to_owned());
+            form.name = "Ada".to_owned();
+            form.message = "The window stays empty after waking up.".to_owned();
+            form.sending = Sending::Failed(SendError::Full);
+            gui.run();
         },
     },
 ];

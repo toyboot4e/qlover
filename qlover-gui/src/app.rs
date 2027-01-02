@@ -1,5 +1,6 @@
 //! State of the GUI, and how events and the user change it.
 
+pub(crate) mod feedback;
 #[cfg(test)]
 mod test;
 pub(crate) mod update;
@@ -45,7 +46,7 @@ use qlover::{
     state::AppState,
 };
 
-use self::update::Updates;
+use self::{feedback::FeedbackForm, update::Updates};
 use crate::{
     i18n::{self, fl, names},
     startup::Startup,
@@ -111,15 +112,18 @@ pub(crate) enum SettingsPage {
     Plugins,
     /// Settings of the application.
     Application,
+    /// Form that sends feedback, if there is a server for it.
+    Feedback,
 }
 
 impl SettingsPage {
     /// All pages in order.
-    pub(crate) const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Profiles,
         Self::Keymaps,
         Self::Plugins,
         Self::Application,
+        Self::Feedback,
     ];
 
     /// Returns the name of the page.
@@ -129,6 +133,7 @@ impl SettingsPage {
             Self::Keymaps => fl!("page-keymaps"),
             Self::Plugins => fl!("page-plugins"),
             Self::Application => fl!("page-application"),
+            Self::Feedback => fl!("page-feedback"),
         }
     }
 }
@@ -321,6 +326,8 @@ pub(crate) struct App {
     pub startup: Option<(Startup, bool)>,
     /// New versions, or `None` if something else updates Qlover, as a package manager.
     pub updates: Option<Updates>,
+    /// Feedback that the user writes, or `None` if there is no server for it.
+    pub feedback: Option<FeedbackForm>,
     /// Change of the session under way, during which nothing else may change it.
     loading: Option<Loading>,
     /// What to do after that change, in order.
@@ -581,6 +588,7 @@ impl App {
             show_folder,
             startup: None,
             updates: None,
+            feedback: None,
             named_profile: None,
             removing_profile: false,
             resetting_keymap: None,
@@ -626,6 +634,14 @@ impl App {
             entry_info: (String::new(), String::new()),
             session,
         }
+    }
+
+    /// Returns the pages of the settings in order, without the one for feedback if there is no
+    /// server for it.
+    pub(crate) fn settings_pages(&self) -> impl Iterator<Item = SettingsPage> + use<> {
+        let has_feedback = self.feedback.is_some();
+        let pages = SettingsPage::ALL.into_iter();
+        pages.filter(move |page| has_feedback || *page != SettingsPage::Feedback)
     }
 
     /// Tells which version of qlover started, in the messages.
@@ -783,6 +799,7 @@ impl App {
         self.finish_installing();
         self.follow_app(ctx);
         self.follow_updates(ctx);
+        self.follow_feedback();
         while let Ok(event) = self.events.try_recv() {
             self.event(event, ctx);
         }
@@ -1303,6 +1320,9 @@ impl App {
     pub(crate) fn restore(&mut self, state: AppState) {
         self.set_output(state.steno());
         self.welcome_dismissed = state.welcome_dismissed();
+        if let Some(form) = &mut self.feedback {
+            state.feedback_name().clone_into(&mut form.name);
+        }
         self.state = Some(state);
     }
 

@@ -12,7 +12,8 @@ use std::{
 
 use thiserror::Error;
 
-use super::{current_program, hide_console, system_program};
+use super::current_program;
+use crate::system::{hide_console, system_program};
 
 /// Name of the folder beside the program that the new one is unpacked in.
 const STAGING: &str = ".qlover-update";

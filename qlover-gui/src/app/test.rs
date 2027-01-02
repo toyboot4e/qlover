@@ -50,6 +50,7 @@ use test_strategy::proptest;
 use super::{
     App, CommandError, DictionaryAction, Entry, InstallFailure, Installed, LOG_CAPACITY, LogTab,
     Reading, SettingsPage, SourceChange, TrayAction, Window,
+    feedback::{Feedback, FeedbackForm},
 };
 use crate::{
     startup::{Place, Startup},
@@ -121,6 +122,10 @@ impl Gui {
         harness.state_mut().pick_folder = |_| None;
         harness.state_mut().show_folder = |_| Ok(());
         harness.state_mut().taken_dir = |_| None;
+        harness.state_mut().feedback = Some(FeedbackForm::new(Feedback {
+            send: Arc::new(|_| Ok(())),
+            diagnose: Arc::new(|_, _| Ok("- Version: 1".to_owned())),
+        }));
         theme::apply(&harness.ctx);
         let mut gui = Self {
             harness,
@@ -382,7 +387,7 @@ fn strokes_show_with_the_outlines_of_the_last_words() {
 #[proptest(cases = 12)]
 fn a_page_of_the_settings_shows_alone(
     #[strategy(420.0..1400.0f32)] width: f32,
-    #[strategy(prop::collection::vec(0..4usize, 1..5))] pages: Vec<usize>,
+    #[strategy(prop::collection::vec(0..5usize, 1..5))] pages: Vec<usize>,
 ) {
     let dir = directory();
     let mut gui = Gui::new(dir.path());
@@ -392,9 +397,15 @@ fn a_page_of_the_settings_shows_alone(
     prop_assert!(gui.shows("New…"));
     for page in pages {
         gui.click_page(SettingsPage::ALL[page]);
-        let shown = ["New…", "Reset keymap…", "Install a plugin", "Appearance"];
+        let shown = [
+            "New…",
+            "Reset keymap…",
+            "Install a plugin",
+            "Appearance",
+            "Diagnostics",
+        ];
         let shown = shown.map(|label| gui.shows(label));
-        prop_assert_eq!(shown, [0, 1, 2, 3].map(|i| i == page));
+        prop_assert_eq!(shown, [0, 1, 2, 3, 4].map(|i| i == page));
     }
 }
 

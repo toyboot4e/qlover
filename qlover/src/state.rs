@@ -1,5 +1,5 @@
 //! What the frontends remember between runs without it being a setting: whether steno is enabled,
-//! and whether the user dismissed the welcome.
+//! whether the user dismissed the welcome, and the name below their feedback.
 
 #[cfg(test)]
 mod test;
@@ -19,6 +19,9 @@ struct StateFile {
     /// Whether the user dismissed the welcome.
     #[serde(default)]
     welcome_dismissed: bool,
+    /// Name that the user last sent feedback by, or an empty one.
+    #[serde(default)]
+    feedback_name: String,
 }
 
 /// State of a frontend, with the file that keeps it.
@@ -30,6 +33,8 @@ pub struct AppState {
     steno: bool,
     /// Whether the user dismissed the welcome.
     welcome_dismissed: bool,
+    /// Name that the user last sent feedback by, or an empty one.
+    feedback_name: String,
 }
 
 impl AppState {
@@ -41,11 +46,13 @@ impl AppState {
         let file = toml::from_str(&text).unwrap_or(StateFile {
             steno: true,
             welcome_dismissed: false,
+            feedback_name: String::new(),
         });
         Self {
             path: path.to_owned(),
             steno: file.steno,
             welcome_dismissed: file.welcome_dismissed,
+            feedback_name: file.feedback_name,
         }
     }
 
@@ -82,6 +89,24 @@ impl AppState {
         self.save()
     }
 
+    /// Returns the name that the user last sent feedback by, or an empty one.
+    pub fn feedback_name(&self) -> &str {
+        &self.feedback_name
+    }
+
+    /// Saves the name that the user sends feedback by, if it changed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`io::Error`] if the file cannot be written. The next change tries again.
+    pub fn set_feedback_name(&mut self, name: &str) -> io::Result<()> {
+        if self.feedback_name == name {
+            return Ok(());
+        }
+        name.clone_into(&mut self.feedback_name);
+        self.save()
+    }
+
     /// Saves the state to another file from now on.
     ///
     /// # Errors
@@ -100,9 +125,13 @@ impl AppState {
         let Self {
             steno,
             welcome_dismissed,
+            feedback_name,
             ..
         } = self;
-        let text = format!("steno = {steno}\nwelcome_dismissed = {welcome_dismissed}\n");
+        let name = toml::Value::from(feedback_name.as_str());
+        let text = format!(
+            "steno = {steno}\nwelcome_dismissed = {welcome_dismissed}\nfeedback_name = {name}\n"
+        );
         fs::write(&self.path, text)
     }
 }

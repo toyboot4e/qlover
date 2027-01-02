@@ -3,6 +3,7 @@
 mod bar;
 mod board;
 mod dictionaries;
+mod feedback;
 mod icon;
 mod keymap;
 mod lookup;
