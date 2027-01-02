@@ -12,7 +12,7 @@
   --active-bg: color-mix(in srgb, var(--bg), var(--hover) 30%);
   /* Of the current tab, over any background. */
   --current-bg: color-mix(in srgb, transparent, var(--accent) 16%);
-  --header-border: light-dark(rgb(178 214 194), rgb(34 76 61));
+  --header-border: light-dark(rgb(203 226 213), rgb(30 58 49));
   --radius: 8px;
   /* Of what is small or inside a frame. */
   --radius-small: 6px;

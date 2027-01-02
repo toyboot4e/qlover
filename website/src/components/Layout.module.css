@@ -2,7 +2,7 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: light-dark(rgb(214 238 224), rgb(16 46 36));
+  background: light-dark(rgb(233 245 237), rgb(16 32 29));
   /* Takes no height, unlike a border. */
   box-shadow: 0 1px var(--header-border);
 }
