@@ -1,12 +1,17 @@
 import type { ReactElement } from "react";
 import { type Key, keyRows, sentence } from "../chords.ts";
 import styles from "./ChordDemo.module.css";
+import { DemoTabs } from "./DemoTabs.tsx";
 
 /** A key at its place on a QWERTY keyboard, with the letter of its steno key. */
 function KeyCap({ typed, code, steno }: Key): ReactElement {
   const qwerty = <small className={styles.qwerty}>{typed}</small>;
   if (steno === undefined) {
-    return <span className={styles.key}>{qwerty}</span>;
+    return (
+      <span className={styles.key} data-code={code}>
+        {qwerty}
+      </span>
+    );
   }
   return (
     <button
@@ -28,18 +33,33 @@ const characters = sentence.map(({ words }) => words).join(" ").length;
 export function ChordDemo(): ReactElement {
   return (
     <div className={styles.demo} data-demo="">
-      <ol className={styles.sentence}>
-        {sentence.map(({ words, outline, keys }) => (
-          <li key={words} className={styles.word} data-chord={keys.join(" ")}>
-            <span data-words="">{words}</span>
-            <span className={styles.outline}>{outline}</span>
-          </li>
-        ))}
-      </ol>
-      <p className={styles.message}>
-        <span className={styles.forKeyboard}>Press the green keys together, then let go.</span>
-        <span className={styles.forTouch}>Tap the green keys.</span>
-      </p>
+      <DemoTabs />
+      <div data-writing="">
+        <ol className={styles.sentence}>
+          {sentence.map(({ words, outline, keys }) => (
+            <li key={words} className={styles.word} data-chord={keys.join(" ")}>
+              <span data-words="">{words}</span>
+              <span className={styles.outline}>{outline}</span>
+            </li>
+          ))}
+        </ol>
+        <p className={styles.message}>
+          <span className={styles.forKeyboard}>Press the green keys together, then let go.</span>
+          <span className={styles.forTouch}>Tap the green keys.</span>
+        </p>
+      </div>
+      <div id="rollover" data-test="" hidden={true}>
+        <p className={styles.count} aria-live="polite">
+          <span data-most="">0</span> keys at once
+        </p>
+        <p className={styles.message}>
+          <span className={styles.forKeyboard}>
+            Hold as many keys as you can. If one of them does not turn green, your keyboard{" "}
+            <a href="/hardware/#rollover">misses keys</a>.
+          </span>
+          <span className={styles.forTouch}>This test needs a physical keyboard.</span>
+        </p>
+      </div>
       <div className={styles.keyboard}>
         {keyRows.map((row) => (
           <div key={row[0]?.code} className={styles.row}>
