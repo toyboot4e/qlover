@@ -16,7 +16,7 @@
   margin-top: 1.5rem;
 
   @media (width < 56rem) {
-    grid-template: "intro" "tape" "more" / 100%;
+    grid-template: "intro" "more" "tape" / 100%;
     gap: 1.5rem;
     margin-top: 0;
   }

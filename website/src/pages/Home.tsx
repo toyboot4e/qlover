@@ -45,11 +45,11 @@ export function Home(): ReactElement {
             <a href={gettingStarted}>Install Qlover</a>
           </p>
         </div>
-        <div className={styles.tape}>
-          <PaperTape />
-        </div>
         <div className={styles.more}>
           <Screenshot />
+        </div>
+        <div className={styles.tape}>
+          <PaperTape />
         </div>
       </div>
       <script src="/ripple.js" defer={true} />
