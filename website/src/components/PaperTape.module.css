@@ -1,5 +1,5 @@
 .machine {
-  --line: 1.6rem;
+  --line: 1.7rem;
 
   position: relative;
   display: flex;
@@ -17,7 +17,7 @@
 /* Where `public/ripple.js` writes the word of the last stroke. */
 .view {
   flex: none;
-  height: 5rem;
+  height: 5.75rem;
   margin: 0 0.75rem 0.5rem;
 
   @media (scripting: none) or (prefers-reduced-motion: reduce) {
@@ -69,13 +69,13 @@
   height: var(--line);
   padding: 0 0.75rem;
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.88rem;
   line-height: var(--line);
   white-space: pre;
 
   & b {
     font-family: var(--font-sans);
-    font-size: 0.9rem;
+    font-size: 1rem;
     font-weight: 400;
   }
 
@@ -88,7 +88,7 @@
 .keys {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
-  grid-auto-rows: 1.6rem;
+  grid-auto-rows: 1.85rem;
   gap: 0.25rem;
   position: relative;
   padding: 0.75rem;
@@ -103,7 +103,7 @@
   background: light-dark(rgb(66 76 72), rgb(70 80 76));
   color: rgb(226 234 230);
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   transition: background 0.35s;
 
   &:is([data-steno="S-"], [data-steno="*"]) {
@@ -144,12 +144,12 @@
     margin-left: 1ch;
     color: var(--accent);
     font-family: var(--font-mono);
-    font-size: 0.8rem;
+    font-size: 0.88rem;
     font-weight: 600;
   }
 
   & > b {
-    font-size: 0.9rem;
+    font-size: 1rem;
     font-weight: 400;
   }
 }

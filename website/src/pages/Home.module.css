@@ -11,8 +11,8 @@
 
 .page {
   display: grid;
-  grid-template: "intro tape" auto "more tape" 1fr / minmax(0, 1fr) 19rem;
-  gap: 0 4.5rem;
+  grid-template: "intro tape" auto "more tape" 1fr / minmax(0, 1fr) 22rem;
+  gap: 0 4rem;
   margin-top: 1.5rem;
 
   @media (width < 56rem) {
@@ -23,9 +23,9 @@
 
   & p {
     /* That of the picture. */
-    max-width: 27rem;
+    max-width: 32rem;
     margin: 1rem 0 0;
-    font-size: 1.1rem;
+    font-size: 1.15rem;
   }
 }
 
@@ -34,7 +34,7 @@
 
   & h1 {
     /* In a line on phones. */
-    font-size: clamp(1.7rem, 9vw, 2.6rem);
+    font-size: clamp(1.7rem, 9vw, 3rem);
     line-height: 1.2;
     margin: 0;
   }
@@ -43,12 +43,12 @@
 .tape {
   grid-area: tape;
   /* Level with the letters of the heading, and with the bottom of the picture. */
-  padding-top: 0.65rem;
+  padding-top: 0.75rem;
 
   @media (width < 56rem) {
     justify-self: center;
     width: 100%;
-    max-width: 19rem;
+    max-width: 22rem;
     /* The stroke below it. */
     padding-bottom: 2rem;
   }
@@ -110,7 +110,7 @@
 
 .screenshot {
   container-type: inline-size;
-  max-width: 27rem;
+  max-width: 32rem;
   margin-top: 2rem;
 }
 

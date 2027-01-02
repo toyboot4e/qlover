@@ -1,6 +1,9 @@
 // Draws waves from the keys of each stroke behind the top page, which cross each other: every word
-// has a pattern of its own. Also writes the word of each stroke in large dots.
+// has a pattern of its own. Also writes the word of each stroke in
+// large dots, and lets its letters splash in the sea at the bottom.
 const maxSources = 32;
+const maxSplashes = 48;
+const splashSeconds = 3.2;
 const lifeSeconds = 3;
 const wordSeconds = 5.8;
 const sinkSeconds = 1.6;
@@ -38,6 +41,9 @@ uniform float wordAge;
 uniform float lastInk;
 uniform sampler2D word;
 uniform sampler2D lastWord;
+// The place of a letter on the tape, and its age in seconds.
+uniform vec2 splashes[${maxSplashes}];
+uniform float now;
 uniform vec3 sources[${maxSources}];
 
 const float cell = ${cell.toFixed(1)};
@@ -45,6 +51,27 @@ const float wordCell = ${wordCell.toFixed(1)};
 const float speed = 230.0;
 const float reach = 560.0;
 const float waveLength = 62.0;
+
+// How big a dot of the sea is, whose letters are across the screen as on the tape.
+float sea(vec2 middle) {
+  float above = size.y - middle.y;
+  if (above > 230.0) {
+    return 0.0;
+  }
+  float surface = min(0.085 * size.y, 80.0);
+  surface += 7.0 * sin(middle.x / 95.0 + now * 0.9) + 5.0 * sin(middle.x / 41.0 - now * 1.3);
+  for (int i = 0; i < ${maxSplashes}; i++) {
+    float age = splashes[i].y;
+    if (age < 0.0) {
+      continue;
+    }
+    float aside = abs(middle.x - (splashes[i].x + 0.5 / 23.0) * size.x);
+    float width = 20.0 + 26.0 * age;
+    float crest = exp(-pow((aside - 150.0 * age) / width, 2.0));
+    surface += 78.0 * crest * smoothstep(0.0, 0.12, age) * exp(-1.7 * age);
+  }
+  return cell * 0.46 * smoothstep(0.0, 95.0, surface - above);
+}
 
 // How dark the word is at a place in its view.
 float written(vec2 place) {
@@ -77,6 +104,7 @@ void main() {
     height += sin(behind * 6.2832 / waveLength) * packet * fade * (1.0 - smoothstep(0.35 * reach, reach, away));
   }
   float radius = clamp(height * 2.2, 0.0, cell * 0.42);
+  radius = max(radius, sea(middle));
   float dot = 1.0 - smoothstep(radius - 0.6, radius + 0.6, distance(place, middle));
   float alpha = dot * min(radius, 1.0) * 0.26;
   alpha = max(alpha, written(place - view.xy) * 0.85);
@@ -95,6 +123,7 @@ class Ripples {
     this.canvas = canvas;
     this.gl = gl;
     this.sources = [];
+    this.splashes = [];
     this.frame = undefined;
     this.last = Number.NEGATIVE_INFINITY;
     this.written = Number.NEGATIVE_INFINITY;
@@ -115,13 +144,23 @@ class Ripples {
     this.word = document.createElement("canvas").getContext("2d");
     this.textures = [gl.createTexture(), gl.createTexture()];
     this.uniforms = Object.fromEntries(
-      ["size", "ratio", "color", "sources", "view", "wordAge", "lastInk", "word", "lastWord"].map(
-        (name) => [name, gl.getUniformLocation(program, name)],
-      ),
+      [
+        "size",
+        "ratio",
+        "color",
+        "sources",
+        "view",
+        "splashes",
+        "now",
+        "wordAge",
+        "lastInk",
+        "word",
+        "lastWord",
+      ].map((name) => [name, gl.getUniformLocation(program, name)]),
     );
   }
 
-  stroke({ keys, isOwn, text }) {
+  stroke({ keys, isOwn, text, places }) {
     if (calm.matches || document.hidden) {
       return;
     }
@@ -130,6 +169,9 @@ class Ripples {
       this.last = born;
       this.wave(keys, born);
     }
+    this.splashes = [...this.splashes, ...places.map((place) => ({ place, born }))].slice(
+      -maxSplashes,
+    );
     this.resize();
     this.write(text, born);
     this.frame ??= requestAnimationFrame((now) => this.draw(now));
@@ -208,6 +250,13 @@ class Ripples {
       data.set([x, y, Math.max(now - born, 0) / secondMs], index * components);
     }
     this.gl.uniform3fv(this.uniforms.sources, data);
+    this.splashes = this.splashes.filter(({ born }) => now - born < splashSeconds * secondMs);
+    const splashes = new Float32Array(maxSplashes * 2).fill(-1);
+    for (const [index, { place, born }] of this.splashes.entries()) {
+      splashes.set([place, Math.max(now - born, 0) / secondMs], index * 2);
+    }
+    this.gl.uniform2fv(this.uniforms.splashes, splashes);
+    this.gl.uniform1f(this.uniforms.now, now / secondMs);
     // Touch screens scroll the page over the canvas.
     const { left, top, width, height } = this.view.getBoundingClientRect();
     this.gl.uniform4f(this.uniforms.view, left, top, width, height);
