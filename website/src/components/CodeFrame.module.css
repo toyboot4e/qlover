@@ -1,12 +1,5 @@
 .block {
   position: relative;
-
-  /* A line for the button, which would cover code that is as wide as the screen. */
-  @media (width < 68rem) and (scripting: enabled) {
-    & > pre {
-      padding-top: var(--copy-room, 2.5rem);
-    }
-  }
 }
 
 .copy {
@@ -21,6 +14,20 @@
   font: inherit;
   font-size: 0.8rem;
   padding: 0.1rem 0.5rem;
+
+  /* It would cover code that is as wide as the screen. A tap on the code focuses it. */
+  @media (width < 68rem) and (hover: hover) {
+    .block:not(:hover, :focus-within) > & {
+      visibility: hidden;
+    }
+  }
+
+  /* A tap also hovers, before it clicks: it would press the button that it shows. */
+  @media (width < 68rem) and (hover: none) {
+    .block:not(:focus-within) > & {
+      visibility: hidden;
+    }
+  }
 
   &:hover {
     background: var(--hover-bg);
