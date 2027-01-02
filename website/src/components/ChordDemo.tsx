@@ -55,10 +55,10 @@ export function ChordDemo(): ReactElement {
         </p>
         <p className={styles.message}>
           <span className={styles.forKeyboard}>
-            Hold as many keys as you can. If one of them does not turn green, your keyboard{" "}
-            <a href="/hardware/#rollover">misses keys</a>.
+            Hold down as many keys as you can. If a key that you hold does not turn green, your
+            keyboard <a href="/hardware/#rollover">misses keys</a>.
           </span>
-          <span className={styles.forTouch}>This test needs a physical keyboard.</span>
+          <span className={styles.forTouch}>This test works only with a physical keyboard.</span>
         </p>
       </div>
       <div className={styles.keyboard}>
@@ -74,9 +74,9 @@ export function ChordDemo(): ReactElement {
         <div data-done="" hidden={true}>
           <p className={styles.result}>🎉 You are ready to steno!</p>
           <p>
-            {characters} characters in {sentence.length} chords.{" "}
-            <a href={gettingStarted}>Get Qlover</a> to write everywhere, or{" "}
-            <a href="/hardware/steno-keyboards/">find a keyboard</a> for it.
+            You wrote {characters} characters in {sentence.length} chords.{" "}
+            <a href={gettingStarted}>Install Qlover</a> to write like this in any app, or{" "}
+            <a href="/hardware/steno-keyboards/">find a steno keyboard</a>.
           </p>
           <button type="button" className={styles.again} data-again="">
             Again

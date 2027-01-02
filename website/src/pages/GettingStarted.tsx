@@ -29,7 +29,7 @@ export function GettingStarted(): ReactElement {
   return (
     <Layout
       title="Getting started"
-      description="Install Qlover and write the first words."
+      description="Install Qlover and write your first words in steno."
       path={gettingStarted}
     >
       <style>{shownPlatform}</style>

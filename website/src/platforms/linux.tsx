@@ -11,10 +11,10 @@ const first: readonly Step[] = [
     title: "Download",
     text: (
       <>
-        <p>Run these commands in a terminal.</p>
+        <p>Run these commands in a terminal to install Qlover.</p>
         <p>
           <small>
-            Needs glibc 2.36 or later and <code>libxkbcommon</code>.
+            Qlover needs glibc 2.36 or later and <code>libxkbcommon</code>.
           </small>
         </p>
       </>
@@ -24,7 +24,7 @@ const first: readonly Step[] = [
   {
     scene: "open",
     title: "Open",
-    text: <p>Run this command. Later, open Qlover from your applications.</p>,
+    text: <p>Run this command the first time. Later, open Qlover from your applications.</p>,
     commands: [openOnLinux],
   },
   {
@@ -32,7 +32,7 @@ const first: readonly Step[] = [
     title: "Add steno systems",
     text: (
       <p>
-        Needs <code>git</code>.
+        Click Install in the Qlover window. Qlover needs <code>git</code> to download the systems.
       </p>
     ),
   },
@@ -42,14 +42,15 @@ const last: readonly Step[] = [
   {
     scene: "system",
     title: "Select your system",
-    text: <p>Such as Lapwing.</p>,
+    text: <p>Choose a steno system, such as Lapwing, in Settings → Profiles → System.</p>,
   },
   {
     scene: "hello",
     title: "Say hello",
     text: (
       <p>
-        Qlover is ready. <a href="/hardware/steno-keyboards/">Find a steno keyboard</a> for you.
+        Qlover is ready to write in any app. You can also{" "}
+        <a href="/hardware/steno-keyboards/">find a steno keyboard</a>.
       </p>
     ),
   },
@@ -60,10 +61,10 @@ const hid: Step = {
   title: "Allow keyboard access",
   text: (
     <>
-      <p>Only for Plover HID: run the command that Qlover shows.</p>
+      <p>If you have a Plover HID keyboard, run the command that Qlover shows.</p>
       <WithCommands>
         <p>
-          <small>Or this one, which opens every HID device to your programs.</small>
+          <small>The command below lets your programs use every HID device instead.</small>
         </p>
       </WithCommands>
     </>
@@ -74,7 +75,7 @@ const hid: Step = {
 const typing: Step = {
   scene: "permission",
   title: "Allow typing into apps",
-  text: <p>Run the command that Qlover shows.</p>,
+  text: <p>Run the command that Qlover shows, because Wayland needs a permission for typing.</p>,
   commands: allowTyping,
 };
 

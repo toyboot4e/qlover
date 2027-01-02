@@ -6,16 +6,21 @@ import { Prose } from "../components/Prose.tsx";
 
 export function Demo(): ReactElement {
   return (
-    <Layout title="Demo" description="Write a sentence in chords in the browser." path="/demo/">
+    <Layout
+      title="Demo"
+      description="Write a sentence in steno chords in your browser."
+      path="/demo/"
+    >
       <Prose>
         <h1>Demo (Desktop)</h1>
         <p className={styles.forKeyboard}>
-          This demo assumes a QWERTY keyboard. You could also{" "}
-          <a href="/hardware/steno-keyboards/">get a steno keyboard</a>.
+          Write a sentence in steno with the keyboard that you have. The demo shows the keys of a
+          QWERTY keyboard, but there are <a href="/hardware/steno-keyboards/">steno keyboards</a>{" "}
+          too.
         </p>
         <p className={styles.forTouch}>
-          <strong>Best on a desktop</strong>, as chords need a physical keyboard. Here, tap the
-          green keys.
+          Tap the green keys to write a sentence in steno. The demo is better on a desktop, because
+          you need a physical keyboard to press several keys together.
         </p>
       </Prose>
       <ChordDemo />

@@ -11,7 +11,7 @@ const steps: readonly Step[] = [
   {
     scene: "download",
     title: "Download",
-    text: <p>Run these commands in Terminal.</p>,
+    text: <p>Run these commands in Terminal to install Qlover.</p>,
     commands: macos,
   },
   {
@@ -19,10 +19,11 @@ const steps: readonly Step[] = [
     title: "Open",
     text: (
       <>
-        <p>Open Qlover in Applications.</p>
+        <p>Open Qlover from the Applications folder.</p>
         <p>
           <small>
-            Blocked? Allow it in <a href={privacySettings}>Privacy &amp; Security</a>.
+            If macOS blocks Qlover, allow it in <a href={privacySettings}>Privacy &amp; Security</a>
+            .
           </small>
         </p>
       </>
@@ -34,7 +35,7 @@ const steps: readonly Step[] = [
     title: "Add steno systems",
     text: (
       <p>
-        Needs <code>git</code>.
+        Click Install in the Qlover window. Qlover needs <code>git</code> to download the systems.
       </p>
     ),
   },
@@ -44,7 +45,7 @@ const steps: readonly Step[] = [
     text: (
       <>
         <p>
-          Add Qlover with <b>+</b> and choose Override System Protections.
+          In System Settings, add Qlover with <b>+</b> and choose Override System Protections.
         </p>
       </>
     ),
@@ -52,14 +53,15 @@ const steps: readonly Step[] = [
   {
     scene: "system",
     title: "Select your system",
-    text: <p>Such as Lapwing.</p>,
+    text: <p>Choose a steno system, such as Lapwing, in Settings → Profiles → System.</p>,
   },
   {
     scene: "hello",
     title: "Say hello",
     text: (
       <p>
-        Qlover is ready. <a href="/hardware/steno-keyboards/">Find a steno keyboard</a> for you.
+        Qlover is ready to write in any app. You can also{" "}
+        <a href="/hardware/steno-keyboards/">find a steno keyboard</a>.
       </p>
     ),
   },
