@@ -41,9 +41,18 @@ const steno: Topic = {
           <a href="https://nolltronics.com/">Nolltronics</a>: the EcoSteno, for beginners, and the
           Multisteno
         </li>
+        <li>
+          <a href="https://shop.chenonetta.com/product-category/keyboards/jarne/">Chenonetta</a>:
+          the Jarne, which comes with embedded steno, and the Jarne Blade, whose switches its maker
+          calls not ideal for steno
+        </li>
+        <li>
+          <a href="https://shop.yushakobo.jp/products/11895">Yusha Kobo</a>, in Japan: the kit of
+          the Mejiro31, for the Japanese system Mejiro
+        </li>
       </ul>
       <p>
-        The <a href="https://plover.wiki/index.php/Supported_Hardware">Plover wiki</a> lists more.
+        The <a href="https://plover.wiki/index.php/Supported_hardware">Plover wiki</a> lists more.
       </p>
       <h2 id="protocols">Protocols</h2>
       <p>Qlover reads steno keyboards that speak one of these:</p>
