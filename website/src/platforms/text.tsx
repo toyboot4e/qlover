@@ -28,9 +28,8 @@ export function Nix(): ReactElement {
     <Prose>
       <h2>Try</h2>
       <p>
-        With <a href="https://nixos.org/">Nix</a>, this runs Qlover without installing it, and
-        includes the steno systems of{" "}
-        <a href="https://github.com/toyboot4e/qlover-defaults">qlover-defaults</a>:
+        With <a href="https://nixos.org/">Nix</a>, run Qlover with the{" "}
+        <a href="https://github.com/toyboot4e/qlover-defaults">default system</a>:
       </p>
       <CodeBlock lines={["nix run github:toyboot4e/qlover#with-defaults"]} />
       <h2>Install with Home Manager</h2>
