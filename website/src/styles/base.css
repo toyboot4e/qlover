@@ -91,13 +91,13 @@ body > header {
   animation: none;
 }
 
-/* Both at once and evenly, so that what is the same on both pages stays as it is. */
+/* Every page has the same, from its first frame, so that there is nothing to fade. */
 ::view-transition-old(meadow) {
-  animation: leave 0.25s linear both;
+  display: none;
 }
 
 ::view-transition-new(meadow) {
-  animation: arrive 0.25s linear both;
+  animation: none;
 }
 
 html {

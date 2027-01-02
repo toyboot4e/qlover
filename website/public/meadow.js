@@ -244,7 +244,7 @@ class Meadow {
     strip.width = canvas.width;
     strip.height = Math.round((fieldHeight * canvas.width) / canvas.clientWidth);
     strip.getContext("2d").drawImage(canvas, 0, strip.height - canvas.height);
-    sessionStorage.setItem("field", strip.toDataURL("image/webp"));
+    sessionStorage.setItem("field", strip.toDataURL());
   }
 
   // Draws in every frame while something moves fast.
