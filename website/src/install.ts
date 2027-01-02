@@ -12,7 +12,8 @@ export const macos: readonly string[] = [
 ];
 
 export const windows: readonly string[] = [
-  '$arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "aarch64" } else { "x86_64" }',
+  '$arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") {',
+  '  "aarch64" } else { "x86_64" }',
   'curl.exe -fL -o "$env:TEMP\\qlover.zip" `',
   `  "${latest}/Qlover-windows-$arch.zip"`,
   `Expand-Archive -Force "$env:TEMP\\qlover.zip" "${windowsFolder}"`,

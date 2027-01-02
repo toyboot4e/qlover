@@ -17,7 +17,10 @@ interface TourProps {
 /** The first steps on a platform, which scrolling plays on a drawn desktop. */
 export function Tour({ desktop, steps, lang = "shellscript" }: TourProps): ReactElement {
   const classes = [styles.tour];
-  if (steps.some(({ commands = [] }) => commands.length > shortCommands)) {
+  const lines = Math.max(...steps.map(({ commands = [] }) => commands.length));
+  if (lines > shortCommands + 1) {
+    classes.push(styles.taller);
+  } else if (lines > shortCommands) {
     classes.push(styles.tall);
   }
   return (

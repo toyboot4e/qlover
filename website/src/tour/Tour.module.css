@@ -55,6 +55,12 @@
   --bar-font: 0.77em;
 }
 
+/* Has room for two lines more. */
+.taller {
+  --commands-height: 8rem;
+  --bar-font: 0.77em;
+}
+
 .stage {
   position: sticky;
   z-index: 1;
