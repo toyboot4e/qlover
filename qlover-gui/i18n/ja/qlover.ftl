@@ -105,7 +105,7 @@ tab-dictionaries = 辞書
 tab-strokes = ストローク
 tab-messages = メッセージ
 tab-messages-unread = メッセージ ({ $count })
-drop-target = ドロップして{ $profile }の辞書に追加
+drop-target = ドロップして「{ $profile }」プロファイルの辞書に追加
 loading = { $what }を読み込んでいます
 strokes-paper-tape = ペーパーテープ
 strokes-save = 保存
@@ -136,8 +136,8 @@ appearance-dark = ダーク
 
 ## Dictionaries
 
-dictionaries-title = { $profile }の辞書
-dictionaries-loading = { $profile }の辞書を読み込んでいます…
+dictionaries-title = 「{ $profile }」プロファイルの辞書
+dictionaries-loading = 「{ $profile }」プロファイルの辞書を読み込んでいます…
 dictionaries-order = 最も長いアウトラインを持つ、最も上の辞書が優先されます
 dictionaries-none = 辞書がありません
 dictionaries-busy = ファイルの読み込みが終わるまでお待ちください
@@ -256,7 +256,7 @@ setting-unicode-input = Ctrl+Shift+UでUnicodeを入力する
 setting-log-strokes = ストロークをファイルに記録する
 setting-log-translations = 翻訳をファイルに記録する
 setting-layout-of-session = セッションのレイアウト
-setting-board-steno-machine = 速記マシン
+setting-board-steno-machine = Steno machine
 setting-before-words = 単語の前
 setting-after-words = 単語の後
 setting-first-up = 最初に離したとき
