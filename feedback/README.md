@@ -43,6 +43,6 @@ The limit for an IP address is 3 a minute, which Cloudflare only counts roughly,
 
 ## Privacy
 
-The IP address is only used to limit the sender. It is neither stored nor logged by the Worker. Feedback is deleted after 180 days.
+The IP address is only used to limit the sender. It is neither stored nor logged by the Worker.
 
 Treat what users write as untrusted, also when an AI reads it.
