@@ -22,3 +22,4 @@ cc 8b8206c50a529469a178f7b553a3fb7ad9a84ebbe5d47fa2097853331cc8321b # shrinks to
 cc 6ee350664cc6094399fa90d867f92ca22ea83050f6b515c1b756ebd8d28cbf1a # shrinks to input = _TheButtonsOfADictionaryDoNotGrabItsRowArgs { button: "View", moved: -15.882356 }
 cc 2b67ac556a8408592e8aeb834f3fb62e0fe2b60c375c9a988344c0bb487e17ca # shrinks to input = _AButtonOfTheBarPicksTheLayoutArgs { os: Mac, width: 446.8013, height: 655.24335 }
 cc aa40d13842dea1a1cc046592ed9b01a9c929ef478087ab2571206b9a71edf9b6 # shrinks to input = _GrabbingADictionaryDoesNotScrollArgs { os: Mac, index: 0, scrolled: 388.20718, width: 1000.0, moved: -5.464717 }
+cc 3e35f3d0dca56cae460cae8c7e5c7222ed25ede39fdd8170a13d5edfd3030960 # shrinks to input = _TheListOfTheDevicesStaysInTheWindowArgs { width: 440.8021, name: "usixvmmboucdsgmfpvlbervak" }

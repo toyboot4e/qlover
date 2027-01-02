@@ -1056,7 +1056,12 @@ fn the_list_of_the_devices_stays_in_the_window(
         let list = layers.find(|layer| layer.order == eframe::egui::Order::Foreground);
         m.area_rect(list.unwrap().id).unwrap()
     });
-    prop_assert!(list.left() >= 0.0 && list.right() <= width + 0.5, "{list}");
+    // egui rounds where the list is to its own steps, and then to a pixel.
+    let rounding = 0.5 + eframe::egui::emath::GUI_ROUNDING;
+    prop_assert!(
+        list.left() >= 0.0 && list.right() <= width + rounding,
+        "{list}"
+    );
     let note = gui.harness.get_by_label("No strokes yet").rect();
     prop_assert!(list.contains_rect(note), "{note} {list}");
 }
