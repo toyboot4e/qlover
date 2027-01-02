@@ -1,0 +1,2 @@
+# Loads `mise.windows.toml` only on Windows.
+auto_env = true

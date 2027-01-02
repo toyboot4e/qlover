@@ -102,7 +102,7 @@ mise trust
 mise install
 ```
 
-Do not install the commit hook of hk, as it needs treefmt and nixfmt, which [`mise.toml`](mise.toml) lacks.
+Do not install the commit hook of hk, as it needs treefmt and nixfmt, which [`mise.windows.toml`](mise.windows.toml) lacks.
 
 ### Fast debug build
 

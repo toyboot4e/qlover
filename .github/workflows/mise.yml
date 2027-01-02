@@ -6,9 +6,9 @@ on:
     - cron: "47 3 * * 1"
   push:
     branches: [main]
-    paths: [mise.toml, rust-toolchain.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
+    paths: [.miserc.toml, mise.windows.toml, rust-toolchain.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
   pull_request:
-    paths: [mise.toml, rust-toolchain.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
+    paths: [.miserc.toml, mise.windows.toml, rust-toolchain.toml, Justfile, hk.pkl, .github/workflows/mise.yml]
   workflow_dispatch:
 
 permissions:

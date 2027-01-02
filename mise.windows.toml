@@ -1,0 +1,23 @@
+[settings]
+# Rust is that of `rust-toolchain.toml`.
+idiomatic_version_file_enable_tools = ["rust"]
+
+# Other systems get the tools from the Nix shell.
+[tools]
+actionlint = "latest"
+ast-grep = "latest"
+bun = "latest"
+"aqua:nextest-rs/nextest/cargo-nextest" = "latest"
+# mise before 2027.1.1 rejects the signature of hk 2.20, and `mise-action` waits a day for a new mise.
+hk = "2.19.0"
+just = "latest"
+mr-boxington = "latest"
+rumdl = "latest"
+shellcheck = "latest"
+tombi = "latest"
+zizmor = "latest"
+
+# Plain `cargo` goes through mbx, to share builds between worktrees.
+[wrappers.cargo]
+command = "mbx"
+env = { MBX_CARGO_SHIM_MODE = "1" }
