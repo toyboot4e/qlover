@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../website/tsconfig.json",
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "types": ["@cloudflare/vitest-plugin/types"],
+    "skipLibCheck": true
+  },
+  "include": ["src", "test", "cloudflare.config.ts", ".cloudflare/types"]
+}

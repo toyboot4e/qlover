@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "root": false,
+  "extends": "//",
+  "overrides": [
+    {
+      "includes": ["**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            // The runtime of Cloudflare has the modules `cloudflare:*`.
+            "noUnresolvedImports": "off"
+          },
+          "performance": {
+            // `cf` reads the Worker from such an import.
+            "noNamespaceImport": "off"
+          },
+          "style": {
+            // The configurations and the Worker have to be default exports.
+            "noDefaultExport": "off",
+            // Statuses of HTTP are better known by their numbers.
+            "noMagicNumbers": "off",
+            "noTernary": "off",
+            "useExportsLast": "off",
+            // Bindings are in capitals.
+            "useNamingConvention": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["test/**"],
+      "linter": {
+        "rules": {
+          // A sender reaches its limit only by one request after the other.
+          "performance": { "noAwaitInLoops": "off" }
+        }
+      }
+    }
+  ]
+}

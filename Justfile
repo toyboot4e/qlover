@@ -15,6 +15,9 @@ alias w := watch
 # Recipes of the website, as in `just website dev`.
 mod website
 
+# Recipes of the server for feedback, as in `just feedback::test`.
+mod feedback
+
 [private]
 default:
     @just --list

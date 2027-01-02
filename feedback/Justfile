@@ -1,0 +1,49 @@
+name := "qlover-feedback"
+cf := "node_modules/.bin/cf"
+
+# To read from `cf dev`, pass `flags=--local` and the `id` of the database in the configuration, as `cf` does not list local ones.
+flags := ""
+id := ""
+
+# Prints the newest feedback as JSON, as in `just feedback` or `just feedback::read 100`.
+read count="20": install
+    #!/usr/bin/env bash
+    set -euo pipefail
+    id={{ quote(id) }}
+    if [ -z "$id" ]; then
+        databases=$({{ cf }} d1 list --quiet {{ flags }})
+        id=$(bun -e 'console.log(JSON.parse(process.argv[1]).find((d) => d.name === process.argv[2])?.uuid ?? "")' "$databases" {{ name }})
+    fi
+    [ -n "$id" ] || { echo "no database {{ name }}: see feedback/README.md" >&2; exit 1; }
+    rows=$({{ cf }} d1 raw "$id" --quiet {{ flags }} --sql 'SELECT * FROM feedback ORDER BY id DESC LIMIT {{ count }}')
+    # JSON escapes the control characters that could trick a terminal.
+    bun -e '
+        const [{ results }] = JSON.parse(process.argv[1]);
+        const entry = (row) => Object.fromEntries(results.columns.map((name, i) => [name, row[i]]));
+        console.log(JSON.stringify(results.rows.map(entry), null, 2));
+    ' "$rows"
+
+# Serves the Worker on this computer.
+dev: install
+    {{ cf }} dev
+
+# Lints and typechecks.
+check: install
+    bun run check
+
+# Formats and applies the lint fixes.
+fix: install
+    bun run fix
+
+# Runs the tests.
+test: install
+    bun run test
+
+# Updates the table and the Worker on Cloudflare. Takes the ID of the database.
+deploy database: check test
+    {{ cf }} d1 migrations apply {{ quote(database) }}
+    {{ cf }} deploy --no-provision
+
+[private]
+install:
+    @bun install --frozen-lockfile --silent
