@@ -7,12 +7,11 @@ const onGround = 0.42;
 const takeOff = 1.1;
 const vary = { least: 0.75, more: 0.5 };
 // How many there are at once of those that fly, and of those that do not.
-const room = { flying: 5, walking: 3 };
+const room = { flying: 4, walking: 3 };
 
 // The bobs are how far and how fast they go up and down.
 const guests = new Map([
   ["🕊️", { size: 44, flies: true, speed: 110, height: 190, bob: 12, beat: 2, tilt: 0.1 }],
-  ["🍃", { size: 26, flies: true, speed: 48, height: 120, bob: 24, beat: 1.4, tilt: 0.5 }],
   // Goes up instead of away.
   ["🎈", { size: 42, flies: true, speed: 9, climb: 46, height: 0, bob: 3, beat: 1.1, tilt: 0.09 }],
   ["🐿️", { size: 34, flies: false, speed: 48, bob: 11, beat: 5, tilt: 0.08 }],
