@@ -19,11 +19,13 @@ async function rebuild(): Promise<void> {
 }
 
 let timer: Timer | undefined;
+// One build would delete the files that another is writing.
+let builds = Promise.resolve();
 
 function scheduleRebuild(): void {
   clearTimeout(timer);
   timer = setTimeout(() => {
-    rebuild().catch((error: unknown) => {
+    builds = builds.then(rebuild).catch((error: unknown) => {
       console.error(error);
     });
   }, debounceMs);
