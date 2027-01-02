@@ -54,7 +54,7 @@ describe("resolveLink", () => {
 
   it("leads to the docs on the site, and to GitHub for other files", () => {
     expect(resolveLink("keys.md#plover-hid")).toBe("/docs/keys/#plover-hid");
-    expect(resolveLink("release.md")).toBe(`${github}/docs/release.md`);
+    expect(resolveLink("dev/release.md")).toBe(`${github}/docs/dev/release.md`);
     expect(resolveLink("../README.md#running")).toBe(`${github}/README.md#running`);
   });
 });
