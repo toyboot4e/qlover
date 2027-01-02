@@ -20,12 +20,7 @@ function detectPlatform() {
 function showPlatform(id) {
   document.documentElement.dataset.platform = id;
   for (const choice of platformChoices) {
-    const isShown = choice.dataset.platformChoice === id;
-    choice.setAttribute("aria-pressed", isShown);
-    if (isShown) {
-      platformList.scrollLeft =
-        choice.offsetLeft - (platformList.clientWidth - choice.offsetWidth) / 2;
-    }
+    choice.setAttribute("aria-pressed", choice.dataset.platformChoice === id);
   }
 }
 
@@ -43,6 +38,8 @@ for (const choice of platformChoices) {
   choice.addEventListener("click", () => {
     sessionStorage.setItem(platformKey, choice.dataset.platformChoice);
     showPlatform(choice.dataset.platformChoice);
+    platformList.scrollLeft =
+      choice.offsetLeft - (platformList.clientWidth - choice.offsetWidth) / 2;
     // Only one of them scrolls, by the kind of the pointer.
     for (const area of [document.scrollingElement, document.querySelector("[data-scroller]")]) {
       area.scrollTo({ top: 0, behavior: "instant" });
