@@ -7,16 +7,20 @@ const ordinary: Topic = {
   content: (
     <>
       <p>
-        Qlover reads ordinary keyboards too, so start with the one that you have. Turn it on at the
-        top of the window. Its letters are then strokes in every application, until you turn steno
-        off.
+        As in <a href="/demo/">the demo</a>, Qlover can read ordinary keyboards, so start with the
+        one that you have. The best ones for steno have <strong>N-key rollover</strong>: they read
+        any number of keys at once.
+      </p>
+      <p>
+        Turn your keyboard on at the top of the window. Its letters are then strokes in every
+        application, until you turn steno off.
       </p>
       <h2 id="rollover">If it misses keys</h2>
       <p>
-        Many keyboards miss some keys of a large chord. If yours does, look for one with{" "}
-        <strong>N-key rollover</strong>, or set <code>chord_mode</code> to <code>arpeggiate</code>{" "}
-        in the <a href="/docs/config/">configuration</a>: you then press the keys one after another,
-        and the space bar ends the stroke.
+        Without N-key rollover, a keyboard can miss some keys of a large chord. If yours does, set{" "}
+        <code>chord_mode</code> to <code>arpeggiate</code> in the{" "}
+        <a href="/docs/config/">configuration</a>: you then press the keys one after another, and
+        the space bar ends the stroke.
       </p>
     </>
   ),
