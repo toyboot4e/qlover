@@ -31,8 +31,7 @@ function Screenshot(): ReactElement | null {
 
 export function Home(): ReactElement {
   return (
-    <Layout title={undefined} description={site.tagline} path="/">
-      <canvas className={styles.ripples} data-ripples="" />
+    <Layout title={undefined} description={site.tagline} path="/" hasGuests={true}>
       <div className={styles.page}>
         <div className={styles.intro}>
           <h1>
@@ -57,7 +56,6 @@ export function Home(): ReactElement {
           <PaperTape />
         </div>
       </div>
-      <script src="/ripple.js" type="module" />
       <script src="/tape.js" defer={true} />
     </Layout>
   );

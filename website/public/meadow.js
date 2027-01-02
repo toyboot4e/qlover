@@ -1,6 +1,6 @@
-// Draws waves from the keys of each stroke behind the top page, which cross each other: every word
-// has a pattern of its own. Also writes the word of each stroke in
-// large dots, and lets guests come out of the clovers at the bottom.
+// Draws the clovers at the bottom of every page, and the guests in them where the page has those.
+// Where there is a tape, also draws waves from the keys of each stroke, which cross each other, so
+// that every word has a pattern of its own, and writes the word in large dots.
 import { growClovers } from "./clovers.js";
 import { guestAt, guestPictures, startFlock, startGuest } from "./moves.js";
 import { drawPictures } from "./pictures.js";
@@ -18,8 +18,10 @@ import {
 
 // How much of the height of its place the letters take.
 const fontPart = 0.95;
-// Of a guest with a stroke of the page.
-const guestChance = 0.6;
+// How often a guest may come.
+const guestMs = 900;
+// How often the clovers alone move, which are slow.
+const restMs = 50;
 const flock = 10;
 const secondMs = 1000;
 // Where the textures are, after those of the words.
@@ -42,13 +44,15 @@ function compile(gl, type, source) {
   return shader;
 }
 
-class Ripples {
+class Meadow {
   constructor(canvas, gl) {
     this.canvas = canvas;
     this.gl = gl;
     this.sources = [];
+    this.hasGuests = canvas.dataset.meadow === "guests";
     this.guests = [];
-    this.frame = undefined;
+    this.guestDue = 0;
+    this.drawn = Number.NEGATIVE_INFINITY;
     this.written = Number.NEGATIVE_INFINITY;
     this.view = document.querySelector("[data-view]");
     const program = gl.createProgram();
@@ -111,12 +115,7 @@ class Ripples {
     }
     const born = performance.now();
     this.wave(keys, born);
-    if (Math.random() < guestChance) {
-      this.guests = [...this.guests, ...startGuest(this.guests, born)];
-    }
-    this.resize();
     this.write(text, born);
-    this.frame ??= requestAnimationFrame((now) => this.draw(now));
   }
 
   // Lets many fly away at once.
@@ -126,11 +125,13 @@ class Ripples {
     }
     const born = performance.now();
     this.guests = [...this.guests, ...startFlock(flock, born)].slice(-maxGuests);
-    this.resize();
-    this.frame ??= requestAnimationFrame((now) => this.draw(now));
   }
 
   move(now) {
+    if (this.hasGuests && !calm.matches && now > this.guestDue) {
+      this.guestDue = now + guestMs;
+      this.guests = [...this.guests, ...startGuest(this.guests, now)];
+    }
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const data = new Float32Array(maxGuests * (components + 1)).fill(-1);
     const sizes = new Float32Array(maxGuests).fill(1);
@@ -150,9 +151,14 @@ class Ripples {
     this.gl.uniform1fv(this.uniforms.guestSizes, sizes);
   }
 
-  grow(now) {
+  grow() {
     const { gl, uniforms, canvas } = this;
-    const { gap, clovers } = growClovers(canvas.clientWidth, now / secondMs);
+    // By the clock, so that the wind goes on from page to page.
+    let seconds = Date.now() / secondMs;
+    if (calm.matches) {
+      seconds = 0;
+    }
+    const { gap, clovers } = growClovers(canvas.clientWidth, seconds);
     gl.activeTexture(gl.TEXTURE3);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, maxClovers, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, clovers);
     gl.uniform1f(uniforms.gap, gap);
@@ -166,7 +172,6 @@ class Ripples {
     this.sources = this.sources.slice(-maxSources);
   }
 
-  // The size and the theme change rarely, so a stroke is often enough.
   resize() {
     const { gl, canvas, uniforms } = this;
     const ratio = Math.min(devicePixelRatio, maxRatio);
@@ -224,6 +229,20 @@ class Ripples {
     this.written = born;
   }
 
+  // Draws in every frame while something moves fast.
+  run(now) {
+    const isBusy =
+      this.guests.length > 0 ||
+      this.sources.length > 0 ||
+      now - this.written < wordSeconds * secondMs;
+    if (isBusy || now - this.drawn > restMs) {
+      this.drawn = now;
+      this.resize();
+      this.draw(now);
+    }
+    requestAnimationFrame((next) => this.run(next));
+  }
+
   draw(now) {
     this.sources = this.sources.filter(({ born }) => now - born < lifeSeconds * secondMs);
     const data = new Float32Array(maxSources * components).fill(-1);
@@ -232,27 +251,25 @@ class Ripples {
     }
     this.gl.uniform3fv(this.uniforms.sources, data);
     this.move(now);
-    this.grow(now);
-    // Touch screens scroll the page over the canvas.
-    const { left, top, width, height } = this.view.getBoundingClientRect();
-    this.gl.uniform4f(this.uniforms.view, left, top, width, height);
-    const age = Math.max(now - this.written, 0) / secondMs;
-    this.gl.uniform1f(this.uniforms.wordAge, age);
-    this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, corners.length / 2);
-    this.frame = undefined;
-    if (age < wordSeconds || this.guests.length > 0) {
-      this.frame = requestAnimationFrame((next) => this.draw(next));
+    this.grow();
+    if (this.view !== null) {
+      // Touch screens scroll the page over the canvas.
+      const { left, top, width, height } = this.view.getBoundingClientRect();
+      this.gl.uniform4f(this.uniforms.view, left, top, width, height);
+      this.gl.uniform1f(this.uniforms.wordAge, Math.max(now - this.written, 0) / secondMs);
     }
+    this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, corners.length / 2);
   }
 }
 
-const surface = document.querySelector("[data-ripples]");
+const surface = document.querySelector("[data-meadow]");
 const context = surface.getContext("webgl", { antialias: false, powerPreference: "low-power" });
 if (context !== null) {
-  const ripples = new Ripples(surface, context);
-  if (ripples.works) {
-    ripples.load();
-    document.addEventListener("stroke", ({ detail }) => ripples.stroke(detail));
-    document.querySelector("[data-think]").addEventListener("click", () => ripples.think());
+  const meadow = new Meadow(surface, context);
+  if (meadow.works) {
+    meadow.load();
+    requestAnimationFrame((now) => meadow.run(now));
+    document.addEventListener("stroke", ({ detail }) => meadow.stroke(detail));
+    document.querySelector("[data-think]")?.addEventListener("click", () => meadow.think());
   }
 }

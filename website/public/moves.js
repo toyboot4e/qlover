@@ -1,4 +1,4 @@
-// How the guests of `ripple.js` move, in pixels, seconds and radians.
+// How the guests of `meadow.js` move, in pixels, seconds and radians.
 const margin = 60;
 // Where the middle of a guest on the ground is, and how it comes up and goes down.
 const ground = { height: 5, depth: 44, seconds: 0.9, stays: 13 };
@@ -15,7 +15,7 @@ const guests = new Map([
   ["🍃", { size: 26, flies: true, speed: 48, height: 120, bob: 24, beat: 1.4, tilt: 0.5 }],
   // Goes up instead of away.
   ["🎈", { size: 42, flies: true, speed: 9, climb: 46, height: 0, bob: 3, beat: 1.1, tilt: 0.09 }],
-  ["🐤", { size: 30, flies: false, speed: 34, bob: 12, beat: 5, tilt: 0.06 }],
+  ["🐿️", { size: 34, flies: false, speed: 48, bob: 11, beat: 5, tilt: 0.08 }],
   ["🐇", { size: 38, flies: false, speed: 62, bob: 20, beat: 4, tilt: 0.1 }],
   ["🦔", { size: 32, flies: false, speed: 16, bob: 1, beat: 6, tilt: 0.03 }],
   ["🐢", { size: 34, flies: false, speed: 8, bob: 0, beat: 2, tilt: 0.03 }],

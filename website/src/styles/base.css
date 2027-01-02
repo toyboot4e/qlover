@@ -48,7 +48,7 @@
   color-scheme: dark;
 }
 
-/* Fades from page to page, below a header that stays. */
+/* From page to page, only the content fades, between a header and clovers that stay. */
 @media (prefers-reduced-motion: no-preference) {
   /* biome-ignore lint/suspicious/useBaseline: browsers without it only switch at once */
   @view-transition {
@@ -56,10 +56,48 @@
   }
 }
 
-::view-transition-group(*),
-::view-transition-old(*),
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Not in a CSS module, where the build would rename it. */
+body > header {
+  /* biome-ignore lint/suspicious/useBaseline: browsers without it only switch at once */
+  view-transition-name: header;
+}
+
+::view-transition-group(*) {
+  animation: none;
+}
+
+::view-transition-old(*) {
+  animation: leave 0.08s both;
+}
+
 ::view-transition-new(*) {
-  animation-duration: 0.12s;
+  animation: arrive 0.14s both;
+}
+
+::view-transition-old(header),
+::view-transition-new(header) {
+  animation: none;
+}
+
+/* The next page draws the same ones, but only once its script runs. */
+::view-transition-old(meadow) {
+  animation: none;
+}
+
+::view-transition-new(meadow) {
+  display: none;
 }
 
 html {
@@ -126,7 +164,20 @@ pre {
     height: 100vh;
   }
 
+  /* On touch screens, the page scrolls, and fades as a whole. */
+  [data-meadow] {
+    /* biome-ignore lint/suspicious/useBaseline: browsers without it only switch at once */
+    view-transition-name: meadow;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+
   .scroller {
+    /* biome-ignore lint/suspicious/useBaseline: browsers without it only switch at once */
+    view-transition-name: content;
     overflow: hidden auto;
     outline: none;
     /* biome-ignore lint/suspicious/useBaseline: browsers without it only bounce */

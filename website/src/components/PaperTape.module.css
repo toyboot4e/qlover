@@ -18,7 +18,7 @@
   }
 }
 
-/* Where `public/ripple.js` writes the word of the last stroke. */
+/* Where `public/meadow.js` writes the word of the last stroke. */
 .view {
   flex: none;
   height: 5.75rem;

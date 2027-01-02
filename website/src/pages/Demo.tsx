@@ -6,7 +6,12 @@ import { Prose } from "../components/Prose.tsx";
 
 export function Demo(): ReactElement {
   return (
-    <Layout title="Demo" description="Write a sentence in chords in the browser." path="/demo/">
+    <Layout
+      title="Demo"
+      description="Write a sentence in chords in the browser."
+      path="/demo/"
+      hasGuests={true}
+    >
       <Prose>
         <h1>Demo (Desktop)</h1>
         <p className={styles.forKeyboard}>

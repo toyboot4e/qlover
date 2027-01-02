@@ -1,4 +1,4 @@
-// The field of `ripple.js`: how high each clover is, and where it leans.
+// The field of `meadow.js`: how high each clover is, and where it leans.
 import { cloverGap, leanSteps, maxClovers } from "./shaders.js";
 
 // The wind, which every clover answers a little differently.

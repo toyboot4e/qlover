@@ -5,7 +5,6 @@ declare const styles: {
   readonly more: string;
   readonly next: string;
   readonly page: string;
-  readonly ripples: string;
   readonly screenshot: string;
   readonly tape: string;
   readonly window: string;

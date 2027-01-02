@@ -1,4 +1,4 @@
-// The pictures of the guests of `ripple.js`.
+// The pictures of the guests of `meadow.js`.
 import { guestPictures } from "./moves.js";
 
 const texels = 64;

@@ -1,4 +1,4 @@
-// The shaders of `ripple.js`, and what they share with it.
+// The shaders of `meadow.js`, and what they share with it.
 import { guestPictures } from "./moves.js";
 
 // The distance of the dots of the guests.

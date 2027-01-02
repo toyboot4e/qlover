@@ -10,6 +10,8 @@ interface LayoutProps {
   readonly description: string;
   /** The path of the page, to mark its navigation link. */
   readonly path: string;
+  /** Whether animals live in the clovers at the bottom. */
+  readonly hasGuests?: boolean;
   readonly children: ReactNode;
 }
 
@@ -18,6 +20,13 @@ function pageTitle(title: string | undefined): string {
     return site.name;
   }
   return `${title} · ${site.name}`;
+}
+
+function meadowOf(hasGuests: boolean): "clovers" | "guests" {
+  if (hasGuests) {
+    return "guests";
+  }
+  return "clovers";
 }
 
 function ExternalIcon(): ReactElement {
@@ -35,7 +44,13 @@ function ExternalIcon(): ReactElement {
   );
 }
 
-export function Layout({ title, description, path, children }: LayoutProps): ReactElement {
+export function Layout({
+  title,
+  description,
+  path,
+  hasGuests = false,
+  children,
+}: LayoutProps): ReactElement {
   return (
     <html lang="en">
       <head>
@@ -50,6 +65,7 @@ export function Layout({ title, description, path, children }: LayoutProps): Rea
         <script src="/theme.js" />
         <script src="/copy.js" defer={true} />
         <script src="/scroll.js" defer={true} />
+        <script src="/meadow.js" type="module" />
       </head>
       <body>
         <header className={styles.header}>
@@ -76,6 +92,7 @@ export function Layout({ title, description, path, children }: LayoutProps): Rea
             <ThemeSwitch />
           </div>
         </header>
+        <canvas className={styles.meadow} data-meadow={meadowOf(hasGuests)} />
         <div className="scroller" data-scroller="" tabIndex={-1}>
           <main>{children}</main>
         </div>

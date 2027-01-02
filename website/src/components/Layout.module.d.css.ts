@@ -3,6 +3,7 @@ declare const styles: {
   readonly bar: string;
   readonly external: string;
   readonly header: string;
+  readonly meadow: string;
   readonly name: string;
   readonly repository: string;
 };

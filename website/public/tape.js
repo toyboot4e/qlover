@@ -115,7 +115,7 @@ class Tape {
     const row = line.querySelector("[data-row]").textContent;
     const keys = this.keysOf(row);
     const text = line.querySelector("[data-word]").textContent || outlineOf(row);
-    // `ripple.js` draws it.
+    // `meadow.js` draws it.
     document.dispatchEvent(
       new CustomEvent("stroke", {
         detail: { keys, text },
