@@ -53,8 +53,8 @@ export function Tour({ desktop, steps, lang = "shellscript" }: TourProps): React
               data-active={flag(index === 0)}
             >
               <span className={styles.number}>
+                {index < steps.length - 1 && "scroll ↓ · "}
                 {index + 1}/{steps.length}
-                {index === 0 && " · scroll ↓"}
               </span>
               <h2>{step.title}</h2>
               {step.text}
