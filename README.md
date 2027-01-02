@@ -8,6 +8,8 @@
 
 <p align="center"><i>WIP stenography engine in Rust, compatible with <a href="https://github.com/opensteno/plover">Plover</a> dictionaries.</i></p>
 
+<p align="center"><a href="https://qlover.app/"><b>qlover.app</b></a>: first steps, demo and docs</p>
+
 <p align="center">
     <a href="https://github.com/toyboot4e/qlover/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/toyboot4e/qlover/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
     <a href="https://github.com/toyboot4e/qlover/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/toyboot4e/qlover" /></a>
