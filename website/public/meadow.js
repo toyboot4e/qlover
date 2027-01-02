@@ -1,15 +1,12 @@
 // Draws the clovers at the bottom of every page, and the guests in them where the page has those.
-// Where there is a tape, also draws waves from the keys of each stroke, which cross each other, so
-// that every word has a pattern of its own, and writes the word in large dots.
+// Where there is a tape, also writes the word of each stroke in large dots.
 import { growClovers } from "./clovers.js";
 import { guestAt, guestPictures, startFlock, startGuest } from "./moves.js";
 import { drawPictures } from "./pictures.js";
 import {
   fragmentShader,
-  lifeSeconds,
   maxClovers,
   maxGuests,
-  maxSources,
   sinkSeconds,
   vertexShader,
   wordCell,
@@ -30,7 +27,7 @@ const secondMs = 1000;
 const units = { sheet: 2, clovers: 3 };
 const maxRatio = 1.5;
 const maxChannel = 255;
-// Of a source and a color.
+// Of a color.
 const components = 3;
 // Two triangles that cover the canvas.
 const corners = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
@@ -50,7 +47,6 @@ class Meadow {
   constructor(canvas, gl) {
     this.canvas = canvas;
     this.gl = gl;
-    this.sources = [];
     this.hasGuests = canvas.dataset.meadow === "guests";
     this.guests = [];
     this.guestDue = 0;
@@ -77,7 +73,6 @@ class Meadow {
         "size",
         "ratio",
         "color",
-        "sources",
         "view",
         "sheet",
         "guests",
@@ -111,12 +106,11 @@ class Meadow {
     gl.uniform1i(uniforms.clovers, units.clovers);
   }
 
-  stroke({ keys, text }) {
+  stroke({ text }) {
     if (calm.matches || document.hidden) {
       return;
     }
     const born = performance.now();
-    this.wave(keys, born);
     this.write(text, born);
   }
 
@@ -139,7 +133,7 @@ class Meadow {
     const sizes = new Float32Array(maxGuests).fill(1);
     const staying = [];
     for (const guest of this.guests) {
-      const at = guestAt(guest, Math.max(now - guest.born, 0) / secondMs, { width, height });
+      const at = guestAt(guest, Math.max(now - guest.born, 0) / secondMs, width);
       if (at !== undefined) {
         // A half tells to mirror it.
         const picture = guestPictures.indexOf(guest.picture) + Number(at.isMirrored) / 2;
@@ -164,14 +158,6 @@ class Meadow {
     gl.activeTexture(gl.TEXTURE3);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, maxClovers, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, clovers);
     gl.uniform1f(uniforms.gap, gap);
-  }
-
-  wave(keys, born) {
-    for (const key of keys) {
-      const { left, top, width, height } = key.getBoundingClientRect();
-      this.sources.push({ x: left + width / 2, y: top + height / 2, born });
-    }
-    this.sources = this.sources.slice(-maxSources);
   }
 
   resize() {
@@ -234,11 +220,11 @@ class Meadow {
   // Keeps a picture of the clovers, without guests, for the page that comes next.
   keep() {
     // The browser may come back to this page as it was.
-    const { guests, hasGuests, sources, view } = this;
-    Object.assign(this, { guests: [], hasGuests: false, sources: [], view: null });
+    const { guests, hasGuests, view } = this;
+    Object.assign(this, { guests: [], hasGuests: false, view: null });
     this.gl.uniform4f(this.uniforms.view, 0, 0, 0, 0);
     this.draw(performance.now());
-    Object.assign(this, { guests, hasGuests, sources, view });
+    Object.assign(this, { guests, hasGuests, view });
     const { canvas } = this;
     const strip = document.createElement("canvas");
     strip.width = canvas.width;
@@ -249,10 +235,7 @@ class Meadow {
 
   // Draws in every frame while something moves fast.
   run(now) {
-    const isBusy =
-      this.guests.length > 0 ||
-      this.sources.length > 0 ||
-      now - this.written < wordSeconds * secondMs;
+    const isBusy = this.guests.length > 0 || now - this.written < wordSeconds * secondMs;
     if (isBusy || now - this.drawn > restMs) {
       this.drawn = now;
       this.resize();
@@ -262,12 +245,6 @@ class Meadow {
   }
 
   draw(now) {
-    this.sources = this.sources.filter(({ born }) => now - born < lifeSeconds * secondMs);
-    const data = new Float32Array(maxSources * components).fill(-1);
-    for (const [index, { x, y, born }] of this.sources.entries()) {
-      data.set([x, y, Math.max(now - born, 0) / secondMs], index * components);
-    }
-    this.gl.uniform3fv(this.uniforms.sources, data);
     this.move(now);
     this.grow();
     if (this.view !== null) {

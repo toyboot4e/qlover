@@ -113,12 +113,11 @@ class Tape {
       line.querySelector("[data-word]").textContent,
     );
     const row = line.querySelector("[data-row]").textContent;
-    const keys = this.keysOf(row);
     const text = line.querySelector("[data-word]").textContent || outlineOf(row);
     // `meadow.js` draws it.
     document.dispatchEvent(
       new CustomEvent("stroke", {
-        detail: { keys, text },
+        detail: { text },
       }),
     );
     this.list.append(line);

@@ -3,19 +3,15 @@ import { guestPictures } from "./moves.js";
 
 // The distance of the dots of the guests.
 const guestCell = 2.5;
-export const maxSources = 32;
 // The most clovers in a row, and how far they are apart at least.
 export const maxClovers = 128;
 export const cloverGap = 24;
 // How finely a lean of a pixel is told.
 export const leanSteps = 8;
 export const maxGuests = 18;
-export const lifeSeconds = 1.5;
 export const wordSeconds = 5.8;
 export const sinkSeconds = 1.6;
-// The distance of the dots.
-export const cell = 7;
-// That of the finer dots of the word.
+// The distance of the dots of the word and the clovers.
 export const wordCell = 4;
 
 export const vertexShader = `
@@ -24,7 +20,7 @@ void main() {
   gl_Position = vec4(corner, 0.0, 1.0);
 }`;
 
-// Dots, whose size is the height of the water there. A source is its place, and its age in seconds.
+// Draws everything in dots, the bigger the darker.
 export const fragmentShader = `
 precision highp float;
 uniform vec2 size;
@@ -44,13 +40,8 @@ uniform sampler2D lastWord;
 // largest for those with four leaves.
 uniform sampler2D clovers;
 uniform float gap;
-uniform vec3 sources[${maxSources}];
 
-const float cell = ${cell.toFixed(1)};
 const float wordCell = ${wordCell.toFixed(1)};
-const float speed = 190.0;
-const float reach = 280.0;
-const float waveLength = 38.0;
 
 // The color of the guests at a place, in dots.
 vec4 visit(vec2 place) {
@@ -139,23 +130,7 @@ float written(vec2 place) {
 
 void main() {
   vec2 place = vec2(gl_FragCoord.x, size.y * ratio - gl_FragCoord.y) / ratio;
-  vec2 middle = (floor(place / cell) + 0.5) * cell;
-  float height = 0.0;
-  for (int i = 0; i < ${maxSources}; i++) {
-    float age = sources[i].z;
-    if (age < 0.0) {
-      continue;
-    }
-    float away = distance(middle, sources[i].xy);
-    float behind = speed * age - away;
-    float packet = exp(-pow((behind - 28.0) / 32.0, 2.0));
-    float fade = 1.0 - smoothstep(0.3, ${lifeSeconds.toFixed(1)}, age);
-    height += sin(behind * 6.2832 / waveLength) * packet * fade * (1.0 - smoothstep(0.35 * reach, reach, away));
-  }
-  float radius = clamp(height * 2.2, 0.0, cell * 0.42);
-  float dot = 1.0 - smoothstep(radius - 0.6, radius + 0.6, distance(place, middle));
-  float alpha = dot * min(radius, 1.0) * 0.26;
-  alpha = max(alpha, written(place - view.xy) * 0.85);
+  float alpha = written(place - view.xy) * 0.85;
   vec2 field = grow(place);
   vec4 ground = vec4(color * alpha, alpha);
   float green = field.x * mix(0.42, 0.95, field.y);
