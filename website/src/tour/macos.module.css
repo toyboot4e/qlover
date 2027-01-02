@@ -57,9 +57,9 @@
 
 .settings {
   top: 9em;
-  left: 13em;
-  width: 24em;
-  height: 17em;
+  left: 10em;
+  width: 30em;
+  padding-bottom: 1.2em;
 
   & p {
     margin: 1.2em;
