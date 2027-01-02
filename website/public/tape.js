@@ -1,7 +1,9 @@
 // Prints the strokes of the top page on its tape, and those of the visitor.
-const strokeMs = 1500;
-const lightMs = 420;
-const feedMs = 260;
+const firstMs = 250;
+// 100 words a minute.
+const strokeMs = 600;
+const lightMs = 300;
+const feedMs = 160;
 // How long the tape waits for the next stroke of the visitor.
 const ownMs = 6000;
 const keptLines = 40;
@@ -55,13 +57,22 @@ class Tape {
     this.down = new Set();
     this.chord = new Set();
     this.waitsUntil = 0;
+    // Nothing prints the script then.
+    if (!still.matches) {
+      this.list.replaceChildren();
+      this.tell("", "");
+    }
+    root.setAttribute("data-ready", "");
   }
 
   start() {
     document.addEventListener("keydown", (event) => this.press(event));
     document.addEventListener("keyup", (event) => this.release(event));
     window.addEventListener("blur", () => this.clear());
-    setInterval(() => this.run(), strokeMs);
+    setTimeout(() => {
+      this.run();
+      setInterval(() => this.run(), strokeMs);
+    }, firstMs);
   }
 
   run() {

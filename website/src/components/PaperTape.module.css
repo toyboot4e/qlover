@@ -7,6 +7,13 @@
   height: 100%;
 }
 
+/* Until `public/tape.js` empties the tape to print it. */
+.machine:not([data-ready]) :is(.lines, .stroke) {
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    visibility: hidden;
+  }
+}
+
 /* Comes up out of the machine, as high as there is room. */
 .paper {
   display: flex;

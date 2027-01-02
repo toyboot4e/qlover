@@ -63,7 +63,7 @@ void main() {
   }
   // Uncovers the word from its start, over the one before.
   vec2 texel = (floor(place / cell) + 0.5) / grid;
-  float uncovered = smoothstep(0.0, 140.0, 1700.0 * origin.z - distance(middle, origin.xy));
+  float uncovered = smoothstep(0.0, 140.0, 2800.0 * origin.z - distance(middle, origin.xy));
   float sunk = smoothstep(${(wordSeconds - sinkSeconds).toFixed(1)}, ${wordSeconds.toFixed(1)}, origin.z);
   float ink = mix(texture2D(lastWord, texel).a * lastInk, texture2D(word, texel).a * (1.0 - sunk), uncovered);
   float radius = clamp(height * 2.2, 0.0, cell * 0.42);
