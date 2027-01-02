@@ -31,13 +31,13 @@ function Screenshot(): ReactElement | null {
 
 export function Home(): ReactElement {
   return (
-    <Layout title={undefined} description={site.tagline} path="/" hasGuests={true}>
+    <Layout title={undefined} description={site.tagline} path="/">
       <div className={styles.page}>
         <div className={styles.intro}>
           <h1>
             Type as you think{" "}
             <span aria-hidden="true" data-think="">
-              🧠
+              ⚡️
             </span>
           </h1>
           <p>

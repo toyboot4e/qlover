@@ -1,7 +1,7 @@
-// Draws the clovers at the bottom of every page, and the guests in them where the page has those.
+// Draws the clovers at the bottom of every page, and the guests in them.
 // Where there is a tape, also writes the word of each stroke in large dots.
 import { growClovers } from "./clovers.js";
-import { guestAt, guestPictures, startFlock, startGuest } from "./moves.js";
+import { guestAt, guestPictures, startCrowd, startGuest } from "./moves.js";
 import { drawPictures } from "./pictures.js";
 import {
   fragmentShader,
@@ -19,7 +19,7 @@ const fontPart = 0.95;
 const guestMs = 900;
 // How often the clovers alone move, which are slow.
 const restMs = 50;
-const flock = 10;
+const crowd = 10;
 // How high the clovers get.
 const fieldHeight = 110;
 const secondMs = 1000;
@@ -43,12 +43,21 @@ function compile(gl, type, source) {
   return shader;
 }
 
+// The guests of the page before, which go on where they were.
+function guestsBefore() {
+  const guests = JSON.parse(sessionStorage.getItem("guests") ?? "[]");
+  for (const guest of guests) {
+    guest.born -= performance.timeOrigin;
+  }
+  // biome-ignore lint/nursery/noUnsafeReturn: only this script writes them
+  return guests;
+}
+
 class Meadow {
   constructor(canvas, gl) {
     this.canvas = canvas;
     this.gl = gl;
-    this.hasGuests = canvas.dataset.meadow === "guests";
-    this.guests = [];
+    this.guests = guestsBefore();
     this.guestDue = 0;
     this.drawn = Number.NEGATIVE_INFINITY;
     this.written = Number.NEGATIVE_INFINITY;
@@ -114,17 +123,17 @@ class Meadow {
     this.write(text, born);
   }
 
-  // Lets many fly away at once.
+  // Lets many come at once.
   think() {
     if (calm.matches) {
       return;
     }
     const born = performance.now();
-    this.guests = [...this.guests, ...startFlock(flock, born)].slice(-maxGuests);
+    this.guests = [...this.guests, ...startCrowd(crowd, born)].slice(-maxGuests);
   }
 
   move(now) {
-    if (this.hasGuests && !calm.matches && now > this.guestDue) {
+    if (!calm.matches && now > this.guestDue) {
       this.guestDue = now + guestMs;
       this.guests = [...this.guests, ...startGuest(this.guests, now)];
     }
@@ -217,14 +226,19 @@ class Meadow {
     this.written = born;
   }
 
-  // Keeps a picture of the clovers, without guests, for the page that comes next.
+  // Keeps the guests, and a picture of the field, for the page that comes next.
   keep() {
-    // The browser may come back to this page as it was.
-    const { guests, hasGuests, view } = this;
-    Object.assign(this, { guests: [], hasGuests: false, view: null });
+    const guests = this.guests.map((guest) => ({
+      ...guest,
+      born: guest.born + performance.timeOrigin,
+    }));
+    sessionStorage.setItem("guests", JSON.stringify(guests));
+    // Without the word. The browser may come back to this page as it was.
+    const { view } = this;
+    this.view = null;
     this.gl.uniform4f(this.uniforms.view, 0, 0, 0, 0);
     this.draw(performance.now());
-    Object.assign(this, { guests, hasGuests, view });
+    this.view = view;
     const { canvas } = this;
     const strip = document.createElement("canvas");
     strip.width = canvas.width;
@@ -264,7 +278,8 @@ if (context !== null) {
   if (meadow.works) {
     meadow.load();
     meadow.run(performance.now());
-    document.documentElement.style.removeProperty("--field");
+    // Browsers show what is drawn a frame later, before which the picture must not go.
+    requestAnimationFrame(() => document.documentElement.style.removeProperty("--field"));
     addEventListener("pagehide", () => meadow.keep());
     document.addEventListener("stroke", ({ detail }) => meadow.stroke(detail));
     document.querySelector("[data-think]")?.addEventListener("click", () => meadow.think());

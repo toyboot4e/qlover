@@ -1,31 +1,25 @@
 // How the guests of `meadow.js` move, in pixels, seconds and radians.
 const margin = 60;
-// Where the middle of a guest on the ground is, and how it comes up and goes down.
+// Where a guest stands, and how it comes up out of the ground and goes back.
 const ground = { height: 5, depth: 44, seconds: 0.9, stays: 13 };
 // The middle of a picture from its bottom.
 const onGround = 0.42;
-const takeOff = 1.1;
 const vary = { least: 0.75, more: 0.5 };
-// How many there are at once of those that fly, and of those that do not.
-const room = { flying: 2, walking: 3 };
+// How many there are at once.
+const room = 4;
 
-// The bobs are how far and how fast they go up and down.
+// The bobs are how far and how fast they hop.
 const guests = new Map([
-  ["🕊️", { size: 44, flies: true, speed: 110, height: 190, bob: 12, beat: 2, tilt: 0.1 }],
-  ["🐿️", { size: 34, flies: false, speed: 48, bob: 11, beat: 5, tilt: 0.08 }],
-  ["🐇", { size: 38, flies: false, speed: 62, bob: 20, beat: 4, tilt: 0.1 }],
-  ["🦔", { size: 32, flies: false, speed: 16, bob: 1, beat: 6, tilt: 0.03 }],
-  ["🐢", { size: 34, flies: false, speed: 8, bob: 0, beat: 2, tilt: 0.03 }],
+  ["🐿️", { size: 34, speed: 48, bob: 11, beat: 5, tilt: 0.08 }],
+  ["🐇", { size: 38, speed: 62, bob: 20, beat: 4, tilt: 0.1 }],
+  ["🦔", { size: 32, speed: 16, bob: 1, beat: 6, tilt: 0.03 }],
+  ["🐢", { size: 34, speed: 8, bob: 0, beat: 2, tilt: 0.03 }],
 ]);
 
-function pick(pictures) {
-  return pictures[Math.floor(Math.random() * pictures.length)];
-}
-
 // Starts a guest at a place from the left of the field, 0, to its right, 1.
-function settle(picture, place, born) {
+function settle(place, born) {
   return {
-    picture,
+    picture: guestPictures[Math.floor(Math.random() * guestPictures.length)],
     place,
     born,
     isRightward: Math.random() < 1 / 2,
@@ -35,47 +29,33 @@ function settle(picture, place, born) {
 
 export const guestPictures = [...guests.keys()];
 
-// Starts a guest that `present` has room for, if the one that comes up has any.
+// Starts a guest, if `present` leaves room for it.
 export function startGuest(present, born) {
-  const picture = pick(guestPictures);
-  const { flies } = guests.get(picture);
-  const alike = present.filter((guest) => guests.get(guest.picture).flies === flies).length;
-  if ((flies && alike >= room.flying) || (!flies && alike >= room.walking)) {
+  if (present.length >= room) {
     return [];
   }
-  return [settle(picture, Math.random(), born)];
+  return [settle(Math.random(), born)];
 }
 
-// Starts many that fly away at once.
-export function startFlock(count, born) {
-  const flying = guestPictures.filter((picture) => guests.get(picture).flies);
-  return Array.from({ length: count }, (_, index) =>
-    settle(pick(flying), (index + Math.random()) / count, born),
-  );
+// Starts many at once, all over the field.
+export function startCrowd(count, born) {
+  return Array.from({ length: count }, (_, index) => settle((index + Math.random()) / count, born));
 }
 
 // Returns where a guest is, or `undefined` once it has left.
 export function guestAt({ picture, place, isRightward, pace }, age, width) {
-  const { size, flies, speed, height: cruise, bob, beat, tilt } = guests.get(picture);
+  const { size, speed, bob, beat, tilt } = guests.get(picture);
   let ahead = -1;
   if (isRightward) {
     ahead = 1;
   }
-  const swing = Math.sin(age * beat * pace);
   const x = place * width + ahead * speed * pace * age;
-  const low = ground.height + size * onGround;
-  let height = low + Math.abs(swing) * bob;
-  if (flies) {
-    height = low + cruise * pace * (1 - Math.exp(-age / takeOff)) + swing * bob;
-  }
-  // Those on the ground come out of it, and go back.
-  const shown = Math.min(age, ground.stays - age) / ground.seconds;
-  if (!flies && shown < 1) {
-    height -= ground.depth * (1 - shown);
-  }
-  const isOut = x < -margin || x > width + margin;
-  if (isOut || (!flies && age > ground.stays)) {
+  if (x < -margin || x > width + margin || age > ground.stays) {
     return;
   }
+  const swing = Math.sin(age * beat * pace);
+  const shown = Math.min(age, ground.stays - age) / ground.seconds;
+  const height =
+    ground.height + size * onGround + Math.abs(swing) * bob - ground.depth * Math.max(1 - shown, 0);
   return { x, height, size, turn: swing * tilt, isMirrored: isRightward };
 }

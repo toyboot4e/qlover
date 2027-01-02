@@ -163,10 +163,7 @@
   width: 100%;
   height: 100%;
   color: var(--accent);
+  /* Leaves the text over it readable. */
+  opacity: 0.65;
   pointer-events: none;
-
-  /* Where there is text to read over it. */
-  &[data-meadow="clovers"] {
-    opacity: 0.45;
-  }
 }
