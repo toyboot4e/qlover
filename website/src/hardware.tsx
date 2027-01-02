@@ -15,6 +15,25 @@ const ordinary: Topic = {
         Turn your keyboard on at the top of the window. Its letters are then strokes in every
         application, until you turn steno off.
       </p>
+      <h2 id="qwerty">If you want to use steno along with QWERTY</h2>
+      <p>You keep QWERTY, or any other layout that you type with. There are three ways:</p>
+      <ul>
+        <li>
+          <strong>Switch in Qlover.</strong> While steno is off, your keyboard types as it always
+          did. This needs nothing else.
+        </li>
+        <li>
+          <strong>Switch on the keyboard.</strong> With QMK or ZMK, your layout stays on one layer,
+          steno goes on another, and a key switches between them. See{" "}
+          <a href="/hardware/firmware/#layers">how to set it up</a>. The{" "}
+          <a href="https://stenokeyboards.com/">Polyglot</a> types both too.
+        </li>
+        <li>
+          <strong>Use two keyboards.</strong> Qlover reads only the{" "}
+          <a href="/hardware/steno-keyboards/">steno keyboard</a>, and the other one types as
+          before.
+        </li>
+      </ul>
       <h2 id="rollover">If it misses keys</h2>
       <p>
         Without N-key rollover, a keyboard can miss some keys of a large chord. If yours does, set{" "}
@@ -110,6 +129,19 @@ const firmware: Topic = {
       <p>
         ZMK speaks Plover HID with the module{" "}
         <a href="https://github.com/petercpark/zmk-hid-io-plover-hid">zmk-hid-io-plover-hid</a>.
+      </p>
+      <h2 id="layers">Steno along with your layout</h2>
+      <p>
+        Keep QWERTY, or the layout that you use, on the first layer. Put the steno keys on a second
+        one, with a key to get there and one to get back, such as <code>TG(1)</code> in QMK. The
+        keyboard then sends strokes only from the steno layer, so Qlover can stay on.
+      </p>
+      <p>
+        See{" "}
+        <a href="https://docs.qmk.fm/features/stenography#configuring-qmk-for-steno">
+          Configuring QMK for Steno
+        </a>{" "}
+        and <a href="https://docs.qmk.fm/feature_layers">Layers</a> in the docs of QMK.
       </p>
     </>
   ),
