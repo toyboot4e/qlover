@@ -19,8 +19,14 @@ mod website
 default:
     @just --list
 
-# Serves the website and rebuilds it on change.
-serve: website::dev
+# Serves the website and rebuilds it on change, after taking the pictures of its tour if they are missing or older than the code.
+serve:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -d website/pictures ] || [ -n "$(find qlover qlover-core qlover-gui Cargo.lock -type f -newer website/pictures -print -quit)" ]; then
+        just tour || echo "the pictures of the tour are missing or old: see website/README.md" >&2
+    fi
+    exec just website::dev
 
 # Builds qlover and its frontends.
 build *args:

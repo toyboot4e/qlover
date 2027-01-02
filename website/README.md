@@ -14,4 +14,6 @@ Docs pages are those of [`docs/`](../docs/) that `src/docs.ts` lists, with the d
 README. Each one is also served as Markdown at `/docs/<slug>.md` and listed in `/llms.txt`.
 
 `just tour`, in the repository, takes the pictures of Qlover for each desktop, which git leaves
-out. It needs an installed qlover-defaults. Without the pictures, the windows are empty.
+out. It needs an installed qlover-defaults. Without the pictures, the windows are empty. `just serve`,
+in the repository, takes them if they are missing or older than the code, then runs
+`just dev`.
