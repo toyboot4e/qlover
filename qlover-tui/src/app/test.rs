@@ -866,9 +866,12 @@ fn a_board_and_a_system_show_at_once() {
     stroke(&mut app, "KAT");
     let before = app.board.clone();
     press(&mut app, KeyCode::Char('e'));
+    let settings = app.session.settings();
+    let is_board = |setting: &Setting| matches!(setting, Setting::Board(_));
+    let steps = settings.iter().position(is_board).unwrap();
     let pick_next = |app: &mut App, to: KeyCode| {
-        for key in [to; 12] {
-            press(app, key);
+        for _ in 0..steps {
+            press(app, to);
         }
         for key in [KeyCode::Enter, KeyCode::Down, KeyCode::Enter] {
             press(app, key);

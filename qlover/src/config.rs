@@ -648,6 +648,8 @@ pub enum Setting {
     ///
     /// Turning on one of [`Machine::SERIAL`] turns off the others.
     Machine(Machine, bool),
+    /// Speed of the serial ports in baud, or `None` for that of the protocol.
+    BaudRate(Option<NonZeroU32>),
     /// Keyboard that strokes show on.
     Board(BoardShape),
     /// When chords are reported.
@@ -690,6 +692,7 @@ impl Setting {
             Self::Machine(Machine::Procat, _) => "procat",
             Self::Machine(Machine::Stentura, _) => "stentura",
             Self::Machine(Machine::Keyboard, _) => "keyboard",
+            Self::BaudRate(_) => "baud_rate",
             Self::Board(_) => "board",
             Self::ChordMode(_) => "chord_mode",
             Self::SpacePlacement(_) => "space_placement",
@@ -718,6 +721,7 @@ impl Setting {
             Self::Machine(Machine::Procat, _) => "Use ProCAT keyboards",
             Self::Machine(Machine::Stentura, _) => "Use Stentura keyboards",
             Self::Machine(Machine::Keyboard, _) => "Use ordinary keyboards",
+            Self::BaudRate(_) => "Serial port speed (baud)",
             Self::Board(_) => "Keyboard display",
             Self::ChordMode(_) => "Chord mode",
             Self::SpacePlacement(_) => "Spaces go",
@@ -738,7 +742,7 @@ impl Setting {
     /// Returns the title of the settings that a user interface shows this one with.
     pub fn section(&self) -> &'static str {
         match self {
-            Self::Machine(..) | Self::Board(_) => "Devices",
+            Self::Machine(..) | Self::BaudRate(_) | Self::Board(_) => "Devices",
             Self::System(_)
             | Self::ChordMode(_)
             | Self::DoubleTapRepeat(_)
@@ -784,6 +788,17 @@ impl Setting {
             .collect()
     }
 
+    /// Returns the speeds of serial ports to pick from: that of the protocol, the usual ones, and
+    /// the one in use if it is another.
+    pub fn baud_rates(current: Option<NonZeroU32>) -> Vec<Option<NonZeroU32>> {
+        const USUAL: [u32; 8] = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115_200];
+        let mut speeds = vec![None, current];
+        speeds.extend(USUAL.map(NonZeroU32::new));
+        speeds.sort_unstable();
+        speeds.dedup();
+        speeds
+    }
+
     /// Returns the machines that the setting turns off, as a serial port is read as one only.
     fn turned_off(&self) -> impl Iterator<Item = Machine> {
         let turned_on = match *self {
@@ -804,6 +819,7 @@ impl Setting {
                 }
                 *profile.machine_mut(machine) = on;
             }
+            Self::BaudRate(speed) => profile.baud_rate = speed,
             Self::Board(shape) => profile.board = shape,
             Self::ChordMode(mode) => profile.chord_mode = mode,
             Self::SpacePlacement(placement) => profile.space_placement = placement,
@@ -828,6 +844,7 @@ impl Setting {
         Some(match *self {
             Self::System(ref source) => source.to_string().into(),
             Self::KeyboardLayout(ref layout) => layout.as_deref()?.into(),
+            Self::BaudRate(speed) => number(speed?.get().into()),
             Self::Board(shape) => shape.name().into(),
             Self::ChordMode(mode) => mode.name().into(),
             Self::SpacePlacement(placement) => placement.name().into(),
@@ -851,6 +868,8 @@ impl fmt::Display for Setting {
             Self::KeyboardLayout(layout) => {
                 f.write_str(layout.as_deref().unwrap_or("of the session"))
             }
+            Self::BaudRate(Some(speed)) => write!(f, "{speed}"),
+            Self::BaudRate(None) => f.write_str("of the protocol"),
             Self::Board(shape) => f.write_str(shape.label()),
             Self::ChordMode(mode) => f.write_str(mode.name()),
             Self::SpacePlacement(placement) => write!(f, "{} words", placement.name()),
@@ -1044,6 +1063,7 @@ impl Profile {
         .into_iter()
         .chain(Machine::ALL.map(|machine| Setting::Machine(machine, inputs.has_machine(machine))))
         .chain([
+            Setting::BaudRate(self.baud_rate),
             Setting::Board(self.board),
             Setting::SpacePlacement(self.space_placement),
             Setting::StartCapitalized(self.start_capitalized),

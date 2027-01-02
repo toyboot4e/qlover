@@ -241,7 +241,7 @@ fn draw_profile_settings(app: &mut App, ui: &mut Ui, section: &str) {
                     | Setting::KeyDelayMs(_)
                     | Setting::UndoLevels(_)
             );
-            if is_number || matches!(setting, Setting::KeyboardLayout(_)) {
+            if is_number || matches!(setting, Setting::KeyboardLayout(_) | Setting::BaudRate(_)) {
                 // The label would center on a lower row than its field.
                 ui.set_min_height(ROW);
             }
@@ -402,6 +402,10 @@ pub(super) fn draw_setting(app: &mut App, ui: &mut Ui, setting: Setting) {
         Setting::KeyboardLayout(ref layout) => draw_list(app, ui, &setting, || {
             let layouts = Setting::keyboard_layouts(layout.as_deref());
             layouts.into_iter().map(Setting::KeyboardLayout).collect()
+        }),
+        Setting::BaudRate(speed) => draw_list(app, ui, &setting, || {
+            let speeds = Setting::baud_rates(speed);
+            speeds.into_iter().map(Setting::BaudRate).collect()
         }),
         Setting::Board(shape) => {
             draw_board_list(app, ui, shape);

@@ -136,8 +136,8 @@ appearance-dark = ダーク
 
 ## Dictionaries
 
-dictionaries-title = 「{ $profile }」プロファイルの辞書
-dictionaries-loading = 「{ $profile }」プロファイルの辞書を読み込んでいます…
+dictionaries-title = { $profile }プロファイルの辞書
+dictionaries-loading = { $profile }プロファイルの辞書を読み込んでいます…
 dictionaries-order = 最も長いアウトラインを持つ、最も上の辞書が優先されます
 dictionaries-none = 辞書がありません
 dictionaries-busy = ファイルの読み込みが終わるまでお待ちください
@@ -240,6 +240,7 @@ setting-not-for-serial = Plover HIDと通常のキーボードのみ
 setting-system = 速記システム
 setting-protocol = { $protocol }キーボードを使う
 setting-keyboard = 通常のキーボードを使う
+setting-baud-rate = シリアルポートの速度 (baud)
 setting-board = キーボードの表示
 setting-board-short = キーボード
 setting-chord-mode = コードモード
@@ -256,6 +257,7 @@ setting-unicode-input = Ctrl+Shift+UでUnicodeを入力する
 setting-log-strokes = ストロークをファイルに記録する
 setting-log-translations = 翻訳をファイルに記録する
 setting-layout-of-session = セッションのレイアウト
+setting-speed-of-protocol = プロトコルの既定値
 setting-board-steno-machine = Steno machine
 setting-before-words = 単語の前
 setting-after-words = 単語の後

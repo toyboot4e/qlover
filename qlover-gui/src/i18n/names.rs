@@ -102,6 +102,7 @@ pub(crate) fn setting(setting: &Setting) -> String {
         Setting::System(_) => fl!("setting-system"),
         Setting::Machine(Machine::Keyboard, _) => fl!("setting-keyboard"),
         Setting::Machine(machine, _) => fl!("setting-protocol", protocol = machine.label()),
+        Setting::BaudRate(_) => fl!("setting-baud-rate"),
         Setting::Board(_) => fl!("setting-board"),
         Setting::ChordMode(_) => fl!("setting-chord-mode"),
         Setting::SpacePlacement(_) => fl!("setting-space-placement"),
@@ -123,6 +124,7 @@ pub(crate) fn setting(setting: &Setting) -> String {
 pub(crate) fn value(setting: &Setting) -> String {
     match setting {
         Setting::KeyboardLayout(None) => fl!("setting-layout-of-session"),
+        Setting::BaudRate(None) => fl!("setting-speed-of-protocol"),
         Setting::Board(shape) => board(*shape),
         Setting::SpacePlacement(SpacePlacement::Before) => fl!("setting-before-words"),
         Setting::SpacePlacement(SpacePlacement::After) => fl!("setting-after-words"),

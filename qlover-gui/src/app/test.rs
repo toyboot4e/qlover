@@ -6682,3 +6682,51 @@ fn a_hint_shows_as_the_pointer_comes() {
     gui.harness.run_steps(8);
     assert!(!hint(&gui));
 }
+
+#[test]
+fn the_speed_of_serial_ports_is_picked_among_the_devices() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.open_settings();
+    gui.click("Devices");
+    let speed = |gui: &Gui| {
+        gui.worker
+            .engine
+            .inputs()
+            .baud_rate
+            .map(|speed| speed.get())
+    };
+    for (picked, expected) in [("19200", Some(19200)), ("Of the protocol", None)] {
+        gui.harness
+            .get_by_role_and_label(Role::ComboBox, "Serial port speed (baud)")
+            .click();
+        gui.run();
+        gui.click(picked);
+        assert_eq!(speed(&gui), expected);
+        let read = Config::load_dir(dir.path()).unwrap();
+        let profile = read.profile(read.profile_name(None)).unwrap();
+        assert_eq!(profile.baud_rate.map(|speed| speed.get()), expected);
+    }
+}
+
+#[test]
+fn the_title_of_the_dictionaries_tells_the_profile_from_the_sentence() {
+    let dir = directory();
+    let mut gui = Gui::new(dir.path());
+    gui.harness.state_mut().switch_profile("quiet");
+    gui.click("Dictionaries");
+    gui.run();
+    // What is not selected has the color of the text.
+    let color = gui.harness.ctx.global_style().visuals.text_color();
+    let shapes = gui.harness.output().shapes.iter();
+    let mut titles = shapes.filter_map(|shape| match &shape.shape {
+        eframe::egui::Shape::Text(text) if text.galley.text() == "Dictionaries of quiet" => {
+            Some(&text.galley.job)
+        }
+        _ => None,
+    });
+    let job = titles.next().unwrap();
+    let colored = job.sections.iter().filter(|s| s.format.color != color);
+    let colored = colored.map(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0]);
+    assert_eq!(colored.collect::<Vec<_>>(), ["quiet"]);
+}

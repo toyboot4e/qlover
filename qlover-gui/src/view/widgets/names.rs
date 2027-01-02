@@ -1,5 +1,11 @@
 //! Names as they show.
 
+use eframe::egui::{
+    TextStyle, Ui,
+    text::{LayoutJob, TextFormat},
+};
+
+use super::palette;
 use crate::{app::App, i18n::fl};
 use qlover::config::{OLD_DEFAULT_PROFILE, SystemSource};
 
@@ -10,6 +16,24 @@ pub(crate) fn choice_name(name: String, is_default: bool) -> String {
     } else {
         name
     }
+}
+
+/// Stands for the name in a text for [`with_picked_name`], as no name has it.
+pub(in crate::view) const NAME_MARK: &str = "\u{1}";
+
+/// Returns a text with a name in place of [`NAME_MARK`], in the color of what is selected, as the
+/// user picked what it names.
+pub(in crate::view) fn with_picked_name(ui: &Ui, text: &str, name: &str) -> LayoutJob {
+    let font = TextStyle::Body.resolve(ui.style());
+    let format = |color| TextFormat::simple(font.clone(), color);
+    let mut job = LayoutJob::default();
+    for (i, part) in text.split(NAME_MARK).enumerate() {
+        if i > 0 {
+            job.append(name, 0.0, format(palette(ui).accent));
+        }
+        job.append(part, 0.0, format(ui.visuals().text_color()));
+    }
+    job
 }
 
 /// Returns the note after the name of a choice, which is empty unless it is the default.

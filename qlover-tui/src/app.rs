@@ -480,6 +480,10 @@ fn choices(setting: &Setting, systems: &[SystemSource]) -> Vec<Setting> {
             let layouts = Setting::keyboard_layouts(layout.as_deref());
             layouts.into_iter().map(Setting::KeyboardLayout).collect()
         }
+        Setting::BaudRate(speed) => {
+            let speeds = Setting::baud_rates(*speed);
+            speeds.into_iter().map(Setting::BaudRate).collect()
+        }
         Setting::Board(_) => BoardShape::ALL.map(Setting::Board).to_vec(),
         Setting::ChordMode(_) => ChordMode::ALL.map(Setting::ChordMode).to_vec(),
         _ => Vec::new(),
@@ -499,6 +503,7 @@ fn step(setting: Setting, up: bool, systems: &[SystemSource]) -> Setting {
     match setting {
         Setting::System(_)
         | Setting::KeyboardLayout(_)
+        | Setting::BaudRate(_)
         | Setting::Board(_)
         | Setting::ChordMode(_) => cycle(&choices(&setting, systems), &setting, up),
         Setting::SpacePlacement(placement) => Setting::SpacePlacement(match placement {

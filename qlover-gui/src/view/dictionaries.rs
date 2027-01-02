@@ -9,10 +9,10 @@ use qlover::config::{DictionarySource, shorten_home};
 use super::{
     height_in_sight, height_left,
     widgets::{
-        ActionButton, CHOICE_CORNER, DENSE_GAP, LongText, POPUP_MARGIN, ROW, ROW_GAP, TAB_FADE,
-        TAB_FILL, button_text_width, check_row, draw_items, field_margin, fixed_area, focus_came,
-        focus_field, framed_field, from_right, naming_end, palette, set_label, shortcut_text,
-        show_frames, split_row,
+        ActionButton, CHOICE_CORNER, DENSE_GAP, LongText, NAME_MARK, POPUP_MARGIN, ROW, ROW_GAP,
+        TAB_FADE, TAB_FILL, button_text_width, check_row, draw_items, field_margin, fixed_area,
+        focus_came, focus_field, framed_field, from_right, naming_end, palette, set_label,
+        shortcut_text, show_frames, split_row, with_picked_name,
     },
 };
 use crate::{
@@ -49,12 +49,12 @@ pub(super) fn draw_dictionaries(app: &mut App, ui: &mut Ui, bottom: f32) {
     let in_sight = height_in_sight(ui, bottom, 0.0);
     let mut area = fixed_area(ui, height_left(ui, bottom));
     let end = area.max_rect().top() + in_sight;
-    let profile = app.shown_profile();
     let title = if matches!(app.loading(), Some(Reading::Profile(_))) {
-        fl!("dictionaries-loading", profile = profile)
+        fl!("dictionaries-loading", profile = NAME_MARK)
     } else {
-        fl!("dictionaries-title", profile = profile)
+        fl!("dictionaries-title", profile = NAME_MARK)
     };
+    let title = with_picked_name(&area, &title, app.shown_profile());
     area.horizontal(|ui| {
         split_row(
             ui,

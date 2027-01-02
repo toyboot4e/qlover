@@ -263,6 +263,7 @@ setting-not-for-serial = Plover HID and ordinary keyboards only
 setting-system = System
 setting-protocol = Use { $protocol } keyboards
 setting-keyboard = Use ordinary keyboards
+setting-baud-rate = Serial port speed (baud)
 setting-board = Keyboard display
 # Takes the place of setting-board where there is little room.
 setting-board-short = Keyboard
@@ -280,6 +281,7 @@ setting-unicode-input = Unicode input by Ctrl+Shift+U
 setting-log-strokes = Log strokes to a file
 setting-log-translations = Log translations to a file
 setting-layout-of-session = Of the session
+setting-speed-of-protocol = Of the protocol
 setting-board-steno-machine = Steno machine
 setting-before-words = Before words
 setting-after-words = After words

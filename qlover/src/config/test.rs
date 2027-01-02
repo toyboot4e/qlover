@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeSet,
     fs,
+    num::NonZeroU32,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -1454,6 +1455,8 @@ pub(super) fn setting() -> impl Strategy<Value = Setting> {
         "[a-z/]{1,9}".prop_map(|s| Setting::System(SystemSource(s.into()))),
         (prop::sample::select(&Machine::ALL), any::<bool>())
             .prop_map(|(machine, on)| Setting::Machine(machine, on)),
+        any::<Option<u16>>()
+            .prop_map(|n| Setting::BaudRate(n.and_then(|n| NonZeroU32::new(n.into())))),
         prop::sample::select(&BoardShape::ALL).prop_map(Setting::Board),
         prop::sample::select(&ChordMode::ALL).prop_map(Setting::ChordMode),
         prop::sample::select(&SpacePlacement::ALL).prop_map(Setting::SpacePlacement),
@@ -1572,6 +1575,7 @@ fn a_user_interface_names_each_setting_and_its_value() {
             "Use ProCAT keyboards: off",
             "Use Stentura keyboards: off",
             "Use ordinary keyboards: off",
+            "Serial port speed (baud): of the protocol",
             "Keyboard display: Steno machine",
             "Spaces go: before words",
             "Capitalize the first word: off",
@@ -1584,6 +1588,17 @@ fn a_user_interface_names_each_setting_and_its_value() {
     );
     let folder = Setting::System(SystemSource("systems/mine".into()));
     assert_eq!(folder.to_string(), "systems/mine");
+}
+
+#[proptest]
+fn the_speeds_to_pick_from_have_the_one_in_use_once(current: Option<u32>) {
+    let current = current.and_then(NonZeroU32::new);
+    let speeds = Setting::baud_rates(current);
+    prop_assert_eq!(speeds[0], None);
+    prop_assert!(speeds.is_sorted_by(|a, b| a < b));
+    for speed in [current, NonZeroU32::new(9600), NonZeroU32::new(38400)] {
+        prop_assert!(speeds.contains(&speed));
+    }
 }
 
 #[test]
