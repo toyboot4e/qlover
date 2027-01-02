@@ -360,12 +360,14 @@ fn draw_plugin_row<'a>(
             if !plugin.join(".git").exists() {
                 return;
             }
-            let reinstall =
-                button("Reinstall…").hint("Replace it with a new copy, if it does not update");
+            let reinstall = button("Reinstall…").hint("Replaces it with a new copy");
             if reinstall.clicked(ui) {
                 action = Some(PluginsAction::Reinstall(plugin));
             }
-            let update = button("Update").hint("As `qlover plugin update` does");
+            let update = button("Update").hint(format!(
+                "Runs `qlover plugin update {}` to update this plugin",
+                folder_name(plugin)
+            ));
             if update.clicked(ui) {
                 action = Some(PluginsAction::Update(Some(plugin)));
             }
@@ -626,7 +628,7 @@ fn draw_plugin_install(
             "Enter a URL first"
         };
         ActionButton::new(text)
-            .hint("As `qlover plugin install` does, into the default folder")
+            .hint("Runs `qlover plugin install` to install it into the default folder")
             .enabled(ready, missing)
             .clicked(ui)
     });
